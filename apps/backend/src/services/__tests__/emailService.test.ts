@@ -42,6 +42,34 @@ describe('Email Service', () => {
   });
 
   describe('sendEmail', () => {
+    const message = { to: 'recipient@example.com', subject: 'Subject', html: '<p>Hi</p>' };
+
+    it('uses plain SMTP without credentials for a local mail catcher', async () => {
+      vi.mocked(emailConfig).host = '127.0.0.1';
+      vi.mocked(emailConfig).port = 1025;
+
+      await sendEmail(message);
+
+      expect(nodemailer.createTransport).toHaveBeenCalledWith({
+        host: '127.0.0.1',
+        port: 1025,
+        secure: false,
+        ignoreTLS: true,
+      });
+    });
+
+    it('keeps TLS and credentials for a local host in production', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.mocked(emailConfig).host = 'localhost';
+
+      await sendEmail(message);
+      vi.unstubAllEnvs();
+
+      expect(nodemailer.createTransport).toHaveBeenCalledWith(
+        expect.objectContaining({ requireTLS: true, auth: expect.any(Object) })
+      );
+    });
+
     it('should send email successfully', async () => {
       mockTransporter.sendMail.mockResolvedValue({ messageId: 'test-message-id' });
 

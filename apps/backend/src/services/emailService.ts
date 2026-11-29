@@ -56,6 +56,11 @@ export interface SendMagicLinkEmailOptions {
   url: string;
 }
 
+// A local mail catcher (Mailpit, see scripts/dev.sh) speaks plain SMTP without a login.
+// Never applies in production, and the real credentials are not sent to it.
+const isLocalMailCatcher = () =>
+  process.env.NODE_ENV !== 'production' && ['localhost', '127.0.0.1'].includes(emailConfig.host);
+
 // Create transporter instance
 // P2-11: Enforce TLS for outbound email.
 //   port 465 → implicit TLS (secure: true, requireTLS not needed)
@@ -63,6 +68,9 @@ export interface SendMagicLinkEmailOptions {
 //   silent downgrade to plaintext when the server advertises STARTTLS).
 const createTransporter = () => {
   const port = emailConfig.port;
+  if (isLocalMailCatcher()) {
+    return nodemailer.createTransport({ host: emailConfig.host, port, secure: false, ignoreTLS: true });
+  }
   return nodemailer.createTransport({
     host: emailConfig.host,
     port,
