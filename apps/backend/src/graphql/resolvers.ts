@@ -1,6 +1,7 @@
 import { betterAuthResolvers } from './resolvers/better-auth.js';
 import { formsResolvers } from './resolvers/forms.js';
 import { extendedResponsesResolvers } from './resolvers/responses.js';
+import { botProtectionResolvers } from './resolvers/botProtection.js';
 import { templatesResolvers } from './resolvers/templates.js';
 import { fileUploadResolvers } from './resolvers/fileUpload.js';
 import { formFileResolvers } from './resolvers/formFiles.js';
@@ -63,6 +64,7 @@ export const resolvers = {
     ...brandKitResolvers.Query,
   },
   Mutation: {
+    ...botProtectionResolvers.Mutation,
     ...aiChatResolvers.Mutation,
     ...aiResolvers.Mutation,
     ...betterAuthResolvers.Mutation,

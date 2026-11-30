@@ -86,6 +86,9 @@ export const UPDATE_FORM : TypedDocumentNode<any, any> = gql`
         saveProgress {
           enabled
         }
+        botProtection {
+          enabled
+        }
         oneResponsePerRespondent
         allowRespondentEdit
         quiz {

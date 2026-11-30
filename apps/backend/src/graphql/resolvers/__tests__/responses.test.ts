@@ -24,6 +24,8 @@ import * as tagService from '../../../services/tagService.js';
 import * as responseCopyService from '../../../services/responseCopyService.js';
 import * as hocuspocusService from '../../../services/hocuspocus.js';
 import * as auditLib from '../../../lib/audit.js';
+import { issueBotPass } from '../../../lib/botPass.js';
+import { resetBotRateLimits } from '../../../lib/botRateLimit.js';
 import { responseRepository, responseGradeRepository, formRepository, responseDraftRepository } from '../../../repositories/index.js';
 
 // Mock all dependencies
@@ -589,6 +591,75 @@ describe('Responses Resolvers', () => {
       );
 
       expect(result.thankYouMessage).toContain('answer1');
+    });
+
+    describe('bot protection', () => {
+      const protectedForm = { ...mockForm, settings: { botProtection: { enabled: true } } };
+
+      beforeEach(() => {
+        resetBotRateLimits();
+        vi.mocked(formService.getFormById).mockResolvedValue(protectedForm as any);
+        vi.mocked(usageService.checkUsageExceeded).mockResolvedValue({ submissionsExceeded: false } as any);
+      });
+
+      it('rejects a submission without a pass before touching usage or storage', async () => {
+        await expect(
+          responsesResolvers.Mutation.submitResponse({}, { input: mockInput }, mockContext)
+        ).rejects.toMatchObject({ extensions: { code: 'BOT_CHECK_REQUIRED' } });
+        expect(usageService.checkUsageExceeded).not.toHaveBeenCalled();
+        expect(responseService.submitResponse).not.toHaveBeenCalled();
+      });
+
+      it('rejects a pass issued for another form', async () => {
+        const { pass } = issueBotPass('other-form');
+        await expect(
+          responsesResolvers.Mutation.submitResponse({}, { input: { ...mockInput, botPass: pass } }, mockContext)
+        ).rejects.toMatchObject({ extensions: { code: 'BOT_CHECK_REQUIRED' } });
+      });
+
+      it('accepts a valid pass', async () => {
+        const { pass } = issueBotPass('form-123');
+        await responsesResolvers.Mutation.submitResponse({}, { input: { ...mockInput, botPass: pass } }, mockContext);
+        expect(responseService.submitResponse).toHaveBeenCalled();
+      });
+
+      it('answers a filled honeypot with a fake success and stores nothing', async () => {
+        const { pass } = issueBotPass('form-123');
+        const result = await responsesResolvers.Mutation.submitResponse(
+          {},
+          { input: { ...mockInput, botPass: pass, trap: 'http://spam.example' } },
+          mockContext
+        );
+        expect(result).toMatchObject({ formId: 'form-123', thankYouMessage: DEFAULT_THANK_YOU_CONTENT });
+        expect(usageService.checkUsageExceeded).not.toHaveBeenCalled();
+        expect(responseService.submitResponse).not.toHaveBeenCalled();
+        expect(responseService.submitResponseWithLimitChecks).not.toHaveBeenCalled();
+        expect(pluginEvents.emitFormSubmitted).not.toHaveBeenCalled();
+      });
+
+      it('caps how many submissions one pass may authorise', async () => {
+        const { pass } = issueBotPass('form-123');
+        const submit = () =>
+          responsesResolvers.Mutation.submitResponse({}, { input: { ...mockInput, botPass: pass } }, mockContext);
+        for (let i = 0; i < 10; i++) await submit();
+        await expect(submit()).rejects.toMatchObject({ extensions: { code: 'RATE_LIMITED' } });
+      });
+
+      it('does not require a pass for builder previews', async () => {
+        vi.mocked(formSharingResolvers.checkFormAccess).mockResolvedValue({ hasAccess: true } as any);
+        await responsesResolvers.Mutation.submitResponse(
+          {},
+          { input: { ...mockInput, isPreview: true } },
+          mockContext
+        );
+        expect(responseService.submitResponse).toHaveBeenCalled();
+      });
+
+      it('ignores the pass and honeypot when protection is off', async () => {
+        vi.mocked(formService.getFormById).mockResolvedValue(mockForm as any);
+        await responsesResolvers.Mutation.submitResponse({}, { input: { ...mockInput, trap: 'x' } }, mockContext);
+        expect(responseService.submitResponse).toHaveBeenCalled();
+      });
     });
 
     it('clears the respondent draft after submitting an identity-gated form', async () => {

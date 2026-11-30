@@ -167,6 +167,8 @@ export const typeDefs = gql`
     accessControl: AccessControlSettings
     collectRespondentEmail: Boolean
     saveProgress: SaveProgressSettings
+    # Cloudflare Turnstile on the public form; absent = off.
+    botProtection: BotProtectionSettings
     # Identity-gated forms only: each signed-in respondent may submit once.
     oneResponsePerRespondent: Boolean
     # Identity-gated, non-quiz forms only: respondents may edit their latest response.
@@ -635,10 +637,25 @@ export const typeDefs = gql`
     accessControl: AccessControlSettingsInput
     collectRespondentEmail: Boolean
     saveProgress: SaveProgressSettingsInput
+    botProtection: BotProtectionSettingsInput
     oneResponsePerRespondent: Boolean
     allowRespondentEdit: Boolean
     quiz: QuizSettingsInput
     embed: EmbedSettingsInput
+  }
+
+  type BotProtectionSettings {
+    enabled: Boolean!
+  }
+
+  input BotProtectionSettingsInput {
+    enabled: Boolean!
+  }
+
+  type BotChallengeResult {
+    # Null when the form has no bot protection
+    botPass: String
+    expiresAt: String
   }
 
   input SaveProgressSettingsInput {
@@ -694,6 +711,10 @@ export const typeDefs = gql`
     language: String
     completionTimeSeconds: Int # Time taken to complete form in seconds
     isPreview: Boolean
+    # Pass from verifyBotChallenge; required when the form has bot protection
+    botPass: String
+    # Honeypot: real respondents never fill this in
+    trap: String
     sendResponseCopy: Boolean # Respondent opted in to receive a copy of their answers by email
     # Form Embed v1 — where this submission was filled in. Sanitised server-side.
     embedContext: String
@@ -2119,6 +2140,7 @@ export const typeDefs = gql`
     regenerateShortUrl(id: ID!): Form!
     duplicateForm(id: ID!): Form!
     submitResponse(input: SubmitResponseInput!): FormResponse!
+    verifyBotChallenge(formId: ID!, token: String!): BotChallengeResult!
     saveResponseDraft(input: SaveResponseDraftInput!): SaveResponseDraftResult!
     discardResponseDraft(formId: ID!): Boolean!
     editMyResponse(input: EditMyResponseInput!): MyResponse!

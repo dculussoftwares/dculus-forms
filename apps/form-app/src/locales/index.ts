@@ -202,7 +202,9 @@ import taFileUploadFieldAnalytics from './ta/fileUploadFieldAnalytics.json';
 import enSubmissionLimitsSettings from './en/submissionLimitsSettings.json';
 import taSubmissionLimitsSettings from './ta/submissionLimitsSettings.json';
 import enAccessControlSettings from './en/accessControlSettings.json';
+import enBotProtectionSettings from './en/botProtectionSettings.json';
 import taAccessControlSettings from './ta/accessControlSettings.json';
+import taBotProtectionSettings from './ta/botProtectionSettings.json';
 import enQuizSettings from './en/quizSettings.json';
 import taQuizSettings from './ta/quizSettings.json';
 import enQuizGrading from './en/quizGrading.json';
@@ -394,6 +396,7 @@ const enTranslations = {
   fileUploadFieldAnalytics: enFileUploadFieldAnalytics,
   submissionLimitsSettings: enSubmissionLimitsSettings,
   accessControlSettings: enAccessControlSettings,
+  botProtectionSettings: enBotProtectionSettings,
   quizSettings: enQuizSettings,
   quizGrading: enQuizGrading,
   metricHelper: enMetricHelper,
@@ -542,6 +545,7 @@ const taTranslations = {
   fileUploadFieldAnalytics: taFileUploadFieldAnalytics,
   submissionLimitsSettings: taSubmissionLimitsSettings,
   accessControlSettings: taAccessControlSettings,
+  botProtectionSettings: taBotProtectionSettings,
   quizSettings: taQuizSettings,
   quizGrading: taQuizGrading,
   metricHelper: taMetricHelper,

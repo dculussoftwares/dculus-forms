@@ -119,6 +119,18 @@ export function isSaveProgressEnabled(
   return settings?.saveProgress?.enabled !== false;
 }
 
+/** Cloudflare Turnstile bot protection on the public form. */
+export interface BotProtectionSettings {
+  enabled: boolean;
+}
+
+/** Off unless the owner turned it on: `botProtection` absent means disabled. */
+export function isBotProtectionEnabled(
+  settings: Pick<FormSettings, 'botProtection'> | undefined | null
+): boolean {
+  return settings?.botProtection?.enabled === true;
+}
+
 type RespondentSettings = Pick<
   FormSettings,
   'accessControl' | 'collectRespondentEmail' | 'oneResponsePerRespondent' | 'allowRespondentEdit' | 'quiz'
@@ -158,6 +170,8 @@ export interface FormSettings {
   // Absent = enabled; see isSaveProgressEnabled. On a form that doesn't
   // require sign-in, respondents opt in by signing in.
   saveProgress?: SaveProgressSettings;
+  // Absent = off; see isBotProtectionEnabled.
+  botProtection?: BotProtectionSettings;
   // Signed-in respondents may submit only once; see isOneResponsePerRespondent.
   oneResponsePerRespondent?: boolean;
   // Signed-in respondents may edit their latest response; see isRespondentEditEnabled.

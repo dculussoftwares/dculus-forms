@@ -24,7 +24,12 @@ import {
   generateId,
   substituteMentions,
 } from '@dculus/utils';
-import { deserializeFormSchema, DEFAULT_THANK_YOU_CONTENT, isOneResponsePerRespondent } from '@dculus/types';
+import {
+  deserializeFormSchema,
+  DEFAULT_THANK_YOU_CONTENT,
+  isBotProtectionEnabled,
+  isOneResponsePerRespondent,
+} from '@dculus/types';
 import type { RespondentGradeView, QuizGradingMetadata } from '@dculus/types';
 import { pluginTypeFromMetadataKey } from '../../plugins/core/exportRegistry.js';
 import { QUIZ_GRADING_PLUGIN_TYPE } from '../../plugins/quiz/types.js';
@@ -51,6 +56,8 @@ import { logger } from '../../lib/logger.js';
 import { audit } from '../../lib/audit.js';
 import { upsertPreviewTag, addTagToResponse, PREVIEW_RESPONSE_SOURCE } from '../../services/tagService.js';
 import { enforceTimeWindow } from '../../lib/timeWindowEnforcement.js';
+import { verifyBotPass } from '../../lib/botPass.js';
+import { BOT_LIMITS, hitBotRateLimit } from '../../lib/botRateLimit.js';
 import { enforceAccessControlForSubmission, requiresRespondentIdentity } from '../../lib/accessControlEnforcement.js';
 import { assertResponsePayloadWithinLimits } from '../../lib/responsePayloadLimits.js';
 import { validateResponseAnswers } from '../../lib/responseAnswerValidation.js';
@@ -390,6 +397,40 @@ export const responsesResolvers = {
       const requiresIdentity = requiresRespondentIdentity(accessControl, collectRespondentEmail);
       if (requiresIdentity && !input.isPreview) {
         enforceAccessControlForSubmission(accessControl, collectRespondentEmail, context.auth);
+      }
+
+      // Bot protection runs before the usage check so spam never consumes plan quota.
+      // Builders previewing their own form are already authorised above.
+      if (!input.isPreview && isBotProtectionEnabled(form.settings)) {
+        // Honeypot: a hidden field only automated fillers complete. Answer as if it worked so the
+        // bot learns nothing, but store nothing and emit no events.
+        if (typeof input.trap === 'string' && input.trap.trim() !== '') {
+          logger.warn(`Honeypot triggered on form ${form.id}`);
+          return {
+            id: generateId(),
+            formId: form.id,
+            data: {},
+            submittedAt: new Date(),
+            thankYouMessage: DEFAULT_THANK_YOU_CONTENT,
+          };
+        }
+
+        const passCheck = verifyBotPass(input.botPass, form.id);
+        if (!passCheck.valid) {
+          throw createGraphQLError('Bot check required', GRAPHQL_ERROR_CODES.BOT_CHECK_REQUIRED);
+        }
+
+        const ip = context.req?.ip ?? 'unknown';
+        if (
+          hitBotRateLimit(
+            `pass:${passCheck.jti}`,
+            BOT_LIMITS.submitsPerPass,
+            Math.max(passCheck.expiresAt - Date.now(), 1)
+          ) ||
+          hitBotRateLimit(`submit:${form.id}:${ip}`, BOT_LIMITS.submitsPerIpPerWindow, BOT_LIMITS.windowMs)
+        ) {
+          throw createGraphQLError('Too many submissions, try again shortly', GRAPHQL_ERROR_CODES.RATE_LIMITED);
+        }
       }
 
       // Check subscription usage limits

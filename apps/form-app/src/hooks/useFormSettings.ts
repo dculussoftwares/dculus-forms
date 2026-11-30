@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useMutation } from '@apollo/client/react';
 import { UPDATE_FORM } from '../graphql/mutations';
-import { requiresRespondentIdentity, type SubmissionLimitsSettings, type ResponseCopySettings, type AccessControlSettings, type QuizSettings, type SaveProgressSettings } from '@dculus/types';
+import { requiresRespondentIdentity, type SubmissionLimitsSettings, type ResponseCopySettings, type AccessControlSettings, type QuizSettings, type SaveProgressSettings, type BotProtectionSettings } from '@dculus/types';
 import type { EmbedSettings } from '@dculus/types/embed.js';
 import { toastSuccess, toastError } from '@dculus/ui';
 import { getErrorDetails } from '../utils/graphqlErrors';
@@ -15,6 +15,8 @@ interface FormSettingsData {
   // Absent = on (see isSaveProgressEnabled). Kept
   // absent until the owner flips it, for the same reason as `quiz` below.
   saveProgress?: SaveProgressSettings;
+  // Absent until the owner turns it on (absent = off, see isBotProtectionEnabled).
+  botProtection?: BotProtectionSettings;
   // Absent until the owner turns them on, like saveProgress.
   oneResponsePerRespondent?: boolean;
   allowRespondentEdit?: boolean;
@@ -64,6 +66,7 @@ export const useFormSettings = ({
 
   const { t: tErr } = useTranslation('graphqlErrors');
   const { t: tQuiz } = useTranslation('quizSettings');
+  const { t: tBot } = useTranslation('botProtectionSettings');
 
   const [updateForm] = useMutation(UPDATE_FORM, {
     onCompleted: () => {
@@ -102,6 +105,7 @@ export const useFormSettings = ({
         },
         collectRespondentEmail: initialSettings.collectRespondentEmail ?? false,
         saveProgress: initialSettings.saveProgress ?? undefined,
+        botProtection: initialSettings.botProtection ?? undefined,
         oneResponsePerRespondent: initialSettings.oneResponsePerRespondent ?? undefined,
         allowRespondentEdit: initialSettings.allowRespondentEdit ?? undefined,
         // Preserve absence: `initialSettings.quiz` is `null` (not present in
@@ -289,6 +293,20 @@ export const useFormSettings = ({
     setSettings(prev => ({ ...prev, ...patch }));
   };
 
+  // Update bot protection (Cloudflare Turnstile on the public form)
+  const updateBotProtection = (botProtection: BotProtectionSettings) => {
+    setSettings(prev => ({ ...prev, botProtection }));
+  };
+
+  const saveBotProtectionSettings = async () => {
+    try {
+      await saveSettings({ botProtection: settings.botProtection });
+      toastSuccess(tBot('toasts.saved'));
+    } catch {
+      // Error already handled in the mutation onError callback
+    }
+  };
+
   // Update quiz settings
   const updateQuizSettings = (quiz: QuizSettings) => {
     setSettings(prev => ({
@@ -336,6 +354,8 @@ export const useFormSettings = ({
     saveAccessControlSettings,
     updateCollectRespondentEmail,
     updateRespondentOptions,
+    updateBotProtection,
+    saveBotProtectionSettings,
     updateQuizSettings,
     saveQuizSettings,
   };

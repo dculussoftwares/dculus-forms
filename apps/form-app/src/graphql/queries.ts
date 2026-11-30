@@ -118,6 +118,9 @@ export const GET_FORM_BY_ID : TypedDocumentNode<any, any> = gql`
         saveProgress {
           enabled
         }
+        botProtection {
+          enabled
+        }
         oneResponsePerRespondent
         allowRespondentEdit
         quiz {

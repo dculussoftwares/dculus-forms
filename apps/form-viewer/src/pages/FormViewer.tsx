@@ -10,6 +10,7 @@ import {
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
   isFileTypeAllowed,
   isOneResponsePerRespondent,
+  isBotProtectionEnabled,
   isRespondentEditEnabled,
   isSaveProgressEnabled,
 } from '@dculus/types';
@@ -19,6 +20,8 @@ import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { EDIT_MY_RESPONSE, GET_FORM_BY_SHORT_URL, SUBMIT_RESPONSE, type MyResponseData } from '../graphql/queries';
 import { useFormAnalytics } from '../hooks/useFormAnalytics';
 import { useFormSubmissionAnalytics } from '../hooks/useFormSubmissionAnalytics';
+import { useBotChallenge } from '../hooks/useBotChallenge';
+import { BotChallengeError, botErrorFromGraphQL, graphQLErrorCode, isBotChallengeError } from '../lib/turnstile';
 import { getCdnEndpoint, getUploadUrl } from '../lib/config';
 import { buildCompletionTimeInput } from '../lib/completionTime';
 import { getFormErrorMessage, isSubmissionLimitError, isAccessControlError } from '../lib/formError';
@@ -111,7 +114,8 @@ function describeUploadFailure(
 async function uploadFormResponseFile(
   file: File,
   formId: string,
-  uploadUrl: string
+  uploadUrl: string,
+  botPass: string | null
 ): Promise<string> {
   const formData = new FormData();
   formData.append('file', file);
@@ -120,6 +124,8 @@ async function uploadFormResponseFile(
 
   // Query params let the backend authorize and size-check before buffering the file.
   const query = new URLSearchParams({ type: 'FormResponse', formId });
+  // A query param (not a header) keeps the request free of a CORS preflight.
+  if (botPass) query.set('botPass', botPass);
   let response: Response;
   try {
     // Cookies let the backend apply the form's sign-in / email-domain rules to the upload.
@@ -141,6 +147,7 @@ async function uploadFormResponseFile(
     } catch {
       /* non-JSON body (for example a proxy rejecting an oversized request) */
     }
+    if (body.code === GRAPHQL_ERROR_CODES.BOT_CHECK_REQUIRED) throw new BotChallengeError('required');
     throw new Error(describeUploadFailure(file, response.status, body));
   }
 
@@ -155,17 +162,22 @@ async function uploadFormResponseFile(
  */
 async function uploadPendingFiles(
   responses: Record<string, unknown>,
-  formId: string
+  formId: string,
+  botPass: string | null
 ): Promise<Record<string, unknown>> {
   const uploadUrl = getUploadUrl();
   const processed: Record<string, unknown> = { ...responses };
   for (const [fieldId, value] of Object.entries(responses)) {
     if (!Array.isArray(value) || !value.some((item) => item instanceof File)) continue;
     processed[fieldId] = await Promise.all(
-      value.map((item) => (item instanceof File ? uploadFormResponseFile(item, formId, uploadUrl) : item))
+      value.map((item) => (item instanceof File ? uploadFormResponseFile(item, formId, uploadUrl, botPass) : item))
     );
   }
   return processed;
+}
+
+function hasPendingFiles(responses: Record<string, unknown>): boolean {
+  return Object.values(responses).some((value) => Array.isArray(value) && value.some((item) => item instanceof File));
 }
 
 function withSubmissionTimeout<T>(request: Promise<T>): Promise<T> {
@@ -267,6 +279,11 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // draft is applied to the response store once per form + account, before
   // FormRenderer mounts, so every page initialises from the restored answers.
   const loadedForm = data?.formByShortUrl;
+  // Bot protection only matters once the respondent can actually see the form.
+  const botProtected =
+    !!formSchema && loadedForm?.accessStatus === 'OPEN' && isBotProtectionEnabled(loadedForm?.settings);
+  const botChallenge = useBotChallenge({ formId: loadedForm?.id, enabled: botProtected });
+  const trapRef = useRef<HTMLInputElement | null>(null);
   const myResponse: MyResponseData | null =
     myResponseOverride !== undefined ? myResponseOverride : (loadedForm?.myResponse ?? null);
   // `signedInEmail` is the caller's own account, and only set when the server
@@ -414,7 +431,24 @@ const FormViewer: React.FC<FormViewerProps> = ({
         }
       }
 
-      const processedResponses = await uploadPendingFiles(responses, formId);
+      // The pass is reused by every upload and the submit; one retry covers a
+      // pass the server no longer accepts (expired, or another instance).
+      const withBotPass = async <T,>(run: (botPass: string | null) => Promise<T>): Promise<T> => {
+        try {
+          return await run(await botChallenge.ensurePass());
+        } catch (error) {
+          const botError = isBotChallengeError(error) ? error : botErrorFromGraphQL(error);
+          if (botError?.kind !== 'required') throw error;
+          botChallenge.invalidate();
+          return run(await botChallenge.ensurePass());
+        }
+      };
+
+      // Editing an existing response needs no bot pass unless a new file is uploaded.
+      const processedResponses =
+        view === 'edit' && !hasPendingFiles(responses)
+          ? responses
+          : await withBotPass((botPass) => uploadPendingFiles(responses, formId, botPass));
 
       if (view === 'edit') {
         const result = await withSubmissionTimeout(
@@ -463,26 +497,35 @@ const FormViewer: React.FC<FormViewerProps> = ({
       const effectiveSendResponseCopy =
         sendResponseCopy && (!responseCopyEmailFieldId || Boolean(copyRecipientEmail));
 
-      const result = await withSubmissionTimeout(
-        submitResponse({
-          variables: {
-            input: {
-              formId,
-              data: processedResponses,
-              sendResponseCopy: effectiveSendResponseCopy,
-              ...(analyticsData && {
-                sessionId: analyticsData.sessionId,
-                userAgent: analyticsData.userAgent,
-                timezone: analyticsData.timezone,
-                language: analyticsData.language,
-                embedContext: analyticsData.embedContext,
-                embedHost: analyticsData.embedHost,
-                ...buildCompletionTimeInput(completionTimeSeconds),
-              }),
+      const trap = trapRef.current?.value;
+      // The timeout covers each network request, not the wait for a bot challenge.
+      const result = await withBotPass(async (botPass) => {
+          const response = await withSubmissionTimeout(submitResponse({
+            variables: {
+              input: {
+                formId,
+                data: processedResponses,
+                sendResponseCopy: effectiveSendResponseCopy,
+                ...(botPass && { botPass }),
+                ...(trap && { trap }),
+                ...(analyticsData && {
+                  sessionId: analyticsData.sessionId,
+                  userAgent: analyticsData.userAgent,
+                  timezone: analyticsData.timezone,
+                  language: analyticsData.language,
+                  embedContext: analyticsData.embedContext,
+                  embedHost: analyticsData.embedHost,
+                  ...buildCompletionTimeInput(completionTimeSeconds),
+                }),
+              },
             },
-          },
-        })
-      );
+          }));
+          // Surface a rejected pass so withBotPass can fetch a new one and retry.
+          if (response.error && graphQLErrorCode(response.error) === GRAPHQL_ERROR_CODES.BOT_CHECK_REQUIRED) {
+            throw response.error;
+          }
+          return response;
+      });
 
       if (result.error) throw result.error;
       const submitted = result.data?.submitResponse;
@@ -553,6 +596,16 @@ const FormViewer: React.FC<FormViewerProps> = ({
         setSubmissionState('idle');
         setMyResponseOverride(undefined);
         await refetch();
+        return;
+      }
+
+      const botError = isBotChallengeError(err) ? err : botErrorFromGraphQL(err);
+      if (botError) {
+        // The owner may have switched protection on after this page loaded.
+        if (botError.kind === 'required' && !botProtected) void refetch();
+        setSubmissionState('error');
+        setSubmissionMessage(botError.message);
+        isSubmittingRef.current = false;
         return;
       }
 
@@ -877,6 +930,13 @@ const FormViewer: React.FC<FormViewerProps> = ({
       )}
 
       {renderResponseNotice()}
+
+      {botProtected && (
+        // Honeypot: invisible to people, tempting to form-filling bots.
+        <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+          <input ref={trapRef} type="text" name="contact_pref" tabIndex={-1} autoComplete="off" defaultValue="" />
+        </div>
+      )}
 
       {showDraftUi && (
         <DraftNotice

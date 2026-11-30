@@ -6,7 +6,14 @@ import SubmissionLimitsSettings from './SubmissionLimitsSettings';
 import ResponseCopySettings from './ResponseCopySettings';
 import AccessControlSettings from './AccessControlSettings';
 import QuizSettings from './QuizSettings';
-import { isSaveProgressEnabled, requiresRespondentIdentity, type QuizSettings as QuizSettingsType } from '@dculus/types';
+import BotProtectionSettings from './BotProtectionSettings';
+import {
+  isBotProtectionEnabled,
+  isSaveProgressEnabled,
+  requiresRespondentIdentity,
+  type BotProtectionSettings as BotProtectionSettingsType,
+  type QuizSettings as QuizSettingsType,
+} from '@dculus/types';
 import type { RespondentOptions } from '../../hooks/useFormSettings';
 
 interface FormSettingsContainerProps {
@@ -27,6 +34,8 @@ interface FormSettingsContainerProps {
   onUpdateRespondentOptions: (patch: RespondentOptions) => void;
   onUpdateQuizSettings: (quiz: QuizSettingsType) => void;
   onSaveQuizSettings: () => void;
+  onUpdateBotProtection: (botProtection: BotProtectionSettingsType) => void;
+  onSaveBotProtection: () => void;
 }
 
 const FormSettingsContainer: React.FC<FormSettingsContainerProps> = ({
@@ -36,6 +45,7 @@ const FormSettingsContainer: React.FC<FormSettingsContainerProps> = ({
   onUpdateResponseCopySetting, onSaveResponseCopySettings,
   onUpdateAccessControl, onSaveAccessControlSettings, onUpdateCollectRespondentEmail, onUpdateRespondentOptions,
   onUpdateQuizSettings, onSaveQuizSettings,
+  onUpdateBotProtection, onSaveBotProtection,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedSection = searchParams.get('section') || 'general';
@@ -91,6 +101,14 @@ const FormSettingsContainer: React.FC<FormSettingsContainerProps> = ({
             onUpdate={onUpdateQuizSettings}
             onSave={onSaveQuizSettings}
             requiresIdentity={requiresRespondentIdentity(settings.accessControl, settings.collectRespondentEmail)}
+          />
+        );
+      case 'security':
+        return (
+          <BotProtectionSettings
+            enabled={isBotProtectionEnabled(settings)} isSaving={isSaving}
+            onUpdate={(enabled) => onUpdateBotProtection({ enabled })}
+            onSave={onSaveBotProtection}
           />
         );
       default:
