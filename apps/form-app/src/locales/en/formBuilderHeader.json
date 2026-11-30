@@ -97,7 +97,12 @@
       "brand": {
         "label": "Brand & style applied",
         "hint": "Your form uses the default look. Pick a theme to match your brand."
+      },
+      "botProtection": {
+        "label": "Bot protection on",
+        "hint": "This form is public and has no spam protection. Turn it on to block bots; respondents rarely see a challenge."
       }
-    }
+    },
+    "securityNow": "Turn on"
   }
 }

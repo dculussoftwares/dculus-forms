@@ -71,6 +71,8 @@ interface FormBuilderHeaderProps {
     onSettingsOpenChange?: (open: boolean) => void;
     /** Opens the Design drawer on Brand & style (switching to the Content tab if needed). */
     onOpenBrand?: () => void;
+    /** Whether bot protection is on; `undefined` (unknown) hides the publish reminder. */
+    botProtectionEnabled?: boolean;
 }
 
 export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
@@ -91,6 +93,7 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
     isSettingsOpen = false,
     onSettingsOpenChange,
     onOpenBrand,
+    botProtectionEnabled,
 }) => {
     const { t } = useTranslation('formBuilderHeader');
     const [formTitle, setFormTitle] = useState(initialFormTitle || t('defaultTitle'));
@@ -102,7 +105,7 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
     const [showPreflight, setShowPreflight] = useState(false);
     const permissions = useFormPermissions();
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     // Dev-only JSON debug view (#234) — replaces the JSON tab that used to live
     // in the right panel. Hidden in production builds unless `?debug=1` is set,
     // mirroring the `?settings=1` deep-link convention used by the Settings dialog below.
@@ -410,6 +413,17 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
                 loading={updateLoading}
                 onConfirm={handleConfirmPublish}
                 onStyle={() => onOpenBrand?.()}
+                botProtectionEnabled={botProtectionEnabled}
+                onSecurity={
+                    onSettingsOpenChange && permissions.canEdit
+                        ? () => {
+                            const next = new URLSearchParams(searchParams);
+                            next.set('section', 'security');
+                            setSearchParams(next);
+                            onSettingsOpenChange(true);
+                        }
+                        : undefined
+                }
             />
 
             {/* Share Modal */}

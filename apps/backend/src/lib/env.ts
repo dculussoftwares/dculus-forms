@@ -160,3 +160,18 @@ export const googleConfig: GoogleConfig = {
   clientId: optionalEnv('GOOGLE_CLIENT_ID'),
   clientSecret: optionalEnv('GOOGLE_CLIENT_SECRET'),
 };
+
+/**
+ * Cloudflare Turnstile bot protection. Read lazily so the secret can be rotated
+ * without a code change and tests can set it per case. When the Turnstile secret
+ * is unset, verification is skipped (and the viewer has no site key either).
+ */
+export const botProtectionConfig = {
+  get turnstileSecretKey(): string | undefined {
+    return optionalEnv('TURNSTILE_SECRET_KEY') || undefined;
+  },
+  /** HMAC key for bot-check passes; falls back to a key derived from the auth secret. */
+  get passSecret(): string {
+    return optionalEnv('BOT_PASS_SECRET') || authConfig.secret;
+  },
+};

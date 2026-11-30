@@ -54,7 +54,8 @@
       "responseCopy": "Send a Copy",
       "emailNotifications": "Email & Notifications",
       "accessControl": "Access Control",
-      "quiz": "Quiz"
+      "quiz": "Quiz",
+      "security": "Security"
     }
   }
 }

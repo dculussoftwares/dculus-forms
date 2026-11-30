@@ -9,6 +9,7 @@ import { auth } from '../../lib/better-auth.js';
 import { fromNodeHeaders } from 'better-auth/node';
 import * as formSharing from '../../graphql/resolvers/formSharing.js';
 import { countAllResponses } from '../../services/responseService.js';
+import { issueBotPass } from '../../lib/botPass.js';
 
 // Mock dependencies
 vi.mock('../../services/fileUploadService.js');
@@ -658,6 +659,42 @@ describe('Upload Routes', () => {
         const res = await upload();
         expect(res.status).toBe(403);
         expect(res.body.code).toBe('MAX_RESPONSES_REACHED');
+      });
+
+      describe('bot protection', () => {
+        const protectedForm = () => publishedForm({ botProtection: { enabled: true } });
+
+        it('returns 403 BOT_CHECK_REQUIRED without a pass', async () => {
+          vi.mocked(prisma.form.findUnique).mockResolvedValue(protectedForm());
+          const res = await upload();
+          expect(res.status).toBe(403);
+          expect(res.body.code).toBe('BOT_CHECK_REQUIRED');
+          expect(uploadFile).not.toHaveBeenCalled();
+        });
+
+        it('rejects a pass issued for another form', async () => {
+          vi.mocked(prisma.form.findUnique).mockResolvedValue(protectedForm());
+          const { pass } = issueBotPass('other-form');
+          const res = await request(app)
+            .post(`/api/upload/upload?type=FormResponse&formId=f1&botPass=${encodeURIComponent(pass)}`)
+            .attach('file', Buffer.from('doc'), 'doc.pdf');
+          expect(res.status).toBe(403);
+          expect(res.body.code).toBe('BOT_CHECK_REQUIRED');
+        });
+
+        it('accepts a valid pass from the query string', async () => {
+          vi.mocked(prisma.form.findUnique).mockResolvedValue(protectedForm());
+          const { pass } = issueBotPass('f1');
+          const res = await request(app)
+            .post(`/api/upload/upload?type=FormResponse&formId=f1&botPass=${encodeURIComponent(pass)}`)
+            .attach('file', Buffer.from('doc'), 'doc.pdf');
+          expect(res.status).toBe(200);
+        });
+
+        it('does not ask for a pass when protection is off', async () => {
+          vi.mocked(prisma.form.findUnique).mockResolvedValue(publishedForm({ botProtection: { enabled: false } }));
+          expect((await upload()).status).toBe(200);
+        });
       });
 
       it('accepts the upload when every gate passes', async () => {

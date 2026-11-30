@@ -29,3 +29,11 @@ export function getOpenPanelClientId(): string {
 export function getOpenPanelApiUrl(): string {
   return getRuntimeConfig('VITE_OPENPANEL_API_URL', import.meta.env.VITE_OPENPANEL_API_URL) || '/_e';
 }
+
+/**
+ * Cloudflare Turnstile site key (public). Empty disables the widget; the
+ * backend then decides whether a protected form can still be submitted.
+ */
+export function getTurnstileSiteKey(): string {
+  return getRuntimeConfig('VITE_TURNSTILE_SITE_KEY', import.meta.env.VITE_TURNSTILE_SITE_KEY) || '';
+}

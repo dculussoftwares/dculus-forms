@@ -1,0 +1,14 @@
+{
+  "title": "Security",
+  "description": "Keep bots and spam out of this form",
+  "toggle": {
+    "title": "Bot protection",
+    "description": "Respondents pass an invisible Cloudflare Turnstile check before submitting or uploading files. Most people never see a challenge. Spam bots are blocked, and a person is only asked to tick a box when the check is unsure."
+  },
+  "note": "Applies to the public form link and embeds. Form editors testing in preview are never challenged. If Cloudflare is unreachable, submissions are still accepted so real respondents are never locked out.",
+  "save": "Save",
+  "saving": "Saving...",
+  "toasts": {
+    "saved": "Security settings saved successfully"
+  }
+}

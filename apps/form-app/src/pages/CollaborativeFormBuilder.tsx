@@ -24,7 +24,7 @@ import {
   FieldTypeDisplay,
   type FieldTypeConfig,
 } from '../components/form-builder/FieldTypesPanel';
-import { FormField, countQuestionFields } from '@dculus/types';
+import { FormField, countQuestionFields, isBotProtectionEnabled } from '@dculus/types';
 import { FormBuilderHeader, CompactFieldCard } from '@/components/form-builder';
 import { LoadingState } from '../components/form-builder/LoadingState';
 import { ErrorState } from '../components/form-builder/ErrorState';
@@ -712,6 +712,7 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
               updateLoading={updateLoading}
               isSettingsOpen={isSettingsOpen}
               onOpenBrand={handleOpenBrand}
+              botProtectionEnabled={formData?.form ? isBotProtectionEnabled(formData.form.settings) : undefined}
               onSettingsOpenChange={(open) => (open ? setIsSettingsOpen(true) : handleCloseSettings())}
               centerContent={
                 <TabNavigation

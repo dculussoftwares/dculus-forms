@@ -16,11 +16,12 @@ import { auth } from '../lib/better-auth.js';
 import { fromNodeHeaders } from 'better-auth/node';
 import { resolveFreshUser } from '../middleware/better-auth-middleware.js';
 import { checkFormAccess, PermissionLevel } from '../graphql/resolvers/formSharing.js';
-import type { FormSettings } from '@dculus/types';
+import { isBotProtectionEnabled, type FormSettings } from '@dculus/types';
 import { GraphQLError } from '#graphql-errors';
 import { resolveAccessStatus } from '../lib/accessControlEnforcement.js';
 import { enforceTimeWindow } from '../lib/timeWindowEnforcement.js';
 import { countAllResponses } from '../services/responseService.js';
+import { verifyBotPass } from '../lib/botPass.js';
 
 // Allowed upload type values — prevents arbitrary path injection via type param
 const ALLOWED_UPLOAD_TYPES = new Set([
@@ -71,6 +72,7 @@ interface UploadParams {
   type?: string;
   formId?: string;
   organizationId?: string;
+  botPass?: string;
 }
 
 interface UploadRejection {
@@ -118,8 +120,13 @@ function maxBytesFor(type: string | undefined, callerUser: CallerUser): number {
 async function checkRespondentGate(
   formId: string,
   settings: FormSettings | null,
-  callerUser: CallerUser
+  callerUser: CallerUser,
+  botPass: string | undefined
 ): Promise<UploadRejection | null> {
+  if (isBotProtectionEnabled(settings) && !verifyBotPass(botPass, formId).valid) {
+    return reject(403, { error: 'Bot check required', code: 'BOT_CHECK_REQUIRED' });
+  }
+
   const status = resolveAccessStatus(settings?.accessControl, settings?.collectRespondentEmail, {
     user: callerUser,
     session: null,
@@ -154,7 +161,7 @@ async function checkRespondentGate(
  * form-app sends cookies (credentials: 'include'); the public form viewer sends none.
  */
 async function authorizeUpload(
-  { type, formId, organizationId }: UploadParams,
+  { type, formId, organizationId, botPass }: UploadParams,
   callerUser: CallerUser
 ): Promise<UploadRejection | null> {
     if (type === 'FormTemplate') {
@@ -265,7 +272,7 @@ async function authorizeUpload(
       }
 
       if (!isAuthorisedEditor) {
-        return checkRespondentGate(form.id, form.settings as FormSettings | null, callerUser);
+        return checkRespondentGate(form.id, form.settings as FormSettings | null, callerUser, botPass);
       }
     }
 
@@ -329,6 +336,7 @@ const preflight: RequestHandler = async (req, res, next) => {
         type: queryType,
         formId: asString(req.query.formId),
         organizationId: asString(req.query.organizationId),
+        botPass: asString(req.query.botPass),
       };
       const rejection = await authorizeUpload(params, callerUser);
       if (rejection) return res.status(rejection.status).json(rejection.body);
@@ -386,6 +394,7 @@ router.post('/upload', preflight, receiveFile, async (req, res) => {
       type: asString(req.body?.type),
       formId: asString(req.body?.formId),
       organizationId: asString(req.body?.organizationId),
+      botPass: asString(req.body?.botPass),
     };
     const { type, formId } = params;
 

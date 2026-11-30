@@ -20,10 +20,13 @@ interface PublishPreflightDialogProps {
   loading: boolean;
   onConfirm: () => void;
   onStyle: () => void;
+  /** Whether the form is protected against bots; `undefined` skips the check. */
+  botProtectionEnabled?: boolean;
+  onSecurity?: () => void;
 }
 
 interface Check {
-  id: 'title' | 'questions' | 'thankYou' | 'brand';
+  id: 'title' | 'questions' | 'thankYou' | 'brand' | 'botProtection';
   ok: boolean;
 }
 
@@ -35,6 +38,8 @@ export const PublishPreflightDialog: React.FC<PublishPreflightDialogProps> = ({
   loading,
   onConfirm,
   onStyle,
+  botProtectionEnabled,
+  onSecurity,
 }) => {
   const { t } = useTranslation('formBuilderHeader');
   const pages = useFormBuilderStore((s) => s.pages);
@@ -50,6 +55,9 @@ export const PublishPreflightDialog: React.FC<PublishPreflightDialogProps> = ({
       ok: Boolean(layout?.thankYouContent) && layout?.thankYouContent !== DEFAULT_THANK_YOU_CONTENT,
     },
     { id: 'brand', ok: Boolean(tokens && Object.keys(tokens).some((k) => k !== 'version')) },
+    ...(botProtectionEnabled === undefined
+      ? []
+      : [{ id: 'botProtection' as const, ok: botProtectionEnabled }]),
   ];
   const hasWarnings = checks.some((c) => !c.ok);
 
@@ -94,6 +102,20 @@ export const PublishPreflightDialog: React.FC<PublishPreflightDialogProps> = ({
                   data-testid="preflight-style-button"
                 >
                   {t('preflight.styleNow')}
+                </Button>
+              )}
+              {check.id === 'botProtection' && !check.ok && onSecurity && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs shrink-0"
+                  onClick={() => {
+                    onOpenChange(false);
+                    onSecurity();
+                  }}
+                  data-testid="preflight-security-button"
+                >
+                  {t('preflight.securityNow')}
                 </Button>
               )}
             </li>
