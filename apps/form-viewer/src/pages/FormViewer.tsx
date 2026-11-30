@@ -176,6 +176,10 @@ async function uploadPendingFiles(
   return processed;
 }
 
+function hasPendingFiles(responses: Record<string, unknown>): boolean {
+  return Object.values(responses).some((value) => Array.isArray(value) && value.some((item) => item instanceof File));
+}
+
 function withSubmissionTimeout<T>(request: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -440,9 +444,11 @@ const FormViewer: React.FC<FormViewerProps> = ({
         }
       };
 
-      const processedResponses = await withBotPass((botPass) =>
-        uploadPendingFiles(responses, formId, botPass)
-      );
+      // Editing an existing response needs no bot pass unless a new file is uploaded.
+      const processedResponses =
+        view === 'edit' && !hasPendingFiles(responses)
+          ? responses
+          : await withBotPass((botPass) => uploadPendingFiles(responses, formId, botPass));
 
       if (view === 'edit') {
         const result = await withSubmissionTimeout(
