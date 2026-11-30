@@ -1,6 +1,6 @@
 import { createGraphQLError } from '#graphql-errors';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
-import { FieldType } from '@dculus/types';
+import { FieldType, resolveLabelForDisplay } from '@dculus/types';
 import {
   getFieldAnalytics,
   getAllFieldsAnalytics,
@@ -35,7 +35,7 @@ const getFieldInfo = (
       if (field) {
         return {
           type: field.type as FieldType,
-          label: field.label || `Field ${fieldId}`,
+          label: resolveLabelForDisplay(field.label, formSchema) || `Field ${fieldId}`,
           ...(field.type === FieldType.FILE_UPLOAD_FIELD && {
             fileUploadConfig: {
               maxFileSizeMb: field.maxFileSizeMb,

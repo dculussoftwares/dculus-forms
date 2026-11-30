@@ -554,6 +554,29 @@ describe('Unified Export Service', () => {
       const header = result.buffer.toString('utf-8').split('\n')[0];
       expect(fieldHeaders(header.split(','))).toEqual(['Name', 'City']);
     });
+
+    it('names a question that quotes another answer by the quoted label, never its id', async () => {
+      const recallSchema: FormSchema = {
+        ...mockFormSchema,
+        pages: [
+          {
+            id: 'page-1',
+            title: 'Page 1',
+            order: 0,
+            fields: [textField('name', 'Name'), textField('thanks', 'Thanks {{name}}! Which session?')],
+          },
+        ],
+      };
+      await generateExportFile({
+        formTitle: 'Recall',
+        responses: [{ id: 'r1', data: { name: 'Ann', thanks: 'AM' }, submittedAt: 1704067200000, metadata: {} }] as any,
+        formSchema: recallSchema,
+        format: 'excel',
+      });
+
+      const headers: string[] = getLastWorkbook().worksheets[0].addRow.mock.calls[0][0];
+      expect(fieldHeaders(headers)).toEqual(['Name', 'Thanks [Name]! Which session?']);
+    });
   });
 
   describe('generateExcelFilename', () => {

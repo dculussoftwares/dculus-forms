@@ -6,6 +6,7 @@ import {
   evaluateConditions,
   isLayoutField,
   normalizeRatingConfig,
+  stripRecallTokens,
   type FormField,
   type FormPage,
   type FormResponsesByPage,
@@ -56,7 +57,8 @@ const isEmptyValue = (value: unknown): boolean =>
   (Array.isArray(value) && value.length === 0);
 
 const fail = (field: AnswerField, reason: string): never => {
-  const label = typeof field.label === 'string' && field.label ? field.label : 'a field';
+  // A label quoting another answer ({{fieldId}}) is named without the quote
+  const label = typeof field.label === 'string' && field.label ? stripRecallTokens(field.label) || 'a field' : 'a field';
   throw createGraphQLError(`Invalid answer for "${label}": ${reason}`, GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
 };
 

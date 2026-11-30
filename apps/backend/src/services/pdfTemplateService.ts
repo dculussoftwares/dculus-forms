@@ -20,7 +20,7 @@ import {
   barcodes,
 } from '@pdfme/schemas';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
-import { FieldType, isLayoutField, normalizeRatingConfig } from '@dculus/types';
+import { FieldType, isLayoutField, normalizeRatingConfig, resolveLabelForDisplay } from '@dculus/types';
 import { substitutePlaceholdersPlainText, createFieldLabelsMap } from '@dculus/utils';
 import { downloadFileBuffer } from './fileUploadService.js';
 import { pdfTemplateRepository, createPdfTemplateRepository } from '../repositories/index.js';
@@ -398,7 +398,7 @@ export function buildAiFieldEntries(
       entries.push({
         id: field.id,
         type: String(field.type).replace(/_field$/, '').replace(/_/g, ' '),
-        label: String(field.label ?? '').slice(0, 200),
+        label: resolveLabelForDisplay(String(field.label ?? ''), deserializedSchema).slice(0, 200),
         ...(options?.length ? { options } : {}),
       });
     }

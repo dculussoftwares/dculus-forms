@@ -3,6 +3,7 @@
  * gallery card shows: the respondent-facing headline, the first questions, counts.
  * Pure — no I/O — so it is unit-tested directly.
  */
+import { stripRecallTokens } from '@dculus/types';
 
 export type MockFieldKind = 'text' | 'long' | 'choice' | 'multi' | 'select' | 'file' | 'date' | 'phone' | 'rating';
 
@@ -64,7 +65,8 @@ const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>'
 /** One pass over the text, so "&amp;lt;" stays "&lt;" (no double unescaping). */
 const decode = (s: string): string => s.replace(/&(nbsp|amp|lt|gt|quot|apos|#39);/g, (_m, name: string) => ENTITIES[name]);
 
-const stripTags = (html: string): string => decode(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+const stripTags = (html: string): string =>
+  stripRecallTokens(decode(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim());
 
 /** First heading and first paragraph of the intro rich text. */
 export const introFromHtml = (html: unknown): { headline?: string; intro?: string } => {
@@ -88,11 +90,13 @@ export const describeSchema = (schema: any): SchemaSummary => {
     for (const f of Array.isArray(page?.fields) ? page.fields : []) {
       if (!f || f.deleted) continue;
       const kind = KIND[f.type];
-      if (!kind || typeof f.label !== 'string' || !f.label.trim()) continue;
+      // Nobody has answered anything on a share image, so a quoted answer ({{fieldId}}) is left out
+      const label = typeof f.label === 'string' ? stripRecallTokens(f.label).trim() : '';
+      if (!kind || !label) continue;
       seconds += SECONDS[kind];
       fields.push({
         kind,
-        label: f.label.trim(),
+        label,
         options: Array.isArray(f.options) ? f.options.filter((o: unknown) => typeof o === 'string' && o.trim()) : [],
         required: Boolean(f.validation?.required),
         gridId: typeof f.gridId === 'string' ? f.gridId : undefined,
