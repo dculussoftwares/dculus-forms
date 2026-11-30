@@ -191,6 +191,7 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
     checkbox_field: { options: ['a', 'b'], validation: validation('checkbox_field') },
     file_upload_field: { validation: validation('file_upload_field') },
     phone_number_field: { validation: validation('phone_number_field') },
+    hidden_field: { paramName: 'utm_source', defaultValue: 'direct', validation: validation('hidden_field') },
     rich_text_field: { content: '<p>x</p>' },
   };
 
@@ -216,5 +217,22 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
     if (node.kind !== 'grid') throw new Error('expected a grid node');
     expect(node.columns.map((c) => c.widthPercent)).toEqual([40, 60]);
     expect(node.columns.flatMap((c) => c.fields.map((f) => f.type)).sort()).toEqual(Object.keys(children).sort());
+  });
+
+  it("keeps a hidden field's URL parameter and default value", async () => {
+    await seed(
+      schemaOf([
+        { id: 'h', type: 'hidden_field', label: 'Source', paramName: 'utm_source', defaultValue: 'direct', validation: validation('hidden_field') },
+      ])
+    );
+
+    const field = deserializeFormSchema(await getFormSchemaFromHocuspocus('form-grid')).pages[0].fields[0] as unknown as {
+      type: string;
+      paramName?: string;
+      defaultValue: string;
+    };
+    expect(field.type).toBe('hidden_field');
+    expect(field.paramName).toBe('utm_source');
+    expect(field.defaultValue).toBe('direct');
   });
 });

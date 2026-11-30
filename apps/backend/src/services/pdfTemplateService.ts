@@ -352,6 +352,11 @@ export function buildSampleResponseData(deserializedSchema: any): Record<string,
         case FieldType.PHONE_NUMBER_FIELD:
           data[field.id] = '+14155552671';
           break;
+        case FieldType.HIDDEN_FIELD:
+          // The field's own fallback reads more like real data than a generic sample
+          data[field.id] =
+            typeof field.defaultValue === 'string' && field.defaultValue ? field.defaultValue : 'Sample answer';
+          break;
         case FieldType.RATING_FIELD:
           // Within the field's own range; a 3-star field can't sample 4
           data[field.id] = Math.min(4, normalizeRatingConfig(field).maxValue);

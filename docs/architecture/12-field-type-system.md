@@ -39,8 +39,9 @@ hand a class instance to something that persists. Cross the boundary through
   │   │                             (minSelections, maxSelections)
   │   ├── FileUploadField         + allowedMimeTypes, maxFileSizeMb, maxFiles
   │   ├── PhoneNumberField        + defaultCountry
-  │   └── RatingField             + ratingStyle, minValue, maxValue,
-  │                                 lowLabel, highLabel
+  │   ├── RatingField             + ratingStyle, minValue, maxValue,
+  │   │                             lowLabel, highLabel
+  │   └── HiddenField             + paramName (never shown, never required)
   │
   └── NonFillableFormField
       ├── RichTextFormField       content
@@ -53,7 +54,7 @@ hand a class instance to something that persists. Cross the boundary through
   └── CheckboxFieldValidation     + minSelections, maxSelections
 ```
 
-Thirteen concrete field types. `FieldType` also carries entries for the abstract
+Fourteen concrete field types. `FieldType` also carries entries for the abstract
 bases and the validation classes, which are not usable field types — the enum is
 broader than the set of things you can put on a form.
 
@@ -150,6 +151,29 @@ Y.js is the one people forget. The collaborative document holds nested maps of
 primitives — Y.js has no idea your classes exist, and a class instance written
 into a `Y.Map` does not survive as one.
 
+### Hidden fields and URL prefill
+
+`HiddenField` is answerable but never rendered. The viewer reads its value
+from the form link before the renderer mounts (`readPrefillAnswers` in
+`packages/types/src/prefill.ts`, applied by `apps/form-viewer/src/lib/prefill.ts`):
+
+- **Key.** A hidden field listens to `?<paramName>=` (or `?<field id>=` when no
+  name is set). Every other prefillable field listens to `?<field id>=`. A
+  checkbox takes repeated keys or a comma-separated list.
+- **Same checks as a draft.** Link values pass through `buildPageResponses`, so
+  a value that no longer fits the field is dropped.
+- **Precedence.** A saved draft beats link values for visible fields. A hidden
+  value the link names beats the draft.
+- **Never blocks submission.** It is never required. Server validation only
+  checks it is a string of at most `HIDDEN_FIELD_MAX_LENGTH` characters.
+- **Never shown to the respondent.** It is left out of "My response" and the
+  respondent's email copy.
+- **Page skip.** A page holding nothing else the respondent can see is stepped
+  over. It stays in the form for conditional logic, so its values are kept and
+  submitted.
+- **Reserved names.** The embed frame's own query keys (`mode`, `bg`, `h`, `i`,
+  `origin`, `close`, `preview`) can't be used as parameter names.
+
 ## Invariants & design decisions
 
 - **Classes in memory, JSON at rest.** Every crossing goes through the
@@ -224,7 +248,7 @@ None. No env vars, no flags — a pure library.
   are in the enum but aren't usable field types. Don't iterate the enum to build a
   field-type picker.
 - **`CLAUDE.md`'s hierarchy is out of date.** It predates `PhoneNumberField`,
-  `RatingField` and `GridField` and lists ten types; there are thirteen.
+  `RatingField`, `GridField` and `HiddenField` and lists ten types; there are fourteen.
 - **Y.js stores plain data, not instances.** A class written into a `Y.Map` comes
   back as a plain object. This is the boundary people cross accidentally.
 - **`__type` and `type` can disagree** on hand-edited or partially-migrated data.

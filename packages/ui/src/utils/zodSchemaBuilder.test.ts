@@ -10,6 +10,7 @@ import {
   SelectField,
   CheckboxField,
   FileUploadField,
+  HiddenField,
   TextFieldValidation,
   CheckboxFieldValidation,
   FillableFormFieldValidation,
@@ -227,5 +228,23 @@ describe('rating field validation', () => {
 
   it('starts empty', () => {
     expect(createPageDefaultValues(stars(false))).toEqual({ r: '' });
+  });
+});
+
+describe('hidden field validation', () => {
+  const page = (field: HiddenField): FormPage => ({ id: 'p', title: 'P', order: 0, fields: [field] });
+  const source = (defaultValue = '') =>
+    page(new HiddenField('h', 'Source', defaultValue, '', '', '', new FillableFormFieldValidation(true), 'utm_source'));
+  const ok = (p: FormPage, value: unknown) => validatePageData(p, { h: value }).isValid;
+
+  it('never blocks the page, even when blank or stored as required', () => {
+    expect(ok(source(), '')).toBe(true);
+    expect(ok(source(), undefined)).toBe(true);
+    expect(ok(source(), 'newsletter')).toBe(true);
+  });
+
+  it('starts from the default value', () => {
+    expect(createPageDefaultValues(source('direct'))).toEqual({ h: 'direct' });
+    expect(createPageDefaultValues(source())).toEqual({ h: '' });
   });
 });

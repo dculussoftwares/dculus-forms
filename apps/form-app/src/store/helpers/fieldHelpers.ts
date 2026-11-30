@@ -21,6 +21,7 @@ import {
   FileUploadField,
   PhoneNumberField,
   RatingField,
+  HiddenField,
   FillableFormFieldValidation,
   TextFieldValidation,
   CheckboxFieldValidation,
@@ -51,6 +52,7 @@ export const FIELD_CONFIGS: Partial<
   [FieldType.FILE_UPLOAD_FIELD]: { label: 'File Upload' },
   [FieldType.PHONE_NUMBER_FIELD]: { label: 'Phone Number' },
   [FieldType.RATING_FIELD]: { label: 'Rating' },
+  [FieldType.HIDDEN_FIELD]: { label: 'Hidden Field' },
   // NOTE: RICH_TEXT_FIELD omitted intentionally - it's non-fillable and shouldn't have a label
 };
 
@@ -351,6 +353,18 @@ const createFormFieldInstance = (
         fieldData.defaultCountry
       );
     }
+    case FieldType.HIDDEN_FIELD:
+      // Never required: the constructor pins validation.required to false
+      return new HiddenField(
+        fieldId,
+        label,
+        defaultValue,
+        prefix,
+        hint,
+        placeholder,
+        new FillableFormFieldValidation(false),
+        fieldData.paramName
+      );
     case FieldType.RATING_FIELD: {
       const validation = new FillableFormFieldValidation(
         fieldData.required || false
@@ -617,6 +631,9 @@ export const serializeFieldToYMap = (field: FormField): Y.Map<any> => {
     maxFiles: (fillableField as FileUploadField).maxFiles,
     grading: fillableField.grading,
     defaultCountry: (fillableField as PhoneNumberField).defaultCountry,
+    ...(field.type === FieldType.HIDDEN_FIELD
+      ? { paramName: (fillableField as HiddenField).paramName }
+      : {}),
     ...(field.type === FieldType.RATING_FIELD
       ? {
           ratingStyle: (fillableField as RatingField).ratingStyle,

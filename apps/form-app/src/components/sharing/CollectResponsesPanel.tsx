@@ -25,6 +25,7 @@ import { WhoCanRespondSelect, type AudienceSettings } from './WhoCanRespondSelec
 import { EmbedTab } from './EmbedTab';
 import { QrTab } from './QrTab';
 import { ShareLinkPreview } from './ShareLinkPreview';
+import { PrefillLinkBuilder } from './PrefillLinkBuilder';
 
 export type CollectTab = 'link' | 'qr' | 'embed';
 
@@ -48,6 +49,8 @@ interface CollectResponsesPanelProps {
   pageCount?: number;
   /** Which tab to open on. The header's Embed shortcut lands straight on 'embed'. */
   initialTab?: CollectTab;
+  /** The form schema (GraphQL JSON); powers the prefilled-link builder. */
+  formSchema?: unknown;
 }
 
 /**
@@ -74,6 +77,7 @@ export const CollectResponsesPanel: React.FC<CollectResponsesPanelProps> = ({
   shortUrl,
   pageCount = 1,
   initialTab = 'link',
+  formSchema,
 }) => {
   const { t } = useTranslation('collectResponses');
   const navigate = useNavigate();
@@ -255,6 +259,8 @@ export const CollectResponsesPanel: React.FC<CollectResponsesPanelProps> = ({
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">{t('link.help')}</p>
+
+              {formSchema != null && <PrefillLinkBuilder formUrl={formUrl} formSchema={formSchema} />}
 
               {isPublished && shortUrl && <ShareLinkPreview shortUrl={shortUrl} formTitle={formTitle} />}
 

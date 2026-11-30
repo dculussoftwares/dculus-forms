@@ -121,6 +121,7 @@ describe('deserializeFormField layout pointers', () => {
     checkbox_field: { options: ['a'] },
     file_upload_field: {},
     phone_number_field: {},
+    hidden_field: { paramName: 'ref' },
     rich_text_field: { content: '<p>x</p>' },
   };
 

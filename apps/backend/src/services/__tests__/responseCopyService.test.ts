@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { FieldType, deserializeFormSchema } from '@dculus/types';
-import { sendResponseCopyIfEnabled, buildResponseSummaryRows } from '../responseCopyService.js';
+import { sendResponseCopyIfEnabled, buildResponseSummaryRows, withoutHiddenFieldValues } from '../responseCopyService.js';
 import { sendEmail } from '../emailService.js';
 import { resolveResponsePdfAttachment } from '../pdfTemplateService.js';
 import { checkUsageExceeded } from '../../subscriptions/usageService.js';
@@ -297,6 +297,26 @@ describe('buildResponseSummaryRows', () => {
     expect(rows[0]).toEqual({ label: 'Full Name', answer: 'Bob &lt;script&gt;' });
     expect(rows[1]).toEqual({ label: 'Interests', answer: 'A, B' });
     expect(rows[2]).toEqual({ label: 'Attachment', answer: 'photo.png' });
+  });
+
+  it("never includes a hidden field in the respondent's copy", () => {
+    const withHidden = {
+      pages: [
+        {
+          ...schema.pages[0],
+          fields: [...schema.pages[0].fields, { id: 'f-src', type: FieldType.HIDDEN_FIELD, label: 'Source' }],
+        },
+      ],
+    };
+    const rows = buildResponseSummaryRows(deserializeFormSchema(withHidden), { 'f-src': 'newsletter' });
+    expect(rows.map((r) => r.label)).not.toContain('Source');
+  });
+
+  it('drops hidden-field values from data the respondent receives (summary and PDF)', () => {
+    const withHidden = deserializeFormSchema({
+      pages: [{ ...schema.pages[0], fields: [...schema.pages[0].fields, { id: 'f-src', type: FieldType.HIDDEN_FIELD, label: 'Source' }] }],
+    });
+    expect(withoutHiddenFieldValues(withHidden, { 'f-name': 'Bob', 'f-src': 'newsletter' })).toEqual({ 'f-name': 'Bob' });
   });
 
   it('renders an em-dash placeholder for missing answers', () => {

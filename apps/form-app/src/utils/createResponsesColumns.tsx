@@ -47,6 +47,7 @@ import {
   MoreHorizontal,
   Phone,
   Star,
+  EyeOff,
   Tag,
   Type,
   Upload,
@@ -156,6 +157,7 @@ const fieldIconNode = (fieldType: FieldType) => {
     case FieldType.NUMBER_FIELD:      return <Hash className="h-4 w-4" />;
     case FieldType.PHONE_NUMBER_FIELD: return <Phone className="h-4 w-4" />;
     case FieldType.RATING_FIELD:      return <Star className="h-4 w-4" />;
+    case FieldType.HIDDEN_FIELD:      return <EyeOff className="h-4 w-4" />;
     default:                          return <Type className="h-4 w-4" />;
   }
 };
@@ -221,6 +223,8 @@ const getFieldIcon = (fieldType: FieldType) => {
       return <Phone className="h-4 w-4" />;
     case FieldType.RATING_FIELD:
       return <Star className="h-4 w-4" />;
+    case FieldType.HIDDEN_FIELD:
+      return <EyeOff className="h-4 w-4" />;
     default:
       return <Type className="h-4 w-4" />;
   }

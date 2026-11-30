@@ -25,6 +25,7 @@ const schema = deserializeFormSchema({
         field('tags', FieldType.CHECKBOX_FIELD, 'Tags', { options: ['a', 'b'] }),
         field('cv', FieldType.FILE_UPLOAD_FIELD, 'CV'),
         { id: 'intro', type: FieldType.RICH_TEXT_FIELD, content: '<p>Hi</p>' },
+        field('source', FieldType.HIDDEN_FIELD, 'Source', { paramName: 'utm_source' }),
       ],
     },
     { id: 'p2', title: 'Page 2', order: 1, fields: [field('age', FieldType.NUMBER_FIELD, 'Age')] },
@@ -49,6 +50,11 @@ describe('listAnsweredQuestions', () => {
       { fieldId: 'cv', label: 'CV', answer: 'cv.pdf' },
       { fieldId: 'age', label: 'Age', answer: null },
     ]);
+  });
+
+  it('never shows the respondent a hidden field', () => {
+    const answers = listAnsweredQuestions(schema, { source: 'newsletter' }, labels);
+    expect(answers.map((q) => q.fieldId)).not.toContain('source');
   });
 
   it('treats blanks as unanswered', () => {

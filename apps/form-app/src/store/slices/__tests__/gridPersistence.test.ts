@@ -155,6 +155,7 @@ describe('extractFieldData', () => {
       { type: FieldType.CHECKBOX_FIELD, options: ['a'] },
       { type: FieldType.FILE_UPLOAD_FIELD },
       { type: FieldType.PHONE_NUMBER_FIELD },
+      { type: FieldType.HIDDEN_FIELD, paramName: 'utm_source' },
       { type: FieldType.RICH_TEXT_FIELD, content: '<p>x</p>' },
     ];
     for (const overrides of types) {

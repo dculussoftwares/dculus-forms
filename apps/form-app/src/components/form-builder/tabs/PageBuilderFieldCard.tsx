@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router';
 import { FieldPreview, Button, Badge, Switch, toast } from '@dculus/ui';
-import { FormField, FormPage, FillableFormField, isGradableFieldType, isLayoutField } from '@dculus/types';
+import { FieldType, FormField, FormPage, FillableFormField, isGradableFieldType, isLayoutField } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useConditionReferenceCounts } from '../../../hooks/useConditionReferenceCounts';
@@ -383,7 +383,8 @@ export const FieldCard: React.FC<{
             onDelete={onDelete}
           />
         )}
-        {!isCompact && isFillable && onToggleRequired && (
+        {/* A hidden field is never shown to respondents, so it can't be required of them */}
+        {!isCompact && isFillable && field.type !== FieldType.HIDDEN_FIELD && onToggleRequired && (
           <div
             className="flex-shrink-0 flex items-center gap-1.5 select-none"
             onClick={(e) => e.stopPropagation()}

@@ -33,6 +33,7 @@ import {
   Upload,
   Phone,
   Star,
+  EyeOff,
 } from 'lucide-react';
 
 describe('analyticsRegistry', () => {
@@ -102,6 +103,12 @@ describe('analyticsRegistry', () => {
       component: RatingFieldAnalytics,
       dataKey: 'ratingAnalytics',
       icon: Star,
+    },
+    {
+      fieldType: FieldType.HIDDEN_FIELD,
+      component: TextFieldAnalytics,
+      dataKey: 'textAnalytics',
+      icon: EyeOff,
     },
   ] as const;
 

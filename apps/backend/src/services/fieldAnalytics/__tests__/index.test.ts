@@ -99,6 +99,15 @@ describe('getFieldAnalytics', () => {
     expect(result.fieldType).toBe(FieldType.TEXT_AREA_FIELD);
   });
 
+  it('routes HIDDEN_FIELD to processTextFieldAnalytics and overrides fieldType', async () => {
+    vi.mocked(processTextFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.TEXT_INPUT_FIELD } as any);
+
+    const result = await getFieldAnalytics('form-1', 'f1', FieldType.HIDDEN_FIELD, 'Source');
+
+    expect(processTextFieldAnalytics).toHaveBeenCalled();
+    expect(result.fieldType).toBe(FieldType.HIDDEN_FIELD);
+  });
+
   it('routes NUMBER_FIELD to processNumberFieldAnalytics', async () => {
     vi.mocked(processNumberFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.NUMBER_FIELD } as any);
 

@@ -22,7 +22,10 @@ const formatAnswer = (type: string, value: unknown, labels: { yes: string; no: s
   return typeof value === 'object' ? null : String(value);
 };
 
-/** Every question on the form as it looks now, paired with the respondent's answer. */
+/**
+ * Every question on the form as it looks now, paired with the respondent's answer.
+ * Hidden fields are left out: the respondent never saw them.
+ */
 export function listAnsweredQuestions(
   schema: FormSchema,
   data: Record<string, unknown>,
@@ -30,7 +33,10 @@ export function listAnsweredQuestions(
 ): AnsweredQuestion[] {
   return schema.pages.flatMap((page) =>
     page.fields
-      .filter((field): field is FillableFormField => field instanceof FillableFormField && !field.deleted)
+      .filter(
+        (field): field is FillableFormField =>
+          field instanceof FillableFormField && !field.deleted && field.type !== FieldType.HIDDEN_FIELD
+      )
       .map((field) => ({
         fieldId: field.id,
         label: field.label,

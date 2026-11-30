@@ -117,6 +117,13 @@ export interface PhoneNumberFieldData {
 }
 
 /**
+ * Hidden field configuration: the URL parameter that fills it
+ */
+export interface HiddenFieldData {
+  paramName: string;
+}
+
+/**
  * Rating field configuration (style, range and end labels)
  */
 export interface RatingFieldData {

@@ -1,6 +1,7 @@
 import {
   deserializeFormSchema,
   extractEmailFields,
+  FieldType,
   FillableFormField,
   FileUploadField,
   type FormSchema,
@@ -107,6 +108,8 @@ export async function sendResponseCopyIfEnabled({
     return;
   }
 
+  // The copy goes to the respondent, who never saw the hidden fields
+  const respondentData = withoutHiddenFieldValues(schema, response.data ?? {});
   let attachment: { filename: string; content: Buffer; contentType: string } | undefined;
 
   if (settings.pdfTemplateId) {
@@ -115,7 +118,7 @@ export async function sendResponseCopyIfEnabled({
       formId: form.id,
       responseId: response.id,
       deserializedSchema: schema,
-      responseData: response.data,
+      responseData: respondentData,
     });
 
     if (pdfAttachment) {
@@ -130,7 +133,7 @@ export async function sendResponseCopyIfEnabled({
     }
   }
 
-  const qaRows = attachment ? [] : buildResponseSummaryRows(schema, response.data);
+  const qaRows = attachment ? [] : buildResponseSummaryRows(schema, respondentData);
   const subject = settings.subject?.trim() || `Your response to ${form.title}`;
 
   const html = generateResponseCopyEmailHtml({
@@ -169,7 +172,22 @@ function formatAnswerValue(field: FillableFormField, value: any): string {
   return escapeHtml(String(value));
 }
 
-/** Walks the schema in page/field order, pairing each fillable field with its formatted answer. */
+/** The answers without hidden-field values, for anything the respondent receives. */
+export function withoutHiddenFieldValues(
+  schema: FormSchema,
+  data: Record<string, unknown>
+): Record<string, unknown> {
+  const hiddenIds = new Set(
+    schema.pages.flatMap((page) => page.fields.filter((f) => f.type === FieldType.HIDDEN_FIELD).map((f) => f.id))
+  );
+  if (hiddenIds.size === 0) return data;
+  return Object.fromEntries(Object.entries(data).filter(([fieldId]) => !hiddenIds.has(fieldId)));
+}
+
+/**
+ * Walks the schema in page/field order, pairing each fillable field with its formatted answer.
+ * Hidden fields are left out: this copy goes to the respondent, who never saw them.
+ */
 export function buildResponseSummaryRows(
   schema: FormSchema,
   data: Record<string, any>
@@ -178,7 +196,7 @@ export function buildResponseSummaryRows(
 
   for (const page of schema.pages) {
     for (const field of page.fields) {
-      if (!(field instanceof FillableFormField)) continue;
+      if (!(field instanceof FillableFormField) || field.type === FieldType.HIDDEN_FIELD) continue;
       rows.push({
         label: escapeHtml(field.label || 'Untitled question'),
         answer: formatAnswerValue(field, data?.[field.id]),

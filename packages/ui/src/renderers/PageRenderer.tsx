@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { FormPage, evaluateConditions, stripHiddenResponses } from '@dculus/types';
+import { FieldType, FormPage, evaluateConditions, isLayoutField, stripHiddenResponses } from '@dculus/types';
 import { RendererMode, cn } from '@dculus/utils';
 import { SinglePageForm, LayoutStyles } from './SinglePageForm';
 import { useFormResponseStore } from '../stores/useFormResponseStore';
@@ -42,6 +42,22 @@ const PROGRESS_CLASS = 'h-full bg-primary transition-all duration-500 ease-out r
 const themedProgressClass = (theme: ResolvedFormTheme) =>
   theme.hasPrimary ? cn(PROGRESS_CLASS, 'bg-[var(--df-primary)]') : PROGRESS_CLASS;
 
+/**
+ * A page holding hidden fields but nothing the respondent can see (every other
+ * field is hidden by logic, or there is none). It stays in the form, so its
+ * hidden values are kept and submitted, but navigation steps over it rather
+ * than showing a blank page. Pages without hidden fields are never affected.
+ */
+const showsNothingButHiddenFields = (page: FormPage, hiddenFieldIds: ReadonlySet<string>): boolean => {
+  let hasHiddenField = false;
+  for (const field of page.fields ?? []) {
+    if (field.deleted || isLayoutField(field)) continue;
+    if (field.type === FieldType.HIDDEN_FIELD) hasHiddenField = true;
+    else if (!hiddenFieldIds.has(field.id)) return false;
+  }
+  return hasHiddenField;
+};
+
 export const PageRenderer: React.FC<PageRendererProps> = ({
   pages,
   className = '',
@@ -66,6 +82,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     responseCopySettings,
     onResponseCopyConsentChange,
     onPageChange,
+    hiddenFieldIds,
     hiddenPageIds,
     formSchema,
   } = useFormResponseContext();
@@ -73,13 +90,12 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
   // Conditional logic: navigation, progress, and submit-vs-OK all operate on
   // the visible pages only (strategy doc §7). Computed before currentPageIndex's
   // initial state so an initialPageId can be resolved against the right list.
-  const visiblePages = useMemo(
-    () =>
-      hiddenPageIds.size > 0
-        ? pages.filter((page) => !hiddenPageIds.has(page.id))
-        : pages,
-    [pages, hiddenPageIds]
-  );
+  const visiblePages = useMemo(() => {
+    const shown = pages.filter(
+      (page) => !hiddenPageIds.has(page.id) && !showsNothingButHiddenFields(page, hiddenFieldIds)
+    );
+    return shown.length === pages.length ? pages : shown;
+  }, [pages, hiddenPageIds, hiddenFieldIds]);
 
   const [currentPageIndex, setCurrentPageIndex] = useState(() => {
     if (!initialPageId) return 0;

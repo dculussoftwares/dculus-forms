@@ -90,6 +90,7 @@ const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
     case FieldType.TEXT_INPUT_FIELD:
     case FieldType.TEXT_AREA_FIELD:
     case FieldType.PHONE_NUMBER_FIELD:
+    case FieldType.HIDDEN_FIELD:
       if ('averageLength' in analytics) {
         base.textAnalytics = {
           averageLength: analytics.averageLength,
@@ -314,6 +315,7 @@ export const fieldAnalyticsResolvers = {
         FieldType.DATE_FIELD,
         FieldType.EMAIL_FIELD,
         FieldType.PHONE_NUMBER_FIELD,
+        FieldType.HIDDEN_FIELD,
         FieldType.FILE_UPLOAD_FIELD,
       ];
 

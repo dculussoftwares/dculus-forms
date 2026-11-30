@@ -363,6 +363,7 @@ const evaluateTerm = (
     case FieldType.TEXT_INPUT_FIELD:
     case FieldType.TEXT_AREA_FIELD:
     case FieldType.EMAIL_FIELD:
+    case FieldType.HIDDEN_FIELD:
       return evaluateTextTerm(term.operator, term.value, raw);
     case FieldType.PHONE_NUMBER_FIELD:
       return evaluatePhoneTerm(term.operator, term.value, raw);

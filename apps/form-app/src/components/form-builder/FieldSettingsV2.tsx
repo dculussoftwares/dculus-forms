@@ -14,6 +14,7 @@ import {
   RichTextFormField,
   PhoneNumberField,
   RatingField,
+  HiddenField,
   GridField,
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
 } from '@dculus/types';
@@ -37,6 +38,7 @@ import {
   RichTextFieldSettings,
   PhoneNumberFieldSettings,
   RatingFieldSettings,
+  HiddenFieldSettings,
   GridSettings,
 } from './field-settings-v2';
 
@@ -408,6 +410,22 @@ export const FieldSettingsV2: React.FC<FieldSettingsV2Props> = ({
         >
           <PhoneNumberFieldSettings
             field={field as PhoneNumberField}
+            isConnected={isConnected}
+            isReadOnly={isReadOnly}
+            onUpdate={updateHandler}
+          />
+        </FieldSettingsWrapper>
+      );
+
+    case FieldType.HIDDEN_FIELD:
+      return (
+        <FieldSettingsWrapper
+          onDelete={deleteHandler}
+          isConnected={isConnected}
+          deleteButtonLabel={t('deleteField.button')}
+        >
+          <HiddenFieldSettings
+            field={field as HiddenField}
             isConnected={isConnected}
             isReadOnly={isReadOnly}
             onUpdate={updateHandler}

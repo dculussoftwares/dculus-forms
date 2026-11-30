@@ -310,6 +310,7 @@ const FormDashboard: React.FC = () => {
           formUrl={formViewerUrl}
           shortUrl={form.shortUrl}
           pageCount={form.formSchema?.pages?.length ?? 1}
+          formSchema={form.formSchema}
           initialTab={collectTab}
           isPublished={form.isPublished}
           settings={form.settings}

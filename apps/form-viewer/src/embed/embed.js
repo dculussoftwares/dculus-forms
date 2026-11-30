@@ -77,6 +77,43 @@
     return value === null || value === '' ? fallback : value;
   }
 
+  /**
+   * Keys the frame itself reads (see embedBridge.ts readEmbedParams). Prefill
+   * values never override them; hidden fields can't use these names either.
+   */
+  var RESERVED_PARAMS = ['mode', 'bg', 'h', 'i', 'origin', 'close', 'preview'];
+
+  /**
+   * URL prefill and hidden-field values for the frame:
+   *   data-dculus-params="utm_source=site&plan=pro"   fixed values
+   *   data-dculus-forward-params="utm_source,utm_medium"   copied from this
+   *   page's own URL ("*" copies every parameter)
+   * Forwarding is opt-in because a page URL can carry things the owner never
+   * meant to send to the form.
+   */
+  function prefillQuery(config) {
+    var parts = [];
+    function add(value, key) {
+      if (!key || RESERVED_PARAMS.indexOf(key.toLowerCase()) !== -1) return;
+      parts.push(encodeURIComponent(key) + '=' + encodeURIComponent(value));
+    }
+    if (config.params) {
+      new URLSearchParams(config.params).forEach(add);
+    }
+    if (config.forwardParams) {
+      var wanted = null;
+      if (config.forwardParams !== '*') {
+        wanted = config.forwardParams.split(',').map(function (name) {
+          return name.trim();
+        });
+      }
+      new URLSearchParams(window.location.search).forEach(function (value, key) {
+        if (!wanted || wanted.indexOf(key) !== -1) add(value, key);
+      });
+    }
+    return parts.length ? '&' + parts.join('&') : '';
+  }
+
   function buildSrc(config) {
     var query =
       'mode=' + encodeURIComponent(config.mode) +
@@ -87,6 +124,7 @@
       // forged value simply means the browser drops the message.
       '&origin=' + encodeURIComponent(window.location.origin);
     if (config.mode === 'lightbox' && config.closeOnSubmit) query += '&close=1';
+    query += prefillQuery(config);
     return VIEWER_ORIGIN + '/embed/' + encodeURIComponent(config.formId) + '?' + query;
   }
 
@@ -125,6 +163,8 @@
       label: attr(el, 'label', 'Open form'),
       title: attr(el, 'title', 'Form'),
       closeOnSubmit: attr(el, 'close-on-submit', 'true') !== 'false',
+      params: attr(el, 'params', ''),
+      forwardParams: attr(el, 'forward-params', ''),
       instanceId: nextInstanceId(),
     };
   }

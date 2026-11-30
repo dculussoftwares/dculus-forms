@@ -80,6 +80,12 @@ function createFieldSettingsModuleStub() {
         <div data-testid="field-settings-footer">Footer</div>
       </div>
     ),
+    HiddenFieldSettings: ({ field }: any) => (
+      <div data-testid="hidden-field-settings">
+        <div data-testid="field-settings-header">{field?.label ?? 'No Field'}</div>
+        <div data-testid="field-settings-footer">Footer</div>
+      </div>
+    ),
   };
 }
 
@@ -321,6 +327,7 @@ describe('FieldSettingsV2 Integration', () => {
       { type: FieldType.CHECKBOX_FIELD, name: 'CheckboxField' },
       { type: FieldType.DATE_FIELD, name: 'DateField' },
       { type: FieldType.PHONE_NUMBER_FIELD, name: 'PhoneNumberField' },
+      { type: FieldType.HIDDEN_FIELD, name: 'HiddenField' },
       { type: FieldType.RICH_TEXT_FIELD, name: 'RichTextField' },
     ];
 

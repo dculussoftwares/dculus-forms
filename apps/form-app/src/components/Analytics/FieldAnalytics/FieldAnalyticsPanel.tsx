@@ -22,6 +22,7 @@ export const FIELD_ICON_THEME: Record<string, { bg: string; color: string }> = {
   date_field:        { bg: '#fdecea', color: '#E85D4A' },
   email_field:       { bg: '#e8f0fe', color: '#2563EB' },
   file_upload_field: { bg: '#e6f7f4', color: '#0E8C70' },
+  hidden_field:      { bg: '#f1f0f1', color: '#4c414e' },
 };
 
 export const DEFAULT_ICON_THEME = { bg: '#e8f0fe', color: '#2563EB' };

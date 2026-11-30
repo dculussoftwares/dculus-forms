@@ -650,6 +650,9 @@ export const getFormSchemaFromHocuspocus = async (
                       field.maxDate = fieldMap.get('maxDate');
                     if (fieldMap.has('defaultCountry'))
                       field.defaultCountry = fieldMap.get('defaultCountry');
+                    // The hidden field's URL parameter: the viewer fills the field from it.
+                    if (fieldMap.has('paramName'))
+                      field.paramName = fieldMap.get('paramName');
                     // Rating settings drive server-side answer validation and analytics,
                     // so they must round-trip through the Y.js document too.
                     for (const key of [
@@ -972,6 +975,8 @@ export const initializeHocuspocusDocument = async (
                 fieldMap.set('maxDate', field.maxDate);
               if (field.defaultCountry !== undefined)
                 fieldMap.set('defaultCountry', field.defaultCountry);
+              if (field.paramName !== undefined)
+                fieldMap.set('paramName', field.paramName);
               for (const key of [
                 'ratingStyle',
                 'minValue',

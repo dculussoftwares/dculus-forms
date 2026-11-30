@@ -393,6 +393,10 @@ https://forms.dculus.com/f/aB3xY9
 | `data-dculus-width` | CSS width | `100%` |
 | `data-dculus-bg` | `transparent` \| `white` | `transparent` |
 | `data-dculus-label` | button text (lightbox only) | `Open form` |
+| `data-dculus-params` | query string of prefill / hidden-field values, e.g. `utm_source=site&plan=pro` | — |
+| `data-dculus-forward-params` | comma-separated names to copy from the host page's URL, or `*` for all | — (nothing is forwarded) |
+
+Prefill values never override the frame's own keys (`mode`, `bg`, `h`, `i`, `origin`, `close`, `preview`). Forwarding is opt-in because a host page URL can carry data the owner never meant to send to the form. The plain iframe snippet can carry the same values by adding them to its `src`.
 
 ### Behaviour rules
 

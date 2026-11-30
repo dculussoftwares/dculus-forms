@@ -1,7 +1,15 @@
 import React, { useMemo } from 'react';
-import { FormField, FieldType, RichTextFormField, PhoneNumberField, RatingField, FILE_UPLOAD_MAX_FILE_SIZE_MB } from '@dculus/types';
+import {
+  FormField,
+  FieldType,
+  RichTextFormField,
+  PhoneNumberField,
+  RatingField,
+  FILE_UPLOAD_MAX_FILE_SIZE_MB,
+  getPrefillParamName,
+} from '@dculus/types';
 import { cn } from '@dculus/utils';
-import { Upload } from 'lucide-react';
+import { EyeOff, Upload } from 'lucide-react';
 import {
   Input,
   AffixedInput,
@@ -61,6 +69,8 @@ const getDefaultLabel = (type: FieldType): string => {
       return 'Phone Number';
     case FieldType.RATING_FIELD:
       return 'Rating';
+    case FieldType.HIDDEN_FIELD:
+      return 'Hidden Field';
     case FieldType.RICH_TEXT_FIELD:
       return 'Rich Text';
     default:
@@ -428,6 +438,22 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
           </div>
         );
       }
+
+      case FieldType.HIDDEN_FIELD:
+        // Builder-only stand-in: respondents never see this field. Shows the link
+        // parameter that fills it and the fallback value, if any.
+        return (
+          <div
+            id={inputId}
+            data-testid="hidden-field-preview"
+            className="flex min-w-0 items-center gap-2 rounded-lg border border-dashed border-[var(--tf-border-strong)] bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:bg-gray-800/60 dark:text-gray-300"
+          >
+            <EyeOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <code className="min-w-0 truncate font-mono text-xs">
+              ?{getPrefillParamName(field)}={defaultValue ? String(defaultValue) : '…'}
+            </code>
+          </div>
+        );
 
       case FieldType.RICH_TEXT_FIELD: {
         const richTextField = field as RichTextFormField;

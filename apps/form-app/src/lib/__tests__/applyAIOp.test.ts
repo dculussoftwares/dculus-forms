@@ -87,6 +87,17 @@ describe('applyAIOp — ADD_FIELD', () => {
     }));
   });
 
+  it('creates a hidden field with its URL parameter, never required and without a placeholder', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'hidden', label: 'Source', required: true, placeholder: 'x', options: null, paramName: 'utm_source' }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.HIDDEN_FIELD, expect.objectContaining({
+      label: 'Source',
+      required: false,
+      placeholder: '',
+      paramName: 'utm_source',
+    }));
+  });
+
   it('attaches no grading when correctAnswers is absent', () => {
     const store = makeStore();
     applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'radio', label: 'Colour', required: false, placeholder: null, options: ['Red', 'Blue'] }, store as any);
