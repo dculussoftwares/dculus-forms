@@ -8,6 +8,7 @@ const DESIGN_FONT_IDS = [
 import {
   conditionalRuleSchema,
   isLayoutField,
+  isReservedPrefillParam,
   sanitizeConditions,
   type ConditionOperator,
   type ConditionalRule,
@@ -119,7 +120,12 @@ const updatesSchema = z.object({
   minDate: z.string().nullable().optional(),
   maxDate: z.string().nullable().optional(),
   // Hidden fields only: the URL parameter that fills the field
-  paramName: z.string().regex(/^[A-Za-z0-9_.-]{0,64}$/).nullable().optional(),
+  paramName: z
+    .string()
+    .regex(/^[A-Za-z0-9_.-]{0,64}$/)
+    .refine((name) => !isReservedPrefillParam(name), 'Reserved by the embed frame; choose another name')
+    .nullable()
+    .optional(),
 });
 
 export type ToolTier = 'full' | 'core' | 'minimal';
@@ -257,6 +263,7 @@ export function createFormEditTools(
         paramName: z
           .string()
           .regex(/^[A-Za-z0-9_.-]{1,64}$/)
+          .refine((name) => !isReservedPrefillParam(name), 'Reserved by the embed frame; choose another name')
           .nullable()
           .optional()
           .describe('HIDDEN ONLY: URL parameter that fills the field, e.g. "utm_source". Hidden fields are never shown to respondents.'),

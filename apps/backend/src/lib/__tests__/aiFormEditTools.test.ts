@@ -1123,3 +1123,20 @@ describe('plugin tool description lengths', () => {
     });
   }
 });
+
+describe('hidden field paramName', () => {
+  const base = { pageId: 'p1', insertAfterFieldId: null, fieldType: 'hidden', label: 'Source', required: false, placeholder: null, options: null };
+
+  it('rejects names the embed frame reserves, on add and on update', () => {
+    const tools = makeFullTools();
+    expect(tools.addField.inputSchema.safeParse({ ...base, paramName: 'mode' }).success).toBe(false);
+    expect(tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: { paramName: 'Origin' } }).success).toBe(false);
+  });
+
+  it('accepts ordinary names and clearing the name', () => {
+    const tools = makeFullTools();
+    expect(tools.addField.inputSchema.safeParse({ ...base, paramName: 'utm_source' }).success).toBe(true);
+    expect(tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: { paramName: '' } }).success).toBe(true);
+    expect(tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: { paramName: null } }).success).toBe(true);
+  });
+});

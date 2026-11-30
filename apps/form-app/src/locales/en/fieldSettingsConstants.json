@@ -128,6 +128,7 @@
     "nameHelp": "Shown as the column name in responses, exports and integrations.",
     "exampleLabel": "Add this to the form link:",
     "exampleValue": "value",
-    "defaultHelp": "Leave it empty to store nothing when the link has no value."
+    "defaultHelp": "Leave it empty to store nothing when the link has no value.",
+    "paramCollision": "The field \"{{field}}\" already uses this name, so a link can't fill both. Choose another URL parameter."
   }
 }

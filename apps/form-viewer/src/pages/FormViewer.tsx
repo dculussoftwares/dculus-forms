@@ -43,7 +43,7 @@ import DraftNotice, { DraftSaveStatusText } from '../components/DraftNotice';
 import { useResponseDraft, type ResponseDraft } from '../hooks/useResponseDraft';
 import { buildPageResponses, resolveResumePageId, type DraftData, type PageResponses } from '../lib/draftData';
 import { clearPendingAnswers, readCurrentAnswers, readCurrentFileAnswers, takePendingAnswers } from '../lib/pendingAnswers';
-import { EMPTY_PREFILL, readViewerPrefill, seedPrefillIntoStore } from '../lib/prefill';
+import { EMPTY_PREFILL, mergePrefillWithDraft, readViewerPrefill, seedPrefillIntoStore } from '../lib/prefill';
 import AlreadyRespondedScreen from '../components/AlreadyRespondedScreen';
 import MyResponseNotice from '../components/MyResponseNotice';
 import MyResponseSummary from '../components/MyResponseSummary';
@@ -317,8 +317,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
       const store = useFormResponseStore.getState();
       store.clearAllResponses();
       if (formSchema) {
-        // A saved draft beats the link's answers, except hidden values the link itself names.
-        const answers = { ...prefill.answers, ...draft?.data, ...unsaved, ...prefill.hiddenFromUrl };
+        const answers = mergePrefillWithDraft(prefill, draft?.data, unsaved);
         const pages = buildPageResponses(formSchema, answers);
         for (const [pageId, fileAnswers] of Object.entries(files)) {
           pages[pageId] = { ...pages[pageId], ...fileAnswers };
@@ -353,6 +352,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     enabled: draftsActive,
     applyDraft: replaceAnswers,
     baseline: prefill.baseline,
+    seededDefaults: prefill.seededDefaults,
   });
   const seedDraft = responseDraft.seed;
   const flushDraft = responseDraft.flush;

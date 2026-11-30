@@ -1,5 +1,5 @@
 import { FieldType, type FormField, type FormSchema } from './index.js';
-import { clampHiddenFieldValue, normalizeHiddenParamName } from './hiddenFieldConstants.js';
+import { clampHiddenFieldValue, isReservedPrefillParam, normalizeHiddenParamName } from './hiddenFieldConstants.js';
 
 /**
  * URL prefill: a form link can carry answers, `?<key>=<value>`.
@@ -35,7 +35,7 @@ const getPrefillableTypes = (): Set<string> =>
     FieldType.HIDDEN_FIELD,
   ]));
 
-/** Cap for a prefilled visible answer; the respondent can still edit it. */
+/** Longest visible answer a link may carry; longer values are dropped, never cut. */
 const MAX_PREFILL_TEXT_LENGTH = 5000;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -64,6 +64,32 @@ export const getPrefillParamName = (field: FormField): string => {
     return normalizeHiddenParamName((field as { paramName?: unknown }).paramName) ?? field.id;
   }
   return field.id;
+};
+
+/**
+ * Whether a link can fill this field: a prefillable type whose key isn't one the
+ * embed frame reads itself (a field whose id is `mode` must never pick up the
+ * frame's own `?mode=`).
+ */
+export const canPrefillFromLink = (field: FormField): boolean =>
+  isPrefillableField(field) && !isReservedPrefillParam(getPrefillParamName(field));
+
+/**
+ * Link keys claimed by more than one field (compared ignoring case, as links are
+ * read). A link can't carry two answers under one key, so a form with a
+ * collision can't get a prefilled link until one of the names changes.
+ * Returns the colliding key -> the ids of the fields sharing it.
+ */
+export const findPrefillParamCollisions = (schema: Pick<FormSchema, 'pages'>): Map<string, string[]> => {
+  const byKey = new Map<string, string[]>();
+  for (const page of schema.pages ?? []) {
+    for (const field of page.fields ?? []) {
+      if (!canPrefillFromLink(field)) continue;
+      const key = getPrefillParamName(field).toLowerCase();
+      byKey.set(key, [...(byKey.get(key) ?? []), field.id]);
+    }
+  }
+  return new Map([...byKey].filter(([, ids]) => ids.length > 1));
 };
 
 const optionsOf = (field: FormField): string[] => {
@@ -122,8 +148,13 @@ export const coercePrefillValue = (field: FormField, raws: readonly string[]): u
     case FieldType.TEXT_INPUT_FIELD:
     case FieldType.TEXT_AREA_FIELD:
     case FieldType.EMAIL_FIELD:
-    case FieldType.PHONE_NUMBER_FIELD:
-      return first === undefined ? undefined : first.slice(0, MAX_PREFILL_TEXT_LENGTH);
+    case FieldType.PHONE_NUMBER_FIELD: {
+      if (first === undefined) return undefined;
+      // Too long for the field: drop it rather than cut the respondent's answer short
+      const maxLength = (field as { validation?: { maxLength?: unknown } }).validation?.maxLength;
+      const limit = typeof maxLength === 'number' && maxLength > 0 ? maxLength : MAX_PREFILL_TEXT_LENGTH;
+      return first.length > Math.min(limit, MAX_PREFILL_TEXT_LENGTH) ? undefined : first;
+    }
     default:
       return undefined;
   }
@@ -150,7 +181,8 @@ export const readPrefillAnswers = (schema: Pick<FormSchema, 'pages'>, search: st
   for (const page of schema.pages ?? []) {
     for (const field of page.fields ?? []) {
       if (!isPrefillableField(field)) continue;
-      const raws = valuesFor(params, lowerKeys, getPrefillParamName(field));
+      // A reserved key holds the embed frame's own setting, never an answer
+      const raws = canPrefillFromLink(field) ? valuesFor(params, lowerKeys, getPrefillParamName(field)) : [];
       const value = raws.length > 0 ? coercePrefillValue(field, raws) : undefined;
       if (field.type === FieldType.HIDDEN_FIELD) {
         if (value !== undefined) {
@@ -178,7 +210,7 @@ export const buildPrefillSearch = (
   const params = new URLSearchParams();
   for (const page of schema.pages ?? []) {
     for (const field of page.fields ?? []) {
-      if (!isPrefillableField(field)) continue;
+      if (!canPrefillFromLink(field)) continue;
       const value = values[field.id];
       const list = (Array.isArray(value) ? value : [value]).filter(
         (item): item is string => typeof item === 'string' && item.trim() !== ''

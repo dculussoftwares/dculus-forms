@@ -2,13 +2,16 @@ import React from 'react';
 import {
   HiddenField,
   UTM_PARAM_NAMES,
+  canPrefillFromLink,
+  getPrefillParamName,
   normalizeHiddenParamName,
   type HiddenFieldFormData,
 } from '@dculus/types';
 import { useWatch, type FieldErrors } from 'react-hook-form';
-import { EyeOff, Settings } from 'lucide-react';
+import { AlertTriangle, EyeOff, Settings } from 'lucide-react';
 import { Button } from '@dculus/ui';
 import { useFieldEditor, useTranslation } from '../../../hooks';
+import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import {
   ValidationSummary,
   FieldSettingsHeader,
@@ -56,6 +59,20 @@ export const HiddenFieldSettings: React.FC<HiddenFieldSettingsProps> = ({
   const { control, setValue } = form;
   const errors = formErrors as FieldErrors<HiddenFieldFormData>;
   const watched = useWatch({ control }) as Partial<HiddenFieldFormData>;
+  const pages = useFormBuilderStore((state) => state.pages);
+
+  const effectiveParam = normalizeHiddenParamName(watched?.paramName) ?? field?.id ?? '';
+  // Another field already listens to this link key: a link can't fill both
+  const clashingField = field
+    ? pages
+        .flatMap((page) => page.fields)
+        .find(
+          (other) =>
+            other.id !== field.id &&
+            canPrefillFromLink(other) &&
+            getPrefillParamName(other).toLowerCase() === effectiveParam.toLowerCase()
+        )
+    : undefined;
 
   if (!field) {
     return (
@@ -68,7 +85,6 @@ export const HiddenFieldSettings: React.FC<HiddenFieldSettingsProps> = ({
     );
   }
 
-  const effectiveParam = normalizeHiddenParamName(watched?.paramName) ?? field.id;
   const exampleValue = watched?.defaultValue || t('hiddenSettings.exampleValue');
 
   return (
@@ -127,6 +143,20 @@ export const HiddenFieldSettings: React.FC<HiddenFieldSettingsProps> = ({
               />
             </div>
 
+            {clashingField && (
+              <div
+                className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200"
+                data-testid="hidden-param-collision"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  {t('hiddenSettings.paramCollision', {
+                    values: { field: (clashingField as { label?: string }).label || clashingField.id },
+                  })}
+                </span>
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-1.5" data-testid="hidden-param-suggestions">
               {SUGGESTED_PARAM_NAMES.map((name) => (
                 <Button
@@ -150,7 +180,7 @@ export const HiddenFieldSettings: React.FC<HiddenFieldSettingsProps> = ({
                 className="block break-all rounded-md bg-muted px-2 py-1.5 font-mono text-xs text-foreground"
                 data-testid="hidden-param-example"
               >
-                …?{effectiveParam}={exampleValue}
+                …?{effectiveParam}={encodeURIComponent(exampleValue)}
               </code>
             </div>
 

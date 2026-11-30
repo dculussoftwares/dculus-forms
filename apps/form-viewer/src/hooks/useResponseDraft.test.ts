@@ -69,6 +69,37 @@ describe('useResponseDraft', () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
+  describe('with link values and field defaults', () => {
+    const setupPrefilled = () =>
+      renderHook(() =>
+        useResponseDraft({
+          formId: 'form-1',
+          enabled: true,
+          applyDraft: vi.fn(),
+          baseline: { name: 'Ada', source: 'mail' },
+          seededDefaults: { city: 'Chennai' },
+        })
+      );
+
+    it('does not create a draft for what the form opened with', async () => {
+      setupPrefilled();
+      type('name', 'Ada');
+      type('source', 'mail');
+      type('city', 'Chennai');
+      await flush();
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('saves when the respondent clears a prefilled answer', async () => {
+      mutate.mockResolvedValueOnce(saved(1, { source: 'mail' }));
+      setupPrefilled();
+      type('source', 'mail');
+      type('name', '');
+      await flush();
+      expect(lastInput().data).toEqual({ source: 'mail' });
+    });
+  });
+
   it('debounces a save and carries the returned version into the next one', async () => {
     mutate.mockResolvedValueOnce(saved(1, { name: 'A' })).mockResolvedValueOnce(saved(2, { name: 'Ada' }));
     const { result } = setup();

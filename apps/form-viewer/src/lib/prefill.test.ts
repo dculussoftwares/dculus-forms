@@ -16,7 +16,7 @@ vi.hoisted(() => {
 
 import { useFormResponseStore } from '@dculus/ui';
 import { deserializeFormSchema, FieldType } from '@dculus/types';
-import { readViewerPrefill, seedPrefillIntoStore } from './prefill';
+import { mergePrefillWithDraft, readViewerPrefill, seedPrefillIntoStore } from './prefill';
 
 const field = (id: string, type: FieldType, extra: Record<string, unknown> = {}) => ({
   id,
@@ -39,6 +39,7 @@ const schema = deserializeFormSchema({
       fields: [
         field('source', FieldType.HIDDEN_FIELD, { paramName: 'utm_source', defaultValue: 'direct' }),
         field('name', FieldType.TEXT_INPUT_FIELD),
+        field('city', FieldType.TEXT_INPUT_FIELD, { defaultValue: 'Chennai' }),
       ],
     },
     {
@@ -78,5 +79,27 @@ describe('seedPrefillIntoStore', () => {
     seedPrefillIntoStore(schema, readViewerPrefill(schema, '?utm_source=mail&name=Ada&plan=Basic'));
     expect(store.getPageResponses('p1')).toEqual({ name: 'Typed', source: 'mail' });
     expect(store.getPageResponses('p2')).toEqual({ plan: 'Basic' });
+  });
+});
+
+describe('seededDefaults', () => {
+  it('lists the field defaults the renderer seeds on mount', () => {
+    expect(readViewerPrefill(schema, '').seededDefaults).toEqual({ source: 'direct', city: 'Chennai' });
+  });
+});
+
+describe('mergePrefillWithDraft', () => {
+  const prefill = readViewerPrefill(schema, '?utm_source=mail&name=Ada&plan=Pro');
+
+  it('uses the link values when there is no draft', () => {
+    expect(mergePrefillWithDraft(prefill, null)).toEqual({ name: 'Ada', plan: 'Pro', source: 'mail' });
+  });
+
+  it('lets a draft replace visible link values, so a cleared answer stays cleared', () => {
+    expect(mergePrefillWithDraft(prefill, { plan: 'Basic' })).toEqual({ plan: 'Basic', source: 'mail' });
+  });
+
+  it('keeps the hidden fallback when neither the draft nor the link names it', () => {
+    expect(mergePrefillWithDraft(readViewerPrefill(schema, ''), {})).toEqual({ source: 'direct' });
   });
 });

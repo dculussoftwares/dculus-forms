@@ -92,4 +92,16 @@ describe('PrefillLinkBuilder', () => {
     );
     expect(screen.getByTestId('prefill-link-copy')).not.toBeDisabled();
   });
+
+  it('blocks the link while two fields share a link key', () => {
+    const clash = {
+      ...formSchema,
+      pages: [{ ...formSchema.pages[0], fields: [...formSchema.pages[0].fields, field('ref', 'hidden_field', { label: 'Ref', paramName: 'name' })] }],
+    };
+    render(<PrefillLinkBuilder formUrl="https://viewer.example/f/abc" formSchema={clash} />);
+    fireEvent.click(screen.getByTestId('prefill-link-toggle'));
+    expect(screen.getByTestId('prefill-link-collision')).toHaveTextContent('name');
+    fireEvent.change(screen.getByTestId('prefill-input-name'), { target: { value: 'Ada' } });
+    expect(screen.getByTestId('prefill-link-copy')).toBeDisabled();
+  });
 });

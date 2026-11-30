@@ -13,6 +13,8 @@ import {
   TextFieldValidation,
   DateField,
   buildPrefillSearch,
+  canPrefillFromLink,
+  findPrefillParamCollisions,
   deserializeFormField,
   deserializeFormSchema,
   evaluateConditions,
@@ -175,5 +177,27 @@ describe('URL prefill', () => {
     const { answers, hiddenFromUrl } = readPrefillAnswers(schema, `?${search}`);
     expect(hiddenFromUrl).toEqual({ h1: 'newsletter' });
     expect(answers).toEqual({ name: 'Ada Lovelace', tags: ['A', 'D'] });
+  });
+
+  it('drops a visible value too long for the field instead of cutting it', () => {
+    const short = new TextInputField('code', 'Code', '', '', '', '', new TextFieldValidation(false, undefined, 5));
+    const one = { pages: [{ id: 'p', title: 'P', order: 0, fields: [short] }] };
+    expect(readPrefillAnswers(one, '?code=abcdef').answers).toEqual({});
+    expect(readPrefillAnswers(one, '?code=abc').answers).toEqual({ code: 'abc' });
+  });
+
+  it('never fills a field from a key the embed frame reads itself', () => {
+    const mode = new TextInputField('mode', 'Mode', '', '', '', '', new TextFieldValidation(false));
+    const one = { pages: [{ id: 'p', title: 'P', order: 0, fields: [mode] }] };
+    expect(canPrefillFromLink(mode)).toBe(false);
+    expect(readPrefillAnswers(one, '?mode=popup').answers).toEqual({});
+    expect(buildPrefillSearch(one, { mode: 'x' })).toBe('');
+  });
+
+  it('reports fields that share a link key, ignoring case', () => {
+    const name = new TextInputField('name', 'Name', '', '', '', '', new TextFieldValidation(false));
+    const clash = { pages: [{ id: 'p', title: 'P', order: 0, fields: [name, hidden('h', 'Name'), hidden('ok', 'ref')] }] };
+    expect([...findPrefillParamCollisions(clash)]).toEqual([['name', ['name', 'h']]]);
+    expect(findPrefillParamCollisions(schema).size).toBe(0);
   });
 });

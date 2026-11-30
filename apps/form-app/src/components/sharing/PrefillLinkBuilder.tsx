@@ -15,13 +15,15 @@ import {
 import {
   FieldType,
   buildPrefillSearch,
+  canPrefillFromLink,
   deserializeFormSchema,
+  findPrefillParamCollisions,
   getPrefillParamName,
-  isPrefillableField,
+  normalizeRatingConfig,
   type FillableFormField,
   type FormField,
 } from '@dculus/types';
-import { Check, ChevronDown, Copy, EyeOff, Link2 } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Copy, EyeOff, Link2 } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
 
 interface PrefillLinkBuilderProps {
@@ -35,7 +37,6 @@ interface PrefillLinkBuilderProps {
 const inputTypeFor = (type: FieldType): 'text' | 'number' | 'date' | 'email' => {
   switch (type) {
     case FieldType.NUMBER_FIELD:
-    case FieldType.RATING_FIELD:
       return 'number';
     case FieldType.DATE_FIELD:
       return 'date';
@@ -51,7 +52,18 @@ const optionsOf = (field: FormField): string[] => {
   return Array.isArray(options) ? options.filter((o): o is string => typeof o === 'string' && o !== '') : [];
 };
 
-const NO_VALUE = '__none__';
+/**
+ * Select item values are positions, never the option text, so an option that
+ * happens to be named like the "no value" item can still be picked.
+ */
+const NO_VALUE = 'none';
+const choiceItems = (field: FormField): string[] => {
+  if (field.type === FieldType.RATING_FIELD) {
+    const { minValue, maxValue } = normalizeRatingConfig(field);
+    return Array.from({ length: maxValue - minValue + 1 }, (_, i) => String(minValue + i));
+  }
+  return optionsOf(field);
+};
 
 /**
  * "Build a prefilled link": type values for any field a link can fill (hidden
@@ -73,11 +85,20 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
   }, [formSchema]);
 
   const fields = useMemo(
-    () => (schema?.pages ?? []).flatMap((page) => page.fields.filter(isPrefillableField)) as FillableFormField[],
+    () => (schema?.pages ?? []).flatMap((page) => page.fields.filter(canPrefillFromLink)) as FillableFormField[],
     [schema]
   );
 
-  const search = useMemo(() => (schema ? buildPrefillSearch(schema, values) : ''), [schema, values]);
+  // Two fields on one link key would both read the first value: no link until that's fixed
+  const collisions = useMemo(
+    () => (schema ? [...findPrefillParamCollisions(schema).keys()] : []),
+    [schema]
+  );
+
+  const search = useMemo(
+    () => (schema && collisions.length === 0 ? buildPrefillSearch(schema, values) : ''),
+    [schema, values, collisions]
+  );
   const link = search ? `${formUrl}${formUrl.includes('?') ? '&' : '?'}${search}` : '';
 
   const setValue = (fieldId: string, value: string) =>
@@ -99,16 +120,25 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
   const renderInput = (field: FillableFormField) => {
     const id = `prefill-${field.id}`;
     const value = values[field.id] ?? '';
-    if (field.type === FieldType.SELECT_FIELD || field.type === FieldType.RADIO_FIELD) {
+    if (
+      field.type === FieldType.SELECT_FIELD ||
+      field.type === FieldType.RADIO_FIELD ||
+      field.type === FieldType.RATING_FIELD
+    ) {
+      const items = choiceItems(field);
+      const selected = items.indexOf(value);
       return (
-        <Select value={value || NO_VALUE} onValueChange={(next) => setValue(field.id, next === NO_VALUE ? '' : next)}>
+        <Select
+          value={selected >= 0 ? `opt-${selected}` : NO_VALUE}
+          onValueChange={(next) => setValue(field.id, next === NO_VALUE ? '' : (items[Number(next.slice(4))] ?? ''))}
+        >
           <SelectTrigger id={id} className="h-9" data-testid={`prefill-input-${field.id}`}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NO_VALUE}>—</SelectItem>
-            {optionsOf(field).map((option) => (
-              <SelectItem key={option} value={option}>
+            {items.map((option, index) => (
+              <SelectItem key={`${index}-${option}`} value={`opt-${index}`}>
                 {option}
               </SelectItem>
             ))}
@@ -146,6 +176,16 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
       {open && (
         <div className="space-y-3 border-t border-[var(--tf-border-medium)] p-3">
           <p className="text-xs text-muted-foreground">{t('link.prefill.help')}</p>
+
+          {collisions.length > 0 && (
+            <div
+              className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200"
+              data-testid="prefill-link-collision"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{t('link.prefill.collision', { values: { names: collisions.join(', ') } })}</span>
+            </div>
+          )}
 
           {fields.length === 0 ? (
             <p className="text-sm text-muted-foreground" data-testid="prefill-link-empty">

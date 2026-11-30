@@ -65,7 +65,8 @@
       "copiedToast": "Prefilled link copied to clipboard",
       "clear": "Clear values",
       "empty": "This form has no fields a link can fill.",
-      "noValues": "Fill in at least one value to build the link."
+      "noValues": "Fill in at least one value to build the link.",
+      "collision": "Several fields read the same link key ({{names}}), so a link can't fill them separately. Change a hidden field's URL parameter to build a link."
     }
   },
   "close": "Close"

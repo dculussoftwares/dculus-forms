@@ -108,6 +108,8 @@ export async function sendResponseCopyIfEnabled({
     return;
   }
 
+  // The copy goes to the respondent, who never saw the hidden fields
+  const respondentData = withoutHiddenFieldValues(schema, response.data ?? {});
   let attachment: { filename: string; content: Buffer; contentType: string } | undefined;
 
   if (settings.pdfTemplateId) {
@@ -116,7 +118,7 @@ export async function sendResponseCopyIfEnabled({
       formId: form.id,
       responseId: response.id,
       deserializedSchema: schema,
-      responseData: response.data,
+      responseData: respondentData,
     });
 
     if (pdfAttachment) {
@@ -131,7 +133,7 @@ export async function sendResponseCopyIfEnabled({
     }
   }
 
-  const qaRows = attachment ? [] : buildResponseSummaryRows(schema, response.data);
+  const qaRows = attachment ? [] : buildResponseSummaryRows(schema, respondentData);
   const subject = settings.subject?.trim() || `Your response to ${form.title}`;
 
   const html = generateResponseCopyEmailHtml({
@@ -168,6 +170,18 @@ function formatAnswerValue(field: FillableFormField, value: any): string {
   }
 
   return escapeHtml(String(value));
+}
+
+/** The answers without hidden-field values, for anything the respondent receives. */
+export function withoutHiddenFieldValues(
+  schema: FormSchema,
+  data: Record<string, unknown>
+): Record<string, unknown> {
+  const hiddenIds = new Set(
+    schema.pages.flatMap((page) => page.fields.filter((f) => f.type === FieldType.HIDDEN_FIELD).map((f) => f.id))
+  );
+  if (hiddenIds.size === 0) return data;
+  return Object.fromEntries(Object.entries(data).filter(([fieldId]) => !hiddenIds.has(fieldId)));
 }
 
 /**
