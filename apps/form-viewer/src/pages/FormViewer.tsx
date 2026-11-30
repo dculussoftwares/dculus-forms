@@ -492,9 +492,9 @@ const FormViewer: React.FC<FormViewerProps> = ({
         sendResponseCopy && (!responseCopyEmailFieldId || Boolean(copyRecipientEmail));
 
       const trap = trapRef.current?.value;
-      const result = await withSubmissionTimeout(
-        withBotPass(async (botPass) => {
-          const response = await submitResponse({
+      // The timeout covers each network request, not the wait for a bot challenge.
+      const result = await withBotPass(async (botPass) => {
+          const response = await withSubmissionTimeout(submitResponse({
             variables: {
               input: {
                 formId,
@@ -513,14 +513,13 @@ const FormViewer: React.FC<FormViewerProps> = ({
                 }),
               },
             },
-          });
+          }));
           // Surface a rejected pass so withBotPass can fetch a new one and retry.
           if (response.error && graphQLErrorCode(response.error) === GRAPHQL_ERROR_CODES.BOT_CHECK_REQUIRED) {
             throw response.error;
           }
           return response;
-        })
-      );
+      });
 
       if (result.error) throw result.error;
       const submitted = result.data?.submitResponse;

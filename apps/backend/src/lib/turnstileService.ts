@@ -56,16 +56,23 @@ export async function verifyTurnstileToken(token: string, remoteIp?: string): Pr
 
   if (!response.ok) return failOpen(`http ${response.status}`);
 
-  let result: { success?: boolean; 'error-codes'?: string[] };
+  let parsed: unknown;
   try {
-    result = (await response.json()) as typeof result;
+    parsed = await response.json();
   } catch (error) {
     return failOpen('invalid response', error);
   }
 
-  if (result.success === true) return { ok: true };
+  if (typeof parsed !== 'object' || parsed === null || typeof (parsed as { success?: unknown }).success !== 'boolean') {
+    return failOpen('invalid response shape');
+  }
+  const result = parsed as { success: boolean; 'error-codes'?: unknown };
 
-  const errorCodes = Array.isArray(result['error-codes']) ? result['error-codes'] : [];
+  if (result.success) return { ok: true };
+
+  const errorCodes = Array.isArray(result['error-codes'])
+    ? result['error-codes'].filter((code): code is string => typeof code === 'string')
+    : [];
   if (errorCodes.some((code) => FAIL_OPEN_CODES.has(code))) {
     return failOpen(errorCodes.join(','));
   }

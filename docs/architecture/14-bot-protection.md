@@ -1,9 +1,10 @@
 # Bot Protection (Cloudflare Turnstile)
 
 A form owner can switch on bot protection for a public form. The viewer then
-proves the visitor is human **once**, receives a short-lived signed pass, and
+completes a Cloudflare challenge **once**, receives a short-lived signed pass, and
 attaches it to the submission and to file uploads. Forms with the setting off
-behave exactly as before.
+behave exactly as before. The pass records that the check succeeded **or was skipped**
+(see the fail-open rules below); it is not proof that the visitor is human.
 
 ## At a glance
 
@@ -47,8 +48,10 @@ Editors and owners uploading from the builder bypass the pass.
   valid visitors. It is bound to the form id and expires after 30 minutes.
 - **Form toggled on while a viewer tab is open:** the first submit returns
   `BOT_CHECK_REQUIRED`, the viewer refetches and asks the visitor to submit again.
-- **Rate limits** (per instance, in memory): 10 submits per pass, 60 submits per IP and
-  30 verifications per IP per 10 minutes. Behind several replicas the effective limit is
+- **Rate limits** (per instance, in memory): 10 submits per pass (counted for the pass's
+  whole 30-minute life), 60 submits per IP and 30 verifications per IP per 10 minutes. The
+  per-IP limits need `TRUST_PROXY_HOPS` set behind a proxy or load balancer; otherwise every
+  visitor shares the proxy's address and one bucket. Behind several replicas the effective limit is
   multiplied; move to a shared store if abuse demands it.
 - **Script blocked** (ad blockers, strict networks): the viewer shows a clear message
   instead of a blank failure; the 15 s load timeout and 45 s/180 s challenge timeouts also
@@ -63,6 +66,7 @@ Editors and owners uploading from the builder bypass the pass.
 | Where | Variable |
 |---|---|
 | Backend | `TURNSTILE_SECRET_KEY` (optional `BOT_PASS_SECRET`) |
+| Backend | `TRUST_PROXY_HOPS` (required behind a proxy so per-IP limits use the client address) |
 | Viewer | `VITE_TURNSTILE_SITE_KEY` |
 | Local dev | site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` (always pass; `2x…` keys always fail) |
 

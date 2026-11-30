@@ -422,7 +422,11 @@ export const responsesResolvers = {
 
         const ip = context.req?.ip ?? 'unknown';
         if (
-          hitBotRateLimit(`pass:${passCheck.jti}`, BOT_LIMITS.submitsPerPass, BOT_LIMITS.windowMs) ||
+          hitBotRateLimit(
+            `pass:${passCheck.jti}`,
+            BOT_LIMITS.submitsPerPass,
+            Math.max(passCheck.expiresAt - Date.now(), 1)
+          ) ||
           hitBotRateLimit(`submit:${form.id}:${ip}`, BOT_LIMITS.submitsPerIpPerWindow, BOT_LIMITS.windowMs)
         ) {
           throw createGraphQLError('Too many submissions, try again shortly', GRAPHQL_ERROR_CODES.RATE_LIMITED);

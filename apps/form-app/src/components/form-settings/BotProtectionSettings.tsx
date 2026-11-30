@@ -41,6 +41,7 @@ const BotProtectionSettings: React.FC<BotProtectionSettingsProps> = ({ enabled, 
             id="bot-protection"
             data-testid="bot-protection-checkbox"
             checked={enabled}
+            disabled={isSaving}
             onCheckedChange={onUpdate}
           />
         </div>

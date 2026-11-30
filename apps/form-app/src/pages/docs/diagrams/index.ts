@@ -140,6 +140,15 @@ export const docPages: DocPageMeta[] = [
     order: 12,
     diagramSection: 'The hierarchy',
   },
+  {
+    slug: 'bot-protection',
+    title: 'Bot Protection (Cloudflare Turnstile)',
+    summary:
+      'A per-form Turnstile challenge solved once, turned into a short-lived signed pass for uploads and the submit — and what happens when Cloudflare is down.',
+    tier: 'Cross-cutting',
+    markdownFile: '14-bot-protection.md',
+    order: 14,
+  },
 ];
 
 /** Diagrams by slug. A page without an entry here renders as Markdown only. */

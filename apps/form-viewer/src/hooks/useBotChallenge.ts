@@ -84,7 +84,7 @@ function styleInteractive(el: HTMLElement, interactive: boolean) {
 export function useBotChallenge({ formId, enabled }: Options): BotChallenge {
   const client = useApolloClient();
   const passRef = useRef<Pass | null>(null);
-  const inflightRef = useRef<Promise<string | null> | null>(null);
+  const inflightRef = useRef<{ formId: string; promise: Promise<string | null> } | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const apiRef = useRef<TurnstileApi | null>(null);
@@ -117,6 +117,9 @@ export function useBotChallenge({ formId, enabled }: Options): BotChallenge {
       apiRef.current = api;
       if (!containerRef.current) containerRef.current = createContainer();
       const container = containerRef.current;
+
+      // A challenge left over from another form must not stay unsettled.
+      settle({ error: new BotChallengeError('failed') });
 
       return new Promise<string>((resolve, reject) => {
         pendingRef.current = { resolve, reject, timer: setTimeout(() => undefined, 0) };
@@ -172,9 +175,9 @@ export function useBotChallenge({ formId, enabled }: Options): BotChallenge {
     if (!enabled || !formId) return null;
     const cached = passRef.current;
     if (cached && cached.formId === formId && cached.expiresAt - Date.now() > PASS_REFRESH_MARGIN_MS) return cached.value;
-    // Concurrent callers (warm-up and submit) share one challenge.
-    if (!inflightRef.current) {
-      inflightRef.current = (async () => {
+    // Concurrent callers (warm-up and submit) for the same form share one challenge.
+    if (!inflightRef.current || inflightRef.current.formId !== formId) {
+      const promise = (async () => {
         const siteKey = getTurnstileSiteKey();
         if (!siteKey) {
           console.warn('VITE_TURNSTILE_SITE_KEY is not set; skipping the Turnstile widget.');
@@ -182,10 +185,11 @@ export function useBotChallenge({ formId, enabled }: Options): BotChallenge {
         }
         return exchangeToken(await requestToken(siteKey));
       })().finally(() => {
-        inflightRef.current = null;
+        if (inflightRef.current?.promise === promise) inflightRef.current = null;
       });
+      inflightRef.current = { formId, promise };
     }
-    return inflightRef.current;
+    return inflightRef.current.promise;
   }, [enabled, formId, exchangeToken, requestToken]);
 
   const invalidate = useCallback(() => {
