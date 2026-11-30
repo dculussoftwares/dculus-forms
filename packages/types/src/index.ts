@@ -1372,6 +1372,9 @@ export * from './grid.js';
 // URL prefill: reading answers from a form link, and building such a link
 export * from './prefill.js';
 
+// Answer recall: {{fieldId}} tokens in question text
+export * from './recall.js';
+
 // Re-export native quiz types, sanitizers and shared defaults
 export * from './quiz.js';
 

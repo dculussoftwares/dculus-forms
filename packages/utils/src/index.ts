@@ -318,6 +318,9 @@ export * from './fieldTypeUtils.js';
 // Re-export field value formatters
 export * from './fieldValueFormatters.js';
 
+// Answer recall: live answers in question text
+export * from './recall.js';
+
 // Re-export email recipient-list helpers
 export * from './emailList.js';
 
