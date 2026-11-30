@@ -99,6 +99,10 @@ describe('mergePrefillWithDraft', () => {
     expect(mergePrefillWithDraft(prefill, { plan: 'Basic' })).toEqual({ plan: 'Basic', source: 'mail' });
   });
 
+  it('keeps answers carried over from the screen, so a cleared link value stays cleared', () => {
+    expect(mergePrefillWithDraft(prefill, null, { plan: 'Pro' }, true)).toEqual({ plan: 'Pro', source: 'mail' });
+  });
+
   it('keeps the hidden fallback when neither the draft nor the link names it', () => {
     expect(mergePrefillWithDraft(readViewerPrefill(schema, ''), {})).toEqual({ source: 'direct' });
   });

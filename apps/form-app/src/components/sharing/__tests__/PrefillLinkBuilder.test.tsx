@@ -60,6 +60,7 @@ const formSchema = {
       fields: [
         field('source', 'hidden_field', { label: 'Source', paramName: 'utm_source' }),
         field('name', 'text_input_field', { label: 'Name' }),
+        field('mail', 'email_field', { label: 'Mail' }),
         field('cv', 'file_upload_field', { label: 'CV' }),
       ],
     },
@@ -103,5 +104,15 @@ describe('PrefillLinkBuilder', () => {
     expect(screen.getByTestId('prefill-link-collision')).toHaveTextContent('name');
     fireEvent.change(screen.getByTestId('prefill-input-name'), { target: { value: 'Ada' } });
     expect(screen.getByTestId('prefill-link-copy')).toBeDisabled();
+  });
+
+  it('flags a value the form would drop and blocks copying', () => {
+    open();
+    fireEvent.change(screen.getByTestId('prefill-input-mail'), { target: { value: 'not-an-email' } });
+    expect(screen.getByTestId('prefill-invalid-mail')).toBeInTheDocument();
+    expect(screen.getByTestId('prefill-link-copy')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('prefill-input-mail'), { target: { value: 'ada@example.com' } });
+    expect(screen.queryByTestId('prefill-invalid-mail')).toBeNull();
+    expect(screen.getByTestId('prefill-link-copy')).not.toBeDisabled();
   });
 });

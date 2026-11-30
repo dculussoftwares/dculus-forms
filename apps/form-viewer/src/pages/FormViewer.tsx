@@ -313,11 +313,11 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // `files` are picked files from the same moment: drafts never hold files, so
   // they are put back as they were.
   const applyDraftToStore = useCallback(
-    (draft: ResponseDraft | null, unsaved: DraftData = {}, files: PageResponses = {}) => {
+    (draft: ResponseDraft | null, unsaved: DraftData = {}, files: PageResponses = {}, unsavedIsComplete = false) => {
       const store = useFormResponseStore.getState();
       store.clearAllResponses();
       if (formSchema) {
-        const answers = mergePrefillWithDraft(prefill, draft?.data, unsaved);
+        const answers = mergePrefillWithDraft(prefill, draft?.data, unsaved, unsavedIsComplete);
         const pages = buildPageResponses(formSchema, answers);
         for (const [pageId, fileAnswers] of Object.entries(files)) {
           pages[pageId] = { ...pages[pageId], ...fileAnswers };
@@ -370,8 +370,11 @@ const FormViewer: React.FC<FormViewerProps> = ({
     // or stashed across Google's redirect.
     const carryOver = carryOverAnswersRef.current;
     carryOverAnswersRef.current = false;
-    const unsaved = { ...takePendingAnswers(loadedForm.id), ...(carryOver ? readCurrentAnswers() : {}) };
-    applyDraftToStore(draft, unsaved, carryOver ? readCurrentFileAnswers() : {});
+    const stashed = takePendingAnswers(loadedForm.id);
+    const unsaved = { ...stashed, ...(carryOver ? readCurrentAnswers() : {}) };
+    // Carried-over answers are everything that was on screen, cleared link values included
+    const unsavedIsComplete = carryOver || Object.keys(stashed).length > 0;
+    applyDraftToStore(draft, unsaved, carryOver ? readCurrentFileAnswers() : {}, unsavedIsComplete);
     seedDraft(draft);
     setHasUnsavedAnswers(Object.keys(unsaved).length > 0);
     setRestoredAt(draft?.updatedAt ?? null);

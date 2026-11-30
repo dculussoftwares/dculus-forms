@@ -39,6 +39,8 @@ const getPrefillableTypes = (): Set<string> =>
 const MAX_PREFILL_TEXT_LENGTH = 5000;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+// Syntax check only, linear-time (no nested quantifiers); the server validates fully on submit
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 export type PrefillAnswers = Record<string, unknown>;
 
@@ -153,7 +155,9 @@ export const coercePrefillValue = (field: FormField, raws: readonly string[]): u
       // Too long for the field: drop it rather than cut the respondent's answer short
       const maxLength = (field as { validation?: { maxLength?: unknown } }).validation?.maxLength;
       const limit = typeof maxLength === 'number' && maxLength > 0 ? maxLength : MAX_PREFILL_TEXT_LENGTH;
-      return first.length > Math.min(limit, MAX_PREFILL_TEXT_LENGTH) ? undefined : first;
+      if (first.length > Math.min(limit, MAX_PREFILL_TEXT_LENGTH)) return undefined;
+      if (field.type === FieldType.EMAIL_FIELD && !EMAIL_PATTERN.test(first.trim())) return undefined;
+      return field.type === FieldType.EMAIL_FIELD ? first.trim() : first;
     }
     default:
       return undefined;

@@ -12,6 +12,7 @@ import {
   TextInputField,
   TextFieldValidation,
   DateField,
+  EmailField,
   buildPrefillSearch,
   canPrefillFromLink,
   findPrefillParamCollisions,
@@ -184,6 +185,13 @@ describe('URL prefill', () => {
     const one = { pages: [{ id: 'p', title: 'P', order: 0, fields: [short] }] };
     expect(readPrefillAnswers(one, '?code=abcdef').answers).toEqual({});
     expect(readPrefillAnswers(one, '?code=abc').answers).toEqual({ code: 'abc' });
+  });
+
+  it('drops a link value that is not an email address', () => {
+    const email = new EmailField('mail', 'Mail', '', '', '', '', optional());
+    const one = { pages: [{ id: 'p', title: 'P', order: 0, fields: [email] }] };
+    expect(readPrefillAnswers(one, '?mail=not-an-email').answers).toEqual({});
+    expect(readPrefillAnswers(one, '?mail=ada%40example.com').answers).toEqual({ mail: 'ada@example.com' });
   });
 
   it('never fills a field from a key the embed frame reads itself', () => {

@@ -57,16 +57,19 @@ export function readViewerPrefill(schema: FormSchema, search: string): ViewerPre
  * The answers to start from: a saved draft replaces the link's visible values
  * entirely (so an answer the respondent cleared stays cleared), while hidden
  * values the link names always apply. `unsaved` are answers typed before the
- * draft could be saved.
+ * draft could be saved; when `unsavedIsComplete`, they are everything that was
+ * on screen (a sign-in carry-over), so link values are not put back either.
  */
 export function mergePrefillWithDraft(
   prefill: ViewerPrefill,
   draftData: DraftData | null | undefined,
-  unsaved: DraftData = {}
+  unsaved: DraftData = {},
+  unsavedIsComplete = false
 ): DraftData {
+  const visibleBase = draftData ?? (unsavedIsComplete ? {} : prefill.visibleAnswers);
   return {
     ...prefill.hiddenDefaults,
-    ...(draftData ?? prefill.visibleAnswers),
+    ...visibleBase,
     ...unsaved,
     ...prefill.hiddenFromUrl,
   };

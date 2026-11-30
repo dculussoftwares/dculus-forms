@@ -16,6 +16,7 @@ import {
   FieldType,
   buildPrefillSearch,
   canPrefillFromLink,
+  coercePrefillValue,
   deserializeFormSchema,
   findPrefillParamCollisions,
   getPrefillParamName,
@@ -95,9 +96,24 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
     [schema]
   );
 
+  // Values the respondent's form would drop (too long, not an email, no such option)
+  const invalidIds = useMemo(
+    () =>
+      new Set(
+        fields
+          .filter((field) => {
+            const value = values[field.id]?.trim();
+            return !!value && coercePrefillValue(field, [value]) === undefined;
+          })
+          .map((field) => field.id)
+      ),
+    [fields, values]
+  );
+
   const search = useMemo(
-    () => (schema && collisions.length === 0 ? buildPrefillSearch(schema, values) : ''),
-    [schema, values, collisions]
+    () =>
+      schema && collisions.length === 0 && invalidIds.size === 0 ? buildPrefillSearch(schema, values) : '',
+    [schema, values, collisions, invalidIds]
   );
   const link = search ? `${formUrl}${formUrl.includes('?') ? '&' : '?'}${search}` : '';
 
@@ -212,6 +228,11 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
                       </code>
                     </div>
                     {renderInput(field)}
+                    {invalidIds.has(field.id) && (
+                      <p className="text-[11px] text-[#ce5d55]" data-testid={`prefill-invalid-${field.id}`}>
+                        {t('link.prefill.invalidValue')}
+                      </p>
+                    )}
                     {field.type === FieldType.CHECKBOX_FIELD && (
                       <p className="text-[11px] text-muted-foreground">{t('link.prefill.multiHelp')}</p>
                     )}
