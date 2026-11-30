@@ -672,7 +672,7 @@ const CreateFormWizard: React.FC = () => {
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="h-screen bg-background flex flex-col">
       {/* Header bar */}
       <header className="flex items-center h-14 px-6 border-b border-border shrink-0">
         <button
@@ -685,7 +685,7 @@ const CreateFormWizard: React.FC = () => {
       </header>
 
       {/* Content */}
-      <div className="flex-1 flex items-start justify-center p-6 py-8 overflow-y-auto">
+      <div className="flex-1 min-h-0 flex items-start justify-center p-6 py-8 overflow-y-auto">
 
         {/* ── Step 1: Choice ─────────────────────────────────────────────── */}
         {step === 'choice' && (
@@ -1264,7 +1264,7 @@ const CreateFormWizard: React.FC = () => {
             </div>
 
             {/* Footer: status + create button */}
-            <div className="mt-4 flex items-center justify-between pt-4 border-t border-border">
+            <div className="sticky -bottom-8 z-10 mt-4 -mb-8 pb-4 flex items-center justify-between pt-4 border-t border-border bg-background">
               <div className="text-sm text-muted-foreground">
                 {selectedMedia ? (
                   <span className="flex items-center gap-1.5 text-primary">
@@ -1423,7 +1423,7 @@ const CreateFormWizard: React.FC = () => {
 
             {/* Selected template confirm bar */}
             {selectedTemplate && (
-              <div className="sticky bottom-0 bg-background/95 backdrop-blur border-t border-border pt-4 pb-2 mt-4">
+              <div className="sticky -bottom-8 z-10 -mb-8 bg-background border-t border-border pt-4 pb-4 mt-4">
                 <div className="flex items-end gap-3">
                   <div className="flex-1 space-y-1">
                     <label className="text-xs font-medium text-foreground">
