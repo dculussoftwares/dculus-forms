@@ -672,7 +672,7 @@ const CreateFormWizard: React.FC = () => {
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="h-screen bg-background flex flex-col">
+    <div className="h-screen h-dvh bg-background flex flex-col">
       {/* Header bar */}
       <header className="flex items-center h-14 px-6 border-b border-border shrink-0">
         <button
@@ -685,11 +685,11 @@ const CreateFormWizard: React.FC = () => {
       </header>
 
       {/* Content */}
-      <div className="flex-1 min-h-0 flex items-start justify-center p-6 py-8 overflow-y-auto">
+      <div className="flex-1 min-h-0 flex items-start justify-center px-6 pt-8 pb-0 overflow-y-auto">
 
         {/* ── Step 1: Choice ─────────────────────────────────────────────── */}
         {step === 'choice' && (
-          <div className="w-full max-w-4xl">
+          <div className="w-full pb-8 max-w-4xl">
             <div className="text-center mb-10">
               <p className="text-sm font-medium text-muted-foreground uppercase tracking-widest mb-2">
                 {t('choice.subheading')}
@@ -780,7 +780,7 @@ const CreateFormWizard: React.FC = () => {
 
         {/* ── Step 2A: AI Config ─────────────────────────────────────────── */}
         {step === 'ai' && (
-          <div className="w-full max-w-xl">
+          <div className="w-full pb-8 max-w-xl">
             <div className="mb-8">
               <div className="flex items-center gap-2 mb-1">
                 <AIIcon className="h-5 w-5 text-primary" />
@@ -854,7 +854,7 @@ const CreateFormWizard: React.FC = () => {
 
         {/* ── Step 2C: Quiz ──────────────────────────────────────────────── */}
         {step === 'quiz' && (
-          <div className="w-full max-w-xl">
+          <div className="w-full pb-8 max-w-xl">
             <div className="mb-8">
               <div className="flex items-center gap-2 mb-1">
                 <GraduationCap className="h-5 w-5 text-primary" />
@@ -992,7 +992,7 @@ const CreateFormWizard: React.FC = () => {
 
         {/* ── Step 2B: Appearance ────────────────────────────────────────── */}
         {step === 'appearance' && (
-          <div className="w-full max-w-5xl">
+          <div className="w-full pb-8 max-w-5xl">
             {/* Heading */}
             <div className="mb-6">
               <div className="flex items-center gap-2 mb-1">
@@ -1264,7 +1264,7 @@ const CreateFormWizard: React.FC = () => {
             </div>
 
             {/* Footer: status + create button */}
-            <div className="sticky -bottom-8 z-10 mt-4 -mb-8 pb-4 flex items-center justify-between pt-4 border-t border-border bg-background">
+            <div className="sticky bottom-0 z-10 mt-4 -mb-8 pb-4 flex items-center justify-between pt-4 border-t border-border bg-background">
               <div className="text-sm text-muted-foreground">
                 {selectedMedia ? (
                   <span className="flex items-center gap-1.5 text-primary">
@@ -1298,7 +1298,7 @@ const CreateFormWizard: React.FC = () => {
 
         {/* ── Step 3: Template Browser ───────────────────────────────────── */}
         {step === 'template' && (
-          <div className="w-full max-w-5xl">
+          <div className="w-full pb-8 max-w-5xl">
             {/* Heading row */}
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-2">
@@ -1423,7 +1423,7 @@ const CreateFormWizard: React.FC = () => {
 
             {/* Selected template confirm bar */}
             {selectedTemplate && (
-              <div className="sticky -bottom-8 z-10 -mb-8 bg-background border-t border-border pt-4 pb-4 mt-4">
+              <div className="sticky bottom-0 z-10 -mb-8 bg-background border-t border-border pt-4 pb-4 mt-4">
                 <div className="flex items-end gap-3">
                   <div className="flex-1 space-y-1">
                     <label className="text-xs font-medium text-foreground">
