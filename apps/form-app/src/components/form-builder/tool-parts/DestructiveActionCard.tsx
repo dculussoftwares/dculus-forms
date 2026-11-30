@@ -1,7 +1,7 @@
 // apps/form-app/src/components/form-builder/tool-parts/DestructiveActionCard.tsx
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Button } from '@dculus/ui';
-import { FieldType } from '@dculus/types';
+import { FieldType, resolveLabelForDisplay } from '@dculus/types';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { getApiBaseUrl } from '../../../lib/config';
@@ -37,6 +37,8 @@ const DestructiveActionCard: React.FC = () => {
     acceptDestructiveAction,
     dismissDestructiveAction,
   } = store;
+  // The AI proposes raw labels; owners read recall tokens as "Thanks [Full name]!"
+  const labelSource = useMemo(() => ({ pages: store.pages }), [store.pages]);
 
   if (pendingDestructiveActions.length === 0) return null;
 
@@ -84,7 +86,7 @@ const DestructiveActionCard: React.FC = () => {
           <ul className="mt-1 space-y-0.5">
             {action.fields.map((f) => (
               <li key={f.fieldId} className="text-xs text-red-700">
-                • "{f.label}" —{' '}
+                • "{resolveLabelForDisplay(f.label, labelSource)}" —{' '}
                 {t('destructive.responsesAffected', { values: { count: f.responseCount } })}
               </li>
             ))}
@@ -96,7 +98,9 @@ const DestructiveActionCard: React.FC = () => {
       return (
         <>
           <p className="font-medium text-red-900 text-xs">
-            {t('destructive.deletePageTitle', { values: { title: action.pageTitle } })}
+            {t('destructive.deletePageTitle', {
+              values: { title: resolveLabelForDisplay(action.pageTitle, labelSource) },
+            })}
           </p>
           <p className="mt-0.5 text-xs text-red-700">
             {t('destructive.deletePageDetail', {
@@ -111,7 +115,7 @@ const DestructiveActionCard: React.FC = () => {
       <>
         <p className="font-medium text-red-900 text-xs">
           {t('destructive.convertTitle', {
-            values: { label: action.label, from: action.currentType, to: action.newFieldType },
+            values: { label: resolveLabelForDisplay(action.label, labelSource), from: action.currentType, to: action.newFieldType },
           })}
         </p>
         <p className="mt-0.5 text-xs text-red-700">

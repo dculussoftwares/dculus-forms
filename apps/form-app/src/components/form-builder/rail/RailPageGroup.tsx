@@ -1,16 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { useDndContext, useDroppable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { FormPage, buildPageTree, pageHasGrid, type PageNode } from '@dculus/types';
-import { Button, Input, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@dculus/ui';
+import { Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@dculus/ui';
 import { cn } from '@dculus/utils';
 import { GripVertical, Copy, Trash2, ChevronDown } from 'lucide-react';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { useReadableRecallText } from '../../../hooks/useReadableRecallText';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { ConfirmationDialog } from '../ConfirmationDialog';
 import { RailFieldChip } from './RailFieldChip';
+import { RecallInput } from '../recall/RecallInput';
 
 interface RailPageGroupProps {
   page: FormPage;
@@ -143,18 +145,11 @@ export const RailPageGroup: React.FC<RailPageGroupProps> = ({
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editedTitle, setEditedTitle] = useState(page.title);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const readableTitle = useReadableRecallText(page.title);
 
   useEffect(() => {
     setEditedTitle(page.title);
   }, [page.title]);
-
-  useEffect(() => {
-    if (isEditingTitle && inputRef.current) {
-      inputRef.current.focus();
-      inputRef.current.select();
-    }
-  }, [isEditingTitle]);
 
   const canEditTitle = permissions.canEditFields() && isConnected;
 
@@ -255,24 +250,20 @@ export const RailPageGroup: React.FC<RailPageGroupProps> = ({
 
         <div className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
           {isEditingTitle ? (
-            <Input
-              ref={inputRef}
-              value={editedTitle}
-              onChange={(e) => setEditedTitle(e.target.value)}
-              onBlur={handleSaveTitle}
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleSaveTitle();
-                } else if (e.key === 'Escape') {
-                  e.preventDefault();
-                  handleCancelEdit();
-                }
-              }}
-              className="h-6 select-text px-1 py-0 text-xs font-semibold"
-              data-testid={`rail-page-title-input-${index}`}
-            />
+            // A page title can quote earlier answers; the editor shows them as pills, never raw ids
+            <div className="min-w-0 flex-1" onClick={(e) => e.stopPropagation()}>
+              <RecallInput
+                location={{ kind: 'page', pageId: page.id }}
+                value={editedTitle}
+                onChange={setEditedTitle}
+                onBlur={handleSaveTitle}
+                onEnter={handleSaveTitle}
+                onEscape={handleCancelEdit}
+                autoFocus
+                className="select-text text-xs font-semibold"
+                data-testid={`rail-page-title-input-${index}`}
+              />
+            </div>
           ) : (
             <TooltipProvider delayDuration={300}>
               <Tooltip>
@@ -290,11 +281,11 @@ export const RailPageGroup: React.FC<RailPageGroupProps> = ({
                     )}
                     data-testid={`rail-page-title-${index}`}
                   >
-                    {page.title || t('untitledPage')}
+                    {readableTitle || t('untitledPage')}
                   </span>
                 </TooltipTrigger>
                 <TooltipContent side="right" className="max-w-xs break-words text-xs">
-                  {page.title || t('untitledPage')}
+                  {readableTitle || t('untitledPage')}
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -374,7 +365,7 @@ export const RailPageGroup: React.FC<RailPageGroupProps> = ({
       <ConfirmationDialog
         isOpen={showDeleteDialog}
         title={tPage('deleteDialog.title')}
-        message={tPage('deleteDialog.message', { values: { pageTitle: page.title } })}
+        message={tPage('deleteDialog.message', { values: { pageTitle: readableTitle } })}
         confirmLabel={tPage('deleteDialog.confirmLabel')}
         cancelLabel={tPage('deleteDialog.cancelLabel')}
         variant="destructive"

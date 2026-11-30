@@ -43,7 +43,7 @@ import {
   GENERATE_FAKE_RESPONSES,
   DELETE_AI_GENERATED_RESPONSES,
 } from '../graphql/mutations';
-import { deserializeFormSchema, FieldType, FillableFormField, FormResponse, FormSchema } from '@dculus/types';
+import { deserializeFormSchema, FieldType, FillableFormField, FormResponse, FormSchema, resolveLabelForDisplay } from '@dculus/types';
 import { AlertCircle, FileDown, FileSpreadsheet, FileText, FolderOpen, RotateCcw, Send, Table2, Trash2, X } from 'lucide-react';
 
 // Mirrors MAX_FAKE_RESPONSES_PER_REQUEST in the backend's fakeResponseService.ts.
@@ -209,12 +209,13 @@ const Responses: React.FC = () => {
     setSearchParams(next, { replace: true });
   }, [actualFormId, linkedResponseId, linkedResponseLoading, linkedResponseData]);
 
-  const { fillableFields, deletedFieldIds, hasFileUploadFields } = useMemo(() => {
+  const { fillableFields, deletedFieldIds, hasFileUploadFields, deserializedSchema } = useMemo(() => {
     const fields: FillableFormField[] = [];
     const deletedIds: string[] = [];
     let hasFileFields = false;
+    let formSchema: FormSchema | null = null;
     if (formData?.form?.formSchema) {
-      const formSchema: FormSchema = deserializeFormSchema(formData.form.formSchema);
+      formSchema = deserializeFormSchema(formData.form.formSchema);
       formSchema.pages.forEach((page) => {
         page.fields.forEach((field) => {
           if (!(field instanceof FillableFormField)) return;
@@ -224,7 +225,12 @@ const Responses: React.FC = () => {
         });
       });
     }
-    return { fillableFields: fields, deletedFieldIds: deletedIds, hasFileUploadFields: hasFileFields };
+    return {
+      fillableFields: fields,
+      deletedFieldIds: deletedIds,
+      hasFileUploadFields: hasFileFields,
+      deserializedSchema: formSchema,
+    };
   }, [formData]);
 
   // Deleted fields only keep a column when some response (on any page) answered them.
@@ -529,11 +535,9 @@ const Responses: React.FC = () => {
 
   const getColumnLabel = (columnId: string): string => {
     if (columnId.startsWith('field-')) {
-      if (formData?.form?.formSchema) {
-        const field = deserializeFormSchema(formData.form.formSchema)
-          .pages.flatMap((p) => p.fields)
-          .find((f) => `field-${f.id}` === columnId);
-        return field instanceof FillableFormField ? field.label : columnId;
+      if (deserializedSchema) {
+        const field = deserializedSchema.pages.flatMap((p) => p.fields).find((f) => `field-${f.id}` === columnId);
+        return field instanceof FillableFormField ? resolveLabelForDisplay(field.label, deserializedSchema) : columnId;
       }
     } else if (columnId.startsWith('orphan-')) {
       return 'Unknown field (deleted)';
@@ -847,12 +851,14 @@ const Responses: React.FC = () => {
         filters={responsesState.filters}
         filterLogic={responsesState.filterLogic}
         onApplyFilters={responsesState.handleApplyFilters}
+        labelSource={deserializedSchema}
       />
 
       {/* Response detail slide panel */}
       <ResponseDetailPanel
         response={responsesState.detailPanelResponse}
         fillableFields={fillableFields}
+        formSchema={deserializedSchema}
         formId={actualFormId!}
         open={!!responsesState.detailPanelResponse}
         onClose={responsesState.closeDetailPanel}

@@ -11,7 +11,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@dculus/ui';
-import { ConditionAction, ConditionOperator, ConditionTerm, ConditionalRule, FormPage } from '@dculus/types';
+import {
+  ConditionAction,
+  ConditionOperator,
+  ConditionTerm,
+  ConditionalRule,
+  FormPage,
+  resolveLabelForDisplay,
+} from '@dculus/types';
 import { parseCalendarDate, formatCalendarDate, cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
 import {
@@ -361,7 +368,9 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
 
   const pageLabel = (page: FormPage, index: number) =>
     page.title
-      ? t('editor.pageWithTitle', { values: { number: index + 1, title: page.title } })
+      ? t('editor.pageWithTitle', {
+          values: { number: index + 1, title: resolveLabelForDisplay(page.title, logicIndex.labelSource) },
+        })
       : t('editor.page', { values: { number: index + 1 } });
 
   const termErrors = issues.terms.map((issue) => (issue ? t(`editor.errors.${issue}`) : null));

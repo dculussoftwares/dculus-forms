@@ -50,7 +50,7 @@ Then('I fill the file upload field settings with valid data', async function (th
   // Toggle the required checkbox using the id used in FieldSettingsV2
   const req = this.page.locator('#file-upload-required');
   if (!await req.isChecked()) await req.click();
-  await expect(this.page.locator('#field-label')).toHaveValue(/Attachment/);
+  await expect(this.page.locator('#field-label')).toHaveText(/Attachment/);
 });
 
 Then('I save the file upload field settings', async function (this: CustomWorld) {

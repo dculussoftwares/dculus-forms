@@ -140,7 +140,7 @@ Then('I fill the short text field settings with valid data', async function (thi
   await this.page.fill('#field-validation\\.maxLength', '50');
   const req = this.page.locator('#field-required');
   if (!await req.isChecked()) await req.click();
-  await expect(this.page.locator('#field-label')).toHaveValue(/Short Answer/);
+  await expect(this.page.locator('#field-label')).toHaveText(/Short Answer/);
 });
 
 Then('I test invalid min length data', async function (this: CustomWorld) {
@@ -262,7 +262,7 @@ Then('I fill the long text field settings with valid data', async function (this
   await this.page.fill('#field-validation\\.maxLength', '500');
   const req = this.page.locator('#field-required');
   if (!await req.isChecked()) await req.click();
-  await expect(this.page.locator('#field-label')).toHaveValue(/Long Answer/);
+  await expect(this.page.locator('#field-label')).toHaveText(/Long Answer/);
 });
 
 Then('I test label and hint validation for long text', async function (this: CustomWorld) {
@@ -383,7 +383,7 @@ Then('I fill the email field settings with valid data', async function (this: Cu
   await this.page.fill('#field-defaultValue', 'test@example.com');
   const req = this.page.locator('#field-required');
   if (!await req.isChecked()) await req.click();
-  await expect(this.page.locator('#field-label')).toHaveValue(/Email Address/);
+  await expect(this.page.locator('#field-label')).toHaveText(/Email Address/);
 });
 
 Then('I test label and hint validation for email', async function (this: CustomWorld) {
@@ -489,7 +489,7 @@ Then('I fill the number field settings with valid data', async function (this: C
   await this.page.fill('#field-max', '100');
   const req = this.page.locator('#field-required');
   if (!await req.isChecked()) await req.click();
-  await expect(this.page.locator('#field-label')).toHaveValue(/Quantity/);
+  await expect(this.page.locator('#field-label')).toHaveText(/Quantity/);
 });
 
 Then('I test label validation for number', async function (this: CustomWorld) {
@@ -613,7 +613,7 @@ Then('I fill the date field settings with valid data', async function (this: Cus
   await this.page.fill('#field-defaultValue', '2024-06-15');
   const req = this.page.locator('#field-required');
   if (!await req.isChecked()) await req.click();
-  await expect(this.page.locator('#field-label')).toHaveValue(/Event Date/);
+  await expect(this.page.locator('#field-label')).toHaveText(/Event Date/);
 });
 
 Then('I test label and hint validation for date', async function (this: CustomWorld) {
@@ -731,7 +731,7 @@ Then('I fill the radio field settings with valid data', async function (this: Cu
   await this.page.fill('#field-hint', 'Select your gender.');
   const req = this.page.locator('#field-required');
   if (!await req.isChecked()) await req.click();
-  await expect(this.page.locator('#field-label')).toHaveValue(/Gender/);
+  await expect(this.page.locator('#field-label')).toHaveText(/Gender/);
 });
 
 Then('I test label and hint validation for radio', async function (this: CustomWorld) {
@@ -812,7 +812,7 @@ Then('I fill the dropdown field settings with valid data', async function (this:
   await this.page.fill('#field-hint', 'Select your country.');
   const req = this.page.locator('#field-required');
   if (!await req.isChecked()) await req.click();
-  await expect(this.page.locator('#field-label')).toHaveValue(/Country/);
+  await expect(this.page.locator('#field-label')).toHaveText(/Country/);
 });
 
 Then('I test label and hint validation for dropdown', async function (this: CustomWorld) {
@@ -901,7 +901,7 @@ Then('I fill the checkbox field settings with valid data', async function (this:
   await this.page.waitForSelector('#field-label', { timeout: 10_000 });
   await this.page.fill('#field-label', `Interests Field ${Date.now()}`);
   await this.page.fill('#field-hint', 'Select all that apply.');
-  await expect(this.page.locator('#field-label')).toHaveValue(/Interests/);
+  await expect(this.page.locator('#field-label')).toHaveText(/Interests/);
 });
 
 Then('I test selection limits validation for checkbox', async function (this: CustomWorld) {

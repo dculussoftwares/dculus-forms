@@ -8,6 +8,7 @@ import { Button, Card, Input, Badge } from '@dculus/ui';
 import { cn } from '@dculus/utils';
 import { useFormPermissions } from '../../hooks/useFormPermissions';
 import { useTranslation } from '../../hooks/useTranslation';
+import { useReadableRecallText } from '../../hooks/useReadableRecallText';
 import { useFormBuilderStore } from '../../store/useFormBuilderStore';
 import { useConditionReferenceCounts } from '../../hooks/useConditionReferenceCounts';
 import {
@@ -47,6 +48,7 @@ export const DraggablePageItem: React.FC<DraggablePageItemProps> = ({
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editedTitle, setEditedTitle] = useState(page.title);
+  const readableTitle = useReadableRecallText(editedTitle);
   const pageItemRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const { active, over } = useDndContext();
@@ -280,7 +282,7 @@ export const DraggablePageItem: React.FC<DraggablePageItemProps> = ({
                   )}
                   title={permissions.canEditFields() && isConnected ? t('editTitle') : undefined}
                 >
-                  {editedTitle}
+                  {readableTitle}
                 </div>
               )}
               <div 
@@ -414,7 +416,7 @@ export const DraggablePageItem: React.FC<DraggablePageItemProps> = ({
         <ConfirmationDialog
           isOpen={showDeleteDialog}
           title={t('deleteDialog.title')}
-          message={t('deleteDialog.message', { values: { pageTitle: page.title } })}
+          message={t('deleteDialog.message', { values: { pageTitle: readableTitle } })}
           confirmLabel={t('deleteDialog.confirmLabel')}
           cancelLabel={t('deleteDialog.cancelLabel')}
           variant="destructive"

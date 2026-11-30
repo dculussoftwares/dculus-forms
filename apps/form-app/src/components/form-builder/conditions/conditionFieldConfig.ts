@@ -16,8 +16,10 @@ import {
   FormPage,
   RichTextFormField,
   getGridChildren,
+  resolveLabelForDisplay,
   isLayoutField,
 } from '@dculus/types';
+import type { RecallLabelSource } from '@dculus/types';
 
 export const TRIGGER_OPERATORS: Partial<Record<FieldType, ConditionOperator[]>> = {
   [FieldType.TEXT_INPUT_FIELD]: [
@@ -129,9 +131,14 @@ export interface TargetFieldOption {
  * has no `t`, and the field library already renders type names through i18n,
  * so an English literal would be the one untranslated field name in the UI.
  */
-export const fieldDisplayLabel = (field: FormField, untitledLabel: string): string => {
+export const fieldDisplayLabel = (
+  field: FormField,
+  untitledLabel: string,
+  /** The form's pages, so a label quoting another answer reads "Thanks [Full name]!". */
+  labelSource?: RecallLabelSource | null
+): string => {
   const labelled = field as { label?: string };
-  if (labelled.label && labelled.label.trim() !== '') return labelled.label;
+  if (labelled.label && labelled.label.trim() !== '') return resolveLabelForDisplay(labelled.label, labelSource);
   if (field instanceof RichTextFormField) {
     const text = field.content.replace(/<[^>]*>/g, ' ').trim();
     if (text) return text.length > 40 ? `${text.slice(0, 40)}…` : text;
@@ -165,6 +172,7 @@ export const getTargetFieldOptions = (
   { includeGroups = false }: { includeGroups?: boolean } = {}
 ): TargetFieldOption[] => {
   const options: TargetFieldOption[] = [];
+  const labelSource = { pages };
   pages.forEach((page, pageIndex) => {
     page.fields.forEach((field) => {
       if (isLayoutField(field)) {
@@ -174,7 +182,7 @@ export const getTargetFieldOptions = (
         options.push({
           field,
           label: gridGroupLabel(
-            children.map((child) => fieldDisplayLabel(child, untitledLabel)),
+            children.map((child) => fieldDisplayLabel(child, untitledLabel, labelSource)),
             untitledLabel
           ),
           page,
@@ -186,7 +194,7 @@ export const getTargetFieldOptions = (
       const parentGridId = includeGroups && field.gridId ? field.gridId : undefined;
       options.push({
         field,
-        label: fieldDisplayLabel(field, untitledLabel),
+        label: fieldDisplayLabel(field, untitledLabel, labelSource),
         page,
         pageIndex,
         ...(parentGridId ? { parentGridId } : {}),

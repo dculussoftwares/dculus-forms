@@ -410,7 +410,7 @@ export const ConditionsTab: React.FC<{ onDescribeWithAI: (description: string) =
         fieldFilterLabel={
           filterFieldId
             ? filterField
-              ? fieldDisplayLabel(filterField, t('chip.untitledField'))
+              ? fieldDisplayLabel(filterField, t('chip.untitledField'), index.labelSource)
               : t('fieldFilter.unknownField')
             : null
         }

@@ -17,7 +17,7 @@ import {
   toastError,
 } from '@dculus/ui';
 import { Mail, Loader2 } from 'lucide-react';
-import { deserializeFormSchema, FillableFormField } from '@dculus/types';
+import { deserializeFormSchema, FillableFormField, resolveLabelForDisplay } from '@dculus/types';
 import { useTranslation } from '../../../hooks/useTranslation';
 
 interface EmailConfig {
@@ -58,7 +58,7 @@ const extractMentionFields = (form: any) => {
         if (field instanceof FillableFormField && field.label) {
           mentionFields.push({
             fieldId: field.id,
-            label: field.label,
+            label: resolveLabelForDisplay(field.label, schema),
           });
         }
       }

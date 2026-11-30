@@ -21,6 +21,7 @@ import {
   findPrefillParamCollisions,
   getPrefillParamName,
   normalizeRatingConfig,
+  resolveLabelForDisplay,
   type FillableFormField,
   type FormField,
 } from '@dculus/types';
@@ -215,7 +216,7 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
                   <div key={field.id} className="space-y-1">
                     <div className="flex min-w-0 items-center gap-2">
                       <Label htmlFor={`prefill-${field.id}`} className="min-w-0 truncate text-xs font-medium">
-                        {field.label || field.id}
+                        {resolveLabelForDisplay(field.label, schema) || field.id}
                       </Label>
                       {isHidden && (
                         <Badge variant="secondary" className="shrink-0 gap-1 text-[10px]">

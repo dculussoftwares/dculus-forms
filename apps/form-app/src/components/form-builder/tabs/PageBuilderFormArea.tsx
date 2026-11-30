@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect } from 'react';
-import { ScrollArea, Button, toast, resolveFormTheme, useFormFonts, FormThemeContext, buttonTokenClass } from '@dculus/ui';
+import { ScrollArea, Button, toast, resolveFormTheme, useFormFonts, FormThemeContext, buttonTokenClass, RecallTextPreview } from '@dculus/ui';
 import { FormPage, FormField, FieldType, buildPageTree, countQuestionFields, isLayoutField, pageHasGrid } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
@@ -10,6 +10,7 @@ import { CanvasStylePopover } from '../design/CanvasStylePopover';
 import { useTranslation } from '../../../hooks';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useFieldCreation } from '../../../hooks/useFieldCreation';
+import { useAnswerRecall } from '../../../hooks/useAnswerRecall';
 import { useDroppable } from '@dnd-kit/core';
 import { DraggableFieldCard } from './PageBuilderFieldCard';
 import { GridBlock } from './PageBuilderGridBlock';
@@ -395,6 +396,8 @@ export const PageHeader: React.FC<{
   const { t } = useTranslation('pageBuilderTab');
   const { t: tDesign } = useTranslation('designDrawer');
   const toggleCanvasStyle = useCanvasStyleStore((s) => s.toggle);
+  // A page title quoting an earlier answer shows the quote as a pill
+  const recall = useAnswerRecall(selectedPage ? { kind: 'page', pageId: selectedPage.id } : null);
 
   if (!selectedPage) {
     return (
@@ -422,7 +425,11 @@ export const PageHeader: React.FC<{
             onClick={() => toggleCanvasStyle('title')}
             className="rounded text-left hover:bg-black/5 focus-visible:outline focus-visible:outline-2 dark:hover:bg-white/10"
           >
-            {selectedPage.title || t('formArea.untitledPage')}
+            {selectedPage.title ? (
+              <RecallTextPreview text={selectedPage.title} describe={recall.describe} />
+            ) : (
+              t('formArea.untitledPage')
+            )}
           </button>
         </h1>
       </CanvasStylePopover>

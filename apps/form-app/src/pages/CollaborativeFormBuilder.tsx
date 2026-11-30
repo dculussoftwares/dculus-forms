@@ -24,7 +24,7 @@ import {
   FieldTypeDisplay,
   type FieldTypeConfig,
 } from '../components/form-builder/FieldTypesPanel';
-import { FormField, countQuestionFields, isBotProtectionEnabled } from '@dculus/types';
+import { FormField, countQuestionFields, isBotProtectionEnabled, resolveLabelForDisplay } from '@dculus/types';
 import { FormBuilderHeader, CompactFieldCard } from '@/components/form-builder';
 import { LoadingState } from '../components/form-builder/LoadingState';
 import { ErrorState } from '../components/form-builder/ErrorState';
@@ -230,6 +230,8 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
     [pages]
   );
   const circularRuleIds = useConditionCycles(conditions, pages);
+  // Drag announcements read recall tokens as "[Full name]", not "{{fieldId}}"
+  const recallLabelSource = useMemo(() => ({ pages }), [pages]);
   const logicHasWarning = circularRuleIds.size > 0;
 
   const { createFieldData } = useFieldCreation();
@@ -621,11 +623,11 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
               const item = active.data.current;
               if (item?.type === 'field' && item?.field) {
                 const fieldLabel =
-                  'label' in item.field ? item.field.label : t('dragAnnouncements.unnamedField');
+                  'label' in item.field ? resolveLabelForDisplay(item.field.label, recallLabelSource) : t('dragAnnouncements.unnamedField');
                 return t('dragAnnouncements.pickedUpField', { values: { fieldLabel } });
               }
               if (item?.type === 'page-item' && item?.page) {
-                const pageTitle = item.page.title || t('dragAnnouncements.unnamedPage');
+                const pageTitle = resolveLabelForDisplay(item.page.title, recallLabelSource) || t('dragAnnouncements.unnamedPage');
                 return t('dragAnnouncements.pickedUpPage', { values: { pageTitle } });
               }
               return t('dragAnnouncements.pickedUpItem');
@@ -635,7 +637,7 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
                 const overData = over.data.current;
                 if (overData?.type === 'field' && overData?.field) {
                   const overLabel =
-                    'label' in overData.field ? overData.field.label : t('dragAnnouncements.unnamedField');
+                    'label' in overData.field ? resolveLabelForDisplay(overData.field.label, recallLabelSource) : t('dragAnnouncements.unnamedField');
                   return t('dragAnnouncements.overField', { values: { fieldLabel: overLabel } });
                 }
                 if (overData?.type === 'page') {
@@ -651,11 +653,11 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
               }
               if (item?.type === 'field' && item?.field) {
                 const fieldLabel =
-                  'label' in item.field ? item.field.label : t('dragAnnouncements.unnamedField');
+                  'label' in item.field ? resolveLabelForDisplay(item.field.label, recallLabelSource) : t('dragAnnouncements.unnamedField');
                 return t('dragAnnouncements.fieldDropped', { values: { fieldLabel } });
               }
               if (item?.type === 'page-item' && item?.page) {
-                const pageTitle = item.page.title || t('dragAnnouncements.unnamedPage');
+                const pageTitle = resolveLabelForDisplay(item.page.title, recallLabelSource) || t('dragAnnouncements.unnamedPage');
                 return t('dragAnnouncements.pageMoved', { values: { pageTitle } });
               }
               return t('dragAnnouncements.itemDropped');
@@ -664,7 +666,7 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
               const item = active.data.current;
               if (item?.type === 'field' && item?.field) {
                 const fieldLabel =
-                  'label' in item.field ? item.field.label : t('dragAnnouncements.unnamedField');
+                  'label' in item.field ? resolveLabelForDisplay(item.field.label, recallLabelSource) : t('dragAnnouncements.unnamedField');
                 return t('dragAnnouncements.fieldMoveCancelled', { values: { fieldLabel } });
               }
               return t('dragAnnouncements.moveCancelled');

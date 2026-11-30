@@ -1,0 +1,15 @@
+{
+  "insert": "Insert answer",
+  "untitled": "Untitled question",
+  "missingField": "Deleted field",
+  "badge": "Recall",
+  "badgeTooltip": "This question shows an earlier answer to the respondent.",
+  "issues": {
+    "deletedField": "\"{{label}}\" was deleted. Respondents will see nothing in its place.",
+    "unknownField": "This quotes a field that no longer exists. Respondents will see nothing in its place.",
+    "forwardReference": "\"{{label}}\" comes later in the form, so it is still empty here.",
+    "selfReference": "A question can't show its own answer.",
+    "unsupportedField": "\"{{label}}\" has no answer that can be shown as text."
+  },
+  "issueBadge": "Recall issue"
+}

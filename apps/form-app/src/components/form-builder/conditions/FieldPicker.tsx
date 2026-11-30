@@ -12,7 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@dculus/ui';
-import { FormPage } from '@dculus/types';
+import { FormPage, resolveLabelForDisplay } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { TriggerFieldOption, fieldDisplayLabel } from './conditionFieldConfig';
@@ -48,10 +48,13 @@ export const FieldPicker: React.FC<FieldPickerProps> = ({
 }) => {
   const { t } = useTranslation('conditions');
   const [open, setOpen] = useState(false);
+  const labelSource = useMemo(() => ({ pages }), [pages]);
 
   const pageLabel = (page: FormPage, pageIndex: number) =>
     page.title
-      ? t('editor.pageWithTitle', { values: { number: pageIndex + 1, title: page.title } })
+      ? t('editor.pageWithTitle', {
+          values: { number: pageIndex + 1, title: resolveLabelForDisplay(page.title, labelSource) },
+        })
       : t('editor.page', { values: { number: pageIndex + 1 } });
 
   const groups = useMemo(() => {
@@ -63,7 +66,7 @@ export const FieldPicker: React.FC<FieldPickerProps> = ({
       else byPage.set(key, { label: pageLabel(option.page, option.pageIndex), options: [option] });
     }
     return Array.from(byPage.values());
-  }, [options, t]);
+  }, [options, t, labelSource]);
 
   const selected = options.find((option) => option.field.id === value);
   const selectedVisual = fieldVisual(selected?.field ?? null);
@@ -89,7 +92,7 @@ export const FieldPicker: React.FC<FieldPickerProps> = ({
               >
                 <selectedVisual.Icon className="h-3 w-3" />
               </span>
-              <span className="min-w-0 truncate text-sm">{fieldDisplayLabel(selected.field, t('chip.untitledField'))}</span>
+              <span className="min-w-0 truncate text-sm">{fieldDisplayLabel(selected.field, t('chip.untitledField'), labelSource)}</span>
             </span>
           ) : (
             <span className="truncate text-sm text-muted-foreground">{t('editor.selectField')}</span>
@@ -111,7 +114,7 @@ export const FieldPicker: React.FC<FieldPickerProps> = ({
               >
                 {group.options.map(({ field }) => {
                   const visual = fieldVisual(field);
-                  const label = fieldDisplayLabel(field, t('chip.untitledField'));
+                  const label = fieldDisplayLabel(field, t('chip.untitledField'), labelSource);
                   return (
                     <CommandItem
                       key={field.id}

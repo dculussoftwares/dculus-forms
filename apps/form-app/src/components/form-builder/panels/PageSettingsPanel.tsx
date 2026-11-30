@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Copy, Trash2 } from 'lucide-react';
 import { FormPage } from '@dculus/types';
-import { Button, Input, Label, ScrollArea, Switch } from '@dculus/ui';
+import { Button, Label, ScrollArea, Switch } from '@dculus/ui';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { ConfirmationDialog } from '../ConfirmationDialog';
+import { RecallInput } from '../recall/RecallInput';
 
 interface PageSettingsPanelProps {
   page: FormPage;
@@ -44,11 +45,13 @@ export const PageSettingsPanel: React.FC<PageSettingsPanelProps> = ({ page, isCo
             <Label className="block text-sm font-medium text-foreground dark:text-gray-300">
               {t('pagePane.titleLabel')}
             </Label>
-            <Input
-              type="text"
+            {/* A page title can quote answers from earlier pages ("Welcome back, {{name}}") */}
+            <RecallInput
+              location={{ kind: 'page', pageId: page.id }}
               value={page.title}
-              onChange={(e) => canEditTitle && updatePageTitle(page.id, e.target.value)}
+              onChange={(title) => canEditTitle && updatePageTitle(page.id, title)}
               placeholder={t('pagePane.titlePlaceholder')}
+              ariaLabel={t('pagePane.titleLabel')}
               disabled={!canEditTitle}
               data-testid="page-settings-title-input"
             />

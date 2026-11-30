@@ -14,7 +14,12 @@ import {
   RadioGroupItem,
 } from '@dculus/ui';
 import { Mail, Save, AlertTriangle } from 'lucide-react';
-import { deserializeFormSchema, extractEmailFields, type ResponseCopySettings as ResponseCopySettingsData } from '@dculus/types';
+import {
+  deserializeFormSchema,
+  extractEmailFields,
+  resolveLabelForDisplay,
+  type ResponseCopySettings as ResponseCopySettingsData,
+} from '@dculus/types';
 import { useTranslation } from '../../hooks/useTranslation';
 import { GET_PDF_TEMPLATES } from '../../graphql/pdfTemplates';
 
@@ -40,7 +45,12 @@ const ResponseCopySettings: React.FC<ResponseCopySettingsProps> = ({
   const emailFields = useMemo(() => {
     if (!form?.formSchema) return [];
     try {
-      return extractEmailFields(deserializeFormSchema(form.formSchema));
+      const schema = deserializeFormSchema(form.formSchema);
+      // Display-only list: labels quoting an answer read "Thanks [Full name]!"
+      return extractEmailFields(schema).map((field) => ({
+        ...field,
+        label: resolveLabelForDisplay(field.label, schema),
+      }));
     } catch {
       return [];
     }

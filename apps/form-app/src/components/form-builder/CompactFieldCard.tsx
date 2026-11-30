@@ -8,6 +8,7 @@ import {
 } from '@dculus/types';
 import { cn, stripHtmlAndTruncate } from '@dculus/utils';
 import { Card } from '@dculus/ui';
+import { useReadableRecallText } from '../../hooks/useReadableRecallText';
 import {
   Type,
   FileText,
@@ -113,7 +114,7 @@ export const CompactFieldCard: React.FC<CompactFieldCardProps> = ({
   className = '',
 }) => {
   const fieldTypeLabel = FIELD_TYPE_LABELS[field.type] || 'Field';
-  const fieldLabel = getFieldLabel(field);
+  const fieldLabel = useReadableRecallText(getFieldLabel(field));
 
   // Determine if we should show the label (only if different from type label)
   const showLabel = fieldLabel !== fieldTypeLabel;

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { Badge, Button, Checkbox, Input } from '@dculus/ui';
-import { FormPage } from '@dculus/types';
+import { FormPage, resolveLabelForDisplay } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { TargetFieldOption } from './conditionFieldConfig';
@@ -39,10 +39,13 @@ export const TargetFieldPicker: React.FC<TargetFieldPickerProps> = ({
 }) => {
   const { t } = useTranslation('conditions');
   const [query, setQuery] = useState('');
+  const labelSource = useMemo(() => ({ pages }), [pages]);
 
   const pageLabel = (page: FormPage, pageIndex: number) =>
     page.title
-      ? t('editor.pageWithTitle', { values: { number: pageIndex + 1, title: page.title } })
+      ? t('editor.pageWithTitle', {
+          values: { number: pageIndex + 1, title: resolveLabelForDisplay(page.title, labelSource) },
+        })
       : t('editor.page', { values: { number: pageIndex + 1 } });
 
   const toggle = (fieldId: string, checked: boolean) => {
@@ -70,7 +73,7 @@ export const TargetFieldPicker: React.FC<TargetFieldPickerProps> = ({
         });
     }
     return Array.from(byPage.values());
-  }, [options, normalizedQuery, t]);
+  }, [options, normalizedQuery, t, labelSource]);
 
   const selectedOptions = selectedIds
     .map((id) => options.find((option) => option.field.id === id))

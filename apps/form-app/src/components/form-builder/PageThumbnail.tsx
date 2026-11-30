@@ -5,6 +5,7 @@ import { Card } from '@dculus/ui';
 import { Plus } from 'lucide-react';
 import { useFormPermissions } from '../../hooks/useFormPermissions';
 import { useTranslation } from '../../hooks/useTranslation';
+import { useReadableRecallText } from '../../hooks/useReadableRecallText';
 
 interface PageThumbnailProps {
   page: FormPage;
@@ -22,6 +23,7 @@ export const PageThumbnail: React.FC<PageThumbnailProps> = ({
   onSelect,
 }) => {
   const { t } = useTranslation('pageThumbnail');
+  const pageTitle = useReadableRecallText(page.title);
   const permissions = useFormPermissions();
   const { active, over } = useDndContext();
 
@@ -92,7 +94,7 @@ export const PageThumbnail: React.FC<PageThumbnailProps> = ({
           </div>
           <div className="flex-1 min-w-0">
             <div className="font-medium text-sm text-primary dark:text-white truncate">
-              {page.title}
+              {pageTitle}
             </div>
             <div className="text-xs text-muted-foreground dark:text-gray-400">
               {getFieldCountText(page.fields.length)}

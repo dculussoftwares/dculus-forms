@@ -1,5 +1,7 @@
 import enCommon from './en/common.json';
 import enConditions from './en/conditions.json';
+import enAnswerRecall from './en/answerRecall.json';
+import taAnswerRecall from './ta/answerRecall.json';
 import taConditions from './ta/conditions.json';
 import taCommon from './ta/common.json';
 import enSignIn from './en/signIn.json';
@@ -293,6 +295,7 @@ import taEndingSettings from './ta/endingSettings.json';
 const enTranslations = {
   common: enCommon,
   conditions: enConditions,
+  answerRecall: enAnswerRecall,
   signIn: enSignIn,
   signUp: enSignUp,
   forgotPassword: enForgotPassword,
@@ -442,6 +445,7 @@ const enTranslations = {
 const taTranslations = {
   common: taCommon,
   conditions: taConditions,
+  answerRecall: taAnswerRecall,
   signIn: taSignIn,
   signUp: taSignUp,
   forgotPassword: taForgotPassword,

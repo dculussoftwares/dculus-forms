@@ -4,15 +4,17 @@
  * dnd-kit's default announcements.
  */
 import type { Active, Announcements, Over } from '@dnd-kit/core';
-import { sanitizeGridColumnWidths, type FormPage } from '@dculus/types';
+import { resolveLabelForDisplay, sanitizeGridColumnWidths, type FormPage } from '@dculus/types';
 import { GRID_COLUMN_DROPPABLE, GRID_SLOT_DROPPABLE } from './gridCollision';
 
 type Translate = (key: string, options?: { values?: Record<string, string | number> }) => string;
 
-const labelOf = (active: Active, t: Translate): string => {
+const labelOf = (active: Active, t: Translate, pages: readonly FormPage[]): string => {
   const data = active.data.current;
   const label = data?.field?.label ?? data?.fieldType?.label ?? data?.page?.title;
-  return typeof label === 'string' && label.trim() ? label : t('dnd.item');
+  // Read recall tokens out as "[Full name]" rather than "{{fieldId}}"
+  const readable = typeof label === 'string' ? resolveLabelForDisplay(label, { pages: [...pages] }) : '';
+  return readable.trim() ? readable : t('dnd.item');
 };
 
 /** The 1-based column and the column count when `over` is a grid column or a slot in one. */
@@ -29,9 +31,9 @@ export const createGridAnnouncements = (
   t: Translate,
   getPages: () => readonly FormPage[]
 ): Announcements => ({
-  onDragStart: ({ active }) => t('dnd.picked', { values: { label: labelOf(active, t) } }),
+  onDragStart: ({ active }) => t('dnd.picked', { values: { label: labelOf(active, t, getPages()) } }),
   onDragOver: ({ active, over }) => {
-    const label = labelOf(active, t);
+    const label = labelOf(active, t, getPages());
     if (!over) return t('dnd.notOver', { values: { label } });
     const place = columnOf(over, getPages());
     return place
@@ -39,12 +41,12 @@ export const createGridAnnouncements = (
       : t('dnd.overPage', { values: { label } });
   },
   onDragEnd: ({ active, over }) => {
-    const label = labelOf(active, t);
+    const label = labelOf(active, t, getPages());
     if (!over) return t('dnd.cancelled', { values: { label } });
     const place = columnOf(over, getPages());
     return place
       ? t('dnd.droppedColumn', { values: { label, ...place } })
       : t('dnd.dropped', { values: { label } });
   },
-  onDragCancel: ({ active }) => t('dnd.cancelled', { values: { label: labelOf(active, t) } }),
+  onDragCancel: ({ active }) => t('dnd.cancelled', { values: { label: labelOf(active, t, getPages()) } }),
 });

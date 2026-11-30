@@ -1,5 +1,5 @@
-import React from 'react';
-import type { FormPage } from '@dculus/types';
+import React, { useMemo } from 'react';
+import { resolveLabelForDisplay, type FormPage } from '@dculus/types';
 import {
   Button,
   DropdownMenu,
@@ -44,6 +44,7 @@ export const CompactCardMenu: React.FC<CompactCardMenuProps> = ({
 }) => {
   const { t } = useTranslation('gridLayout');
   const otherPages = pages.filter((page) => page.id !== currentPageId);
+  const labelSource = useMemo(() => ({ pages }), [pages]);
   const canTransfer = otherPages.length > 0 && onMoveToPage && onCopyToPage;
 
   return (
@@ -96,7 +97,7 @@ export const CompactCardMenu: React.FC<CompactCardMenuProps> = ({
               <DropdownMenuSubContent>
                 {otherPages.map((page) => (
                   <DropdownMenuItem key={page.id} onSelect={() => onMoveToPage(page.id)}>
-                    {page.title}
+                    {resolveLabelForDisplay(page.title, labelSource)}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuSubContent>
@@ -109,7 +110,7 @@ export const CompactCardMenu: React.FC<CompactCardMenuProps> = ({
               <DropdownMenuSubContent>
                 {otherPages.map((page) => (
                   <DropdownMenuItem key={page.id} onSelect={() => onCopyToPage(page.id)}>
-                    {page.title}
+                    {resolveLabelForDisplay(page.title, labelSource)}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuSubContent>

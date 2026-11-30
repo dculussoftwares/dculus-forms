@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Trophy, Smartphone, User, History, Percent, FileText } from 'lucide-react';
 import {
   Select,
@@ -9,7 +9,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@dculus/ui';
-import { FillableFormField } from '@dculus/types';
+import { FillableFormField, resolveLabelForDisplay } from '@dculus/types';
+import type { RecallLabelSource } from '@dculus/types';
 import { getFieldIcon } from '../utils/fieldIcons';
 import {
   MetaFilterField,
@@ -40,6 +41,15 @@ export function getMetaFieldLabel(field: MetaFilterField, t: TranslateFn): strin
   return t(field.labelKey, field.labelValues ? { values: field.labelValues } : undefined);
 }
 
+/** id → raw label for the form fields in a filter list, so recalled labels can be shown readably. */
+export function fieldLabelSource(fields: readonly FilterableField[]): ReadonlyMap<string, string> {
+  const labels = new Map<string, string>();
+  for (const field of fields) {
+    if (!isMetaFilterField(field)) labels.set(field.id, field.label);
+  }
+  return labels;
+}
+
 const truncateLabel = (label: string, maxLength = 50): string =>
   label.length > maxLength ? `${label.slice(0, maxLength)}...` : label;
 
@@ -51,6 +61,8 @@ interface FilterFieldSelectProps {
   t: TranslateFn;
   triggerClassName?: string;
   testId?: string;
+  /** Whole form schema so a label quoting a deleted field still reads; defaults to `fields`. */
+  labelSource?: RecallLabelSource | null;
 }
 
 /**
@@ -69,7 +81,10 @@ export const FilterFieldSelect: React.FC<FilterFieldSelectProps> = ({
   t,
   triggerClassName,
   testId,
+  labelSource,
 }) => {
+  const source = useMemo(() => labelSource ?? fieldLabelSource(fields), [labelSource, fields]);
+  const displayLabel = (field: FillableFormField) => resolveLabelForDisplay(field.label, source);
   const currentField = fields.find((f) => f.id === value);
   const currentMeta = !currentField ? metaFields.find((m) => m.id === value) : undefined;
   const grouped = groupMetaFieldsBySection(metaFields);
@@ -81,8 +96,8 @@ export const FilterFieldSelect: React.FC<FilterFieldSelectProps> = ({
           {currentField && (
             <div className="flex items-center gap-2">
               <div className="flex-shrink-0">{getFieldIcon(currentField.type)}</div>
-              <span className="truncate" title={currentField.label}>
-                {truncateLabel(currentField.label)}
+              <span className="truncate" title={displayLabel(currentField)}>
+                {truncateLabel(displayLabel(currentField))}
               </span>
             </div>
           )}
@@ -102,8 +117,8 @@ export const FilterFieldSelect: React.FC<FilterFieldSelectProps> = ({
               <SelectItem key={field.id} value={field.id}>
                 <div className="flex items-center gap-2">
                   <div className="text-muted-foreground flex-shrink-0">{getFieldIcon(field.type)}</div>
-                  <span className="truncate" title={field.label}>
-                    {truncateLabel(field.label)}
+                  <span className="truncate" title={displayLabel(field)}>
+                    {truncateLabel(displayLabel(field))}
                   </span>
                 </div>
               </SelectItem>

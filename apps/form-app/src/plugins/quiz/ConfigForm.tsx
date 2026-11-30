@@ -22,7 +22,7 @@ import {
 } from '@dculus/ui';
 import { GraduationCap, AlertCircle } from 'lucide-react';
 import type { Form } from '@dculus/types';
-import { deserializeFormSchema, SelectField, RadioField } from '@dculus/types';
+import { deserializeFormSchema, SelectField, RadioField, resolveLabelForDisplay } from '@dculus/types';
 import { useTranslation } from '../../hooks/useTranslation';
 import type { ConfigFormProps } from '../core/registry';
 
@@ -36,6 +36,8 @@ interface QuizFieldConfigState {
 interface SelectionFieldInfo {
   id: string;
   label: string;
+  /** Readable for the owner ("Thanks [Full name]!"); `label` stays raw for the saved config. */
+  displayLabel: string;
   type: 'SelectField' | 'RadioField';
   options: string[];
 }
@@ -49,6 +51,7 @@ function extractSelectionFields(form: Form): SelectionFieldInfo[] {
         fields.push({
           id: field.id,
           label: field.label || 'Unlabeled Field',
+          displayLabel: resolveLabelForDisplay(field.label || 'Unlabeled Field', schema),
           type: field instanceof SelectField ? 'SelectField' : 'RadioField',
           options: field.options || [],
         });
@@ -212,7 +215,7 @@ export const QuizConfigForm: React.FC<ConfigFormProps> = ({
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <Label htmlFor={`include-${field.id}`} className="font-medium cursor-pointer">
-                            {field.label}
+                            {field.displayLabel}
                           </Label>
                           <Badge variant="outline" className="text-xs">
                             {field.type === 'SelectField'

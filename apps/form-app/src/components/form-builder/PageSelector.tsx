@@ -1,5 +1,5 @@
-import React from 'react';
-import { FormPage } from '@dculus/types';
+import React, { useMemo } from 'react';
+import { FormPage, resolveLabelForDisplay } from '@dculus/types';
 import { 
   DropdownMenu, 
   DropdownMenuContent, 
@@ -32,6 +32,7 @@ export const PageSelector: React.FC<PageSelectorProps> = ({
 }) => {
   const { t } = useTranslation('pageSelector');
   const availablePages = pages.filter(page => page.id !== currentPageId);
+  const labelSource = useMemo(() => ({ pages }), [pages]);
   const displayLabel = label ?? t('defaultLabel');
 
   if (availablePages.length === 0) {
@@ -61,7 +62,7 @@ export const PageSelector: React.FC<PageSelectorProps> = ({
             <div className="flex-1">
               <div className="flex items-center space-x-2">
                 <FileText className="w-4 h-4 text-muted-foreground" />
-                <span className="font-medium">{page.title}</span>
+                <span className="font-medium">{resolveLabelForDisplay(page.title, labelSource)}</span>
               </div>
               <div className="text-xs text-muted-foreground mt-1">
                 {page.fields.length} {page.fields.length === 1 ? t('fieldCount.singular') : t('fieldCount.plural')}

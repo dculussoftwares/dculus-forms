@@ -20,6 +20,7 @@ import {
   RadioField,
   CheckboxField,
 } from '@dculus/types';
+import type { RecallLabelSource } from '@dculus/types';
 import { FilterState } from './FilterPanel';
 import { useTranslation } from '../../hooks/useTranslation';
 import { MetaFilterField, MetaFieldKind } from './metaFilterFields';
@@ -37,6 +38,8 @@ interface FilterRowProps {
   onRemove: () => void;
   isFirst?: boolean;
   filterLogic: 'AND' | 'OR';
+  /** Whole form schema, so a field label quoting another answer reads "Thanks [Full name]!". */
+  labelSource?: RecallLabelSource | null;
 }
 
 /** Matches useTranslation's translate signature — wider than a bare `(key) => string` so
@@ -691,6 +694,7 @@ export const FilterRow: React.FC<FilterRowProps> = ({
   onRemove,
   isFirst = false,
   filterLogic,
+  labelSource,
 }) => {
   const { t } = useTranslation('filterRow');
   const currentField = fields.find((f) => f.id === filter.fieldId);
@@ -764,6 +768,7 @@ export const FilterRow: React.FC<FilterRowProps> = ({
           t={t}
           triggerClassName="h-10 w-full bg-[var(--tf-icon-teal)] border-[var(--tf-green-bg-md)] hover:bg-[rgba(23,119,103,0.06)]"
           testId="filter-field-select"
+          labelSource={labelSource}
         />
       </div>
 

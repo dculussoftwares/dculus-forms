@@ -1,6 +1,7 @@
 import { getOperatorOptions } from '../../Filters/FilterRow';
 import { isMetaFilterField, type FilterableField } from '../../Filters/FilterFieldSelect';
-import { getMetaFieldLabel } from '../../Filters/FilterFieldSelect';
+import { fieldLabelSource, getMetaFieldLabel } from '../../Filters/FilterFieldSelect';
+import { resolveLabelForDisplay } from '@dculus/types';
 import type { ConditionCombinator, ConditionRule } from './types';
 
 type Translate = (key: string, options?: { values?: Record<string, string | number> }) => string;
@@ -57,7 +58,7 @@ export function summarizeConditionRules(
   const fieldLabel = field
     ? isMetaFilterField(field)
       ? getMetaFieldLabel(field, tFilter)
-      : field.label
+      : resolveLabelForDisplay(field.label, fieldLabelSource(fields))
     : t('builder.nodes.condition.unknownField');
   const operatorLabel = field && first.operator
     ? (getOperatorOptions(field, tFilter).find((o) => o.value === first.operator)?.label ?? '')
