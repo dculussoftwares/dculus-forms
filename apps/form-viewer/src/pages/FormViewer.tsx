@@ -43,6 +43,7 @@ import DraftNotice, { DraftSaveStatusText } from '../components/DraftNotice';
 import { useResponseDraft, type ResponseDraft } from '../hooks/useResponseDraft';
 import { buildPageResponses, resolveResumePageId, type DraftData, type PageResponses } from '../lib/draftData';
 import { clearPendingAnswers, readCurrentAnswers, readCurrentFileAnswers, takePendingAnswers } from '../lib/pendingAnswers';
+import { EMPTY_PREFILL, readViewerPrefill, seedPrefillIntoStore } from '../lib/prefill';
 import AlreadyRespondedScreen from '../components/AlreadyRespondedScreen';
 import MyResponseNotice from '../components/MyResponseNotice';
 import MyResponseSummary from '../components/MyResponseSummary';
@@ -275,6 +276,12 @@ const FormViewer: React.FC<FormViewerProps> = ({
     [rawSchema]
   );
 
+  // URL prefill and hidden fields: the answers the link this page opened with carries.
+  const prefill = useMemo(
+    () => (formSchema ? readViewerPrefill(formSchema, window.location.search) : EMPTY_PREFILL),
+    [formSchema]
+  );
+
   // Save-and-resume (signed-in respondents on identity-gated forms). The
   // draft is applied to the response store once per form + account, before
   // FormRenderer mounts, so every page initialises from the restored answers.
@@ -310,7 +317,8 @@ const FormViewer: React.FC<FormViewerProps> = ({
       const store = useFormResponseStore.getState();
       store.clearAllResponses();
       if (formSchema) {
-        const answers = { ...draft?.data, ...unsaved };
+        // A saved draft beats the link's answers, except hidden values the link itself names.
+        const answers = { ...prefill.answers, ...draft?.data, ...unsaved, ...prefill.hiddenFromUrl };
         const pages = buildPageResponses(formSchema, answers);
         for (const [pageId, fileAnswers] of Object.entries(files)) {
           pages[pageId] = { ...pages[pageId], ...fileAnswers };
@@ -322,7 +330,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
       setResumePageId(formSchema ? resolveResumePageId(formSchema, draft?.currentPageId) : undefined);
       draftStartedAtRef.current = draft?.startedAt ?? null;
     },
-    [formSchema]
+    [formSchema, prefill]
   );
 
   const replaceAnswers = useCallback(
@@ -344,6 +352,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     formId: loadedForm?.id ?? '',
     enabled: draftsActive,
     applyDraft: replaceAnswers,
+    baseline: prefill.baseline,
   });
   const seedDraft = responseDraft.seed;
   const flushDraft = responseDraft.flush;
@@ -368,6 +377,24 @@ const FormViewer: React.FC<FormViewerProps> = ({
     setRestoredAt(draft?.updatedAt ?? null);
     setRestoredSessionKey(draftSessionKey);
   }, [draftSessionKey, restoredSessionKey, loadedForm, applyDraftToStore, seedDraft]);
+
+  // Forms without drafts get the link's answers once, before FormRenderer mounts
+  // (with drafts, the restore above applies them). Never re-run for the same
+  // form: a later sign-out must not wipe the answers already typed.
+  const [prefilledFormId, setPrefilledFormId] = useState<string | null>(null);
+  const prefillFormId = formSchema ? (loadedForm?.id ?? null) : null;
+  const isPrefillReady = !prefillFormId || prefilledFormId === prefillFormId;
+  useLayoutEffect(() => {
+    if (!prefillFormId || !formSchema || prefilledFormId === prefillFormId) return;
+    if (!draftSessionKey) seedPrefillIntoStore(formSchema, prefill);
+    setPrefilledFormId(prefillFormId);
+  }, [prefillFormId, prefilledFormId, formSchema, prefill, draftSessionKey]);
+
+  /** Empties the answers, then puts back the ones the form link carries. */
+  const resetToPrefill = () => {
+    useFormResponseStore.getState().clearAllResponses();
+    if (formSchema) seedPrefillIntoStore(formSchema, prefill);
+  };
 
   // Save carried-over answers right away instead of waiting for the next keystroke.
   useEffect(() => {
@@ -740,7 +767,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // with the server's dual-format (legacy date vs. precise datetime) parsing.
 
   const handleSubmitAnother = () => {
-    useFormResponseStore.getState().clearAllResponses();
+    resetToPrefill();
     setResumePageId(undefined);
     isSubmittingRef.current = false;
     setSubmissionState('idle');
@@ -758,7 +785,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // SIGN_IN_REQUIRED and the SignInGate takes over.
   const handleSwitchAccount = async () => {
     await signOut();
-    useFormResponseStore.getState().clearAllResponses();
+    resetToPrefill();
     // The next account restores its own draft (if any) after the re-fetch.
     seedDraft(null);
     setRestoredSessionKey(null);
@@ -813,7 +840,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
       await refetch();
       setRestoredSessionKey(null);
     } else {
-      useFormResponseStore.getState().clearAllResponses();
+      resetToPrefill();
     }
     setResumePageId(undefined);
     setRendererKey((key) => key + 1);
@@ -882,7 +909,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     setNeedsReauth(false);
   };
 
-  if (!isDraftReady) {
+  if (!isDraftReady || !isPrefillReady) {
     return (
       <div
         className={embedded ? 'w-full min-h-[240px] flex items-center justify-center' : 'h-screen w-full'}

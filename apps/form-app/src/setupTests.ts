@@ -76,6 +76,7 @@ jest.mock('@dculus/types', () => {
     FILE_UPLOAD_FIELD: 'file_upload_field',
     PHONE_NUMBER_FIELD: 'phone_number_field',
     RATING_FIELD: 'rating_field',
+    HIDDEN_FIELD: 'hidden_field',
     RICH_TEXT_FIELD: 'rich_text_field',
     GRID_FIELD: 'grid_field',
   };
@@ -260,6 +261,40 @@ jest.mock('@dculus/types', () => {
     }
   }
 
+  class HiddenField {
+    id: string;
+    label: string;
+    defaultValue: string;
+    prefix: string;
+    hint: string;
+    placeholder: string;
+    validation: FillableFormFieldValidation;
+    paramName?: string;
+    type: string;
+
+    constructor(
+      id: string,
+      label: string,
+      defaultValue: string,
+      prefix: string,
+      hint: string,
+      placeholder: string,
+      _validation: FillableFormFieldValidation,
+      paramName?: string
+    ) {
+      this.id = id;
+      this.label = label;
+      this.defaultValue = defaultValue;
+      this.prefix = prefix;
+      this.hint = hint;
+      this.placeholder = placeholder;
+      this.validation = new FillableFormFieldValidation(false);
+      const name = actualHidden.normalizeHiddenParamName(paramName);
+      if (name) this.paramName = name;
+      this.type = FieldType.HIDDEN_FIELD;
+    }
+  }
+
   // Mock validation schema
   const textInputFieldValidationSchema = {
     safeParse: jest.fn((data: any) => {
@@ -354,6 +389,7 @@ jest.mock('@dculus/types', () => {
   // layout tests assert against fiction, same reasoning as conditions above.
   const actualGrid = jest.requireActual('../../../packages/types/src/grid');
   const actualRating = jest.requireActual('../../../packages/types/src/ratingConstants');
+  const actualHidden = jest.requireActual('../../../packages/types/src/hiddenFieldConstants');
 
   class GridField {
     id: string;
@@ -371,6 +407,7 @@ jest.mock('@dculus/types', () => {
     ...actualConditions,
     ...actualGrid,
     ...actualRating,
+    ...actualHidden,
     FieldType,
     GridField,
     TextFieldValidation,
@@ -380,6 +417,7 @@ jest.mock('@dculus/types', () => {
     FileUploadField,
     PhoneNumberField,
     RatingField,
+    HiddenField,
     textInputFieldValidationSchema,
     getFieldValidationSchema: jest.fn(() => ({
       safeParse: (data: unknown) => ({ success: true, data }),

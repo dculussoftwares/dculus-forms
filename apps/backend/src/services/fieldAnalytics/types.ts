@@ -262,7 +262,8 @@ export type FieldAnalytics = FieldAnalyticsBase &
         fieldType:
           | FieldType.TEXT_INPUT_FIELD
           | FieldType.TEXT_AREA_FIELD
-          | FieldType.PHONE_NUMBER_FIELD;
+          | FieldType.PHONE_NUMBER_FIELD
+          | FieldType.HIDDEN_FIELD;
       } & TextFieldAnalytics)
     | ({ fieldType: FieldType.NUMBER_FIELD } & NumberFieldAnalytics)
     | ({ fieldType: FieldType.RATING_FIELD } & RatingFieldAnalytics)

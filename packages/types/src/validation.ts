@@ -3,6 +3,12 @@ import { isValidPhoneNumber } from 'libphonenumber-js/max';
 import { FieldType, type FormDesignTokens } from './index.js';
 import { fieldGradingSchema, hasQuantifiedAlternation } from './quiz.js';
 import { RATING_MAX_VALUE_MAX, RATING_MAX_VALUE_MIN } from './ratingConstants.js';
+import {
+  HIDDEN_FIELD_MAX_LENGTH,
+  HIDDEN_FIELD_PARAM_MAX_LENGTH,
+  HIDDEN_FIELD_PARAM_PATTERN,
+  isReservedPrefillParam,
+} from './hiddenFieldConstants.js';
 import { MAX_GRID_COLUMNS, MIN_GRID_COLUMN_PERCENT } from './gridConstants.js';
 
 // Mirrors MAX_REGEX_PATTERN_LENGTH in apps/backend/src/services/quiz/gradingEngine.ts —
@@ -737,6 +743,30 @@ export const ratingFieldValidationSchema = z.object({
     .optional(),
 });
 
+// Hidden field validation schema. There is no `required`: the respondent never
+// sees the field. A blank paramName means "fill it by the field id".
+export const hiddenFieldValidationSchema = z.object({
+  label: z
+    .string()
+    .min(1, 'fieldSettingsConstants:errorMessages.labelRequired')
+    .max(200, 'fieldSettingsConstants:errorMessages.labelTooLong'),
+  defaultValue: z
+    .string()
+    .max(HIDDEN_FIELD_MAX_LENGTH, 'fieldSettingsConstants:errorMessages.defaultValueTooLong')
+    .optional(),
+  paramName: z
+    .string()
+    .trim()
+    .max(HIDDEN_FIELD_PARAM_MAX_LENGTH, 'fieldSettingsConstants:errorMessages.hiddenParamNameTooLong')
+    .refine((name) => name === '' || HIDDEN_FIELD_PARAM_PATTERN.test(name), {
+      message: 'fieldSettingsConstants:errorMessages.invalidHiddenParamName',
+    })
+    .refine((name) => !isReservedPrefillParam(name), {
+      message: 'fieldSettingsConstants:errorMessages.reservedHiddenParamName',
+    })
+    .optional(),
+});
+
 // Rich text field validation schema
 export const richTextFieldValidationSchema = z.object({
   content: z
@@ -782,6 +812,8 @@ export function getFieldValidationSchema(fieldType: FieldType) {
       return phoneNumberFieldValidationSchema;
     case FieldType.RATING_FIELD:
       return ratingFieldValidationSchema;
+    case FieldType.HIDDEN_FIELD:
+      return hiddenFieldValidationSchema;
     case FieldType.RICH_TEXT_FIELD:
       return richTextFieldValidationSchema;
     case FieldType.GRID_FIELD:
@@ -814,6 +846,7 @@ export type PhoneNumberFieldFormData = z.infer<
   typeof phoneNumberFieldValidationSchema
 >;
 export type RatingFieldFormData = z.infer<typeof ratingFieldValidationSchema>;
+export type HiddenFieldFormData = z.infer<typeof hiddenFieldValidationSchema>;
 export type RichTextFieldFormData = z.infer<
   typeof richTextFieldValidationSchema
 >;
@@ -831,6 +864,7 @@ export type FieldFormData =
   | DateFieldFormData
   | PhoneNumberFieldFormData
   | RatingFieldFormData
+  | HiddenFieldFormData
   | FileUploadFieldFormData
   | RichTextFieldFormData
   | GridFieldFormData;

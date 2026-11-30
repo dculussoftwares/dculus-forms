@@ -13,7 +13,7 @@ import {
 } from '../graphql/queries';
 import { getGraphQLUrl } from '../lib/config';
 import { getRespondentToken } from '../lib/respondentAuth';
-import { draftDataKey } from '../lib/draftData';
+import { draftDataKey, type DraftData } from '../lib/draftData';
 import { readCurrentAnswers } from '../lib/pendingAnswers';
 
 /** Quiet period after the last keystroke before a save goes out. */
@@ -91,6 +91,12 @@ interface UseResponseDraftOptions {
   enabled: boolean;
   /** Replaces the in-progress answers with another copy (conflict: "use those"). */
   applyDraft: (draft: ResponseDraft) => void;
+  /**
+   * Answers the form starts with before the respondent does anything (values
+   * from the form link). While no draft exists, matching them isn't a change,
+   * so opening a prefilled link doesn't create a draft on its own.
+   */
+  baseline?: DraftData;
 }
 
 const EMPTY_KEY = draftDataKey({});
@@ -102,7 +108,7 @@ const EMPTY_KEY = draftDataKey({});
  * a newer save from another tab or device is surfaced as a conflict instead
  * of being overwritten.
  */
-export function useResponseDraft({ formId, enabled, applyDraft }: UseResponseDraftOptions) {
+export function useResponseDraft({ formId, enabled, applyDraft, baseline }: UseResponseDraftOptions) {
   const client = useApolloClient();
   const [status, setStatus] = useState<DraftSaveStatus>('idle');
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
@@ -117,6 +123,8 @@ export function useResponseDraft({ formId, enabled, applyDraft }: UseResponseDra
   const queuedRef = useRef(false);
   const retryDelayRef = useRef(RETRY_DELAY_MS);
   const activeRef = useRef(enabled);
+  const baselineKeyRef = useRef(EMPTY_KEY);
+  baselineKeyRef.current = baseline ? draftDataKey(baseline) : EMPTY_KEY;
   /** Set by conflicts, permanent rejections and "Start over": saves are skipped until cleared. */
   const pausedRef = useRef(false);
   activeRef.current = enabled;
@@ -130,7 +138,8 @@ export function useResponseDraft({ formId, enabled, applyDraft }: UseResponseDra
   const pendingChange = useCallback(() => {
     const data = readCurrentAnswers();
     const key = draftDataKey(data);
-    const answersChanged = key !== savedKeyRef.current;
+    const answersChanged =
+      key !== savedKeyRef.current && !(versionRef.current === null && key === baselineKeyRef.current);
     // A page move alone is only worth saving once a draft exists.
     const pageChanged = pageIdRef.current !== savedPageIdRef.current && versionRef.current !== null;
     return answersChanged || pageChanged ? { data, key } : null;

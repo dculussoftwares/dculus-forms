@@ -20,6 +20,7 @@ const TOKEN_TO_FIELD_TYPE: Record<string, FieldType> = {
   file: FieldType.FILE_UPLOAD_FIELD,
   phone: FieldType.PHONE_NUMBER_FIELD,
   rating: FieldType.RATING_FIELD,
+  hidden: FieldType.HIDDEN_FIELD,
 };
 
 /**

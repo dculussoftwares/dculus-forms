@@ -299,6 +299,19 @@ describe('buildResponseSummaryRows', () => {
     expect(rows[2]).toEqual({ label: 'Attachment', answer: 'photo.png' });
   });
 
+  it("never includes a hidden field in the respondent's copy", () => {
+    const withHidden = {
+      pages: [
+        {
+          ...schema.pages[0],
+          fields: [...schema.pages[0].fields, { id: 'f-src', type: FieldType.HIDDEN_FIELD, label: 'Source' }],
+        },
+      ],
+    };
+    const rows = buildResponseSummaryRows(deserializeFormSchema(withHidden), { 'f-src': 'newsletter' });
+    expect(rows.map((r) => r.label)).not.toContain('Source');
+  });
+
   it('renders an em-dash placeholder for missing answers', () => {
     const rows = buildResponseSummaryRows(deserializeFormSchema(schema), {});
     expect(rows.every((r) => r.answer === '&mdash;')).toBe(true);

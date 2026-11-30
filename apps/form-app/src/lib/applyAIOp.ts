@@ -25,6 +25,7 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
   file: FieldType.FILE_UPLOAD_FIELD,
   phone: FieldType.PHONE_NUMBER_FIELD,
   rating: FieldType.RATING_FIELD,
+  hidden: FieldType.HIDDEN_FIELD,
   // Full store type names used by copyField (sourceField.type from Y.js)
   text_input_field: FieldType.TEXT_INPUT_FIELD,
   TEXT_INPUT_FIELD: FieldType.TEXT_INPUT_FIELD,
@@ -48,6 +49,8 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
   PHONE_NUMBER_FIELD: FieldType.PHONE_NUMBER_FIELD,
   rating_field: FieldType.RATING_FIELD,
   RATING_FIELD: FieldType.RATING_FIELD,
+  hidden_field: FieldType.HIDDEN_FIELD,
+  HIDDEN_FIELD: FieldType.HIDDEN_FIELD,
 };
 
 const CHOICE_TYPES = new Set([FieldType.SELECT_FIELD, FieldType.RADIO_FIELD, FieldType.CHECKBOX_FIELD]);
@@ -111,6 +114,11 @@ export function applyAIOp(
           maxValue: op.ratingMax ?? 5,
           lowLabel: op.lowLabel || undefined,
           highLabel: op.highLabel || undefined,
+        }),
+        ...(fieldType === FieldType.HIDDEN_FIELD && {
+          required: false,
+          placeholder: '',
+          paramName: op.paramName || undefined,
         }),
       };
 
@@ -291,6 +299,11 @@ export function applyAIOp(
             maxValue: sourceField.maxValue,
             lowLabel: sourceField.lowLabel,
             highLabel: sourceField.highLabel,
+          }),
+          // A hidden field's fallback value is part of its setup, not an answer
+          ...(fieldType === FieldType.HIDDEN_FIELD && {
+            defaultValue: sourceField.defaultValue ?? '',
+            paramName: sourceField.paramName,
           }),
         };
 

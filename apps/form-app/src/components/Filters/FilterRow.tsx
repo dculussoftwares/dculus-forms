@@ -57,6 +57,7 @@ const getFormFieldOperatorOptions = (
     case FieldType.TEXT_AREA_FIELD:
     case FieldType.EMAIL_FIELD:
     case FieldType.PHONE_NUMBER_FIELD:
+    case FieldType.HIDDEN_FIELD:
       return [
         { value: 'CONTAINS', label: t('operators.contains') },
         { value: 'NOT_CONTAINS', label: t('operators.notContains') },
@@ -227,6 +228,7 @@ const renderFormFieldInput = (
     case FieldType.TEXT_AREA_FIELD:
     case FieldType.EMAIL_FIELD:
     case FieldType.PHONE_NUMBER_FIELD:
+    case FieldType.HIDDEN_FIELD:
       return (
         <Input
           placeholder={t('placeholders.enterValue')}

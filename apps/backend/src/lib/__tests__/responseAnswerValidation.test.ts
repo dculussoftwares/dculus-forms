@@ -114,3 +114,45 @@ describe('validateResponseAnswers: rating field', () => {
     expect(validateResponseAnswers(corrupt, { r: 10 }, opts)).toEqual({ r: 10 });
   });
 });
+
+describe('validateResponseAnswers: hidden field', () => {
+  const hiddenSchema = (conditions?: unknown[]) => ({
+    ...schema,
+    pages: [
+      {
+        id: 'p1',
+        title: 'Page',
+        order: 0,
+        fields: [
+          { id: 'src', type: 'hidden_field', label: 'Source', paramName: 'utm_source', validation: { required: true } },
+          { id: 'name', type: 'text_input_field', label: 'Name', validation: { required: false } },
+        ],
+      },
+    ],
+    ...(conditions && { conditions }),
+  });
+
+  it('keeps a string value, so it is stored with the response', () => {
+    expect(validateResponseAnswers(hiddenSchema(), { src: 'newsletter' }, opts)).toEqual({ src: 'newsletter' });
+  });
+
+  it('rejects non-strings and values over the length cap', () => {
+    expect(() => validateResponseAnswers(hiddenSchema(), { src: 42 }, opts)).toThrow(/Source/);
+    expect(() => validateResponseAnswers(hiddenSchema(), { src: ['a'] }, opts)).toThrow(/text value/);
+    expect(() => validateResponseAnswers(hiddenSchema(), { src: 'x'.repeat(1001) }, opts)).toThrow(/1000 characters/);
+  });
+
+  it('is never required, even when stored as required or required by a logic rule', () => {
+    const requiredByRule = hiddenSchema([
+      {
+        id: 'c1',
+        enabled: true,
+        combinator: 'all',
+        terms: [{ fieldId: 'name', operator: 'isFilled' }],
+        actions: [{ type: 'requireField', fieldIds: ['src'] }],
+      },
+    ]);
+    expect(validateResponseAnswers(hiddenSchema(), {}, opts)).toEqual({});
+    expect(validateResponseAnswers(requiredByRule, { name: 'Ada', src: '' }, opts)).toEqual({ name: 'Ada', src: '' });
+  });
+});

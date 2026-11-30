@@ -829,6 +829,56 @@ export class RatingField extends FillableFormField {
   }
 }
 
+import {
+  HIDDEN_FIELD_MAX_LENGTH,
+  HIDDEN_FIELD_PARAM_MAX_LENGTH,
+  HIDDEN_FIELD_PARAM_PATTERN,
+  RESERVED_PREFILL_PARAMS,
+  UTM_PARAM_NAMES,
+  isReservedPrefillParam,
+  normalizeHiddenParamName,
+  clampHiddenFieldValue,
+} from './hiddenFieldConstants.js';
+export {
+  HIDDEN_FIELD_MAX_LENGTH,
+  HIDDEN_FIELD_PARAM_MAX_LENGTH,
+  HIDDEN_FIELD_PARAM_PATTERN,
+  RESERVED_PREFILL_PARAMS,
+  UTM_PARAM_NAMES,
+  isReservedPrefillParam,
+  normalizeHiddenParamName,
+  clampHiddenFieldValue,
+};
+
+/**
+ * Hidden field — never shown to the respondent. Its value comes from the form
+ * link (`?<paramName>=value`, or `?<field id>=value` when no name is set),
+ * falling back to `defaultValue`. Used for attribution (UTM tags, referrers)
+ * and for passing known data (a customer id) through to the response.
+ * The answer is a plain string, like TextInputField.
+ */
+export class HiddenField extends FillableFormField {
+  declare paramName?: string;
+
+  constructor(
+    id: string,
+    label: string,
+    defaultValue: string,
+    prefix: string,
+    hint: string,
+    placeholder: string,
+    validation: FillableFormFieldValidation,
+    paramName?: string
+  ) {
+    super(id, label, clampHiddenFieldValue(defaultValue ?? ''), prefix, hint, placeholder, validation);
+    this.type = FieldType.HIDDEN_FIELD;
+    // The respondent can't see the field, so it can never be required of them.
+    this.validation = new FillableFormFieldValidation(false);
+    const name = normalizeHiddenParamName(paramName);
+    if (name) this.paramName = name;
+  }
+}
+
 export enum FieldType {
   TEXT = 'text',
   TEXT_INPUT_FIELD = 'text_input_field',
@@ -842,6 +892,7 @@ export enum FieldType {
   FILE_UPLOAD_FIELD = 'file_upload_field',
   PHONE_NUMBER_FIELD = 'phone_number_field',
   RATING_FIELD = 'rating_field',
+  HIDDEN_FIELD = 'hidden_field',
   RICH_TEXT_FIELD = 'rich_text_field',
   GRID_FIELD = 'grid_field',
   FORM_FIELD = 'form_field',
@@ -1067,6 +1118,20 @@ const deserializeFieldByType = (data: any): FormField | null => {
         data.maxValue,
         typeof data.lowLabel === 'string' ? data.lowLabel : undefined,
         typeof data.highLabel === 'string' ? data.highLabel : undefined
+      ));
+    case FieldType.HIDDEN_FIELD:
+      return withGrading(new HiddenField(
+        data.id,
+        data.label || '',
+        typeof data.defaultValue === 'string' ? data.defaultValue : '',
+        data.prefix || '',
+        data.hint || '',
+        data.placeholder || '',
+        getValidation(
+          data,
+          FieldType.HIDDEN_FIELD
+        ) as FillableFormFieldValidation,
+        data.paramName
       ));
     case FieldType.RICH_TEXT_FIELD: {
       const richTextContent = data.content || '';
@@ -1303,6 +1368,9 @@ export * from './conditions.js';
 
 // Grid layout helpers
 export * from './grid.js';
+
+// URL prefill: reading answers from a form link, and building such a link
+export * from './prefill.js';
 
 // Re-export native quiz types, sanitizers and shared defaults
 export * from './quiz.js';

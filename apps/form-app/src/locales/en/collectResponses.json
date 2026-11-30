@@ -53,6 +53,19 @@
       "title": "Link preview",
       "help": "How your link looks when you share it on WhatsApp, Slack, LinkedIn and other apps. It uses your form's title and background.",
       "alt": "Share preview for {{title}}"
+    },
+    "prefill": {
+      "toggle": "Build a prefilled link",
+      "title": "Prefilled link",
+      "help": "Fill in values to get a link that opens the form with them already set. Respondents can still change the answers they see; hidden fields stay hidden.",
+      "hidden": "Hidden",
+      "multiHelp": "Separate choices with commas",
+      "copy": "Copy prefilled link",
+      "copied": "Copied",
+      "copiedToast": "Prefilled link copied to clipboard",
+      "clear": "Clear values",
+      "empty": "This form has no fields a link can fill.",
+      "noValues": "Fill in at least one value to build the link."
     }
   },
   "close": "Close"

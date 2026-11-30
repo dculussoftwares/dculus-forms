@@ -21,6 +21,7 @@ import {
   Upload,
   Phone,
   Star,
+  EyeOff,
   Square,
   Columns2,
   Columns3,
@@ -133,6 +134,14 @@ export const getFieldTypesConfig = (t: (key: string) => string): FieldTypeConfig
     description: t('fieldTypes.fileUpload.description'),
     icon: <Upload className="w-5 h-5" />,
     category: 'advanced',
+  },
+  {
+    type: FieldType.HIDDEN_FIELD,
+    label: t('fieldTypes.hidden.label'),
+    description: t('fieldTypes.hidden.description'),
+    icon: <EyeOff className="w-5 h-5" />,
+    category: 'advanced',
+    testIdSlug: 'hidden-field',
   },
 ];
 

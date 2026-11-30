@@ -16,7 +16,8 @@
     "file_upload_field": "கோப்பு பதிவேற்றம்",
     "phone_number_field": "தொலைபேசி எண்",
     "rating_field": "மதிப்பீடு",
-    "unknown": "தெரியாத புலம்"
+    "unknown": "தெரியாத புலம்",
+    "hidden_field": "மறைந்த புலம்"
   },
   "miniChart": {
     "noData": "வார்த்தை தரவு இல்லை",

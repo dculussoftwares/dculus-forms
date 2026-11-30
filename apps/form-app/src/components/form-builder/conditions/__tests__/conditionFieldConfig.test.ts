@@ -211,3 +211,10 @@ describe('rating field as a condition trigger', () => {
     expect(getValueInputKind(FieldType.RATING_FIELD, 'isEmpty')).toBe('none');
   });
 });
+
+describe('hidden field as a condition trigger', () => {
+  it('offers the text operators and a text value', () => {
+    expect(TRIGGER_OPERATORS[FieldType.HIDDEN_FIELD]).toEqual(TRIGGER_OPERATORS[FieldType.TEXT_INPUT_FIELD]);
+    expect(getValueInputKind(FieldType.HIDDEN_FIELD, 'equals')).toBe('text');
+  });
+});

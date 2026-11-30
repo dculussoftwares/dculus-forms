@@ -107,6 +107,8 @@ export const FormFieldRenderer: React.FC<FormFieldRendererProps> = ({
   const theme = useFormTheme();
   // Layout containers render through GridRenderer; the fillable heuristic below would treat them as inputs
   if (isLayoutField(field)) return null;
+  // A hidden field is never shown; its value is seeded from the form link and kept in the page's form state
+  if (field.type === FieldType.HIDDEN_FIELD) return null;
 
   const isFillableField = (f: FormField): f is FillableFormField =>
     f instanceof FillableFormField || (f as any).label !== undefined || f.type !== FieldType.FORM_FIELD;

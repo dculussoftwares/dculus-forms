@@ -51,6 +51,17 @@ export const TRIGGER_OPERATORS: Partial<Record<FieldType, ConditionOperator[]>> 
     'isFilled',
   ],
   [FieldType.PHONE_NUMBER_FIELD]: ['equals', 'notEquals', 'startsWith', 'isEmpty', 'isFilled'],
+  // A hidden field holds link text (a campaign tag, a referrer), so it gets the text operators
+  [FieldType.HIDDEN_FIELD]: [
+    'equals',
+    'notEquals',
+    'contains',
+    'notContains',
+    'startsWith',
+    'endsWith',
+    'isEmpty',
+    'isFilled',
+  ],
   [FieldType.NUMBER_FIELD]: ['equals', 'notEquals', 'lessThan', 'greaterThan', 'isEmpty', 'isFilled'],
   [FieldType.RATING_FIELD]: ['equals', 'notEquals', 'lessThan', 'greaterThan', 'isEmpty', 'isFilled'],
   [FieldType.DATE_FIELD]: ['equals', 'notEquals', 'before', 'after', 'isEmpty', 'isFilled'],

@@ -1,6 +1,7 @@
 import {
   deserializeFormSchema,
   extractEmailFields,
+  FieldType,
   FillableFormField,
   FileUploadField,
   type FormSchema,
@@ -169,7 +170,10 @@ function formatAnswerValue(field: FillableFormField, value: any): string {
   return escapeHtml(String(value));
 }
 
-/** Walks the schema in page/field order, pairing each fillable field with its formatted answer. */
+/**
+ * Walks the schema in page/field order, pairing each fillable field with its formatted answer.
+ * Hidden fields are left out: this copy goes to the respondent, who never saw them.
+ */
 export function buildResponseSummaryRows(
   schema: FormSchema,
   data: Record<string, any>
@@ -178,7 +182,7 @@ export function buildResponseSummaryRows(
 
   for (const page of schema.pages) {
     for (const field of page.fields) {
-      if (!(field instanceof FillableFormField)) continue;
+      if (!(field instanceof FillableFormField) || field.type === FieldType.HIDDEN_FIELD) continue;
       rows.push({
         label: escapeHtml(field.label || 'Untitled question'),
         answer: formatAnswerValue(field, data?.[field.id]),

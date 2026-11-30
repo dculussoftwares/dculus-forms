@@ -18,7 +18,7 @@ import { prisma } from './prisma.js';
 import { assertOutboundUrlAllowed, UnsafeUrlError } from './urlGuard.js';
 
 // Field type tokens the AI uses (kept in sync with addField's fieldType enum).
-const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating'] as const;
+const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden'] as const;
 
 // Normalize a stored field type (e.g. 'text_input_field' / 'TEXT_INPUT_FIELD') to the short token.
 const STORED_TYPE_TO_TOKEN: Record<string, string> = {
@@ -33,6 +33,7 @@ const STORED_TYPE_TO_TOKEN: Record<string, string> = {
   file_upload_field: 'file', FILE_UPLOAD_FIELD: 'file',
   phone_number_field: 'phone', PHONE_NUMBER_FIELD: 'phone',
   rating_field: 'rating',    RATING_FIELD: 'rating',
+  hidden_field: 'hidden',    HIDDEN_FIELD: 'hidden',
 };
 
 function findFieldInSchema(
@@ -58,6 +59,7 @@ const CONDITION_OPERATORS_BY_TYPE: Record<string, readonly ConditionOperator[]> 
   radio_field: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
   checkbox_field: ['contains', 'notContains', 'isEmpty', 'isFilled'],
   file_upload_field: ['isEmpty', 'isFilled'],
+  hidden_field: ['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled'],
 };
 
 /** Normalise a stored field type string to lowercase for map lookups (e.g. 'TEXT_INPUT_FIELD' → 'text_input_field'). */
@@ -116,6 +118,8 @@ const updatesSchema = z.object({
   highLabel: z.string().nullable().optional(),
   minDate: z.string().nullable().optional(),
   maxDate: z.string().nullable().optional(),
+  // Hidden fields only: the URL parameter that fills the field
+  paramName: z.string().regex(/^[A-Za-z0-9_.-]{0,64}$/).nullable().optional(),
 });
 
 export type ToolTier = 'full' | 'core' | 'minimal';
@@ -173,6 +177,7 @@ export function createFormEditTools(
           file_upload_field: 'file', FILE_UPLOAD_FIELD: 'file',
           phone_number_field: 'phone', PHONE_NUMBER_FIELD: 'phone',
           rating_field: 'rating',    RATING_FIELD: 'rating',
+          hidden_field: 'hidden',    HIDDEN_FIELD: 'hidden',
         };
 
         return {
@@ -224,7 +229,7 @@ export function createFormEditTools(
       inputSchema: z.object({
         pageId: z.string().describe('ID of the page to add the field to'),
         insertAfterFieldId: z.string().nullable().describe('Insert after this field ID; null to append'),
-        fieldType: z.enum(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating']),
+        fieldType: z.enum(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden']),
         label: z.string().describe('The question/label shown to users'),
         required: z.boolean(),
         placeholder: z.string().nullable(),
@@ -249,6 +254,12 @@ export function createFormEditTools(
           .describe('RATING ONLY: highest value, 3-10 (default 5)'),
         lowLabel: z.string().nullable().optional().describe('RATING ONLY: short label under the lowest value, e.g. "Not likely"'),
         highLabel: z.string().nullable().optional().describe('RATING ONLY: short label under the highest value, e.g. "Very likely"'),
+        paramName: z
+          .string()
+          .regex(/^[A-Za-z0-9_.-]{1,64}$/)
+          .nullable()
+          .optional()
+          .describe('HIDDEN ONLY: URL parameter that fills the field, e.g. "utm_source". Hidden fields are never shown to respondents.'),
         correctAnswers: z
           .array(z.string())
           .nullable()
@@ -804,7 +815,7 @@ export function createFormEditTools(
 }
 
 export type FormOperation =
-  | { type: 'ADD_FIELD'; pageId: string; insertAfterFieldId: string | null; fieldType: string; label: string; required: boolean; placeholder: string | null; options: string[] | null; correctAnswers?: string[] | null; ratingStyle?: 'stars' | 'scale' | null; ratingMin?: 0 | 1 | null; ratingMax?: number | null; lowLabel?: string | null; highLabel?: string | null }
+  | { type: 'ADD_FIELD'; pageId: string; insertAfterFieldId: string | null; fieldType: string; label: string; required: boolean; placeholder: string | null; options: string[] | null; correctAnswers?: string[] | null; ratingStyle?: 'stars' | 'scale' | null; ratingMin?: 0 | 1 | null; ratingMax?: number | null; lowLabel?: string | null; highLabel?: string | null; paramName?: string | null }
   | { type: 'UPDATE_FIELDS'; fieldIds: string[]; updates: Record<string, unknown> }
   | { type: 'RELOCATE_FIELD'; fieldId: string; targetPageId: string; insertAfterFieldId: string | null; mode: 'move' | 'copy' }
   | { type: 'REORDER'; scope: 'fields' | 'pages'; ids: string[]; pageId?: string }

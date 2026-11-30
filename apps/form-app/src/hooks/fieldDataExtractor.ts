@@ -10,6 +10,7 @@ import {
   FileUploadField,
   PhoneNumberField,
   RatingField,
+  HiddenField,
   RichTextFormField,
   TextFieldValidation,
   CheckboxFieldValidation,
@@ -27,6 +28,7 @@ import {
   FileUploadFieldData,
   PhoneNumberFieldData,
   RatingFieldData,
+  HiddenFieldData,
 } from './types';
 
 /**
@@ -137,6 +139,13 @@ export function extractPhoneNumberData(field: FormField): PhoneNumberFieldData {
   return {
     defaultCountry: phoneField.defaultCountry,
   };
+}
+
+/**
+ * Extract the URL parameter name for hidden fields ('' = filled by the field id)
+ */
+export function extractHiddenFieldData(field: FormField): HiddenFieldData {
+  return { paramName: (field as HiddenField).paramName ?? '' };
 }
 
 /**
@@ -280,6 +289,16 @@ const FIELD_DATA_EXTRACTORS: Partial<
       validation: {
         required: required,
       },
+    };
+  },
+
+  // No `required`: a hidden field never is, and its settings schema has no such key
+  [FieldType.HIDDEN_FIELD]: (field: FormField) => {
+    const { label, defaultValue } = extractBaseFieldData(field);
+    return {
+      label,
+      defaultValue,
+      ...extractHiddenFieldData(field),
     };
   },
 

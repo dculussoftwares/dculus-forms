@@ -1,0 +1,190 @@
+import { FieldType, type FormField, type FormSchema } from './index.js';
+import { clampHiddenFieldValue, normalizeHiddenParamName } from './hiddenFieldConstants.js';
+
+/**
+ * URL prefill: a form link can carry answers, `?<key>=<value>`.
+ *
+ * - A hidden field reads its own `paramName` (or its id when none is set).
+ * - Every other prefillable field reads its id.
+ * - A checkbox field takes several values: repeat the key, or separate them
+ *   with commas.
+ *
+ * Values are only shaped here. The viewer still runs them through the same
+ * checks as a restored draft, so a value that doesn't fit the field (an option
+ * that no longer exists, a rating out of range) is dropped, never submitted.
+ */
+
+/**
+ * Field types a link can fill in. Files can't come from a URL, and display/layout
+ * fields hold no answer. Built on first use: index.ts re-exports this module, so
+ * FieldType isn't initialised yet while this module loads.
+ */
+let prefillableTypes: Set<string> | undefined;
+const getPrefillableTypes = (): Set<string> =>
+  (prefillableTypes ??= new Set<string>([
+    FieldType.TEXT_INPUT_FIELD,
+    FieldType.TEXT_AREA_FIELD,
+    FieldType.EMAIL_FIELD,
+    FieldType.NUMBER_FIELD,
+    FieldType.SELECT_FIELD,
+    FieldType.RADIO_FIELD,
+    FieldType.CHECKBOX_FIELD,
+    FieldType.DATE_FIELD,
+    FieldType.PHONE_NUMBER_FIELD,
+    FieldType.RATING_FIELD,
+    FieldType.HIDDEN_FIELD,
+  ]));
+
+/** Cap for a prefilled visible answer; the respondent can still edit it. */
+const MAX_PREFILL_TEXT_LENGTH = 5000;
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export type PrefillAnswers = Record<string, unknown>;
+
+export interface PrefillResult {
+  /**
+   * Answers to start the form with: values from the link for visible fields,
+   * and each hidden field's default value. A respondent's saved draft wins over these.
+   */
+  answers: PrefillAnswers;
+  /**
+   * Hidden field values the link itself carries. These win over a saved draft,
+   * so a respondent who comes back through a new campaign link is attributed to it.
+   */
+  hiddenFromUrl: PrefillAnswers;
+}
+
+export const isPrefillableField = (field: FormField): boolean =>
+  !field.deleted && getPrefillableTypes().has(field.type);
+
+/** The query parameter a field is filled from. */
+export const getPrefillParamName = (field: FormField): string => {
+  if (field.type === FieldType.HIDDEN_FIELD) {
+    return normalizeHiddenParamName((field as { paramName?: unknown }).paramName) ?? field.id;
+  }
+  return field.id;
+};
+
+const optionsOf = (field: FormField): string[] => {
+  const options = (field as { options?: unknown }).options;
+  return Array.isArray(options) ? options.filter((item): item is string => typeof item === 'string') : [];
+};
+
+/** The option a link value names: an exact match first, then ignoring case and surrounding spaces. */
+const matchOption = (options: string[], raw: string): string | undefined => {
+  const exact = options.find((option) => option === raw);
+  if (exact !== undefined) return exact;
+  const wanted = raw.trim().toLowerCase();
+  return wanted ? options.find((option) => option.trim().toLowerCase() === wanted) : undefined;
+};
+
+const isRealDate = (value: string): boolean => {
+  if (!DATE_PATTERN.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+/** Shapes raw link values into the answer a field stores, or undefined when they don't fit. */
+export const coercePrefillValue = (field: FormField, raws: readonly string[]): unknown => {
+  const first = raws.find((raw) => raw !== '');
+  switch (field.type) {
+    case FieldType.HIDDEN_FIELD:
+      return first === undefined ? undefined : clampHiddenFieldValue(first);
+    case FieldType.NUMBER_FIELD:
+    case FieldType.RATING_FIELD: {
+      const text = first?.trim();
+      if (!text) return undefined;
+      const value = Number(text);
+      if (!Number.isFinite(value)) return undefined;
+      return field.type === FieldType.RATING_FIELD && !Number.isInteger(value) ? undefined : value;
+    }
+    case FieldType.SELECT_FIELD:
+    case FieldType.RADIO_FIELD:
+      return first === undefined ? undefined : matchOption(optionsOf(field), first);
+    case FieldType.CHECKBOX_FIELD: {
+      const options = optionsOf(field);
+      const picked: string[] = [];
+      for (const raw of raws) {
+        // An option may itself contain a comma, so try the whole value before splitting it.
+        const whole = matchOption(options, raw);
+        const parts = whole !== undefined ? [whole] : raw.split(',').map((part) => matchOption(options, part));
+        for (const option of parts) {
+          if (option !== undefined && !picked.includes(option)) picked.push(option);
+        }
+      }
+      return picked.length > 0 ? picked : undefined;
+    }
+    case FieldType.DATE_FIELD: {
+      const text = first?.trim();
+      return text && isRealDate(text) ? text : undefined;
+    }
+    case FieldType.TEXT_INPUT_FIELD:
+    case FieldType.TEXT_AREA_FIELD:
+    case FieldType.EMAIL_FIELD:
+    case FieldType.PHONE_NUMBER_FIELD:
+      return first === undefined ? undefined : first.slice(0, MAX_PREFILL_TEXT_LENGTH);
+    default:
+      return undefined;
+  }
+};
+
+/** Every value the query string holds for `key`, matching it exactly, else ignoring case. */
+const valuesFor = (params: URLSearchParams, lowerKeys: Map<string, string>, key: string): string[] => {
+  const exact = params.getAll(key);
+  if (exact.length > 0) return exact;
+  const actual = lowerKeys.get(key.toLowerCase());
+  return actual ? params.getAll(actual) : [];
+};
+
+/** Reads the answers a form link carries (`search` is `window.location.search`). */
+export const readPrefillAnswers = (schema: Pick<FormSchema, 'pages'>, search: string): PrefillResult => {
+  const params = new URLSearchParams(search);
+  const lowerKeys = new Map<string, string>();
+  params.forEach((_value, key) => {
+    if (!lowerKeys.has(key.toLowerCase())) lowerKeys.set(key.toLowerCase(), key);
+  });
+
+  const answers: PrefillAnswers = {};
+  const hiddenFromUrl: PrefillAnswers = {};
+  for (const page of schema.pages ?? []) {
+    for (const field of page.fields ?? []) {
+      if (!isPrefillableField(field)) continue;
+      const raws = valuesFor(params, lowerKeys, getPrefillParamName(field));
+      const value = raws.length > 0 ? coercePrefillValue(field, raws) : undefined;
+      if (field.type === FieldType.HIDDEN_FIELD) {
+        if (value !== undefined) {
+          hiddenFromUrl[field.id] = value;
+        } else {
+          const fallback = (field as { defaultValue?: unknown }).defaultValue;
+          if (typeof fallback === 'string' && fallback !== '') answers[field.id] = clampHiddenFieldValue(fallback);
+        }
+      } else if (value !== undefined) {
+        answers[field.id] = value;
+      }
+    }
+  }
+  return { answers, hiddenFromUrl };
+};
+
+/**
+ * Builds the query string (without `?`) for a prefilled link. `values` is keyed
+ * by field id; blank values and fields a link can't fill are left out.
+ */
+export const buildPrefillSearch = (
+  schema: Pick<FormSchema, 'pages'>,
+  values: Record<string, string | readonly string[] | undefined>
+): string => {
+  const params = new URLSearchParams();
+  for (const page of schema.pages ?? []) {
+    for (const field of page.fields ?? []) {
+      if (!isPrefillableField(field)) continue;
+      const value = values[field.id];
+      const list = (Array.isArray(value) ? value : [value]).filter(
+        (item): item is string => typeof item === 'string' && item.trim() !== ''
+      );
+      for (const item of list) params.append(getPrefillParamName(field), item);
+    }
+  }
+  return params.toString();
+};

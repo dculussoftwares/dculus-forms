@@ -60,6 +60,17 @@ export const useFieldCreation = () => {
       };
     }
 
+    // Hidden field: nothing to type, so no placeholder. Without a param name it is filled by its id.
+    if (fieldType.type === FieldType.HIDDEN_FIELD) {
+      return {
+        label: fieldType.label,
+        required: false,
+        hint: '',
+        prefix: '',
+        defaultValue: '',
+      };
+    }
+
     // Rich text field has different structure (non-fillable)
     if (fieldType.type === FieldType.RICH_TEXT_FIELD) {
       return {

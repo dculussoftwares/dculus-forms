@@ -284,6 +284,7 @@ export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ fiel
         break;
 
       case 'phone_number_field':
+      case 'hidden_field':
         if (field.textAnalytics?.recentResponses && field.textAnalytics.recentResponses.length > 0) {
           return {
             type: 'list' as const,

@@ -13,7 +13,8 @@
     "richText": "Rich Text",
     "fileUpload": "File Upload",
     "columns": "Columns",
-    "rating": "Rating"
+    "rating": "Rating",
+    "hidden": "Hidden Field"
   },
   "header": {
     "settings": "Settings",

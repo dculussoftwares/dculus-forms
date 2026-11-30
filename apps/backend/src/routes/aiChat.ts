@@ -129,6 +129,7 @@ const TYPE_MAP: Record<string, string> = {
   file_upload_field: 'file', FILE_UPLOAD_FIELD: 'file',
   phone_number_field: 'phone', PHONE_NUMBER_FIELD: 'phone',
   rating_field: 'rating',    RATING_FIELD: 'rating',
+  hidden_field: 'hidden',    HIDDEN_FIELD: 'hidden',
 };
 
 export function countFields(schema: { pages: any[] }): number {

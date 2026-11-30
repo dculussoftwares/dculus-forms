@@ -1,5 +1,5 @@
 import React from 'react';
-import { Type, FileCode, Upload, Phone, Star, Columns2, Loader2, Check, AlertCircle, CloudOff } from 'lucide-react';
+import { Type, FileCode, Upload, Phone, Star, EyeOff, Columns2, Loader2, Check, AlertCircle, CloudOff } from 'lucide-react';
 import { FormField, FieldType } from '@dculus/types';
 import { useTranslation } from '../../../hooks';
 import type { FieldSaveStatus } from '../../../hooks/types';
@@ -15,6 +15,7 @@ const FIELD_ICONS: Partial<Record<FieldType, React.ReactNode>> = {
   [FieldType.DATE_FIELD]: <Type className="w-4 h-4" />,
   [FieldType.PHONE_NUMBER_FIELD]: <Phone className="w-4 h-4" />,
   [FieldType.RATING_FIELD]: <Star className="w-4 h-4" />,
+  [FieldType.HIDDEN_FIELD]: <EyeOff className="w-4 h-4" />,
   [FieldType.FORM_FIELD]: <Type className="w-4 h-4" />,
   [FieldType.RICH_TEXT_FIELD]: <FileCode className="w-4 h-4" />,
   [FieldType.FILE_UPLOAD_FIELD]: <Upload className="w-4 h-4" />,
@@ -32,6 +33,7 @@ const getFieldTypeLabels = (t: any) => ({
   [FieldType.DATE_FIELD]: t('fieldTypes.date'),
   [FieldType.PHONE_NUMBER_FIELD]: t('fieldTypes.phone'),
   [FieldType.RATING_FIELD]: t('fieldTypes.rating'),
+  [FieldType.HIDDEN_FIELD]: t('fieldTypes.hidden'),
   [FieldType.FORM_FIELD]: t('fieldTypes.formField'),
   [FieldType.RICH_TEXT_FIELD]: t('fieldTypes.richText'),
   [FieldType.FILE_UPLOAD_FIELD]: t('fieldTypes.fileUpload'),

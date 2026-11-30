@@ -36,7 +36,10 @@
     "invalidPhoneNumber": "Enter a valid phone number",
     "invalidCountryCode": "Select a valid country",
     "invalidRatingMax": "Highest value must be a whole number from 3 to 10",
-    "ratingLabelTooLong": "Label must be 40 characters or fewer"
+    "ratingLabelTooLong": "Label must be 40 characters or fewer",
+    "hiddenParamNameTooLong": "URL parameter must be 64 characters or fewer",
+    "invalidHiddenParamName": "Use only letters, numbers, _, - and .",
+    "reservedHiddenParamName": "The form itself uses this name. Choose another one."
   },
   "placeholders": {
     "fieldLabel": "Field label",
@@ -54,7 +57,9 @@
     "richTextContent": "Enter rich text content...",
     "selectCountry": "Select country",
     "ratingLowLabel": "e.g. Not likely",
-    "ratingHighLabel": "e.g. Very likely"
+    "ratingHighLabel": "e.g. Very likely",
+    "hiddenFieldName": "e.g. Campaign source",
+    "hiddenDefaultValue": "Used when the link has no value"
   },
   "sectionTitles": {
     "basicSettings": "Basic Settings",
@@ -66,7 +71,8 @@
     "prefixSettings": "Prefix Settings",
     "fileUploadSettings": "Upload Constraints",
     "phoneSettings": "Phone Settings",
-    "ratingSettings": "Rating Settings"
+    "ratingSettings": "Rating Settings",
+    "hiddenSettings": "Link value"
   },
   "labels": {
     "label": "Label",
@@ -91,7 +97,10 @@
     "ratingStartValue": "Start at",
     "ratingMaxValue": "Highest value",
     "ratingLowLabel": "Low end label",
-    "ratingHighLabel": "High end label"
+    "ratingHighLabel": "High end label",
+    "hiddenFieldName": "Name",
+    "hiddenParamName": "URL parameter",
+    "hiddenDefaultValue": "Fallback value"
   },
   "buttons": {
     "add": "Add",
@@ -113,5 +122,12 @@
   },
   "ratingSettings": {
     "npsNote": "A 0 to 10 number scale is treated as an NPS question, and its analytics show promoters, passives and detractors."
+  },
+  "hiddenSettings": {
+    "notice": "Respondents never see this field. Its value comes from the form link and is saved with each response.",
+    "nameHelp": "Shown as the column name in responses, exports and integrations.",
+    "exampleLabel": "Add this to the form link:",
+    "exampleValue": "value",
+    "defaultHelp": "Leave it empty to store nothing when the link has no value."
   }
 }

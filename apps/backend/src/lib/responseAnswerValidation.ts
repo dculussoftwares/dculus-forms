@@ -1,6 +1,7 @@
 import {
   FieldType,
   FILE_UPLOAD_DEFAULT_MAX_FILES,
+  HIDDEN_FIELD_MAX_LENGTH,
   deserializeFormSchema,
   evaluateConditions,
   isLayoutField,
@@ -39,6 +40,7 @@ const ANSWERABLE_TYPES = new Set<string>([
   FieldType.FILE_UPLOAD_FIELD,
   FieldType.PHONE_NUMBER_FIELD,
   FieldType.RATING_FIELD,
+  FieldType.HIDDEN_FIELD,
 ]);
 
 export interface ValidateAnswersOptions {
@@ -136,6 +138,12 @@ const checkFiles = (field: AnswerField, value: unknown, formId: string, required
   if (value.some((key) => !isResponseFileKeyForForm(key, formId))) return fail(field, 'contains an invalid file reference');
 };
 
+/** A hidden field's value comes from the form link, so only its shape and length are checked. */
+const checkHidden = (field: AnswerField, value: unknown): void => {
+  if (typeof value !== 'string') return fail(field, 'a text value is required');
+  if (value.length > HIDDEN_FIELD_MAX_LENGTH) return fail(field, `cannot exceed ${HIDDEN_FIELD_MAX_LENGTH} characters`);
+};
+
 const checkField = (
   field: AnswerField,
   value: unknown,
@@ -172,6 +180,8 @@ const checkField = (
       return checkCheckbox(field, isEmptyValue(value) ? [] : value, required, partial);
     case FieldType.FILE_UPLOAD_FIELD:
       return checkFiles(field, isEmptyValue(value) ? [] : value, formId, required, partial);
+    case FieldType.HIDDEN_FIELD:
+      return checkHidden(field, value);
   }
 };
 
@@ -233,7 +243,10 @@ export function validateResponseAnswers(
   const visibility = evaluateConditions(conditions, byPage, { pages });
   for (const [fieldId, { field, pageId }] of answerable) {
     if (visibility.hiddenFieldIds.has(fieldId) || visibility.hiddenPageIds.has(pageId)) continue;
-    const required = visibility.requiredOverrides.get(fieldId) ?? !!field.validation?.required;
+    // The respondent can't see a hidden field, so not even a logic rule can make it required
+    const required =
+      field.type !== FieldType.HIDDEN_FIELD &&
+      (visibility.requiredOverrides.get(fieldId) ?? !!field.validation?.required);
     checkField(field, sanitized[fieldId], required, options);
   }
 

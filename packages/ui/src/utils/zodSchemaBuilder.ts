@@ -123,6 +123,11 @@ export const createFieldSchema = (field: FormField): z.ZodTypeAny => {
         : schema.optional();
     }
 
+    case FieldType.HIDDEN_FIELD:
+      // Never required and never blocks the page: the respondent can't see or fix it.
+      // The viewer already cuts link values to HIDDEN_FIELD_MAX_LENGTH, and the server re-checks.
+      return z.union([z.string(), z.null()]).optional();
+
     case FieldType.EMAIL_FIELD: {
       const invalidEmailMsg = `${fillableField.label} must be a valid email address (e.g. name@example.com)`;
       if (isRequired) {
@@ -460,6 +465,7 @@ export const createPageDefaultValues = (
       case FieldType.SELECT_FIELD:
       case FieldType.RADIO_FIELD:
       case FieldType.PHONE_NUMBER_FIELD:
+      case FieldType.HIDDEN_FIELD:
         defaultValues[field.id] = fillableField?.defaultValue || '';
         break;
       case FieldType.NUMBER_FIELD:

@@ -18,6 +18,7 @@ import {
   Upload,
   Phone,
   Star,
+  EyeOff,
 } from 'lucide-react';
 import { TextFieldAnalytics } from '../TextFieldAnalytics';
 import { NumberFieldAnalytics } from '../NumberFieldAnalytics';
@@ -94,6 +95,12 @@ export const analyticsRegistry: AnalyticsRegistry = {
     component: TextFieldAnalytics,
     dataKey: 'textAnalytics',
     icon: Phone,
+  },
+  [FieldType.HIDDEN_FIELD]: {
+    // Link values (campaign tags, referrers) are plain strings, like text answers
+    component: TextFieldAnalytics,
+    dataKey: 'textAnalytics',
+    icon: EyeOff,
   },
 };
 

@@ -39,6 +39,8 @@ export type FieldData = {
   maxFileSizeMb?: number;
   maxFiles?: number;
   defaultCountry?: string;
+  /** Hidden fields only: the URL parameter that fills the field. */
+  paramName?: string;
   /** Rating fields only. */
   ratingStyle?: 'stars' | 'scale';
   minValue?: number;
@@ -168,6 +170,10 @@ export const extractFieldData = (fieldMap: Y.Map<any>): FieldData => {
     result.maxValue = rating.maxValue;
     result.lowLabel = fieldMap.get('lowLabel') || undefined;
     result.highLabel = fieldMap.get('highLabel') || undefined;
+  }
+
+  if (fieldType === FieldType.HIDDEN_FIELD) {
+    result.paramName = fieldMap.get('paramName') || undefined;
   }
 
   if (fieldType === FieldType.RICH_TEXT_FIELD) {

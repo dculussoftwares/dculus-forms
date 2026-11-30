@@ -110,6 +110,7 @@ field: `id`, `type`, `label`, `hint`, `placeholder`, `prefix`, `defaultValue`,
 | `text_area_field` | same as above | Messages, explanations | `maxLength` 1500–2000 for open feedback |
 | `email_field` | — | Any email | Placeholder `name@example.com` |
 | `phone_number_field` | `defaultCountry` | Phone numbers | Country picker built in |
+| `hidden_field` | `paramName`, `defaultValue` | A value from the form link (UTM tag, referral code) | Never shown or counted as a question; leave out of most templates |
 | `number_field` | `min`, `max`, `suffix` | Counts, ages, amounts | Always bound counts (party size 1–20) |
 | `date_field` | `minDate`, `maxDate` | Dates | ISO strings |
 | `radio_field` | `options[]` | One answer from ≤ 6 options | All-numeric options (`"0"…"10"`) draw as a scale in images |

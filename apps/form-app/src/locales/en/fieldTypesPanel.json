@@ -70,6 +70,10 @@
     "rating": {
       "label": "Rating",
       "description": "Star rating or 0-10 number scale"
+    },
+    "hidden": {
+      "label": "Hidden Field",
+      "description": "Store a value from the form link, like a campaign tag"
     }
   }
 }

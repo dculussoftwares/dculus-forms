@@ -6,6 +6,7 @@ export { DateFieldSettings } from './DateFieldSettings';
 export { RichTextFieldSettings } from './RichTextFieldSettings';
 export { PhoneNumberFieldSettings } from './PhoneNumberFieldSettings';
 export { RatingFieldSettings } from './RatingFieldSettings';
+export { HiddenFieldSettings } from './HiddenFieldSettings';
 export { GridSettings } from './GridSettings';
 
 // Export the main router component
