@@ -12,7 +12,9 @@ import {
   DateField,
   CheckboxField,
   FileUploadField,
+  hasRecallTokens,
   isLayoutField,
+  stripRecallTokens,
 } from '@dculus/types';
 
 export interface ValidationError {
@@ -66,6 +68,16 @@ const isFillableField = (field: FormField): field is FillableFormField =>
   field.type !== FieldType.FORM_FIELD);
 
 /**
+ * Validation messages are built once per page, not per keystroke, so a label that quotes
+ * an answer ({{fieldId}}) names the question without the quote: "Thanks! Which session…".
+ */
+const withMessageLabel = (field: FillableFormField): FillableFormField => {
+  if (!hasRecallTokens(field.label)) return field;
+  const label = stripRecallTokens(field.label) || 'This question';
+  return Object.assign(Object.create(Object.getPrototypeOf(field)), field, { label });
+};
+
+/**
  * Creates a Zod schema for a single form field based on its validation properties
  */
 export const createFieldSchema = (field: FormField): z.ZodTypeAny => {
@@ -73,7 +85,7 @@ export const createFieldSchema = (field: FormField): z.ZodTypeAny => {
   if (isLayoutField(field)) return z.any().optional();
 
   const fillableField = isFillableField(field)
-    ? (field as FillableFormField)
+    ? withMessageLabel(field as FillableFormField)
     : null;
 
   if (!fillableField) {

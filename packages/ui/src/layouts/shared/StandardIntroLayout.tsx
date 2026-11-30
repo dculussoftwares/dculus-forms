@@ -64,7 +64,7 @@ export const StandardIntroLayout: React.FC<StandardIntroLayoutProps> = ({
 
   const scrollRef = useScrollReset<HTMLDivElement>(screen);
   const paneRef = useScrollReset<HTMLDivElement>(screen);
-  const editing = useIntroContentEditing(layout, onLayoutChange, defaultContent);
+  const editing = useIntroContentEditing(layout, onLayoutChange, defaultContent, pages);
   const { hasVideoBackground, videoUrl } = useBackgroundVideo(layout, cdnEndpoint);
   const scheme = useResolvedColorScheme(layout?.theme);
   const textStyle = textColorStyle(layout?.textColor, scheme);

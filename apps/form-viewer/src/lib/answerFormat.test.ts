@@ -68,4 +68,25 @@ describe('fileNameFromKey', () => {
     expect(fileNameFromKey('a/b/1712345678901-0f8fad5b-d9cb-469f-a165-70867728950e-report.pdf')).toBe('report.pdf');
     expect(fileNameFromKey('plain.txt')).toBe('plain.txt');
   });
+
+  it('shows a question that quotes an earlier answer as the respondent saw it', () => {
+    const recallSchema = deserializeFormSchema({
+      pages: [
+        {
+          id: 'p1',
+          title: 'Page 1',
+          order: 0,
+          fields: [
+            field('name', FieldType.TEXT_INPUT_FIELD, 'Name'),
+            field('source', FieldType.HIDDEN_FIELD, 'Source', { paramName: 'utm_source' }),
+            field('why', FieldType.TEXT_INPUT_FIELD, 'Why {{source}}, {{name}}?'),
+          ],
+        },
+      ],
+      layout: {},
+      isShuffleEnabled: false,
+    });
+    const rows = listAnsweredQuestions(recallSchema, { name: 'Ada', source: 'ads' }, labels);
+    expect(rows.find((row) => row.fieldId === 'why')?.label).toBe('Why ads, Ada?');
+  });
 });

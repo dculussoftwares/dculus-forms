@@ -253,10 +253,17 @@ export {
   type MentionPlainTextValue,
   type MentionFieldOption,
 } from "./rich-text-editor/MentionPlainTextEditor"
+export {
+  RecallTextInput,
+  RecallTextPreview,
+  type RecallFieldOption,
+  type RecallPillInfo,
+} from "./rich-text-editor/RecallTextInput"
 
 
 // Field Preview Component
 export { FieldPreview } from "./field-preview"
+export { RecallText, useRecallText, useRecallHtml, hasRecallInHtml } from "./hooks/useRecall"
 export { FieldDragPreview } from "./field-drag-preview"
 
 // Phone Number Input

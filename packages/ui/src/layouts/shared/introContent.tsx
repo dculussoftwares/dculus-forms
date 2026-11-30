@@ -1,7 +1,8 @@
 import React from 'react';
 import { RendererMode } from '@dculus/utils';
-import type { FormLayout } from '@dculus/types';
+import { getRecallSourceFields, type FormLayout, type FormPage } from '@dculus/types';
 import { LexicalRichTextEditor } from '../../rich-text-editor/LexicalRichTextEditor';
+import { hasRecallInHtml, useRecallHtml } from '../../hooks/useRecall';
 import { RICH_TEXT_DARK_FIX } from './theme';
 import { themedButtonClass, useFormTheme } from './tokens';
 
@@ -20,12 +21,15 @@ export interface IntroContentEditing {
   handleContentChange: (content: string) => void;
   handleSave: () => void;
   handleCancel: () => void;
+  /** Fields the intro may quote: hidden fields, known from the form link before any question. */
+  mentionFields: { fieldId: string; label: string }[];
 }
 
 export function useIntroContentEditing(
   layout: FormLayout | undefined,
   onLayoutChange: ((updates: Partial<FormLayout>) => void) | undefined,
-  defaultContent: string
+  defaultContent: string,
+  pages: FormPage[] = []
 ): IntroContentEditing {
   const resolved = layout?.content || defaultContent;
   const [isEditMode, setIsEditMode] = React.useState(false);
@@ -57,7 +61,17 @@ export function useIntroContentEditing(
     }
   }, [resolved, hasUnsavedChanges]);
 
+  const mentionFields = React.useMemo(
+    () =>
+      getRecallSourceFields({ pages }, { kind: 'intro' }).map((field) => ({
+        fieldId: field.id,
+        label: String((field as { label?: unknown }).label ?? '') || field.id,
+      })),
+    [pages]
+  );
+
   return {
+    mentionFields,
     isEditMode,
     setIsEditMode,
     hasUnsavedChanges,
@@ -127,20 +141,35 @@ const INTRO_TYPO =
   '[&_.editor-heading-h2]:text-xl [&_.editor-heading-h2]:font-semibold ' +
   '[&_p]:text-[0.95rem] [&_p]:leading-relaxed [&_p]:mt-2';
 
-export const IntroEditor: React.FC<{
+type IntroEditorProps = {
   editing: IntroContentEditing;
   mode: RendererMode;
   className?: string;
-}> = ({ editing, mode, className = '' }) => (
+};
+
+const IntroRichText: React.FC<IntroEditorProps & { value: string }> = ({ editing, mode, className = '', value }) => (
   <LexicalRichTextEditor
     key={`editor-${editing.editorKey}`}
-    value={editing.tempContent}
+    value={value}
     onChange={editing.handleContentChange}
     placeholder="Enter your content..."
     className={`border-none bg-transparent ${INTRO_TYPO} ${RICH_TEXT_DARK_FIX} ${className}`}
     editable={mode === RendererMode.BUILDER ? editing.isEditMode : false}
+    mentionFields={editing.mentionFields}
   />
 );
+
+/** The welcome screen can quote hidden-field values from the form link ("Welcome, Acme team"). */
+const RecalledIntroRichText: React.FC<IntroEditorProps> = (props) => (
+  <IntroRichText {...props} value={useRecallHtml(props.editing.tempContent)} />
+);
+
+export const IntroEditor: React.FC<IntroEditorProps> = (props) =>
+  props.mode !== RendererMode.BUILDER && hasRecallInHtml(props.editing.tempContent) ? (
+    <RecalledIntroRichText {...props} />
+  ) : (
+    <IntroRichText {...props} value={props.editing.tempContent} />
+  );
 
 /** Themed intro call-to-action. Colour follows the app's `primary` token so it
  *  matches the in-form Submit button instead of a per-layout hardcode. */

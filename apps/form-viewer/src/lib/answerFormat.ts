@@ -1,4 +1,5 @@
 import { FieldType, FillableFormField, type FormSchema } from '@dculus/types';
+import { createRecallAnswerSource, resolveRecallText } from '@dculus/utils';
 
 export interface AnsweredQuestion {
   fieldId: string;
@@ -31,6 +32,8 @@ export function listAnsweredQuestions(
   data: Record<string, unknown>,
   labels: { yes: string; no: string }
 ): AnsweredQuestion[] {
+  // A question quoting an earlier answer reads as it did while answering: "Thanks Ada!"
+  const recall = createRecallAnswerSource(schema, data);
   return schema.pages.flatMap((page) =>
     page.fields
       .filter(
@@ -39,7 +42,7 @@ export function listAnsweredQuestions(
       )
       .map((field) => ({
         fieldId: field.id,
-        label: field.label,
+        label: resolveRecallText(field.label, recall),
         answer: formatAnswer(field.type, data[field.id], labels),
       }))
   );

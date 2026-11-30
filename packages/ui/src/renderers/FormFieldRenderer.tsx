@@ -19,6 +19,7 @@ import {
   RichTextFormField,
   PhoneNumberField,
   RatingField,
+  hasRecallTokens,
   isLayoutField,
 } from '@dculus/types';
 import { RendererMode, cn } from '@dculus/utils';
@@ -32,6 +33,7 @@ import {
 } from '../layouts/shared/tokens';
 import { FileUploadInput } from './FileUploadInput';
 import { LexicalRichTextEditor } from '../rich-text-editor/LexicalRichTextEditor';
+import { hasRecallInHtml, useRecallHtml, useRecallText } from '../hooks/useRecall';
 import {
   AffixedInput,
   AffixedTextarea,
@@ -94,9 +96,47 @@ const CharCount: React.FC<{ current: number; min?: number; max?: number }> = ({ 
   );
 };
 
+/* ── Answer recall ── */
+
+type RecallableProps = { label?: string; hint?: string; placeholder?: string; content?: string };
+
+const fieldHasRecall = (field: FormField): boolean => {
+  const f = field as FormField & RecallableProps;
+  return (
+    hasRecallTokens(f.label) ||
+    hasRecallTokens(f.hint) ||
+    hasRecallTokens(f.placeholder) ||
+    (field.type === FieldType.RICH_TEXT_FIELD && hasRecallInHtml(f.content))
+  );
+};
+
+/** Same field, with label, hint, placeholder and rich text showing the answers they quote. */
+const RecalledFieldRenderer: React.FC<FormFieldRendererProps> = (props) => {
+  const source = props.field as FormField & RecallableProps;
+  const label = useRecallText(source.label ?? '');
+  const hint = useRecallText(source.hint ?? '');
+  const placeholder = useRecallText(source.placeholder ?? '');
+  const content = useRecallHtml(source.type === FieldType.RICH_TEXT_FIELD ? source.content ?? '' : '');
+
+  const field = useMemo(() => {
+    const resolved: RecallableProps = {};
+    if (typeof source.label === 'string') resolved.label = label;
+    if (typeof source.hint === 'string') resolved.hint = hint;
+    if (typeof source.placeholder === 'string') resolved.placeholder = placeholder;
+    if (source.type === FieldType.RICH_TEXT_FIELD) resolved.content = content;
+    // Keep the prototype so instanceof checks below still hold
+    return Object.assign(Object.create(Object.getPrototypeOf(source)), source, resolved) as FormField;
+  }, [source, label, hint, placeholder, content]);
+
+  return <FieldRenderer {...props} field={field} />;
+};
+
 /* ── Main renderer ── */
 
-export const FormFieldRenderer: React.FC<FormFieldRendererProps> = ({
+export const FormFieldRenderer: React.FC<FormFieldRendererProps> = (props) =>
+  fieldHasRecall(props.field) ? <RecalledFieldRenderer {...props} /> : <FieldRenderer {...props} />;
+
+const FieldRenderer: React.FC<FormFieldRendererProps> = ({
   field,
   control,
   fieldStyles,
