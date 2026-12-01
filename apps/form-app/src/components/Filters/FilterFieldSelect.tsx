@@ -84,7 +84,8 @@ export const FilterFieldSelect: React.FC<FilterFieldSelectProps> = ({
   labelSource,
 }) => {
   const source = useMemo(() => labelSource ?? fieldLabelSource(fields), [labelSource, fields]);
-  const displayLabel = (field: FillableFormField) => resolveLabelForDisplay(field.label, source);
+  const displayLabel = (field: FillableFormField) =>
+    resolveLabelForDisplay(field.label, source, t('placeholders.untitledField'));
   const currentField = fields.find((f) => f.id === value);
   const currentMeta = !currentField ? metaFields.find((m) => m.id === value) : undefined;
   const grouped = groupMetaFieldsBySection(metaFields);

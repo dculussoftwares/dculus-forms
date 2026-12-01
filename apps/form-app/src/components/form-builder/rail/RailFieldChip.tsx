@@ -49,13 +49,22 @@ export const RailFieldChip: React.FC<RailFieldChipProps> = ({
   const setSelection = useFormBuilderStore((state) => state.setSelection);
   const conditions = useFormBuilderStore((state) => state.conditions);
   const { icon: Icon, category } = getFieldTypeConfig(field.type);
+  const richTextContent =
+    field instanceof RichTextFormField
+      ? stripHtmlAndTruncate(field.content, field.content.length)
+      : '';
+  const readableRichTextContent = useReadableRecallText(richTextContent);
   const readableLabel = useReadableRecallText(
     'label' in field && typeof field.label === 'string' ? field.label : ''
   );
   const displayLabel = isGrid
     ? tGrid('block.title', { values: { count: field.columnWidths.length } })
     : field instanceof RichTextFormField
-      ? (field.content && stripHtmlAndTruncate(field.content, 30)) || t('richTextFallback')
+      ? (readableRichTextContent &&
+          (readableRichTextContent.length > 30
+            ? `${readableRichTextContent.slice(0, 30)}...`
+            : readableRichTextContent)) ||
+        t('richTextFallback')
       : readableLabel ||
         (field.type === FieldType.RICH_TEXT_FIELD ? t('richTextFallback') : field.type);
 

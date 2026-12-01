@@ -113,10 +113,14 @@ const fieldHasRecall = (field: FormField): boolean => {
 /** Same field, with label, hint, placeholder and rich text showing the answers they quote. */
 const RecalledFieldRenderer: React.FC<FormFieldRendererProps> = (props) => {
   const source = props.field as FormField & RecallableProps;
-  const label = useRecallText(source.label ?? '');
-  const hint = useRecallText(source.hint ?? '');
-  const placeholder = useRecallText(source.placeholder ?? '');
-  const content = useRecallHtml(source.type === FieldType.RICH_TEXT_FIELD ? source.content ?? '' : '');
+  const location = { kind: 'field' as const, fieldId: source.id };
+  const label = useRecallText(source.label ?? '', location);
+  const hint = useRecallText(source.hint ?? '', location);
+  const placeholder = useRecallText(source.placeholder ?? '', location);
+  const content = useRecallHtml(
+    source.type === FieldType.RICH_TEXT_FIELD ? source.content ?? '' : '',
+    location
+  );
 
   const field = useMemo(() => {
     const resolved: RecallableProps = {};

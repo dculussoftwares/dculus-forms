@@ -138,9 +138,15 @@ export const fieldDisplayLabel = (
   labelSource?: RecallLabelSource | null
 ): string => {
   const labelled = field as { label?: string };
-  if (labelled.label && labelled.label.trim() !== '') return resolveLabelForDisplay(labelled.label, labelSource);
+  if (labelled.label && labelled.label.trim() !== '') {
+    return resolveLabelForDisplay(labelled.label, labelSource, untitledLabel);
+  }
   if (field instanceof RichTextFormField) {
-    const text = field.content.replace(/<[^>]*>/g, ' ').trim();
+    const text = resolveLabelForDisplay(
+      field.content.replace(/<[^>]*>/g, ' ').trim(),
+      labelSource,
+      untitledLabel
+    ).trim();
     if (text) return text.length > 40 ? `${text.slice(0, 40)}…` : text;
   }
   // An unlabelled field used to surface its raw nanoid in rule cards and pickers,

@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { buildMetaFilterFields } from '../Filters/metaFilterFields';
-import { fieldLabelSource } from '../Filters/FilterFieldSelect';
 import { useMutation } from '@apollo/client/react';
 import {
   Button,
@@ -24,6 +23,7 @@ import {
 import { Lock, SlidersHorizontal, PlayCircle, StopCircle, Loader2, FolderOpen, Trash2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { FillableFormField, resolveLabelForDisplay } from '@dculus/types';
+import type { RecallLabelSource } from '@dculus/types';
 import { useTranslation } from '../../hooks/useTranslation';
 import {
   UPDATE_PDF_GENERATOR,
@@ -65,6 +65,7 @@ interface AutomationBlockProps {
   formId: string;
   canEdit: boolean;
   fillableFields: FillableFormField[];
+  labelSource: RecallLabelSource | null;
   quizEnabled: boolean;
   refetch: () => void;
 }
@@ -75,6 +76,7 @@ export const AutomationBlock: React.FC<AutomationBlockProps> = ({
   formId,
   canEdit,
   fillableFields,
+  labelSource,
   quizEnabled,
   refetch,
 }) => {
@@ -83,7 +85,6 @@ export const AutomationBlock: React.FC<AutomationBlockProps> = ({
   // from generator X" while configuring generator X's own match criteria is circular) —
   // every other meta-filter section applies, same as the Responses page.
   const metaFields = useMemo(() => buildMetaFilterFields({ quizEnabled }), [quizEnabled]);
-  const labelSource = useMemo(() => fieldLabelSource(fillableFields), [fillableFields]);
   const [columnNameDraft, setColumnNameDraft] = useState(generator.columnName ?? '');
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [showResultsModal, setShowResultsModal] = useState(false);
@@ -273,7 +274,7 @@ export const AutomationBlock: React.FC<AutomationBlockProps> = ({
             <SelectItem value="__none__">{t('inline.filenameFieldNone')}</SelectItem>
             {fillableFields.map((field) => (
               <SelectItem key={field.id} value={field.id}>
-                {resolveLabelForDisplay(field.label, labelSource)}
+                {resolveLabelForDisplay(field.label, labelSource, t('inline.untitledField'))}
               </SelectItem>
             ))}
           </SelectContent>
@@ -345,6 +346,7 @@ export const AutomationBlock: React.FC<AutomationBlockProps> = ({
         open={showFilterModal}
         onClose={() => setShowFilterModal(false)}
         fields={fillableFields}
+        labelSource={labelSource}
         metaFields={metaFields}
         formId={formId}
         filters={filtersAsState}

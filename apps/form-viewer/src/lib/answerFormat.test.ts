@@ -89,4 +89,25 @@ describe('fileNameFromKey', () => {
     const rows = listAnsweredQuestions(recallSchema, { name: 'Ada', source: 'ads' }, labels);
     expect(rows.find((row) => row.fieldId === 'why')?.label).toBe('Why ads, Ada?');
   });
+
+  it('does not reveal a later answer when a reference becomes a forward reference', () => {
+    const reorderedSchema = deserializeFormSchema({
+      pages: [
+        {
+          id: 'p1',
+          title: 'Page 1',
+          order: 0,
+          fields: [
+            field('intro', FieldType.TEXT_INPUT_FIELD, 'Thanks {{later}}!'),
+            field('later', FieldType.TEXT_INPUT_FIELD, 'Name'),
+          ],
+        },
+      ],
+      layout: {},
+      isShuffleEnabled: false,
+    });
+
+    const rows = listAnsweredQuestions(reorderedSchema, { later: 'Ada' }, labels);
+    expect(rows[0].label).toBe('Thanks!');
+  });
 });

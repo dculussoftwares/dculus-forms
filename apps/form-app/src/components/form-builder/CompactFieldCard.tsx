@@ -99,7 +99,7 @@ const getFieldLabel = (field: FormField): string => {
     ) {
       const content = field.content;
       if (content && content.trim()) {
-        return stripHtmlAndTruncate(content, 30);
+        return stripHtmlAndTruncate(content, content.length);
       }
       return 'Rich Text';
     }
@@ -108,13 +108,18 @@ const getFieldLabel = (field: FormField): string => {
   return FIELD_TYPE_LABELS[field.type] || 'Field';
 };
 
+const truncateFieldLabel = (label: string, maxLength = 30): string =>
+  label.length > maxLength ? `${label.slice(0, maxLength)}...` : label;
+
 export const CompactFieldCard: React.FC<CompactFieldCardProps> = ({
   field,
   variant = 'normal',
   className = '',
 }) => {
   const fieldTypeLabel = FIELD_TYPE_LABELS[field.type] || 'Field';
-  const fieldLabel = useReadableRecallText(getFieldLabel(field));
+  const resolvedFieldLabel = useReadableRecallText(getFieldLabel(field));
+  const fieldLabel =
+    field instanceof RichTextFormField ? truncateFieldLabel(resolvedFieldLabel) : resolvedFieldLabel;
 
   // Determine if we should show the label (only if different from type label)
   const showLabel = fieldLabel !== fieldTypeLabel;

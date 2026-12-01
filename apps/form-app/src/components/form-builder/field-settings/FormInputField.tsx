@@ -71,7 +71,10 @@ export function FormInputField<T extends FieldValues = FieldValues>({
   return (
     <div data-settings-field className={constants.CSS_CLASSES.INPUT_SPACING}>
       <Label 
-        htmlFor={inputId} 
+        htmlFor={inputId}
+        onClick={() => {
+          if (recallFieldId) document.getElementById(inputId)?.focus();
+        }}
         className={constants.CSS_CLASSES.LABEL_STYLE}
       >
         {label}
@@ -86,6 +89,7 @@ export function FormInputField<T extends FieldValues = FieldValues>({
               <RecallInput
                 location={{ kind: 'field', fieldId: recallFieldId }}
                 id={inputId}
+                ariaLabel={label}
                 value={typeof field.value === 'string' ? field.value : ''}
                 onChange={field.onChange}
                 onBlur={field.onBlur}

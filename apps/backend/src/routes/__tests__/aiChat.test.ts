@@ -170,6 +170,7 @@ import {
   STATIC_SYSTEM_PROMPT,
   QUESTION_SYSTEM_PROMPT,
   SNAPSHOT_FIELD_THRESHOLD,
+  shouldIncludeReadTools,
 } from '../aiChat.js';
 import { checkAITokenBudget, recordAITokenUsage } from '../../services/aiUsageService.js';
 import { createFormEditAgent } from '../../lib/formEditAgent.js';
@@ -738,5 +739,32 @@ describe('buildEphemeralContext', () => {
     expect(ctx).toContain('The user is on the first page.');
     expect(ctx).toContain('Form has 1 page and 1 field.');
     expect(ctx).toContain('p1 "Page 1" [id:p9]');
+  });
+});
+
+describe('shouldIncludeReadTools', () => {
+  it('keeps the compact snapshot for small forms without recall tokens', () => {
+    expect(shouldIncludeReadTools({
+      pages: [{ id: 'p1', fields: [{ id: 'f1', type: 'text_input_field', label: 'Name' }] }],
+    })).toBe(false);
+  });
+
+  it('enables read tools for small forms containing recall tokens', () => {
+    expect(shouldIncludeReadTools({
+      pages: [{ id: 'p1', fields: [{ id: 'f1', type: 'text_input_field', hint: 'Hello {{name}}' }] }],
+    })).toBe(true);
+  });
+
+  it('always enables read tools above the existing snapshot threshold', () => {
+    expect(shouldIncludeReadTools({
+      pages: [{
+        id: 'p1',
+        fields: Array.from({ length: SNAPSHOT_FIELD_THRESHOLD + 1 }, (_, index) => ({
+          id: `f${index}`,
+          type: 'text_input_field',
+          label: `Field ${index}`,
+        })),
+      }],
+    })).toBe(true);
   });
 });

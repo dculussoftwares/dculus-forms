@@ -85,15 +85,19 @@ export const describeSchema = (schema: any): SchemaSummary => {
   const layout = schema?.layout ?? {};
   const fields: MockField[] = [];
   let seconds = 0;
+  let questionCount = 0;
 
   for (const page of pages) {
     for (const f of Array.isArray(page?.fields) ? page.fields : []) {
       if (!f || f.deleted) continue;
       const kind = KIND[f.type];
-      // Nobody has answered anything on a share image, so a quoted answer ({{fieldId}}) is left out
-      const label = typeof f.label === 'string' ? stripRecallTokens(f.label).trim() : '';
-      if (!kind || !label) continue;
+      const rawLabel = typeof f.label === 'string' ? f.label.trim() : '';
+      if (!kind || !rawLabel) continue;
+      questionCount += 1;
       seconds += SECONDS[kind];
+      // Nobody has answered anything on a share image, so a quoted answer ({{fieldId}}) is left out
+      const label = stripRecallTokens(rawLabel).trim();
+      if (!label) continue;
       fields.push({
         kind,
         label,
@@ -119,7 +123,7 @@ export const describeSchema = (schema: any): SchemaSummary => {
     intro,
     ctaLabel: typeof layout.customCTAButtonName === 'string' ? layout.customCTAButtonName.trim() || undefined : undefined,
     fields,
-    questionCount: fields.length,
+    questionCount,
     pageCount: pages.length,
     minutes: Math.max(1, Math.round(seconds / 60)),
     backgroundImageKey:

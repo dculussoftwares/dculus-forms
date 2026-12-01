@@ -12,7 +12,7 @@
  */
 
 import { generateId } from '@dculus/utils';
-import type { FillableFormField } from '@dculus/types';
+import type { FillableFormField, FormSchema } from '@dculus/types';
 import type { AutomationEdge, AutomationNode } from '../../components/automations/builder/layout';
 import { layoutAutomationGraph } from '../../components/automations/builder/layout';
 import type { AutomationNodeData, AutomationNodeType, ValidationErrorEntry } from '../../components/automations/builder/types';
@@ -57,6 +57,8 @@ export interface AutomationBuilderState {
   /** Fillable fields from the form schema — powers the condition rule editor's field picker
    * and the ConditionNode summary card. Loaded once alongside the graph (#200). */
   formFields: FillableFormField[];
+  /** Full schema used to resolve labels that quote deleted fields in existing rules. */
+  formSchema: Pick<FormSchema, 'pages'> | null;
   /** Mirror of Form.settings.quiz.enabled — gates the Quiz section of the condition rule
    * editor's field picker (quizPercentage/quizPassed only exist in the form.submitted
    * trigger payload when quiz grading is on). Loaded once alongside formFields. */
@@ -101,6 +103,7 @@ export interface AutomationBuilderState {
     automationId: string;
     formTitle: string;
     formFields?: FillableFormField[];
+    formSchema?: Pick<FormSchema, 'pages'> | null;
     quizEnabled?: boolean;
     triggerType: string;
     triggerConfig?: Record<string, any> | null;
@@ -216,6 +219,7 @@ export const createAutomationBuilderSlice = (set: SetState, get: Get): Automatio
   automationId: null,
   formTitle: '',
   formFields: [],
+  formSchema: null,
   quizEnabled: false,
   pdfGenerators: [],
   triggerType: 'form.submitted',
@@ -240,6 +244,7 @@ export const createAutomationBuilderSlice = (set: SetState, get: Get): Automatio
     automationId,
     formTitle,
     formFields,
+    formSchema,
     quizEnabled,
     triggerType,
     triggerConfig,
@@ -281,6 +286,7 @@ export const createAutomationBuilderSlice = (set: SetState, get: Get): Automatio
       automationId,
       formTitle,
       formFields: formFields ?? [],
+      formSchema: formSchema ?? null,
       quizEnabled: quizEnabled ?? false,
       triggerType,
       triggerConfig: effectiveTriggerConfig,

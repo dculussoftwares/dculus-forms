@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router';
 import { FieldPreview, Button, Badge, Switch, toast, RecallTextPreview } from '@dculus/ui';
-import { FieldType, FormField, FormPage, FillableFormField, isGradableFieldType, isLayoutField } from '@dculus/types';
+import { FieldType, FormField, FormPage, FillableFormField, hasRecallTokens, isGradableFieldType, isLayoutField } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useConditionReferenceCounts } from '../../../hooks/useConditionReferenceCounts';
@@ -113,10 +113,25 @@ export const FieldCard: React.FC<{
   const isFillable = !isLayoutField(field) && 'validation' in field;
   const isRequired = isFillable && Boolean((field as FillableFormField).validation?.required);
   const hasLabel = 'label' in field;
-  const recall = useAnswerRecall(isLayoutField(field) ? null : { kind: 'field', fieldId: field.id });
+  const fillableField = field as Partial<FillableFormField>;
+  const richTextContent = 'content' in field ? field.content : undefined;
+  const hasRecallText = [
+    label,
+    fillableField.hint,
+    fillableField.placeholder,
+    richTextContent,
+  ].some(hasRecallTokens);
+  const shouldLoadRecall =
+    hasRecallText ||
+    (field.type === FieldType.RICH_TEXT_FIELD && isSelected && Boolean(onUpdateContent));
+  const recall = useAnswerRecall(
+    isLayoutField(field) ? null : { kind: 'field', fieldId: field.id },
+    pages,
+    shouldLoadRecall
+  );
   // Plain-text surfaces (tooltips, the compact strip) read "Thanks [Full name]!"
   const readableLabel = recall.readable(label);
-  const recallIssueCount = hasLabel
+  const recallIssueCount = hasLabel && hasRecallText
     ? (['label', 'hint', 'placeholder'] as const).reduce(
         (count, key) => count + recall.issuesOf((field as Partial<FillableFormField>)[key]).length,
         0

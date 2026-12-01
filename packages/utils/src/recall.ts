@@ -5,10 +5,12 @@
 import {
   FieldType,
   formatRecallToken,
+  getRecallSourceFields,
   hasRecallTokens,
   replaceRecallTokens,
   type FormField,
   type FormSchema,
+  type RecallLocation,
 } from '@dculus/types';
 import { formatPhoneFieldValue } from './fieldValueFormatters.js';
 import { escapeHtml } from './mentionSubstitution.js';
@@ -87,7 +89,8 @@ export interface RecallAnswerSource {
 export const createRecallAnswerSource = (
   schema: Pick<FormSchema, 'pages'> | null | undefined,
   answers: Record<string, unknown> | null | undefined,
-  locale?: string
+  locale?: string,
+  location?: RecallLocation
 ): RecallAnswerSource => {
   const fields = new Map<string, FormField>();
   for (const page of schema?.pages ?? []) {
@@ -95,9 +98,18 @@ export const createRecallAnswerSource = (
       if (!field.deleted) fields.set(field.id, field);
     }
   }
+  const allowedFieldIds = location
+    ? new Set(getRecallSourceFields(schema, location).map((field) => field.id))
+    : undefined;
   return {
-    getField: (fieldId) => fields.get(fieldId),
-    getAnswer: (fieldId) => (answers && Object.prototype.hasOwnProperty.call(answers, fieldId) ? answers[fieldId] : undefined),
+    getField: (fieldId) =>
+      allowedFieldIds && !allowedFieldIds.has(fieldId) ? undefined : fields.get(fieldId),
+    getAnswer: (fieldId) =>
+      allowedFieldIds && !allowedFieldIds.has(fieldId)
+        ? undefined
+        : answers && Object.prototype.hasOwnProperty.call(answers, fieldId)
+          ? answers[fieldId]
+          : undefined,
     locale,
   };
 };

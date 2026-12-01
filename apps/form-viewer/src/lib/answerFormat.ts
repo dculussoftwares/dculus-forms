@@ -33,17 +33,22 @@ export function listAnsweredQuestions(
   labels: { yes: string; no: string }
 ): AnsweredQuestion[] {
   // A question quoting an earlier answer reads as it did while answering: "Thanks Ada!"
-  const recall = createRecallAnswerSource(schema, data);
   return schema.pages.flatMap((page) =>
     page.fields
       .filter(
         (field): field is FillableFormField =>
           field instanceof FillableFormField && !field.deleted && field.type !== FieldType.HIDDEN_FIELD
       )
-      .map((field) => ({
-        fieldId: field.id,
-        label: resolveRecallText(field.label, recall),
-        answer: formatAnswer(field.type, data[field.id], labels),
-      }))
+      .map((field) => {
+        const recall = createRecallAnswerSource(schema, data, undefined, {
+          kind: 'field',
+          fieldId: field.id,
+        });
+        return {
+          fieldId: field.id,
+          label: resolveRecallText(field.label, recall),
+          answer: formatAnswer(field.type, data[field.id], labels),
+        };
+      })
   );
 }

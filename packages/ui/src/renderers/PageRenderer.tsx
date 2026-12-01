@@ -330,7 +330,10 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
             className="text-3xl font-bold text-gray-900 dark:text-white tracking-tight"
             data-testid="viewer-page-title"
           >
-            <RecallText text={currentPage?.title} />
+            <RecallText
+              text={currentPage?.title}
+              location={currentPage ? { kind: 'page', pageId: currentPage.id } : undefined}
+            />
           </h3>
         </div>
       )}

@@ -42,7 +42,7 @@ interface SelectionFieldInfo {
   options: string[];
 }
 
-function extractSelectionFields(form: Form): SelectionFieldInfo[] {
+function extractSelectionFields(form: Form, untitledLabel: string): SelectionFieldInfo[] {
   const schema = deserializeFormSchema(form.formSchema);
   const fields: SelectionFieldInfo[] = [];
   for (const page of schema.pages) {
@@ -50,8 +50,8 @@ function extractSelectionFields(form: Form): SelectionFieldInfo[] {
       if (field instanceof SelectField || field instanceof RadioField) {
         fields.push({
           id: field.id,
-          label: field.label || 'Unlabeled Field',
-          displayLabel: resolveLabelForDisplay(field.label || 'Unlabeled Field', schema),
+          label: field.label,
+          displayLabel: resolveLabelForDisplay(field.label || untitledLabel, schema, untitledLabel),
           type: field instanceof SelectField ? 'SelectField' : 'RadioField',
           options: field.options || [],
         });
@@ -79,8 +79,8 @@ export const QuizConfigForm: React.FC<ConfigFormProps> = ({
   });
 
   const selectionFields = useMemo(
-    () => (form ? extractSelectionFields(form as Form) : []),
-    [form]
+    () => (form ? extractSelectionFields(form as Form, t('quizQuestions.untitledField')) : []),
+    [form, t]
   );
 
   const [quizFields, setQuizFields] = useState<Record<string, QuizFieldConfigState>>(() => {

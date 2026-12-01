@@ -16,24 +16,30 @@ import {
   $isRangeSelection,
   $isTextNode,
   BLUR_COMMAND,
+  COPY_COMMAND,
   COMMAND_PRIORITY_LOW,
+  COMMAND_PRIORITY_HIGH,
+  CUT_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
+  PASTE_COMMAND,
+  type LexicalNodeReplacement,
   type LexicalNode,
 } from 'lexical';
 import {
   BeautifulMentionsPlugin,
   BeautifulMentionNode,
   $createBeautifulMentionNode,
-  createBeautifulMentionNode,
   useBeautifulMentions,
   type BeautifulMentionsItem,
   type BeautifulMentionComponentProps,
   type BeautifulMentionsMenuItemProps,
+  type SerializedBeautifulMentionNode,
 } from 'lexical-beautiful-mentions';
 import { formatRecallToken, parseRecallText } from '@dculus/types';
 import { cn } from '../utils';
 import { MentionMenu, MentionMenuItem } from './MentionPlainTextEditor';
+import { serializeRecallSelection } from './recallClipboard';
 
 /**
  * A plain-text input for question text that can quote earlier answers. The
@@ -103,6 +109,41 @@ const RecallPill = forwardRef<HTMLSpanElement, BeautifulMentionComponentProps>(
 );
 RecallPill.displayName = 'RecallPill';
 
+class RecallBeautifulMentionNode extends BeautifulMentionNode {
+  static getType(): string {
+    return 'recall-beautifulMention';
+  }
+
+  static clone(node: RecallBeautifulMentionNode): RecallBeautifulMentionNode {
+    return new RecallBeautifulMentionNode(node.__trigger, node.__value, node.__data, node.__key);
+  }
+
+  static importJSON(serializedNode: SerializedBeautifulMentionNode): RecallBeautifulMentionNode {
+    return new RecallBeautifulMentionNode(serializedNode.trigger, serializedNode.value, serializedNode.data);
+  }
+
+  exportJSON(): SerializedBeautifulMentionNode {
+    return {
+      trigger: this.__trigger,
+      value: this.__value,
+      ...(this.__data ? { data: this.__data } : {}),
+      type: 'recall-beautifulMention',
+      version: 1,
+    };
+  }
+
+  component(): typeof RecallPill {
+    return RecallPill;
+  }
+}
+
+const recallMentionNodeReplacement: LexicalNodeReplacement = {
+  replace: BeautifulMentionNode,
+  with: (node) =>
+    new RecallBeautifulMentionNode(node.getTrigger(), node.getValue(), node.getData()),
+  withKlass: RecallBeautifulMentionNode,
+};
+
 /** A picked item must not blur the editor first: inline editors save and close on blur. */
 const RecallMenuItem = forwardRef<HTMLLIElement, BeautifulMentionsMenuItemProps>((props, ref) => (
   <MentionMenuItem
@@ -129,18 +170,24 @@ const $serialize = (): string =>
     })
     .join('\n');
 
-const $load = (value: string): void => {
-  const paragraph = $createParagraphNode();
+const $createRecallNodes = (value: string): LexicalNode[] => {
+  const nodes: LexicalNode[] = [];
   value.split('\n').forEach((line, index) => {
-    if (index > 0) paragraph.append($createLineBreakNode());
+    if (index > 0) nodes.push($createLineBreakNode());
     for (const segment of parseRecallText(line)) {
-      paragraph.append(
+      nodes.push(
         segment.kind === 'ref'
           ? $createBeautifulMentionNode('@', segment.fieldId)
           : $createTextNode(segment.text)
       );
     }
   });
+  return nodes;
+};
+
+const $load = (value: string): void => {
+  const paragraph = $createParagraphNode();
+  paragraph.append(...$createRecallNodes(value));
   $getRoot().clear().append(paragraph);
 };
 
@@ -208,6 +255,69 @@ const KeysPlugin: React.FC<Pick<RecallTextInputProps, 'multiline' | 'onEnter' | 
 const EditableSync: React.FC<{ disabled?: boolean }> = ({ disabled }) => {
   const [editor] = useLexicalComposerContext();
   useEffect(() => editor.setEditable(!disabled), [editor, disabled]);
+  return null;
+};
+
+const RecallClipboardPlugin: React.FC = () => {
+  const [editor] = useLexicalComposerContext();
+
+  useEffect(() => {
+    const writeRecallTokens = (
+      event: ClipboardEvent | KeyboardEvent | null,
+      shouldCut: boolean
+    ): boolean => {
+      if (!event || !('clipboardData' in event) || !event.clipboardData) return false;
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) return false;
+
+      const mentions = selection
+        .getNodes()
+        .filter((node): node is BeautifulMentionNode => node instanceof BeautifulMentionNode);
+      if (mentions.length === 0) return false;
+
+      const text = serializeRecallSelection(
+        selection.getTextContent(),
+        mentions.map((mention) => ({ trigger: mention.getTrigger(), value: mention.getValue() }))
+      );
+
+      event.clipboardData.setData('text/plain', text);
+      event.preventDefault();
+      if (shouldCut) selection.removeText();
+      return true;
+    };
+
+    const unregisterCopy = editor.registerCommand(
+      COPY_COMMAND,
+      (event) => writeRecallTokens(event, false),
+      COMMAND_PRIORITY_HIGH
+    );
+    const unregisterCut = editor.registerCommand(
+      CUT_COMMAND,
+      (event) => writeRecallTokens(event, true),
+      COMMAND_PRIORITY_HIGH
+    );
+    const unregisterPaste = editor.registerCommand(
+      PASTE_COMMAND,
+      (event) => {
+        if (!event || !('clipboardData' in event) || !event.clipboardData) return false;
+        const text = event.clipboardData.getData('text/plain');
+        if (!text.includes('{{')) return false;
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) return false;
+        event.preventDefault();
+        selection.insertNodes($createRecallNodes(text));
+        return true;
+      },
+      COMMAND_PRIORITY_HIGH
+    );
+
+    return () => {
+      unregisterCopy();
+      unregisterCut();
+      unregisterPaste();
+    };
+  }, [editor]);
+
   return null;
 };
 
@@ -295,7 +405,7 @@ export const RecallTextInput: React.FC<RecallTextInputProps> = ({
     theme: {},
     editable: !disabled,
     onError: (error: Error) => console.error(error),
-    nodes: [...createBeautifulMentionNode(RecallPill)],
+    nodes: [recallMentionNodeReplacement],
     editorState: () => $load(initialValue.current),
   };
 
@@ -346,6 +456,7 @@ export const RecallTextInput: React.FC<RecallTextInputProps> = ({
           />
           <ValueSyncPlugin value={value} lastEmitted={lastEmitted} />
           <KeysPlugin multiline={multiline} onEnter={onEnter} onEscape={onEscape} onBlur={onBlur} />
+          <RecallClipboardPlugin />
           <EditableSync disabled={disabled} />
           <HistoryPlugin />
           {autoFocus && <AutoFocus />}
@@ -355,6 +466,7 @@ export const RecallTextInput: React.FC<RecallTextInputProps> = ({
                 triggers={TRIGGERS}
                 onSearch={handleSearch}
                 searchDelay={0}
+                showCurrentMentionsAsSuggestions={false}
                 menuComponent={MentionMenu}
                 menuItemComponent={RecallMenuItem}
               />

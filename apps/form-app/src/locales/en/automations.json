@@ -206,6 +206,7 @@
         "summaryMore": "— {{combinator}} {{count}} more",
         "noRulesConfigured": "No rules configured yet",
         "unknownField": "Unknown field",
+        "untitledField": "Untitled question",
         "trueLabel": "Yes",
         "falseLabel": "No"
       },

@@ -3,6 +3,7 @@ import { useMutation } from '@apollo/client/react';
 import { Button, Switch, toastError } from '@dculus/ui';
 import { ChevronDown, FileText, PencilRuler, Trash2 } from 'lucide-react';
 import { FillableFormField } from '@dculus/types';
+import type { RecallLabelSource } from '@dculus/types';
 import { useTranslation } from '../../hooks/useTranslation';
 import { CREATE_PDF_GENERATOR } from '../../graphql/pdfGenerators';
 import { AutomationBlock } from './AutomationBlock';
@@ -12,6 +13,7 @@ interface TemplateAutomationRowProps {
   formId: string;
   canEdit: boolean;
   fillableFields: FillableFormField[];
+  labelSource: RecallLabelSource | null;
   quizEnabled: boolean;
   generators: any[];
   refetchGenerators: () => void;
@@ -24,6 +26,7 @@ export const TemplateAutomationRow: React.FC<TemplateAutomationRowProps> = ({
   formId,
   canEdit,
   fillableFields,
+  labelSource,
   quizEnabled,
   generators,
   refetchGenerators,
@@ -158,6 +161,7 @@ export const TemplateAutomationRow: React.FC<TemplateAutomationRowProps> = ({
                   formId={formId}
                   canEdit={canEdit}
                   fillableFields={fillableFields}
+                  labelSource={labelSource}
                   quizEnabled={quizEnabled}
                   refetch={refetchGenerators}
                 />

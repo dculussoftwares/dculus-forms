@@ -99,9 +99,13 @@ const PdfTemplates: React.FC = () => {
     }
   }, [hasActiveRun, startPolling, stopPolling]);
 
+  const formSchema = useMemo<FormSchema | null>(
+    () => (form?.formSchema ? deserializeFormSchema(form.formSchema) : null),
+    [form?.formSchema]
+  );
+
   const fillableFields = useMemo(() => {
-    if (!form?.formSchema) return [];
-    const formSchema: FormSchema = deserializeFormSchema(form.formSchema);
+    if (!formSchema) return [];
     const fields: FillableFormField[] = [];
     formSchema.pages.forEach((page) => {
       page.fields.forEach((field) => {
@@ -109,7 +113,7 @@ const PdfTemplates: React.FC = () => {
       });
     });
     return fields;
-  }, [form]);
+  }, [formSchema]);
 
   const breadcrumbs = [
     { label: t('layout.breadcrumbs.dashboard'), href: '/dashboard' },
@@ -329,6 +333,7 @@ const PdfTemplates: React.FC = () => {
                 formId={formId!}
                 canEdit={canEdit}
                 fillableFields={fillableFields}
+                labelSource={formSchema}
                 quizEnabled={!!form?.settings?.quiz?.enabled}
                 generators={generatorsByTemplateId[template.id] ?? []}
                 refetchGenerators={refetchGenerators}

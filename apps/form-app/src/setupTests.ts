@@ -40,6 +40,8 @@ jest.mock('@apollo/client', () => ({
 
 // Mock @dculus/ui components
 jest.mock('@dculus/ui', () => {
+  const actualRecall = jest.requireActual('../../../packages/types/src/recall');
+
   return {
     Button: ({ children, ...props }: any) =>
       React.createElement('button', props, children),
@@ -72,7 +74,12 @@ jest.mock('@dculus/ui', () => {
       React.createElement(
         React.Fragment,
         null,
-        String(text ?? '').replace(/\{\{([A-Za-z0-9_-]{1,64})\}\}/g, (_m: string, id: string) => describe(id).label)
+        actualRecall
+          .parseRecallText(String(text ?? ''))
+          .map((segment: { kind: 'text' | 'ref'; text?: string; fieldId?: string }) =>
+            segment.kind === 'ref' ? describe(segment.fieldId).label : segment.text
+          )
+          .join('')
       ),
   };
 });

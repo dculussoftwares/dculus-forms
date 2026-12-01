@@ -62,6 +62,10 @@ describe('recall tokens', () => {
     expect(replaceRecallTokens('Welcome back {{fName}}', blank)).toBe('Welcome back');
     expect(replaceRecallTokens('Nice to meet you, {{fName}}!', blank)).toBe('Nice to meet you!');
     expect(replaceRecallTokens('Welcome back, {{fName}}', blank)).toBe('Welcome back');
+    expect(replaceRecallTokens('Hello {{first}} {{last}}!', blank)).toBe('Hello!');
+    expect(replaceRecallTokens('Hello {{first}} {{last}}!', (id) => (id === 'first' ? 'Ada' : ''))).toBe(
+      'Hello Ada!'
+    );
     expect(replaceRecallTokens('Thanks {{fName}}!', () => 'Ada')).toBe('Thanks Ada!');
   });
 
@@ -153,5 +157,11 @@ describe('resolveLabelForDisplay', () => {
 
   it('accepts a plain id → label map', () => {
     expect(resolveLabelForDisplay('Hi {{a}}', { a: 'Name' })).toBe('Hi [Name]');
+  });
+
+  it('uses the caller-provided fallback for blank referenced labels', () => {
+    expect(resolveLabelForDisplay('Hi {{blank}}', { blank: '' }, 'பெயரிடப்படாத கேள்வி')).toBe(
+      'Hi [பெயரிடப்படாத கேள்வி]'
+    );
   });
 });

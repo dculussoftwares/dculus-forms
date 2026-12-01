@@ -31,10 +31,22 @@ const locationFromKey = (key: string): RecallLocation | null => {
   return null;
 };
 
+const EMPTY_PAGES: FormPage[] = [];
+
 /** Recall support for one place in the builder: a field's texts, a page title or the intro. */
-export const useAnswerRecall = (location: RecallLocation | null, pagesOverride?: FormPage[]): AnswerRecallBinding => {
-  const storePages = useFormBuilderStore((state) => state.pages);
-  const pages = pagesOverride ?? storePages;
+export const useAnswerRecall = (
+  location: RecallLocation | null,
+  pagesOverride?: FormPage[],
+  enabled = true
+): AnswerRecallBinding => {
+  const hasPagesOverride = pagesOverride !== undefined;
+  const selectPages = useCallback(
+    (state: { pages: FormPage[] }) =>
+      enabled && !hasPagesOverride ? state.pages : EMPTY_PAGES,
+    [enabled, hasPagesOverride]
+  );
+  const storePages = useFormBuilderStore(selectPages);
+  const pages = enabled ? pagesOverride ?? storePages : EMPTY_PAGES;
   const { t } = useTranslation('answerRecall');
   const schema = useMemo(() => ({ pages }), [pages]);
 
@@ -50,7 +62,8 @@ export const useAnswerRecall = (location: RecallLocation | null, pagesOverride?:
 
   const labelOf = useCallback(
     (label: unknown): string => {
-      const readable = typeof label === 'string' ? resolveLabelForDisplay(label, schema).trim() : '';
+      const readable =
+        typeof label === 'string' ? resolveLabelForDisplay(label, schema, t('untitled')).trim() : '';
       return readable || t('untitled');
     },
     [schema, t]
@@ -101,7 +114,10 @@ export const useAnswerRecall = (location: RecallLocation | null, pagesOverride?:
     [fieldsById, t]
   );
 
-  const readable = useCallback((text: string | null | undefined) => resolveLabelForDisplay(text, schema), [schema]);
+  const readable = useCallback(
+    (text: string | null | undefined) => resolveLabelForDisplay(text, schema, t('untitled')),
+    [schema, t]
+  );
 
   return { options, describe, issuesOf, describeIssue, readable };
 };

@@ -22,6 +22,7 @@ export const ConditionNode: React.FC<NodeProps<AutomationNode>> = ({ id, data, s
   const isReadOnly = useAutomationBuilderStore((s) => s.isReadOnly);
   const removeNode = useAutomationBuilderStore((s) => s.removeNode);
   const formFields = useAutomationBuilderStore((s) => s.formFields);
+  const formSchema = useAutomationBuilderStore((s) => s.formSchema);
   const errors = useAutomationBuilderStore((s) => s.validationErrorsByNode[id]);
 
   const { rules, combinator } = data as AutomationConditionNodeData;
@@ -30,7 +31,8 @@ export const ConditionNode: React.FC<NodeProps<AutomationNode>> = ({ id, data, s
     combinator ?? 'AND',
     [...formFields, ...TRIGGER_QUIZ_META_FIELDS],
     t,
-    tFilter
+    tFilter,
+    formSchema
   );
 
   return (

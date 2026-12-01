@@ -63,6 +63,7 @@ export const extractRecallFieldIds = (text: string | null | undefined): string[]
 // Marks a token that resolved to nothing, so the space next to it can be tidied away
 const BLANK = '\uE000';
 const BLANK_RUN = `${BLANK}+`;
+const COLLAPSE_BLANK_RUNS = new RegExp(`${BLANK}(?:[ \t]*${BLANK})+`, 'g');
 // "Nice to meet you, {{name}}!" → "Nice to meet you!": a separator left before closing punctuation goes too
 const SEPARATOR_THEN_BLANK = new RegExp(`[,;:] ?${BLANK_RUN}(?=[.!?)]|$)`, 'g');
 const BLANK_BEFORE_PUNCTUATION = new RegExp(` ?${BLANK_RUN}(?=[,.!?;:)])`, 'g');
@@ -94,6 +95,7 @@ export const replaceRecallTokens = (
   }
   if (!hasBlank) return out;
   return out
+    .replace(COLLAPSE_BLANK_RUNS, BLANK)
     .replace(SEPARATOR_THEN_BLANK, '')
     .replace(BLANK_BEFORE_PUNCTUATION, '')
     .replace(BLANK_BETWEEN_SPACES, ' ')
@@ -271,7 +273,8 @@ export const RECALL_UNTITLED_LABEL = 'Untitled question';
  */
 export const resolveLabelForDisplay = (
   text: string | null | undefined,
-  source: RecallLabelSource | null | undefined
+  source: RecallLabelSource | null | undefined,
+  untitledLabel = RECALL_UNTITLED_LABEL
 ): string => {
   if (typeof text !== 'string') return text ?? '';
   if (!source || !hasRecallTokens(text)) return text;
@@ -281,7 +284,7 @@ export const resolveLabelForDisplay = (
     if (label === undefined) return raw;
     // One level deep: a quoted label that itself quotes shows "…" there, so cycles can't recurse
     const flat = label.replace(tokenRegex(), '…').trim();
-    return `[${flat || RECALL_UNTITLED_LABEL}]`;
+    return `[${flat || untitledLabel}]`;
   });
 };
 

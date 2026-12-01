@@ -151,7 +151,7 @@ const IntroRichText: React.FC<IntroEditorProps & { value: string }> = ({ editing
   <LexicalRichTextEditor
     key={`editor-${editing.editorKey}`}
     value={value}
-    onChange={editing.handleContentChange}
+    onChange={mode === RendererMode.BUILDER ? editing.handleContentChange : undefined}
     placeholder="Enter your content..."
     className={`border-none bg-transparent ${INTRO_TYPO} ${RICH_TEXT_DARK_FIX} ${className}`}
     editable={mode === RendererMode.BUILDER ? editing.isEditMode : false}
@@ -161,7 +161,10 @@ const IntroRichText: React.FC<IntroEditorProps & { value: string }> = ({ editing
 
 /** The welcome screen can quote hidden-field values from the form link ("Welcome, Acme team"). */
 const RecalledIntroRichText: React.FC<IntroEditorProps> = (props) => (
-  <IntroRichText {...props} value={useRecallHtml(props.editing.tempContent)} />
+  <IntroRichText
+    {...props}
+    value={useRecallHtml(props.editing.tempContent, { kind: 'intro' })}
+  />
 );
 
 export const IntroEditor: React.FC<IntroEditorProps> = (props) =>
