@@ -9,6 +9,7 @@
 import { Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 import { CustomWorld } from '../support/world';
+import { clearFormBuilderText } from '../support/formBuilderInputs';
 import { addFieldToPage, openLastFieldSettings, createFormViaGraphQL, waitForFieldSettingsSaved, expectFieldSettingsBlockedByErrors } from './helpers';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -267,7 +268,7 @@ Then('I fill the long text field settings with valid data', async function (this
 
 Then('I test label and hint validation for long text', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.fill('#field-label', '');
+  await clearFormBuilderText(this.page.locator('#field-label'));
   await this.page.locator('#field-hint').click();
   await expect(this.page.locator('text=/Field label is required/i').first()).toBeVisible({ timeout: 5_000 });
   await this.page.fill('#field-label', 'A'.repeat(201));
@@ -388,7 +389,7 @@ Then('I fill the email field settings with valid data', async function (this: Cu
 
 Then('I test label and hint validation for email', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.fill('#field-label', '');
+  await clearFormBuilderText(this.page.locator('#field-label'));
   await this.page.locator('#field-hint').click();
   await expect(this.page.locator('text=/Field label is required/i').first()).toBeVisible({ timeout: 5_000 });
   await this.page.fill('#field-label', 'A'.repeat(201));
@@ -494,7 +495,7 @@ Then('I fill the number field settings with valid data', async function (this: C
 
 Then('I test label validation for number', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.fill('#field-label', '');
+  await clearFormBuilderText(this.page.locator('#field-label'));
   await this.page.locator('#field-hint').click();
   await expect(this.page.locator('text=/Field label is required/i').first()).toBeVisible({ timeout: 5_000 });
   await this.page.fill('#field-label', 'A'.repeat(201));
@@ -618,7 +619,7 @@ Then('I fill the date field settings with valid data', async function (this: Cus
 
 Then('I test label and hint validation for date', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.fill('#field-label', '');
+  await clearFormBuilderText(this.page.locator('#field-label'));
   await this.page.locator('#field-hint').click();
   await expect(this.page.locator('text=/Field label is required/i').first()).toBeVisible({ timeout: 5_000 });
   await this.page.fill('#field-label', 'A'.repeat(201));
@@ -736,7 +737,7 @@ Then('I fill the radio field settings with valid data', async function (this: Cu
 
 Then('I test label and hint validation for radio', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.fill('#field-label', '');
+  await clearFormBuilderText(this.page.locator('#field-label'));
   await this.page.locator('#field-hint').click();
   await expect(this.page.locator('text=/Field label is required/i').first()).toBeVisible({ timeout: 5_000 });
   await this.page.fill('#field-label', 'A'.repeat(201));
@@ -817,7 +818,7 @@ Then('I fill the dropdown field settings with valid data', async function (this:
 
 Then('I test label and hint validation for dropdown', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.fill('#field-label', '');
+  await clearFormBuilderText(this.page.locator('#field-label'));
   await this.page.locator('#field-hint').click();
   await expect(this.page.locator('text=/Field label is required/i').first()).toBeVisible({ timeout: 5_000 });
   await this.page.fill('#field-label', 'A'.repeat(201));
@@ -914,7 +915,7 @@ Then('I test selection limits validation for checkbox', async function (this: Cu
 
 Then('I test label and hint validation for checkbox', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.fill('#field-label', '');
+  await clearFormBuilderText(this.page.locator('#field-label'));
   await this.page.locator('#field-hint').click();
   await expect(this.page.locator('text=/Field label is required/i').first()).toBeVisible({ timeout: 5_000 });
   await this.page.fill('#field-label', 'A'.repeat(201));

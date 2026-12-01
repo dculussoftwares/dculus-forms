@@ -20,6 +20,7 @@
 import { Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 import { CustomWorld } from '../support/world';
+import { clearFormBuilderText } from '../support/formBuilderInputs';
 import { addFieldToPage, openLastFieldSettings, createFormViaGraphQL, waitForFieldSettingsSaved } from './helpers';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -91,7 +92,7 @@ When('I test required validation for file upload in viewer', async function (thi
  */
 Then('I test file upload label required validation', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.fill('#field-label', '');
+  await clearFormBuilderText(this.page.locator('#field-label'));
   await this.page.locator('#field-hint').click(); // blur to trigger onChange validation
   await expect(
     this.page.locator('text=/Field label is required/i').first()
