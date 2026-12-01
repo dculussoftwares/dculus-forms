@@ -62,7 +62,7 @@ jest.mock('@dculus/ui', () => {
     TooltipTrigger: ({ children }: any) => React.createElement(React.Fragment, null, children),
     TooltipContent: () => null,
     // The recall editor is Lexical; tests drive it as a plain text box holding the stored string.
-    RecallTextInput: ({ value, onChange, onBlur, multiline, options: _options, describe: _describe, insertLabel: _insertLabel, onEnter: _onEnter, onEscape: _onEscape, autoFocus: _autoFocus, ariaLabel, ...props }: any) =>
+    RecallTextInput: ({ value, onChange, onBlur, multiline, options: _options, describe: _describe, insertLabel: _insertLabel, onEnter: _onEnter, onEscape: _onEscape, autoFocus: _autoFocus, compactInsert: _compactInsert, insertUnavailableHint: _insertUnavailableHint, ariaLabel, ...props }: any) =>
       React.createElement(multiline ? 'textarea' : 'input', {
         ...props,
         'aria-label': ariaLabel,

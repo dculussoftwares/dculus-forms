@@ -260,6 +260,7 @@ export const RailPageGroup: React.FC<RailPageGroupProps> = ({
                 onEnter={handleSaveTitle}
                 onEscape={handleCancelEdit}
                 autoFocus
+                compactInsert
                 className="select-text text-xs font-semibold"
                 data-testid={`rail-page-title-input-${index}`}
               />

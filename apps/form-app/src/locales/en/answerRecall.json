@@ -1,5 +1,9 @@
 {
   "insert": "Insert answer",
+  "unavailable": {
+    "field": "Add a question before this one to quote its answer.",
+    "page": "Add a question on an earlier page to quote its answer."
+  },
   "untitled": "Untitled question",
   "missingField": "Deleted field",
   "badge": "Recall",

@@ -15,6 +15,7 @@ import { $generateNodesFromDOM } from '@lexical/html';
 import {
   $getRoot,
   $insertNodes,
+  SKIP_DOM_SELECTION_TAG,
   type EditorState,
   type LexicalEditor,
 } from 'lexical';
@@ -176,6 +177,9 @@ function InitialContentPlugin({
     // close anything tracking it (e.g. the mention dropdown) on every keystroke.
     if (value === lastEmittedValueRef.current) return;
 
+    const root = editor.getRootElement();
+    const focused = root !== null && root === root.ownerDocument.activeElement;
+
     editor.update(() => {
       const currentHtml = $generateHtmlFromNodes(editor, null);
       const currentNormalized = normalizeHtmlContent(currentHtml);
@@ -193,7 +197,9 @@ function InitialContentPlugin({
           $insertNodes(nodes);
         }
       }
-    });
+    // Writing the DOM selection would pull focus here from the editor being typed in
+    // (the same rich text is open on the canvas and in the settings panel)
+    }, focused ? undefined : { tag: SKIP_DOM_SELECTION_TAG });
     lastEmittedValueRef.current = value;
   }, [editor, value, lastEmittedValueRef]);
 
@@ -467,6 +473,7 @@ export const LexicalRichTextEditor: React.FC<LexicalRichTextEditorProps> = ({
                 padding: 4px 0 !important;
                 max-height: 200px !important;
                 overflow-y: auto !important;
+                overflow-x: hidden !important;
                 z-index: 9999 !important;
                 min-width: 220px !important;
                 animation: fadeInUp 0.15s ease-out !important;
@@ -617,6 +624,8 @@ export const LexicalRichTextEditor: React.FC<LexicalRichTextEditorProps> = ({
               triggers={MENTION_TRIGGERS}
               onSearch={handleMentionSearch}
               searchDelay={0}
+              // Leaving the editor must not insert the highlighted field nobody chose
+              insertOnBlur={false}
               menuComponent={CustomMentionMenu}
               menuItemComponent={CustomMentionMenuItem}
               // The library defaults to showing only the first 5 matches. handleMentionSearch

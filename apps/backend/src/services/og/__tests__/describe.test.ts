@@ -78,3 +78,16 @@ describe('describeSchema', () => {
     expect(describeSchema(null)).toMatchObject({ fields: [], questionCount: 0, pageCount: 0, layoutCode: 'L1' });
   });
 });
+
+describe('introFromHtml with answer pills', () => {
+  const pill = (id: string) =>
+    `<span data-lexical-beautiful-mention="true" data-lexical-beautiful-mention-trigger="@" data-lexical-beautiful-mention-value="${id}">@${id}</span>`;
+
+  it('treats text made only of pills as empty', () => {
+    expect(introFromHtml(`<p>${pill('fName')} ${pill('fCity')}</p>`).intro).toBeUndefined();
+  });
+
+  it('leaves single spaces where a pill was removed', () => {
+    expect(introFromHtml(`<p>Hello ${pill('fName')} and welcome</p>`).intro).toBe('Hello and welcome');
+  });
+});
