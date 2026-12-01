@@ -17,6 +17,8 @@
   "tokenLimitError": "AI credit limit reached. Upgrade your plan to continue.",
   "genericError": "Something went wrong. Please try again.",
   "genericErrorTitle": "AI Error",
+  "introRecallPreservedTitle": "Intro not updated",
+  "introRecallPreservedMessage": "The existing answer references were kept. Ask the AI to preserve them in the replacement content.",
   "messageTooLongError": "Your message is too long. Please keep it under {{max}} characters.",
   "tooManyRequestsError": "The AI is busy with your other requests. Please wait for them to finish and try again.",
   "emptyState": "Ask AI to help you edit, improve, or rewrite any part of your form.",

@@ -120,7 +120,7 @@ export const QuizConfigForm: React.FC<ConfigFormProps> = ({
       config: {
         quizFields: includedFields.map((qf) => ({
           fieldId: qf.fieldId,
-          fieldLabel: selectionFields.find((f) => f.id === qf.fieldId)?.label || 'Unknown Field',
+          fieldLabel: selectionFields.find((f) => f.id === qf.fieldId)?.label || t('quizQuestions.untitledField'),
           correctAnswer: qf.correctAnswer,
           marks: qf.marks,
         })),

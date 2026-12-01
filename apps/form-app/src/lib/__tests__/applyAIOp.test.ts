@@ -304,6 +304,51 @@ describe('applyAIOp — UPDATE_LAYOUT', () => {
     const callArg = (store.updateLayout as jest.Mock).mock.calls[0][0];
     expect(callArg).toEqual({ customCTAButtonName: 'Submit' });
   });
+
+  it('rejects intro content that removes existing answer references', () => {
+    const store = makeStore();
+    (store as any).layout = {
+      content: '<p>Welcome <span data-beautiful-mention="true" data-value="name">@Name</span>!</p>',
+    };
+
+    const result = applyAIOp(
+      { type: 'UPDATE_LAYOUT', content: '<p>Welcome!</p>' },
+      store as any
+    );
+
+    expect(result).toBe('INTRO_RECALL_TOKENS_PRESERVED');
+    expect(store.updateLayout).not.toHaveBeenCalled();
+  });
+
+  it('preserves repeated answer references and still applies other layout changes', () => {
+    const store = makeStore();
+    (store as any).layout = { content: '<p>{{name}} and {{name}}</p>' };
+
+    const result = applyAIOp(
+      {
+        type: 'UPDATE_LAYOUT',
+        content: '<p>{{name}}</p>',
+        customCTAButtonName: 'Continue',
+      },
+      store as any
+    );
+
+    expect(result).toBe('INTRO_RECALL_TOKENS_PRESERVED');
+    expect(store.updateLayout).toHaveBeenCalledWith({ customCTAButtonName: 'Continue' });
+  });
+
+  it('accepts intro content that preserves every existing answer reference', () => {
+    const store = makeStore();
+    (store as any).layout = { content: '<p>Welcome {{name}}!</p>' };
+
+    const result = applyAIOp(
+      { type: 'UPDATE_LAYOUT', content: '<h1>Hello {{name}}!</h1>' },
+      store as any
+    );
+
+    expect(result).toBeUndefined();
+    expect(store.updateLayout).toHaveBeenCalledWith({ content: '<h1>Hello {{name}}!</h1>' });
+  });
 });
 
 describe('applyAIOp — UPDATE_LAYOUT tokens', () => {

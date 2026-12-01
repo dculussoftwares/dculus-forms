@@ -110,4 +110,84 @@ describe('fileNameFromKey', () => {
     const rows = listAnsweredQuestions(reorderedSchema, { later: 'Ada' }, labels);
     expect(rows[0].label).toBe('Thanks!');
   });
+
+  it('resolves a reference to a field hidden by conditional logic as blank', () => {
+    const conditionalSchema = deserializeFormSchema({
+      pages: [
+        {
+          id: 'p1',
+          title: 'Page 1',
+          order: 0,
+          fields: [
+            field('trigger', FieldType.TEXT_INPUT_FIELD, 'Trigger'),
+            field('source', FieldType.TEXT_INPUT_FIELD, 'Source'),
+            field('why', FieldType.TEXT_INPUT_FIELD, 'Why {{source}}?'),
+          ],
+        },
+      ],
+      layout: {},
+      isShuffleEnabled: false,
+      conditions: [
+        {
+          id: 'hide-source',
+          enabled: true,
+          combinator: 'all',
+          terms: [{ fieldId: 'trigger', operator: 'equals', value: 'hide' }],
+          actions: [{ type: 'hideField', fieldIds: ['source'] }],
+        },
+      ],
+    });
+
+    const rows = listAnsweredQuestions(
+      conditionalSchema,
+      { trigger: 'hide', source: 'secret' },
+      labels
+    );
+
+    expect(rows.find((row) => row.fieldId === 'why')?.label).toBe('Why?');
+  });
+
+  it('resolves a reference to a page hidden by conditional logic as blank', () => {
+    const conditionalSchema = deserializeFormSchema({
+      pages: [
+        {
+          id: 'p1',
+          title: 'Page 1',
+          order: 0,
+          fields: [field('source', FieldType.TEXT_INPUT_FIELD, 'Source')],
+        },
+        {
+          id: 'p2',
+          title: 'Page 2',
+          order: 1,
+          fields: [field('trigger', FieldType.TEXT_INPUT_FIELD, 'Trigger')],
+        },
+        {
+          id: 'p3',
+          title: 'Page 3',
+          order: 2,
+          fields: [field('why', FieldType.TEXT_INPUT_FIELD, 'Why {{source}}?')],
+        },
+      ],
+      layout: {},
+      isShuffleEnabled: false,
+      conditions: [
+        {
+          id: 'hide-source-page',
+          enabled: true,
+          combinator: 'all',
+          terms: [{ fieldId: 'trigger', operator: 'equals', value: 'hide' }],
+          actions: [{ type: 'hidePage', pageId: 'p1' }],
+        },
+      ],
+    });
+
+    const rows = listAnsweredQuestions(
+      conditionalSchema,
+      { source: 'secret', trigger: 'hide' },
+      labels
+    );
+
+    expect(rows.find((row) => row.fieldId === 'why')?.label).toBe('Why?');
+  });
 });

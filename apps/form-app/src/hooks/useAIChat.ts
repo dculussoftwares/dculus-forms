@@ -181,7 +181,10 @@ export function useAIChat({
         !appliedToolCallIds.current.has((part as any).toolCallId)
       ) {
         appliedToolCallIds.current.add((part as any).toolCallId);
-        applyAIOp((part as any).output, store, formId, (part as any).toolCallId);
+        const result = applyAIOp((part as any).output, store, formId, (part as any).toolCallId);
+        if (result === 'INTRO_RECALL_TOKENS_PRESERVED') {
+          toastError(t('introRecallPreservedTitle'), t('introRecallPreservedMessage'));
+        }
         mutationApplied = true;
       }
     }
@@ -205,7 +208,7 @@ export function useAIChat({
         applyAIOp((part as any).output, store, formId, (part as any).toolCallId);
       }
     }
-  }, [messages]);
+  }, [messages, t]);
 
   // Clear applied tool call IDs and undo depth map when conversation switches
   useEffect(() => {

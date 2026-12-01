@@ -147,12 +147,18 @@ type IntroEditorProps = {
   className?: string;
 };
 
-const IntroRichText: React.FC<IntroEditorProps & { value: string }> = ({ editing, mode, className = '', value }) => (
+const IntroRichText: React.FC<IntroEditorProps & { value: string; placeholder?: string }> = ({
+  editing,
+  mode,
+  className = '',
+  value,
+  placeholder = 'Enter your content...',
+}) => (
   <LexicalRichTextEditor
     key={`editor-${editing.editorKey}`}
     value={value}
     onChange={mode === RendererMode.BUILDER ? editing.handleContentChange : undefined}
-    placeholder="Enter your content..."
+    placeholder={placeholder}
     className={`border-none bg-transparent ${INTRO_TYPO} ${RICH_TEXT_DARK_FIX} ${className}`}
     editable={mode === RendererMode.BUILDER ? editing.isEditMode : false}
     mentionFields={editing.mentionFields}
@@ -164,6 +170,7 @@ const RecalledIntroRichText: React.FC<IntroEditorProps> = (props) => (
   <IntroRichText
     {...props}
     value={useRecallHtml(props.editing.tempContent, { kind: 'intro' })}
+    placeholder=""
   />
 );
 
