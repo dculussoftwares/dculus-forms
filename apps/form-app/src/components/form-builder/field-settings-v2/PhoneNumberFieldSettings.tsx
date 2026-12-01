@@ -91,6 +91,7 @@ export const PhoneNumberFieldSettings: React.FC<PhoneNumberFieldSettingsProps> =
             {/* Label */}
             <FormInputField
               name="label"
+              recallFieldId={field.id}
               label={constants.LABELS.LABEL}
               placeholder={constants.PLACEHOLDERS.FIELD_LABEL}
               multiline={true}
@@ -103,6 +104,7 @@ export const PhoneNumberFieldSettings: React.FC<PhoneNumberFieldSettingsProps> =
             {/* Hint */}
             <FormInputField
               name="hint"
+              recallFieldId={field.id}
               label={constants.LABELS.HELP_TEXT}
               placeholder={constants.PLACEHOLDERS.HELP_TEXT}
               multiline={true}
@@ -115,6 +117,7 @@ export const PhoneNumberFieldSettings: React.FC<PhoneNumberFieldSettingsProps> =
             {/* Placeholder */}
             <FormInputField
               name="placeholder"
+              recallFieldId={field.id}
               label={constants.LABELS.PLACEHOLDER}
               placeholder={constants.PLACEHOLDERS.PLACEHOLDER_TEXT}
               control={control}

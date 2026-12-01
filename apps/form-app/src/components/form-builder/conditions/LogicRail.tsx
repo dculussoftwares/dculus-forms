@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { AlertTriangle, LayoutList, PauseCircle, Plus, Search, X } from 'lucide-react';
 import { Button, Input, ScrollArea } from '@dculus/ui';
-import { ConditionAction, FormPage } from '@dculus/types';
+import { ConditionAction, FormPage, resolveLabelForDisplay } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { ACTION_TONE, actionDotClass } from './logicVisuals';
@@ -59,6 +59,7 @@ export const LogicRail: React.FC<LogicRailProps> = ({
   onAddRule,
 }) => {
   const { t } = useTranslation('conditions');
+  const labelSource = useMemo(() => ({ pages }), [pages]);
 
   const filterRow = (
     id: RuleFilter,
@@ -205,7 +206,8 @@ export const LogicRail: React.FC<LogicRailProps> = ({
                       {pageIndex + 1}
                     </span>
                     <span className="min-w-0 flex-1 truncate">
-                      {page.title || t('editor.page', { values: { number: pageIndex + 1 } })}
+                      {resolveLabelForDisplay(page.title, labelSource) ||
+                        t('editor.page', { values: { number: pageIndex + 1 } })}
                     </span>
                     <span className="shrink-0 text-[10px] text-[var(--tf-light-muted)] dark:text-gray-500">
                       {count}

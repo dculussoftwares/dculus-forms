@@ -30,7 +30,7 @@ import {
   toastSuccess,
   toastError,
 } from '@dculus/ui';
-import { deserializeFormSchema, FieldType, isLayoutField } from '@dculus/types';
+import { deserializeFormSchema, FieldType, isLayoutField, resolveLabelForDisplay } from '@dculus/types';
 import { AlertCircle, ArrowLeft, Eye, Save } from 'lucide-react';
 import { MainLayout } from '../components/MainLayout';
 import { useTranslation } from '../hooks/useTranslation';
@@ -142,7 +142,8 @@ const PdfTemplateDesigner: React.FC = () => {
           if (!field?.id || field.type === FieldType.RICH_TEXT_FIELD || isLayoutField(field)) continue;
           fields.push({
             id: field.id,
-            label: (field as any).label || '',
+            // Readable recall ("Thanks [Full name]!") — this text becomes element names and display copy
+            label: resolveLabelForDisplay((field as any).label || '', schema),
             type: field.type,
           });
         }

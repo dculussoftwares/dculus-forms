@@ -7,6 +7,7 @@
  */
 import { runInNewContext } from 'node:vm';
 import { hasQuantifiedAlternation } from '@dculus/types';
+import { createRecallAnswerSource, resolveRecallText } from '@dculus/utils';
 import type {
   FieldGrading,
   FillableFormField,
@@ -222,6 +223,8 @@ export function gradeResponse(
   let score = 0;
   let maxScore = 0;
   let needsReview = false;
+  // A question quoting an earlier answer is stored as this respondent saw it
+  const recall = createRecallAnswerSource(schema, data);
 
   for (const page of schema.pages) {
     for (const field of page.fields) {
@@ -239,7 +242,7 @@ export function gradeResponse(
 
       questions.push({
         fieldId: field.id,
-        fieldLabel: field.label,
+        fieldLabel: resolveRecallText(field.label, recall),
         fieldType: field.type,
         mode: grading.mode,
         submittedValue: value,

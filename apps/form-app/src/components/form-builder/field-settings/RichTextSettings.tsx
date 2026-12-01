@@ -3,6 +3,7 @@ import { Controller, useWatch } from 'react-hook-form';
 import { Label, RichTextEditor } from '@dculus/ui';
 import { useFieldSettingsConstants } from './useFieldSettingsConstants';
 import { BaseFieldSettingsProps } from './types';
+import { useAnswerRecall } from '../../../hooks/useAnswerRecall';
 
 interface RichTextSettingsProps extends BaseFieldSettingsProps {
   /** Field ID used to remount the editor when switching between fields */
@@ -25,6 +26,8 @@ export const RichTextSettings: React.FC<RichTextSettingsProps> = ({
 }) => {
   const constants = useFieldSettingsConstants();
   const isEditable = isConnected && !isReadOnly;
+  // "@" in the content quotes an earlier answer
+  const { options: mentionFields } = useAnswerRecall(fieldId ? { kind: 'field', fieldId } : null);
 
   // Watch the content value to track form initialization
   const contentValue = useWatch({
@@ -56,6 +59,7 @@ export const RichTextSettings: React.FC<RichTextSettingsProps> = ({
                   placeholder={constants.PLACEHOLDERS.RICH_TEXT_CONTENT}
                   editable={isEditable}
                   className="min-h-32"
+                  mentionFields={mentionFields}
                 />
               </div>
             );

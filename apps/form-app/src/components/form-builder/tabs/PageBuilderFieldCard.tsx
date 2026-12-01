@@ -1,11 +1,13 @@
 import React from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router';
-import { FieldPreview, Button, Badge, Switch, toast } from '@dculus/ui';
-import { FieldType, FormField, FormPage, FillableFormField, isGradableFieldType, isLayoutField } from '@dculus/types';
+import { FieldPreview, Button, Badge, Switch, toast, RecallTextPreview } from '@dculus/ui';
+import { FieldType, FormField, FormPage, FillableFormField, hasRecallTokens, isGradableFieldType, isLayoutField } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useConditionReferenceCounts } from '../../../hooks/useConditionReferenceCounts';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { useAnswerRecall } from '../../../hooks/useAnswerRecall';
+import { RecallInput } from '../recall/RecallInput';
 import { useQuizMode } from '../../../contexts/QuizModeContext';
 import { hasAnswerKey } from '../../../utils/quizGrading';
 import type { GridTarget } from '../../../store/types/store.types';
@@ -111,22 +113,38 @@ export const FieldCard: React.FC<{
   const isFillable = !isLayoutField(field) && 'validation' in field;
   const isRequired = isFillable && Boolean((field as FillableFormField).validation?.required);
   const hasLabel = 'label' in field;
+  const fillableField = field as Partial<FillableFormField>;
+  const richTextContent = 'content' in field ? field.content : undefined;
+  const hasRecallText = [
+    label,
+    fillableField.hint,
+    fillableField.placeholder,
+    richTextContent,
+  ].some(hasRecallTokens);
+  const shouldLoadRecall =
+    hasRecallText ||
+    (field.type === FieldType.RICH_TEXT_FIELD && isSelected && Boolean(onUpdateContent));
+  const recall = useAnswerRecall(
+    isLayoutField(field) ? null : { kind: 'field', fieldId: field.id },
+    pages,
+    shouldLoadRecall
+  );
+  // Plain-text surfaces (tooltips, the compact strip) read "Thanks [Full name]!"
+  const readableLabel = recall.readable(label);
+  const recallIssueCount = hasLabel && hasRecallText
+    ? (['label', 'hint', 'placeholder'] as const).reduce(
+        (count, key) => count + recall.issuesOf((field as Partial<FillableFormField>)[key]).length,
+        0
+      )
+    : 0;
   const toggleCanvasStyle = useCanvasStyleStore((s) => s.toggle);
 
   const [isEditingLabel, setIsEditingLabel] = React.useState(false);
   const [draftLabel, setDraftLabel] = React.useState(label);
-  const inputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     setDraftLabel(label);
   }, [label]);
-
-  React.useEffect(() => {
-    if (isEditingLabel && inputRef.current) {
-      inputRef.current.focus();
-      inputRef.current.select();
-    }
-  }, [isEditingLabel]);
 
   const handleSaveLabel = () => {
     setIsEditingLabel(false);
@@ -194,6 +212,7 @@ export const FieldCard: React.FC<{
   const { t } = useTranslation('pageBuilderTab');
   const { t: tQuiz } = useTranslation('quizGrading');
   const { t: tDesign } = useTranslation('designDrawer');
+  const { t: tRecall } = useTranslation('answerRecall');
   const navigate = useNavigate();
   const location = useLocation();
   const { formId } = useParams<{ formId: string }>();
@@ -296,9 +315,9 @@ export const FieldCard: React.FC<{
             {isCompact ? (
               <span
                 className="min-w-0 text-xs font-semibold leading-snug text-[#3c323e] dark:text-white line-clamp-2 break-words [overflow-wrap:anywhere]"
-                title={label}
+                title={readableLabel}
               >
-                {label}
+                <RecallTextPreview text={label} describe={recall.describe} />
                 {isRequired && (
                   <span
                     className="text-[#ce5d55] ml-0.5"
@@ -319,7 +338,7 @@ export const FieldCard: React.FC<{
               <>
                 <span className="text-xs text-[#655d67] dark:text-gray-400">·</span>
                 <span className="text-xs text-[#655d67] dark:text-gray-400 truncate max-w-[200px]">
-                  {label}
+                  {readableLabel}
                 </span>
               </>
             )}
@@ -345,6 +364,17 @@ export const FieldCard: React.FC<{
               >
                 <AlertTriangle className="w-2.5 h-2.5" />
                 {tQuiz('fieldCard.noKeyBadge')}
+              </Badge>
+            )}
+            {recallIssueCount > 0 && (
+              <Badge
+                variant="outline"
+                data-testid={`field-recall-issue-${field.id}`}
+                title={tRecall('issueBadge')}
+                className="gap-1 px-1.5 py-0 text-[10px] leading-4 text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+              >
+                <AlertTriangle className="w-2.5 h-2.5" />
+                {tRecall('issueBadge')}
               </Badge>
             )}
             {fieldRuleCount > 0 && (
@@ -434,27 +464,20 @@ export const FieldCard: React.FC<{
                 {/* Single Question Title - In-place editing */}
                 {hasLabel && (
                   isEditingLabel ? (
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      value={draftLabel}
-                      onChange={(e) => setDraftLabel(e.target.value)}
-                      onBlur={handleSaveLabel}
-                      onKeyDown={(e) => {
-                        if (e.nativeEvent.isComposing) return;
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleSaveLabel();
-                        } else if (e.key === 'Escape') {
-                          e.preventDefault();
-                          handleCancelLabel();
-                        }
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                      aria-label={t('fieldCard.editQuestion', { defaultValue: 'Edit question title' })}
-                      className="w-full text-sm font-medium px-2 py-1 mb-2 rounded border border-[var(--tf-border-strong)] bg-white dark:bg-gray-800 text-[#3c323e] dark:text-white focus:outline-none focus:ring-1 focus:ring-primary shadow-xs"
-                      autoFocus
-                    />
+                    <div className="mb-2" onClick={(e) => e.stopPropagation()}>
+                      <RecallInput
+                        location={{ kind: 'field', fieldId: field.id }}
+                        value={draftLabel}
+                        onChange={setDraftLabel}
+                        onBlur={handleSaveLabel}
+                        onEnter={handleSaveLabel}
+                        onEscape={handleCancelLabel}
+                        ariaLabel={t('fieldCard.editQuestion', { defaultValue: 'Edit question title' })}
+                        className="font-medium text-[#3c323e] dark:text-white bg-white dark:bg-gray-800 border-[var(--tf-border-strong)] shadow-xs"
+                        autoFocus
+                        data-testid={`field-label-editor-${field.id}`}
+                      />
+                    </div>
                   ) : (
                     <div
                       role={onUpdateLabel ? 'button' : undefined}
@@ -482,7 +505,9 @@ export const FieldCard: React.FC<{
                           : undefined
                       }
                     >
-                      <span className="min-w-0 leading-snug break-words [overflow-wrap:anywhere]">{label}</span>
+                      <span className="min-w-0 leading-snug break-words [overflow-wrap:anywhere]">
+                        <RecallTextPreview text={label} describe={recall.describe} />
+                      </span>
                       {isRequired && (
                         <span
                           className="text-[#ce5d55] text-sm flex-shrink-0"
@@ -520,6 +545,8 @@ export const FieldCard: React.FC<{
                     editableRichText={isSelected && Boolean(onUpdateContent)}
                     onContentChange={onUpdateContent ? handleContentChange : undefined}
                     richTextPlaceholder={t('fieldCard.richTextPlaceholder', { defaultValue: 'Type rich text content here...' })}
+                    displayText={recall.readable}
+                    richTextMentionFields={recall.options}
                   />
                 </div>
                 </CanvasStylePopover>

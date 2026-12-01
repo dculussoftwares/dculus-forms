@@ -241,7 +241,7 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
                   >
                     <visual.Icon className="h-3 w-3" />
                   </span>
-                  <span className="min-w-0 truncate">{fieldDisplayLabel(field, t('chip.untitledField'))}</span>
+                  <span className="min-w-0 truncate">{fieldDisplayLabel(field, t('chip.untitledField'), index.labelSource)}</span>
                 </div>
                 {renderAnswerInput(field)}
               </div>

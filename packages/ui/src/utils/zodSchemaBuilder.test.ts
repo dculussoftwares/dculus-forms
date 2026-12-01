@@ -248,3 +248,17 @@ describe('hidden field validation', () => {
     expect(createPageDefaultValues(source())).toEqual({ h: '' });
   });
 });
+
+describe('answer recall in validation messages', () => {
+  it('names a question that quotes an answer without the quote, never a field id', () => {
+    const recallPage: FormPage = {
+      id: 'p-recall',
+      title: 'Recall',
+      order: 0,
+      fields: [new TextInputField('q', 'Thanks {{name}}! Which session?', '', '', '', '', new TextFieldValidation(true))],
+    };
+    const result = createPageSchema(recallPage).safeParse({ q: '' });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].message).toBe('Thanks! Which session? is required');
+  });
+});

@@ -29,6 +29,7 @@
     "columnNamePlaceholder": "{{templateName}}",
     "columnNameLockedHint": "Locked once set, to keep your Responses table column stable",
     "filenameFieldLabel": "Name each file after",
+    "untitledField": "Untitled question",
     "filenameFieldNone": "None — use a generic file name",
     "filenameFieldPlaceholder": "Select a field",
     "runNowButton": "Run now for existing responses",

@@ -1,4 +1,4 @@
-import { FormPage } from '@dculus/types';
+import { FormPage, resolveLabelForDisplay } from '@dculus/types';
 
 export interface MentionFieldOption {
   fieldId: string;
@@ -14,12 +14,13 @@ export interface MentionFieldOption {
  */
 export function extractMentionFields(pages: FormPage[] = []): MentionFieldOption[] {
   const mentionFields: MentionFieldOption[] = [];
+  const labelSource = { pages };
 
   for (const page of pages) {
     for (const field of page.fields || []) {
       const label = (field as any)?.label;
       if (field?.id && typeof label === 'string' && label.length > 0) {
-        mentionFields.push({ fieldId: field.id, label });
+        mentionFields.push({ fieldId: field.id, label: resolveLabelForDisplay(label, labelSource) });
       }
     }
   }

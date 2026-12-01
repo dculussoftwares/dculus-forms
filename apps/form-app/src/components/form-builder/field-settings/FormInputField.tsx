@@ -4,6 +4,7 @@ import { Input, Label, Textarea } from '@dculus/ui';
 import { ErrorMessage } from './ErrorMessage';
 import { useFieldSettingsConstants } from './useFieldSettingsConstants';
 import { FieldValidationError } from './types';
+import { RecallInput } from '../recall/RecallInput';
 
 interface FormInputFieldProps<T extends FieldValues = FieldValues> {
   /** Field name for form control */
@@ -30,6 +31,8 @@ interface FormInputFieldProps<T extends FieldValues = FieldValues> {
   disabled?: boolean;
   /** Additional CSS classes */
   className?: string;
+  /** Id of the field this text belongs to: the input can then quote earlier answers ({{fieldId}}). */
+  recallFieldId?: string;
   /** Custom transform function for input values */
   transform?: {
     input?: (value: any) => any;
@@ -55,6 +58,7 @@ export function FormInputField<T extends FieldValues = FieldValues>({
   disabled = false,
   className = '',
   transform,
+  recallFieldId,
 }: FormInputFieldProps<T>) {
   const constants = useFieldSettingsConstants();
   const hasError = Boolean(error);
@@ -67,7 +71,10 @@ export function FormInputField<T extends FieldValues = FieldValues>({
   return (
     <div data-settings-field className={constants.CSS_CLASSES.INPUT_SPACING}>
       <Label 
-        htmlFor={inputId} 
+        htmlFor={inputId}
+        onClick={() => {
+          if (recallFieldId) document.getElementById(inputId)?.focus();
+        }}
         className={constants.CSS_CLASSES.LABEL_STYLE}
       >
         {label}
@@ -77,6 +84,23 @@ export function FormInputField<T extends FieldValues = FieldValues>({
         name={name}
         control={control}
         render={({ field }) => {
+          if (recallFieldId && type === 'text') {
+            return (
+              <RecallInput
+                location={{ kind: 'field', fieldId: recallFieldId }}
+                id={inputId}
+                ariaLabel={label}
+                value={typeof field.value === 'string' ? field.value : ''}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                multiline={multiline}
+                placeholder={placeholder}
+                disabled={disabled}
+                className={hasError ? constants.CSS_CLASSES.ERROR_INPUT : undefined}
+                data-testid={`recall-input-${name}`}
+              />
+            );
+          }
           const fieldValue = transform?.input ? transform.input(field.value) : (field.value || '');
           const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
             const value = e.target.value;

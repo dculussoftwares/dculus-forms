@@ -50,6 +50,15 @@ describe('describeSchema', () => {
     expect(s.minutes).toBe(1);
   });
 
+  it('counts questions whose labels contain only a recalled answer', () => {
+    const s = describeSchema(
+      schema([{ id: 'name', type: 'text_input_field', label: 'Name' }, { id: 'greeting', type: 'text_input_field', label: '{{name}}' }])
+    );
+
+    expect(s.questionCount).toBe(2);
+    expect(s.fields.map((field) => field.label)).toEqual(['Name']);
+  });
+
   it('reads layout presentation and ignores white or malformed tints', () => {
     expect(describeSchema(schema([], { backgroundDominantColor: '#a1b2c3', theme: 'DARK' }))).toMatchObject({
       tint: '#a1b2c3',

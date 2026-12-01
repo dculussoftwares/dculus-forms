@@ -1,5 +1,5 @@
 // apps/form-app/src/components/form-builder/AIEditDrawer.tsx
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import {
   Send,
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { GradientSparkles } from './GradientSparkles.js';
 import { cn } from '@dculus/utils';
+import { resolveLabelForDisplay } from '@dculus/types';
 import {
   Button,
   DropdownMenu,
@@ -314,14 +315,16 @@ function ContextLine({ builderContext }: { builderContext: AskAIBuilderContext }
   const pages = useFormBuilderStore((state) => state.pages);
   const tabLabel = t(`tabs.${builderContext.activeTab}`);
   const detail = resolveAskAIContextDetail(builderContext, pages);
+  // The AI payload keeps raw tokens; the owner reads them as "[Full name]"
+  const labelSource = useMemo(() => ({ pages }), [pages]);
 
   let detailText = '';
   if (detail.kind === 'intro') detailText = t('contextLine.introSelected');
   else if (detail.kind === 'thankYou') detailText = t('contextLine.thankYouSelected');
   else if (detail.kind === 'field') {
-    detailText = t('contextLine.fieldSelected', { values: { field: detail.fieldLabel } });
+    detailText = t('contextLine.fieldSelected', { values: { field: resolveLabelForDisplay(detail.fieldLabel, labelSource) } });
   } else if (detail.kind === 'page') {
-    detailText = t('contextLine.pageSelected', { values: { page: detail.pageTitle } });
+    detailText = t('contextLine.pageSelected', { values: { page: resolveLabelForDisplay(detail.pageTitle, labelSource) } });
   }
 
   return (

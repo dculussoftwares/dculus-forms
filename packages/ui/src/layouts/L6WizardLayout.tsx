@@ -41,7 +41,8 @@ export const L6WizardLayout: React.FC<LayoutProps> = ({
   const editing = useIntroContentEditing(
     layout,
     onLayoutChange,
-    '<h1>Wizard Layout</h1><p>Step-by-step form experience with guided navigation and progress tracking.</p>'
+    '<h1>Wizard Layout</h1><p>Step-by-step form experience with guided navigation and progress tracking.</p>',
+    pages
   );
   const { hasVideoBackground, videoUrl } = useBackgroundVideo(layout, cdnEndpoint);
   const scheme = useResolvedColorScheme(layout?.theme);

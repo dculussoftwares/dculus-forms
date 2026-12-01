@@ -29,6 +29,7 @@
     "columnNamePlaceholder": "{{templateName}}",
     "columnNameLockedHint": "ஒருமுறை அமைக்கப்பட்டால் பூட்டப்படும் — இது உங்கள் பதில்கள் அட்டவணை நெடுவரிசையை நிலையாக வைத்திருக்கும்",
     "filenameFieldLabel": "ஒவ்வொரு கோப்பையும் இதன் பெயரில் அமை",
+    "untitledField": "பெயரிடப்படாத கேள்வி",
     "filenameFieldNone": "எதுவும் இல்லை — பொதுவான கோப்பு பெயரைப் பயன்படுத்து",
     "filenameFieldPlaceholder": "ஒரு புலத்தைத் தேர்ந்தெடுக்கவும்",
     "runNowButton": "இருக்கும் பதில்களுக்கு இப்போதே இயக்கு",

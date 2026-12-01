@@ -1,4 +1,11 @@
-import { FieldType, FillableFormField, type FormSchema } from '@dculus/types';
+import {
+  evaluateConditions,
+  FieldType,
+  FillableFormField,
+  type FormResponsesByPage,
+  type FormSchema,
+} from '@dculus/types';
+import { createRecallAnswerSource, resolveRecallText } from '@dculus/utils';
 
 export interface AnsweredQuestion {
   fieldId: string;
@@ -22,6 +29,21 @@ const formatAnswer = (type: string, value: unknown, labels: { yes: string; no: s
   return typeof value === 'object' ? null : String(value);
 };
 
+const groupResponsesByPage = (
+  schema: FormSchema,
+  data: Record<string, unknown>
+): FormResponsesByPage =>
+  Object.fromEntries(
+    schema.pages.map((page) => [
+      page.id,
+      Object.fromEntries(
+        page.fields
+          .filter((field) => Object.prototype.hasOwnProperty.call(data, field.id))
+          .map((field) => [field.id, data[field.id]])
+      ),
+    ])
+  );
+
 /**
  * Every question on the form as it looks now, paired with the respondent's answer.
  * Hidden fields are left out: the respondent never saw them.
@@ -31,16 +53,39 @@ export function listAnsweredQuestions(
   data: Record<string, unknown>,
   labels: { yes: string; no: string }
 ): AnsweredQuestion[] {
+  // A question quoting an earlier answer reads as it did while answering: "Thanks Ada!"
+  const visibility = evaluateConditions(schema.conditions, groupResponsesByPage(schema, data), schema);
+  const fieldPageIds = new Map<string, string>();
+  for (const page of schema.pages) {
+    for (const field of page.fields) fieldPageIds.set(field.id, page.id);
+  }
+
   return schema.pages.flatMap((page) =>
     page.fields
       .filter(
         (field): field is FillableFormField =>
           field instanceof FillableFormField && !field.deleted && field.type !== FieldType.HIDDEN_FIELD
       )
-      .map((field) => ({
-        fieldId: field.id,
-        label: field.label,
-        answer: formatAnswer(field.type, data[field.id], labels),
-      }))
+      .map((field) => {
+        const answerSource = createRecallAnswerSource(schema, data, undefined, {
+          kind: 'field',
+          fieldId: field.id,
+        });
+        const recall = {
+          ...answerSource,
+          isHidden: (fieldId: string) => {
+            const pageId = fieldPageIds.get(fieldId);
+            return (
+              visibility.hiddenFieldIds.has(fieldId) ||
+              (pageId !== undefined && visibility.hiddenPageIds.has(pageId))
+            );
+          },
+        };
+        return {
+          fieldId: field.id,
+          label: resolveRecallText(field.label, recall),
+          answer: formatAnswer(field.type, data[field.id], labels),
+        };
+      })
   );
 }

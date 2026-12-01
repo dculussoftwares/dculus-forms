@@ -22,7 +22,14 @@ import {
   toastError,
 } from '@dculus/ui';
 import { Mail, Loader2, Save, X, AlertTriangle, FileText, ExternalLink } from 'lucide-react';
-import { deserializeFormSchema, FillableFormField, extractEmailFields as extractEmailFieldsFromSchema, type EmailFieldInfo } from '@dculus/types';
+import {
+  deserializeFormSchema,
+  FillableFormField,
+  extractEmailFields as extractEmailFieldsFromSchema,
+  resolveLabelForDisplay,
+  type EmailFieldInfo,
+  type FormSchema,
+} from '@dculus/types';
 import { parseEmailList, validateEmailList } from '@dculus/utils';
 import { useTranslation } from '../../hooks/useTranslation';
 import { GET_PDF_TEMPLATES } from '../../graphql/pdfTemplates';
@@ -34,6 +41,15 @@ const MAX_RECIPIENTS = 20;
 const NO_RECIPIENT_FIELD = '__none__';
 const NO_PDF_TEMPLATE = '__none__';
 
+const parseSchema = (form: any): FormSchema | null => {
+  if (!form?.formSchema) return null;
+  try {
+    return deserializeFormSchema(form.formSchema);
+  } catch {
+    return null;
+  }
+};
+
 const extractMentionFields = (form: any) => {
   if (!form?.formSchema) return [];
   try {
@@ -42,7 +58,7 @@ const extractMentionFields = (form: any) => {
     for (const page of schema.pages) {
       for (const field of page.fields) {
         if (field instanceof FillableFormField && field.label) {
-          fields.push({ fieldId: field.id, label: field.label });
+          fields.push({ fieldId: field.id, label: resolveLabelForDisplay(field.label, schema) });
         }
       }
     }
@@ -126,6 +142,7 @@ export const EmailConfigForm: React.FC<ConfigFormProps> = ({
     return digestContext?.available ? [...formFieldMentions, ...digestMentionFields(t)] : formFieldMentions;
   }, [form, digestContext?.available, t]);
   const emailFields = useMemo(() => extractEmailFields(form), [form]);
+  const labelSource = useMemo(() => parseSchema(form), [form]);
   const selectedEmailField = emailFields.find((f) => f.id === recipientFieldId);
 
   useEffect(() => {
@@ -279,7 +296,7 @@ export const EmailConfigForm: React.FC<ConfigFormProps> = ({
                     </SelectItem>
                     {emailFields.map((field) => (
                       <SelectItem key={field.id} value={field.id}>
-                        {field.label}
+                        {resolveLabelForDisplay(field.label, labelSource)}
                       </SelectItem>
                     ))}
                   </SelectContent>

@@ -22,7 +22,8 @@ import {
 } from '@dculus/ui';
 import { Lock, SlidersHorizontal, PlayCircle, StopCircle, Loader2, FolderOpen, Trash2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { FillableFormField } from '@dculus/types';
+import { FillableFormField, resolveLabelForDisplay } from '@dculus/types';
+import type { RecallLabelSource } from '@dculus/types';
 import { useTranslation } from '../../hooks/useTranslation';
 import {
   UPDATE_PDF_GENERATOR,
@@ -64,6 +65,7 @@ interface AutomationBlockProps {
   formId: string;
   canEdit: boolean;
   fillableFields: FillableFormField[];
+  labelSource: RecallLabelSource | null;
   quizEnabled: boolean;
   refetch: () => void;
 }
@@ -74,6 +76,7 @@ export const AutomationBlock: React.FC<AutomationBlockProps> = ({
   formId,
   canEdit,
   fillableFields,
+  labelSource,
   quizEnabled,
   refetch,
 }) => {
@@ -271,7 +274,7 @@ export const AutomationBlock: React.FC<AutomationBlockProps> = ({
             <SelectItem value="__none__">{t('inline.filenameFieldNone')}</SelectItem>
             {fillableFields.map((field) => (
               <SelectItem key={field.id} value={field.id}>
-                {field.label}
+                {resolveLabelForDisplay(field.label, labelSource, t('inline.untitledField'))}
               </SelectItem>
             ))}
           </SelectContent>
@@ -343,6 +346,7 @@ export const AutomationBlock: React.FC<AutomationBlockProps> = ({
         open={showFilterModal}
         onClose={() => setShowFilterModal(false)}
         fields={fillableFields}
+        labelSource={labelSource}
         metaFields={metaFields}
         formId={formId}
         filters={filtersAsState}

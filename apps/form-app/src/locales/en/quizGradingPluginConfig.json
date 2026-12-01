@@ -17,6 +17,7 @@
   "quizQuestions": {
     "title": "Quiz Questions",
     "description": "Select fields to include in quiz and configure correct answers",
+    "untitledField": "Untitled question",
     "correctAnswer": "Correct Answer *",
     "marks": "Marks *",
     "selectCorrectAnswer": "Select correct answer",

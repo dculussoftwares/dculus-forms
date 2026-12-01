@@ -2,6 +2,7 @@
  * Utility functions for substituting field ID mentions with actual user response values
  * in rich text content (typically for thank you messages)
  */
+import { resolveLabelForDisplay } from '@dculus/types';
 
 /**
  * Substitutes field ID mentions in HTML content with actual user response values
@@ -191,7 +192,8 @@ export function createFieldLabelsMap(formSchema: any): Record<string, string> {
 
     for (const field of page.fields) {
       if (field?.id && field?.label) {
-        fieldLabels[field.id] = field.label;
+        // Labels that quote another answer ({{fieldId}}) read "Thanks [Full name]!"
+        fieldLabels[field.id] = resolveLabelForDisplay(field.label, formSchema);
       }
     }
   }

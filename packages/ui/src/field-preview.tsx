@@ -43,6 +43,10 @@ interface FieldPreviewProps {
   editableRichText?: boolean;
   onContentChange?: (content: string) => void;
   richTextPlaceholder?: string;
+  /** Turns question text that quotes answers ({{fieldId}}) into something readable, e.g. "[Full name]". */
+  displayText?: (text: string) => string;
+  /** Earlier fields an editable rich-text block can quote with "@". */
+  richTextMentionFields?: { fieldId: string; label: string }[];
 }
 
 const getDefaultLabel = (type: FieldType): string => {
@@ -86,6 +90,8 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
   editableRichText = false,
   onContentChange,
   richTextPlaceholder,
+  displayText,
+  richTextMentionFields,
 }) => {
   const theme = useFormTheme();
   // Memoize field data extraction to make it reactive to field changes
@@ -179,10 +185,11 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
       return false;
     };
 
+    const readable = (text: string) => (displayText && text ? displayText(text) : text);
     return {
-      label: getFieldLabel(),
-      hint: getFieldHint(),
-      placeholder: getFieldPlaceholder(),
+      label: readable(getFieldLabel()),
+      hint: readable(getFieldHint()),
+      placeholder: readable(getFieldPlaceholder()),
       prefix: getFieldPrefix(),
       suffix: getFieldSuffix(),
       defaultValue: getFieldDefaultValue(),
@@ -192,6 +199,7 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
     };
   }, [
     field,
+    displayText,
     // Add specific dependencies to ensure re-computation when field data changes
     'label' in field ? field.label : null,
     'hint' in field ? field.hint : null,
@@ -481,6 +489,7 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
               editable={isEditable}
               placeholder={richTextPlaceholder || 'Type rich text content here...'}
               className="min-h-24 border-none shadow-none"
+              mentionFields={richTextMentionFields}
             />
           </div>
         );

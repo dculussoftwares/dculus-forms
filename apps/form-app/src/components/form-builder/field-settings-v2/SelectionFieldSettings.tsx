@@ -123,6 +123,7 @@ const SelectionFieldSettings: React.FC<SelectionFieldSettingsProps> = ({
               {/* Label */}
               <FormInputField
                 name="label"
+                recallFieldId={field.id}
                 label={constants.LABELS.LABEL}
                 placeholder={constants.PLACEHOLDERS.FIELD_LABEL}
                 multiline={true}
@@ -135,6 +136,7 @@ const SelectionFieldSettings: React.FC<SelectionFieldSettingsProps> = ({
               {/* Hint */}
               <FormInputField
                 name="hint"
+                recallFieldId={field.id}
                 label={constants.LABELS.HELP_TEXT}
                 placeholder={constants.PLACEHOLDERS.HELP_TEXT}
                 multiline={true}

@@ -34,6 +34,11 @@ jest.mock('@/hooks/useFormPermissions', () => ({
   }),
 }));
 
+// Label/hint inputs offer answer recall, which reads the form's pages from the builder store
+jest.mock('@/store/useFormBuilderStore', () => ({
+  useFormBuilderStore: (selector: (state: { pages: unknown[] }) => unknown) => selector({ pages: [] }),
+}));
+
 function createFieldSettingsModuleStub() {
   return {
     TextFieldSettings: ({ field }: any) => (

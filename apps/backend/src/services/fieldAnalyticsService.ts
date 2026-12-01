@@ -1,4 +1,4 @@
-import { FieldType, isLayoutField } from '@dculus/types';
+import { FieldType, isLayoutField, resolveLabelForDisplay } from '@dculus/types';
 import {
   responseRepository,
   formRepository,
@@ -983,7 +983,7 @@ export const getAllFieldsAnalytics = async (formId: string): Promise<{
             field.type !== FieldType.RICH_TEXT_FIELD &&
             field.type !== FieldType.FORM_FIELD
           ) {
-            const fieldLabel = field.label || `Field ${field.id}`;
+            const fieldLabel = resolveLabelForDisplay(field.label, formSchema) || `Field ${field.id}`;
             allFields.push({
               id: field.id,
               type: field.type,

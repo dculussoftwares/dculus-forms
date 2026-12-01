@@ -1,5 +1,5 @@
-import React from 'react';
-import { FormPage, countQuestionFields } from '@dculus/types';
+import React, { useMemo } from 'react';
+import { FormPage, countQuestionFields, resolveLabelForDisplay } from '@dculus/types';
 import {
   Button,
   DropdownMenu,
@@ -29,6 +29,7 @@ export const PageActionsSelector: React.FC<PageActionsSelectorProps> = ({
 }) => {
   const { t } = useTranslation('pageActionsSelector');
   const availablePages = pages.filter((page) => page.id !== currentPageId);
+  const labelSource = useMemo(() => ({ pages }), [pages]);
 
   if (availablePages.length === 0) {
     return null; // Don't render if there are no other pages to move/copy to
@@ -65,7 +66,7 @@ export const PageActionsSelector: React.FC<PageActionsSelectorProps> = ({
                   <div className="flex items-center space-x-1">
                     <FileText className="w-3 h-3 text-muted-foreground flex-shrink-0" />
                     <span className="font-medium text-sm truncate">
-                      {page.title}
+                      {resolveLabelForDisplay(page.title, labelSource)}
                     </span>
                   </div>
                   <div className="text-xs text-muted-foreground">

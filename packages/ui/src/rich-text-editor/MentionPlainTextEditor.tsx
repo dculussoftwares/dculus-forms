@@ -182,7 +182,7 @@ function initializeEditorState(
   $getRoot().clear().append(paragraph);
 }
 
-const MentionMenu = forwardRef<HTMLUListElement, BeautifulMentionsMenuProps>(
+export const MentionMenu = forwardRef<HTMLUListElement, BeautifulMentionsMenuProps>(
   ({ loading: _loading, ...props }, ref) => (
     <ul
       {...props}
@@ -193,7 +193,7 @@ const MentionMenu = forwardRef<HTMLUListElement, BeautifulMentionsMenuProps>(
 );
 MentionMenu.displayName = 'MentionMenu';
 
-const MentionMenuItem = forwardRef<HTMLLIElement, BeautifulMentionsMenuItemProps>(
+export const MentionMenuItem = forwardRef<HTMLLIElement, BeautifulMentionsMenuItemProps>(
   // itemValue must not reach the DOM element (React unknown-prop warning)
   ({ selected, item, itemValue: _itemValue, ...props }, ref) => (
     <li

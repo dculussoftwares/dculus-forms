@@ -174,6 +174,33 @@ from the form link before the renderer mounts (`readPrefillAnswers` in
 - **Reserved names.** The embed frame's own query keys (`mode`, `bg`, `h`, `i`,
   `origin`, `close`, `preview`) can't be used as parameter names.
 
+### Answer recall (`{{fieldId}}` in question text)
+
+A label, hint, placeholder, page title, rich-text block or the intro can quote an
+earlier answer. The text stays a plain string and the quote is the field id in
+double braces, `Thanks {{f8a7Kq2Lm}}!` (`packages/types/src/recall.ts`):
+
+- **Storage.** Strings stay strings, so exports, Sheets, PDFs, Y.js and the
+  Hocuspocus whitelists need nothing new, and renaming the quoted field can't break
+  the reference. Text without a token behaves exactly as before. Rich text may also
+  carry Lexical mention pills; both resolve the same way.
+- **Which fields.** `getRecallSourceFields` allows fields the respondent has
+  already passed (earlier pages, earlier on the page in reading order, grid columns
+  left to right) plus every hidden field, whose value comes from the link. Files,
+  rich text and grids can't be quoted. `findRecallIssues` reports forward, self,
+  deleted, unknown and unsupported references for the builder warnings.
+- **Viewer.** `RecallText` / `useRecallText` (`packages/ui/src/hooks/useRecall.tsx`)
+  resolve live from the response store. Only text holding a token subscribes, and it
+  re-renders only when its own resolved string changes. An empty answer, one hidden
+  by logic or an unknown field shows as a blank, never the id. Values are text (HTML
+  is escaped for rich text) and never leave the browser.
+- **Everywhere else.** Owner-facing surfaces call `resolveLabelForDisplay(text,
+  schema)` → `Thanks [Full name]!` (exports, Sheets, tables, filters, analytics,
+  edit history, logic and PDF designers). The respondent's own copies (email copy,
+  "My response", quiz labels) substitute their answers via
+  `createRecallAnswerSource`. Validation messages and share images drop the quote
+  (`stripRecallTokens`).
+
 ## Invariants & design decisions
 
 - **Classes in memory, JSON at rest.** Every crossing goes through the

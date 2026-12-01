@@ -235,4 +235,20 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
     expect(field.paramName).toBe('utm_source');
     expect(field.defaultValue).toBe('direct');
   });
+
+  it('keeps answer recall tokens in labels, hints, placeholders and page titles byte for byte', async () => {
+    const schema = schemaOf([
+      text('name'),
+      text('q', { label: 'Thanks {{name}}! Which session?', hint: 'Booked for {{name}}', placeholder: 'e.g. {{name}}' }),
+    ]);
+    schema.pages[0].title = 'Welcome back {{name}}';
+    await seed(schema);
+
+    const reconstructed = deserializeFormSchema(await getFormSchemaFromHocuspocus('form-grid'));
+    const field = reconstructed.pages[0].fields[1] as unknown as { label: string; hint: string; placeholder: string };
+    expect(field.label).toBe('Thanks {{name}}! Which session?');
+    expect(field.hint).toBe('Booked for {{name}}');
+    expect(field.placeholder).toBe('e.g. {{name}}');
+    expect(reconstructed.pages[0].title).toBe('Welcome back {{name}}');
+  });
 });

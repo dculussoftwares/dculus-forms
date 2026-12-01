@@ -1,5 +1,6 @@
-import { FieldType, sanitizeConditions, sanitizeDesignTokens } from '@dculus/types';
+import { FieldType, parseRecallText, sanitizeConditions, sanitizeDesignTokens } from '@dculus/types';
 import { buildAnswerKeyGrading } from '@dculus/types/quiz.js';
+import { mentionSpansToRecallTokens } from '@dculus/utils';
 import type { FormBuilderState } from '../store/types/store.types';
 import { getApiBaseUrl } from './config';
 
@@ -55,6 +56,24 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
 
 const CHOICE_TYPES = new Set([FieldType.SELECT_FIELD, FieldType.RADIO_FIELD, FieldType.CHECKBOX_FIELD]);
 
+const getRecallTokenCounts = (content: string): Map<string, number> => {
+  const counts = new Map<string, number>();
+  const tokenizedContent = mentionSpansToRecallTokens(content);
+  for (const segment of parseRecallText(tokenizedContent)) {
+    if (segment.kind === 'ref') {
+      counts.set(segment.fieldId, (counts.get(segment.fieldId) ?? 0) + 1);
+    }
+  }
+  return counts;
+};
+
+const omitsExistingRecallTokens = (existingContent: string, nextContent: string): boolean => {
+  const nextCounts = getRecallTokenCounts(nextContent);
+  return [...getRecallTokenCounts(existingContent)].some(
+    ([fieldId, count]) => (nextCounts.get(fieldId) ?? 0) < count
+  );
+};
+
 /** Returns the pageId that contains the given fieldId, or null if not found. */
 function findPageForField(pages: any[], fieldId: string): string | null {
   for (const page of pages) {
@@ -83,7 +102,7 @@ export function applyAIOp(
   >,
   formId?: string,
   toolCallId?: string
-): void {
+): 'INTRO_RECALL_TOKENS_PRESERVED' | void {
   if (!op?.type) return;
 
   switch (op.type) {
@@ -244,14 +263,27 @@ export function applyAIOp(
       // Whitelist only the fields the AI updateLayout tool exposes.
       // If the tool schema grows, add the new fields here too.
       const updates: Record<string, unknown> = {};
-      if (op.content !== undefined) updates.content = op.content;
+      let introContentRejected = false;
+      if (op.content !== undefined) {
+        const existingContent = store.layout?.content;
+        if (
+          typeof existingContent === 'string' &&
+          typeof op.content === 'string' &&
+          omitsExistingRecallTokens(existingContent, op.content)
+        ) {
+          introContentRejected = true;
+        } else {
+          updates.content = op.content;
+        }
+      }
       if (op.customCTAButtonName !== undefined) updates.customCTAButtonName = op.customCTAButtonName;
       if (op.tokens !== undefined) {
         // AI sends only changed tokens; merge over the current look and re-validate.
         const merged = sanitizeDesignTokens({ ...(store.layout?.tokens ?? {}), ...op.tokens });
         if (merged) updates.tokens = merged;
       }
-      store.updateLayout(updates);
+      if (Object.keys(updates).length > 0) store.updateLayout(updates);
+      if (introContentRejected) return 'INTRO_RECALL_TOKENS_PRESERVED';
       break;
     }
 

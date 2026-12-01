@@ -319,6 +319,19 @@ describe('buildResponseSummaryRows', () => {
     expect(withoutHiddenFieldValues(withHidden, { 'f-name': 'Bob', 'f-src': 'newsletter' })).toEqual({ 'f-name': 'Bob' });
   });
 
+  it('shows a question quoting an earlier answer as the respondent saw it, escaped', () => {
+    const withRecall = {
+      pages: [
+        {
+          ...schema.pages[0],
+          fields: [...schema.pages[0].fields, { id: 'f-q', type: FieldType.TEXT_INPUT_FIELD, label: 'Thanks {{f-name}}!' }],
+        },
+      ],
+    };
+    const rows = buildResponseSummaryRows(deserializeFormSchema(withRecall), { 'f-name': 'Bob <b>' });
+    expect(rows[rows.length - 1].label).toBe('Thanks Bob &lt;b&gt;!');
+  });
+
   it('renders an em-dash placeholder for missing answers', () => {
     const rows = buildResponseSummaryRows(deserializeFormSchema(schema), {});
     expect(rows.every((r) => r.answer === '&mdash;')).toBe(true);

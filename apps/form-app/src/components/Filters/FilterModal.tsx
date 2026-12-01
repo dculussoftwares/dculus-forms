@@ -4,6 +4,7 @@ import { Button } from '@dculus/ui';
 import { useTranslation } from '../../hooks/useTranslation';
 import { FilterRow } from './FilterRow';
 import { FillableFormField } from '@dculus/types';
+import type { RecallLabelSource } from '@dculus/types';
 import { FilterState } from './FilterPanel';
 import { MetaFilterField } from './metaFilterFields';
 
@@ -17,6 +18,8 @@ interface FilterModalProps {
   filters: Record<string, FilterState>;
   filterLogic: 'AND' | 'OR';
   onApplyFilters: (filters: Record<string, FilterState>, filterLogic: 'AND' | 'OR') => void;
+  /** Whole form schema, so recalled field labels resolve even when they quote a deleted field. */
+  labelSource?: RecallLabelSource | null;
 }
 
 export const FilterModal: React.FC<FilterModalProps> = ({
@@ -28,6 +31,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
   filters,
   filterLogic,
   onApplyFilters,
+  labelSource,
 }) => {
   const { t } = useTranslation('filterModal');
 
@@ -165,6 +169,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
                     onRemove={() => handleRemoveFilter(filterId)}
                     isFirst={index === 0}
                     filterLogic={draftFilterLogic}
+                    labelSource={labelSource}
                   />
                 ))}
               </div>

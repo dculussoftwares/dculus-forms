@@ -60,6 +60,7 @@ import {
   FormResponse,
   FormSchema,
   RatingField,
+  resolveLabelForDisplay,
 } from '@dculus/types';
 import { formatFieldValue as formatFieldValueUtil } from '@dculus/utils';
 import { getPluginColumns, PluginInstance } from '../plugins/core/registry';
@@ -383,6 +384,7 @@ const createFieldColumns = (
   // --- Groups 1 & 2: active fields, then answered soft-deleted fields ---
   const schemaColumns = fields.map((field): ColumnDef<FormResponse> => {
     const isDeleted = field.deleted === true;
+    const displayLabel = resolveLabelForDisplay(field.label, formSchema);
 
     // TFColumnHeader only accepts title: string, so deleted columns use a custom header
     return {
@@ -392,7 +394,7 @@ const createFieldColumns = (
         ? () => (
             <div className="flex items-center gap-1.5">
               <FieldIconChip fieldType={field.type} />
-              <span className="text-[13px] text-muted-foreground italic truncate">{field.label}</span>
+              <span className="text-[13px] text-muted-foreground italic truncate">{displayLabel}</span>
               <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
                 {t('table.fieldResponses.deletedBadge')}
               </span>
@@ -402,7 +404,7 @@ const createFieldColumns = (
             <TFColumnHeader
               column={column}
               icon={<FieldIconChip fieldType={field.type} />}
-              title={field.label}
+              title={displayLabel}
             />
           ),
       cell: ({ row }) => {

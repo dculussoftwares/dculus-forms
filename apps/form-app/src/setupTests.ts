@@ -40,6 +40,8 @@ jest.mock('@apollo/client', () => ({
 
 // Mock @dculus/ui components
 jest.mock('@dculus/ui', () => {
+  const actualRecall = jest.requireActual('../../../packages/types/src/recall');
+
   return {
     Button: ({ children, ...props }: any) =>
       React.createElement('button', props, children),
@@ -59,6 +61,26 @@ jest.mock('@dculus/ui', () => {
     TooltipProvider: ({ children }: any) => React.createElement(React.Fragment, null, children),
     TooltipTrigger: ({ children }: any) => React.createElement(React.Fragment, null, children),
     TooltipContent: () => null,
+    // The recall editor is Lexical; tests drive it as a plain text box holding the stored string.
+    RecallTextInput: ({ value, onChange, onBlur, multiline, options: _options, describe: _describe, insertLabel: _insertLabel, onEnter: _onEnter, onEscape: _onEscape, autoFocus: _autoFocus, ariaLabel, ...props }: any) =>
+      React.createElement(multiline ? 'textarea' : 'input', {
+        ...props,
+        'aria-label': ariaLabel,
+        value,
+        onBlur,
+        onChange: (event: any) => onChange(event.target.value),
+      }),
+    RecallTextPreview: ({ text, describe }: any) =>
+      React.createElement(
+        React.Fragment,
+        null,
+        actualRecall
+          .parseRecallText(String(text ?? ''))
+          .map((segment: { kind: 'text' | 'ref'; text?: string; fieldId?: string }) =>
+            segment.kind === 'ref' ? describe(segment.fieldId).label : segment.text
+          )
+          .join('')
+      ),
   };
 });
 
@@ -390,6 +412,8 @@ jest.mock('@dculus/types', () => {
   const actualGrid = jest.requireActual('../../../packages/types/src/grid');
   const actualRating = jest.requireActual('../../../packages/types/src/ratingConstants');
   const actualHidden = jest.requireActual('../../../packages/types/src/hiddenFieldConstants');
+  // Real answer-recall helpers (token parsing, readable labels): pure string functions
+  const actualRecall = jest.requireActual('../../../packages/types/src/recall');
 
   class GridField {
     id: string;
@@ -408,6 +432,7 @@ jest.mock('@dculus/types', () => {
     ...actualGrid,
     ...actualRating,
     ...actualHidden,
+    ...actualRecall,
     FieldType,
     GridField,
     TextFieldValidation,

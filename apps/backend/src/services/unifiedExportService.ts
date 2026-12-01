@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { z } from 'zod';
-import { FormResponse, FormSchema, FieldType, QuestionGradeResult } from '@dculus/types';
+import { FormResponse, FormSchema, FieldType, QuestionGradeResult, resolveLabelForDisplay } from '@dculus/types';
 import { hasResponseValue } from '@dculus/utils';
 import {
   getPluginTypesWithData,
@@ -366,7 +366,7 @@ const buildQuizQuestionColumns = (
     page.fields.forEach((field) => {
       const grading = (field as any).grading;
       if (grading && field.id && 'label' in field && (field as any).label) {
-        ordered.push({ fieldId: field.id, label: (field as any).label });
+        ordered.push({ fieldId: field.id, label: resolveLabelForDisplay((field as any).label, formSchema) });
         seenIds.add(field.id);
       }
     });
@@ -531,7 +531,8 @@ const extractFieldInfo = (
       page.fields.forEach((field) => {
         if (field.type && field.id && 'label' in field && (field as any).label) {
           knownIds.add(field.id);
-          const label = (field as any).label;
+          // A label quoting another answer ({{fieldId}}) reads "Thanks [Full name]!" in a header
+          const label = resolveLabelForDisplay((field as any).label, formSchema);
           if (!field.deleted) {
             fieldInfo[field.id] = label;
             orderedFieldIds.push(field.id);

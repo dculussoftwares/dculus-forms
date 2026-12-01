@@ -281,7 +281,8 @@ Then(
   'the page settings title input should have value {string}',
   async function (this: CustomWorld, expectedValue: string) {
     if (!this.page) throw new Error('Page is not initialized');
-    await expect(this.page.getByTestId('page-settings-title-input')).toHaveValue(expectedValue, {
+    // The title input is a contenteditable recall editor (answer recall), so compare its text
+    await expect(this.page.getByTestId('page-settings-title-input')).toHaveText(expectedValue, {
       timeout: 10_000,
     });
   }
@@ -297,7 +298,9 @@ When('I set the page settings title to {string}', async function (this: CustomWo
 
 Then('the page settings title input should be disabled', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await expect(this.page.getByTestId('page-settings-title-input')).toBeDisabled({ timeout: 10_000 });
+  await expect(this.page.getByTestId('page-settings-title-input')).toHaveAttribute('contenteditable', 'false', {
+    timeout: 10_000,
+  });
 });
 
 Then('I should not see the page settings duplicate button', async function (this: CustomWorld) {

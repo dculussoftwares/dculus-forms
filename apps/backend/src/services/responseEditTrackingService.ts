@@ -5,6 +5,7 @@ import {
   SpacingType,
   PageModeType,
   DEFAULT_THANK_YOU_CONTENT,
+  resolveLabelForDisplay,
 } from '@dculus/types';
 import { generateId } from '@dculus/utils';
 import { responseRepository } from '../repositories/index.js';
@@ -136,7 +137,7 @@ export class ResponseEditTrackingService {
 
               // Try different ways to access the label
               if ('label' in field && (field as any).label) {
-                label = (field as any).label;
+                label = resolveLabelForDisplay((field as any).label, formSchema);
               }
 
               // Extract type - handle both string types and FieldType enum values

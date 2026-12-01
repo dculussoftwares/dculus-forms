@@ -8,7 +8,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@dculus/ui';
-import { FillableFormField, FormResponse, FieldType } from '@dculus/types';
+import { FillableFormField, FormResponse, FieldType, resolveLabelForDisplay } from '@dculus/types';
+import type { FormSchema } from '@dculus/types';
 import { formatFieldValue } from '@dculus/utils';
 import { Award, Edit2, FileDown, Loader2, Trash2 } from 'lucide-react';
 import { TagsCell } from './TagsCell';
@@ -25,6 +26,8 @@ interface ResponseGradeSummary {
 interface ResponseDetailPanelProps {
   response: FormResponse | null;
   fillableFields: FillableFormField[];
+  /** Whole schema (deleted fields included) so recalled labels read "Thanks [Full name]!". */
+  formSchema?: Pick<FormSchema, 'pages'> | null;
   formId: string;
   open: boolean;
   onClose: () => void;
@@ -67,6 +70,7 @@ const FieldValueDisplay: React.FC<{
 export const ResponseDetailPanel: React.FC<ResponseDetailPanelProps> = ({
   response,
   fillableFields,
+  formSchema,
   formId,
   open,
   onClose,
@@ -189,20 +193,23 @@ export const ResponseDetailPanel: React.FC<ResponseDetailPanelProps> = ({
           {fillableFields.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('table.empty.noFields')}</p>
           ) : (
-            fillableFields.map((field) => (
-              <div key={field.id} className="space-y-1">
-                <p className="text-xs font-medium text-muted-foreground truncate" title={field.label}>
-                  {field.label || field.id}
-                </p>
-                <div className="text-sm">
-                  <FieldValueDisplay
-                    field={field}
-                    value={(response.data as Record<string, unknown>)?.[field.id]}
-                    noResponseLabel={t('table.fieldResponses.noResponse')}
-                  />
+            fillableFields.map((field) => {
+              const displayLabel = resolveLabelForDisplay(field.label, formSchema);
+              return (
+                <div key={field.id} className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground truncate" title={displayLabel}>
+                    {displayLabel || field.id}
+                  </p>
+                  <div className="text-sm">
+                    <FieldValueDisplay
+                      field={field}
+                      value={(response.data as Record<string, unknown>)?.[field.id]}
+                      noResponseLabel={t('table.fieldResponses.noResponse')}
+                    />
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 

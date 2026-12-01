@@ -1,4 +1,4 @@
-import { isLayoutField, type FormField, type FormSchema } from '@dculus/types';
+import { isLayoutField, resolveLabelForDisplay, type FormField, type FormSchema } from '@dculus/types';
 
 /**
  * Column layout shared by the Google Sheets and Microsoft Excel plugins.
@@ -72,7 +72,7 @@ export const collectSchemaFields = (
       if (isLayoutField(field)) continue;
       fields.push({
         id: field.id,
-        label: (field as { label?: string }).label ?? field.id,
+        label: resolveLabelForDisplay((field as { label?: string }).label ?? field.id, formSchema),
         deleted: !!field.deleted,
         field,
       });

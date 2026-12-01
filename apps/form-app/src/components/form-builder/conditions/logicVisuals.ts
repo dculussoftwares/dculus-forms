@@ -14,7 +14,15 @@
  * palette the Content workspace uses. No new palette is introduced here.
  */
 
-import { ConditionAction, ConditionalRule, FormField, FormPage, getGridChildren, isLayoutField } from '@dculus/types';
+import {
+  ConditionAction,
+  ConditionalRule,
+  FormField,
+  FormPage,
+  getGridChildren,
+  isLayoutField,
+  resolveLabelForDisplay,
+} from '@dculus/types';
 import { getFieldTypeConfig, getCategoryColor } from '../shared/fieldTypeVisuals';
 import { fieldDisplayLabel, gridGroupLabel } from './conditionFieldConfig';
 
@@ -50,6 +58,8 @@ export interface LogicIndex {
   pageById: Map<string, { page: FormPage; pageNumber: number }>;
   /** Live children per grid id, so a grid reference can be named after its questions. */
   gridChildren: Map<string, FormField[]>;
+  /** Whole schema, so labels and page titles quoting an answer read "Thanks [Full name]!". */
+  labelSource: { pages: FormPage[] };
 }
 
 export const buildLogicIndex = (pages: FormPage[]): LogicIndex => {
@@ -63,7 +73,7 @@ export const buildLogicIndex = (pages: FormPage[]): LogicIndex => {
       if (isLayoutField(field)) gridChildren.set(field.id, getGridChildren(page.fields, field.id));
     });
   });
-  return { fieldById, pageById, gridChildren };
+  return { fieldById, pageById, gridChildren, labelSource: { pages } };
 };
 
 export const resolveFieldRef = (
@@ -82,10 +92,12 @@ export const resolveFieldRef = (
     missing: false,
     label: isLayoutField(entry.field)
       ? gridGroupLabel(
-          (index.gridChildren.get(fieldId) ?? []).map((child) => fieldDisplayLabel(child, untitledLabel)),
+          (index.gridChildren.get(fieldId) ?? []).map((child) =>
+            fieldDisplayLabel(child, untitledLabel, index.labelSource)
+          ),
           untitledLabel
         )
-      : fieldDisplayLabel(entry.field, untitledLabel),
+      : fieldDisplayLabel(entry.field, untitledLabel, index.labelSource),
     pageNumber: entry.pageNumber,
     field: entry.field,
   };
@@ -105,7 +117,7 @@ export const resolvePageRef = (
     kind: 'page',
     id: pageId,
     missing: false,
-    label: entry.page.title?.trim() || untitledLabel(entry.pageNumber),
+    label: resolveLabelForDisplay(entry.page.title?.trim(), index.labelSource) || untitledLabel(entry.pageNumber),
     pageNumber: entry.pageNumber,
   };
 };

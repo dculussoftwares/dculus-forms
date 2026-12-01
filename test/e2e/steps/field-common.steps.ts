@@ -6,6 +6,7 @@
 import { Then } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 import { CustomWorld } from '../support/world';
+import { clearFormBuilderText } from '../support/formBuilderInputs';
 
 /**
  * Test invalid label data (empty and too long)
@@ -16,7 +17,7 @@ Then('I test invalid label data', async function (this: CustomWorld) {
   }
 
   // Test 1: Empty label (clear the default)
-  await this.page.fill('#field-label', '');
+  await clearFormBuilderText(this.page.locator('#field-label'));
   await this.page.locator('#field-hint').click(); // Blur to trigger validation
 
   // Check for error message

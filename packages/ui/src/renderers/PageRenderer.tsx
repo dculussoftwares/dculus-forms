@@ -5,6 +5,7 @@ import { SinglePageForm, LayoutStyles } from './SinglePageForm';
 import { useFormResponseStore } from '../stores/useFormResponseStore';
 import { FormValidationState, FormNavigationState } from '../types/validation';
 import { useFormResponseContext } from './FormResponseContext';
+import { RecallText } from '../hooks/useRecall';
 import { Checkbox } from '../checkbox';
 import { Loader2 } from 'lucide-react';
 import {
@@ -329,7 +330,10 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
             className="text-3xl font-bold text-gray-900 dark:text-white tracking-tight"
             data-testid="viewer-page-title"
           >
-            {currentPage?.title}
+            <RecallText
+              text={currentPage?.title}
+              location={currentPage ? { kind: 'page', pageId: currentPage.id } : undefined}
+            />
           </h3>
         </div>
       )}

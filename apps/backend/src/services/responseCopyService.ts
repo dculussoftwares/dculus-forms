@@ -6,7 +6,7 @@ import {
   FileUploadField,
   type FormSchema,
 } from '@dculus/types';
-import { escapeHtml } from '@dculus/utils';
+import { createRecallAnswerSource, escapeHtml, resolveRecallText } from '@dculus/utils';
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { isSingleEmailAddress } from '../lib/emailAddress.js';
@@ -193,12 +193,14 @@ export function buildResponseSummaryRows(
   data: Record<string, any>
 ): ResponseCopyQaRow[] {
   const rows: ResponseCopyQaRow[] = [];
+  // A question quoting an earlier answer reads as the respondent saw it: "Thanks Ada!"
+  const recall = createRecallAnswerSource(schema, data);
 
   for (const page of schema.pages) {
     for (const field of page.fields) {
       if (!(field instanceof FillableFormField) || field.type === FieldType.HIDDEN_FIELD) continue;
       rows.push({
-        label: escapeHtml(field.label || 'Untitled question'),
+        label: escapeHtml(resolveRecallText(field.label || '', recall) || 'Untitled question'),
         answer: formatAnswerValue(field, data?.[field.id]),
       });
     }

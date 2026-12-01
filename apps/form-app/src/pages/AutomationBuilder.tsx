@@ -51,11 +51,15 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
   const structuralErrors = useAutomationBuilderStore((s) => s.structuralErrors);
   const discardDraft = useAutomationBuilderStore((s) => s.discardDraft);
 
+  const formSchema = useMemo<FormSchema | null>(
+    () => (form.formSchema ? deserializeFormSchema(form.formSchema) : null),
+    [form.formSchema]
+  );
+
   // Fillable fields for the condition rule editor's field picker (#200) — same extraction
   // pattern Responses.tsx uses for its filter panel.
   const formFields = useMemo(() => {
-    if (!form.formSchema) return [];
-    const formSchema: FormSchema = deserializeFormSchema(form.formSchema);
+    if (!formSchema) return [];
     const fields: FillableFormField[] = [];
     formSchema.pages.forEach((page) => {
       page.fields.forEach((field) => {
@@ -63,7 +67,7 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
       });
     });
     return fields;
-  }, [form.formSchema]);
+  }, [formSchema]);
 
   // Enabled PDF generators for this form (#347 review) — powers the digest filter editor's
   // per-generator "Has PDF: <name>" meta fields, same extraction pattern Responses.tsx uses.
@@ -109,6 +113,7 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
         automationId,
         formTitle: form.title,
         formFields,
+        formSchema,
         quizEnabled: !!form.settings?.quiz?.enabled,
         triggerType: automation.triggerType,
         triggerConfig: source.draftTriggerConfig ?? source.triggerConfig,
@@ -118,7 +123,16 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
         hasUnpublishedChanges: !!source.hasUnpublishedChanges,
       });
     },
-    [automationId, automation.triggerType, form.title, form.settings?.quiz?.enabled, formFields, canEdit, loadGraph]
+    [
+      automationId,
+      automation.triggerType,
+      form.title,
+      form.settings?.quiz?.enabled,
+      formFields,
+      formSchema,
+      canEdit,
+      loadGraph,
+    ]
   );
 
   // Only (re)load the graph into the store when the automation actually changes — the cache

@@ -22,7 +22,7 @@ import {
 } from '@dculus/ui';
 import { GraduationCap, AlertCircle } from 'lucide-react';
 import type { Form } from '@dculus/types';
-import { deserializeFormSchema, SelectField, RadioField } from '@dculus/types';
+import { deserializeFormSchema, SelectField, RadioField, resolveLabelForDisplay } from '@dculus/types';
 import { useTranslation } from '../../hooks/useTranslation';
 import type { ConfigFormProps } from '../core/registry';
 
@@ -36,11 +36,13 @@ interface QuizFieldConfigState {
 interface SelectionFieldInfo {
   id: string;
   label: string;
+  /** Readable for the owner ("Thanks [Full name]!"); `label` stays raw for the saved config. */
+  displayLabel: string;
   type: 'SelectField' | 'RadioField';
   options: string[];
 }
 
-function extractSelectionFields(form: Form): SelectionFieldInfo[] {
+function extractSelectionFields(form: Form, untitledLabel: string): SelectionFieldInfo[] {
   const schema = deserializeFormSchema(form.formSchema);
   const fields: SelectionFieldInfo[] = [];
   for (const page of schema.pages) {
@@ -48,7 +50,8 @@ function extractSelectionFields(form: Form): SelectionFieldInfo[] {
       if (field instanceof SelectField || field instanceof RadioField) {
         fields.push({
           id: field.id,
-          label: field.label || 'Unlabeled Field',
+          label: field.label,
+          displayLabel: resolveLabelForDisplay(field.label || untitledLabel, schema, untitledLabel),
           type: field instanceof SelectField ? 'SelectField' : 'RadioField',
           options: field.options || [],
         });
@@ -76,8 +79,8 @@ export const QuizConfigForm: React.FC<ConfigFormProps> = ({
   });
 
   const selectionFields = useMemo(
-    () => (form ? extractSelectionFields(form as Form) : []),
-    [form]
+    () => (form ? extractSelectionFields(form as Form, t('quizQuestions.untitledField')) : []),
+    [form, t]
   );
 
   const [quizFields, setQuizFields] = useState<Record<string, QuizFieldConfigState>>(() => {
@@ -117,7 +120,7 @@ export const QuizConfigForm: React.FC<ConfigFormProps> = ({
       config: {
         quizFields: includedFields.map((qf) => ({
           fieldId: qf.fieldId,
-          fieldLabel: selectionFields.find((f) => f.id === qf.fieldId)?.label || 'Unknown Field',
+          fieldLabel: selectionFields.find((f) => f.id === qf.fieldId)?.label || t('quizQuestions.untitledField'),
           correctAnswer: qf.correctAnswer,
           marks: qf.marks,
         })),
@@ -212,7 +215,7 @@ export const QuizConfigForm: React.FC<ConfigFormProps> = ({
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <Label htmlFor={`include-${field.id}`} className="font-medium cursor-pointer">
-                            {field.label}
+                            {field.displayLabel}
                           </Label>
                           <Badge variant="outline" className="text-xs">
                             {field.type === 'SelectField'

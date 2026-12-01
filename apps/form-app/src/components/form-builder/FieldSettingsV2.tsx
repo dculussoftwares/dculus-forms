@@ -124,6 +124,7 @@ const FileUploadFieldSettingsInner: React.FC<
 
             <FormInputField
               name="label"
+              recallFieldId={field.id}
               label={constants.LABELS.LABEL}
               placeholder={constants.PLACEHOLDERS.FIELD_LABEL}
               multiline={true}
@@ -135,6 +136,7 @@ const FileUploadFieldSettingsInner: React.FC<
 
             <FormInputField
               name="hint"
+              recallFieldId={field.id}
               label={constants.LABELS.HELP_TEXT}
               placeholder={constants.PLACEHOLDERS.HELP_TEXT}
               multiline={true}

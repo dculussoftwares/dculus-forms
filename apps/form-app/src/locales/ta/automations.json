@@ -206,6 +206,7 @@
         "summaryMore": "— மேலும் {{count}} ({{combinator}})",
         "noRulesConfigured": "இன்னும் விதிகள் அமைக்கப்படவில்லை",
         "unknownField": "தெரியாத புலம்",
+        "untitledField": "பெயரிடப்படாத கேள்வி",
         "trueLabel": "ஆம்",
         "falseLabel": "இல்லை"
       },

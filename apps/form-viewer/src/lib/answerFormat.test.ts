@@ -68,4 +68,126 @@ describe('fileNameFromKey', () => {
     expect(fileNameFromKey('a/b/1712345678901-0f8fad5b-d9cb-469f-a165-70867728950e-report.pdf')).toBe('report.pdf');
     expect(fileNameFromKey('plain.txt')).toBe('plain.txt');
   });
+
+  it('shows a question that quotes an earlier answer as the respondent saw it', () => {
+    const recallSchema = deserializeFormSchema({
+      pages: [
+        {
+          id: 'p1',
+          title: 'Page 1',
+          order: 0,
+          fields: [
+            field('name', FieldType.TEXT_INPUT_FIELD, 'Name'),
+            field('source', FieldType.HIDDEN_FIELD, 'Source', { paramName: 'utm_source' }),
+            field('why', FieldType.TEXT_INPUT_FIELD, 'Why {{source}}, {{name}}?'),
+          ],
+        },
+      ],
+      layout: {},
+      isShuffleEnabled: false,
+    });
+    const rows = listAnsweredQuestions(recallSchema, { name: 'Ada', source: 'ads' }, labels);
+    expect(rows.find((row) => row.fieldId === 'why')?.label).toBe('Why ads, Ada?');
+  });
+
+  it('does not reveal a later answer when a reference becomes a forward reference', () => {
+    const reorderedSchema = deserializeFormSchema({
+      pages: [
+        {
+          id: 'p1',
+          title: 'Page 1',
+          order: 0,
+          fields: [
+            field('intro', FieldType.TEXT_INPUT_FIELD, 'Thanks {{later}}!'),
+            field('later', FieldType.TEXT_INPUT_FIELD, 'Name'),
+          ],
+        },
+      ],
+      layout: {},
+      isShuffleEnabled: false,
+    });
+
+    const rows = listAnsweredQuestions(reorderedSchema, { later: 'Ada' }, labels);
+    expect(rows[0].label).toBe('Thanks!');
+  });
+
+  it('resolves a reference to a field hidden by conditional logic as blank', () => {
+    const conditionalSchema = deserializeFormSchema({
+      pages: [
+        {
+          id: 'p1',
+          title: 'Page 1',
+          order: 0,
+          fields: [
+            field('trigger', FieldType.TEXT_INPUT_FIELD, 'Trigger'),
+            field('source', FieldType.TEXT_INPUT_FIELD, 'Source'),
+            field('why', FieldType.TEXT_INPUT_FIELD, 'Why {{source}}?'),
+          ],
+        },
+      ],
+      layout: {},
+      isShuffleEnabled: false,
+      conditions: [
+        {
+          id: 'hide-source',
+          enabled: true,
+          combinator: 'all',
+          terms: [{ fieldId: 'trigger', operator: 'equals', value: 'hide' }],
+          actions: [{ type: 'hideField', fieldIds: ['source'] }],
+        },
+      ],
+    });
+
+    const rows = listAnsweredQuestions(
+      conditionalSchema,
+      { trigger: 'hide', source: 'secret' },
+      labels
+    );
+
+    expect(rows.find((row) => row.fieldId === 'why')?.label).toBe('Why?');
+  });
+
+  it('resolves a reference to a page hidden by conditional logic as blank', () => {
+    const conditionalSchema = deserializeFormSchema({
+      pages: [
+        {
+          id: 'p1',
+          title: 'Page 1',
+          order: 0,
+          fields: [field('source', FieldType.TEXT_INPUT_FIELD, 'Source')],
+        },
+        {
+          id: 'p2',
+          title: 'Page 2',
+          order: 1,
+          fields: [field('trigger', FieldType.TEXT_INPUT_FIELD, 'Trigger')],
+        },
+        {
+          id: 'p3',
+          title: 'Page 3',
+          order: 2,
+          fields: [field('why', FieldType.TEXT_INPUT_FIELD, 'Why {{source}}?')],
+        },
+      ],
+      layout: {},
+      isShuffleEnabled: false,
+      conditions: [
+        {
+          id: 'hide-source-page',
+          enabled: true,
+          combinator: 'all',
+          terms: [{ fieldId: 'trigger', operator: 'equals', value: 'hide' }],
+          actions: [{ type: 'hidePage', pageId: 'p1' }],
+        },
+      ],
+    });
+
+    const rows = listAnsweredQuestions(
+      conditionalSchema,
+      { source: 'secret', trigger: 'hide' },
+      labels
+    );
+
+    expect(rows.find((row) => row.fieldId === 'why')?.label).toBe('Why?');
+  });
 });

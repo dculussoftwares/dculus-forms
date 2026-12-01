@@ -2,6 +2,7 @@ import { ConditionalRule, FieldType, FormPage } from '@dculus/types';
 import {
   checkBackwardReference,
   checkRuleReferences,
+  fieldDisplayLabel,
   getTargetFieldOptions,
   gridGroupLabel,
   getValueInputKind,
@@ -164,6 +165,28 @@ describe('getTargetFieldOptions', () => {
       ['field-a', 'Name'],
       ['field-b', 'Email'],
     ]);
+  });
+
+  it('names a field quoting another answer by the quoted label, never the raw token', () => {
+    const page = {
+      id: 'page-1',
+      title: 'page-1',
+      order: 0,
+      fields: [
+        { id: 'f8a7Kq2Lm', type: FieldType.TEXT_INPUT_FIELD, label: 'Full name' },
+        { id: 'session', type: FieldType.RADIO_FIELD, label: 'Thanks {{f8a7Kq2Lm}}! Which session suits you?' },
+      ],
+    } as unknown as FormPage;
+
+    const options = getTargetFieldOptions([page], 'Untitled');
+
+    expect(options.map((option) => option.label)).toEqual([
+      'Full name',
+      'Thanks [Full name]! Which session suits you?',
+    ]);
+    expect(fieldDisplayLabel(page.fields[1], 'Untitled', { pages: [page] })).toBe(
+      'Thanks [Full name]! Which session suits you?'
+    );
   });
 });
 
