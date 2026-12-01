@@ -1,4 +1,5 @@
-import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
+import React, { createContext, forwardRef, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import { LexicalComposer } from '@lexical/react/LexicalComposer';
 import { PlainTextPlugin } from '@lexical/react/LexicalPlainTextPlugin';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
@@ -16,13 +17,16 @@ import {
   $isRangeSelection,
   $isTextNode,
   BLUR_COMMAND,
+  CLEAR_HISTORY_COMMAND,
   COPY_COMMAND,
   COMMAND_PRIORITY_LOW,
   COMMAND_PRIORITY_HIGH,
   CUT_COMMAND,
+  HISTORY_MERGE_TAG,
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
   PASTE_COMMAND,
+  SKIP_DOM_SELECTION_TAG,
   type LexicalNodeReplacement,
   type LexicalNode,
 } from 'lexical';
@@ -38,6 +42,7 @@ import {
 } from 'lexical-beautiful-mentions';
 import { formatRecallToken, parseRecallText } from '@dculus/types';
 import { cn } from '../utils';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../components/tooltip';
 import { MentionMenu, MentionMenuItem } from './MentionPlainTextEditor';
 import { serializeRecallSelection } from './recallClipboard';
 
@@ -77,6 +82,10 @@ interface RecallTextInputProps {
   className?: string;
   /** Text of the button that opens the picker; no button when absent or nothing can be quoted. */
   insertLabel?: string;
+  /** Show the button as "@" alone (the label becomes its accessible name), for narrow inputs. */
+  compactInsert?: boolean;
+  /** Why nothing can be quoted: with no options, the button stays visible but inactive and explains this. */
+  insertUnavailableHint?: string;
   onEnter?: () => void;
   onEscape?: () => void;
   onBlur?: () => void;
@@ -200,7 +209,15 @@ const ValueSyncPlugin: React.FC<{ value: string; lastEmitted: React.MutableRefOb
   useEffect(() => {
     if (value === lastEmitted.current) return;
     lastEmitted.current = value;
-    editor.update(() => $load(value));
+    const root = editor.getRootElement();
+    const focused = root !== null && root === root.ownerDocument.activeElement;
+    // Undo must never bring back what was here before: after a field switch that is another
+    // field's text. The merge tag makes the loaded value the new starting point.
+    editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+    editor.update(() => $load(value), {
+      // Writing the DOM selection would pull focus here from wherever the user is typing
+      tag: focused ? [HISTORY_MERGE_TAG] : [HISTORY_MERGE_TAG, SKIP_DOM_SELECTION_TAG],
+    });
   }, [editor, value, lastEmitted]);
   return null;
 };
@@ -331,7 +348,56 @@ const AutoFocus: React.FC = () => {
   return null;
 };
 
-const InsertAnswerButton: React.FC<{ label: string; disabled?: boolean }> = ({ label, disabled }) => {
+const INSERT_BUTTON_CLASS =
+  'shrink-0 self-start mt-1 mr-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-[#5c2e6b] dark:text-purple-200';
+
+const InsertAnswerUnavailable: React.FC<{ label: string; hint: string; compact?: boolean }> = ({
+  label,
+  hint,
+  compact,
+}) => {
+  const [open, setOpen] = useState(false);
+  const hintId = useId();
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            // aria-disabled rather than disabled, so hover, keyboard and tap can still reach the explanation
+            aria-disabled="true"
+            aria-describedby={hintId}
+            aria-label={compact ? label : undefined}
+            // Preventing these keeps the caret in the editor and stops the tooltip closing on press
+            onPointerDown={(event) => event.preventDefault()}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => {
+              event.preventDefault();
+              setOpen(true);
+            }}
+            data-testid="recall-insert-answer"
+            className={cn(INSERT_BUTTON_CLASS, 'cursor-default opacity-50')}
+          >
+            <span aria-hidden="true">@</span>
+            {!compact && label}
+          </button>
+        </TooltipTrigger>
+        <TooltipPrimitive.Portal>
+          <TooltipContent className="z-[9999] max-w-60 text-xs">{hint}</TooltipContent>
+        </TooltipPrimitive.Portal>
+      </Tooltip>
+      <span id={hintId} className="sr-only">
+        {hint}
+      </span>
+    </TooltipProvider>
+  );
+};
+
+const InsertAnswerButton: React.FC<{ label: string; compact?: boolean; disabled?: boolean }> = ({
+  label,
+  compact,
+  disabled,
+}) => {
   const [editor] = useLexicalComposerContext();
   const { openMentionMenu } = useBeautifulMentions();
   return (
@@ -356,10 +422,12 @@ const InsertAnswerButton: React.FC<{ label: string; disabled?: boolean }> = ({ l
         );
       }}
       data-testid="recall-insert-answer"
-      className="shrink-0 self-start mt-1 mr-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-[#5c2e6b] hover:bg-[#ddd6fa]/60 dark:text-purple-200 dark:hover:bg-purple-950 disabled:opacity-50"
+      aria-label={compact ? label : undefined}
+      title={compact ? label : undefined}
+      className={cn(INSERT_BUTTON_CLASS, 'hover:bg-[#ddd6fa]/60 dark:hover:bg-purple-950 disabled:opacity-50')}
     >
       <span aria-hidden="true">@</span>
-      {label}
+      {!compact && label}
     </button>
   );
 };
@@ -377,6 +445,8 @@ export const RecallTextInput: React.FC<RecallTextInputProps> = ({
   autoFocus,
   className,
   insertLabel,
+  compactInsert,
+  insertUnavailableHint,
   onEnter,
   onEscape,
   onBlur,
@@ -405,7 +475,8 @@ export const RecallTextInput: React.FC<RecallTextInputProps> = ({
     theme: {},
     editable: !disabled,
     onError: (error: Error) => console.error(error),
-    nodes: [recallMentionNodeReplacement],
+    // Both are needed: the class registers the node, the replacement swaps it in for the library's
+    nodes: [RecallBeautifulMentionNode, recallMentionNodeReplacement],
     editorState: () => $load(initialValue.current),
   };
 
@@ -466,12 +537,23 @@ export const RecallTextInput: React.FC<RecallTextInputProps> = ({
                 triggers={TRIGGERS}
                 onSearch={handleSearch}
                 searchDelay={0}
+                // Leaving the input must not insert the highlighted field nobody chose
+                insertOnBlur={false}
+                // The stored text is exactly what was typed; auto spacing doubled a space typed after a pill
+                autoSpace={false}
                 showCurrentMentionsAsSuggestions={false}
+                // The library shows only 5 matches by default; the menu scrolls instead
+                menuItemLimit={false}
                 menuComponent={MentionMenu}
                 menuItemComponent={RecallMenuItem}
               />
-              {insertLabel && <InsertAnswerButton label={insertLabel} disabled={disabled} />}
+              {insertLabel && (
+                <InsertAnswerButton label={insertLabel} compact={compactInsert} disabled={disabled} />
+              )}
             </>
+          )}
+          {options.length === 0 && insertLabel && insertUnavailableHint && (
+            <InsertAnswerUnavailable label={insertLabel} hint={insertUnavailableHint} compact={compactInsert} />
           )}
         </LexicalComposer>
       </div>

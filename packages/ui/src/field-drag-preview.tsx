@@ -5,6 +5,7 @@ import {
   NonFillableFormField,
   RichTextFormField,
   FieldType,
+  stripRecallTokens,
 } from '@dculus/types';
 import { stripHtmlAndTruncate } from '@dculus/utils';
 import { Card } from './index';
@@ -46,7 +47,9 @@ export const FieldDragPreview: React.FC<FieldDragPreviewProps> = ({
       ) {
         const content = field.content;
         if (content && content.trim()) {
-          return stripHtmlAndTruncate(content, 40);
+          // No form schema here to name a quoted field, so the preview leaves the quote out
+          const text = stripRecallTokens(stripHtmlAndTruncate(content, content.length));
+          return text.length > 40 ? `${text.slice(0, 40)}...` : text;
         }
         return 'Rich Text';
       }

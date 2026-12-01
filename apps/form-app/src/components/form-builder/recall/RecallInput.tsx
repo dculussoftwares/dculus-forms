@@ -15,6 +15,7 @@ interface RecallInputProps {
   ariaLabel?: string;
   disabled?: boolean;
   autoFocus?: boolean;
+  compactInsert?: boolean;
   className?: string;
   onEnter?: () => void;
   onEscape?: () => void;
@@ -34,11 +35,14 @@ export const RecallInput: React.FC<RecallInputProps> = ({ location, value, ...pr
   return (
     <div className="space-y-1">
       <RecallTextInput
+        // A new editor per field or page, so nothing (undo history, caret) carries across
+        key={location.kind === 'field' ? location.fieldId : location.kind === 'page' ? location.pageId : 'intro'}
         {...props}
         value={value}
         options={recall.options}
         describe={recall.describe}
         insertLabel={t('insert')}
+        insertUnavailableHint={t(location.kind === 'page' ? 'unavailable.page' : 'unavailable.field')}
       />
       {issues.length > 0 && (
         <ul className="space-y-0.5" data-testid="recall-issues">

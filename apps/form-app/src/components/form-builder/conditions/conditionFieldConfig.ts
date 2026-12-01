@@ -20,6 +20,7 @@ import {
   isLayoutField,
 } from '@dculus/types';
 import type { RecallLabelSource } from '@dculus/types';
+import { mentionSpansToRecallTokens } from '@dculus/utils';
 
 export const TRIGGER_OPERATORS: Partial<Record<FieldType, ConditionOperator[]>> = {
   [FieldType.TEXT_INPUT_FIELD]: [
@@ -143,7 +144,7 @@ export const fieldDisplayLabel = (
   }
   if (field instanceof RichTextFormField) {
     const text = resolveLabelForDisplay(
-      field.content.replace(/<[^>]*>/g, ' ').trim(),
+      mentionSpansToRecallTokens(field.content).replace(/<[^>]*>/g, ' ').trim(),
       labelSource,
       untitledLabel
     ).trim();

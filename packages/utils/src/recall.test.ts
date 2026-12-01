@@ -1,3 +1,4 @@
+import { stripHtmlAndTruncate } from './index.js';
 import { describe, it, expect } from 'vitest';
 import { FieldType } from '@dculus/types';
 import {
@@ -101,5 +102,13 @@ describe('createRecallAnswerSource', () => {
     } as unknown as Parameters<typeof createRecallAnswerSource>[0];
     const source = createRecallAnswerSource(schema, { name: 'Ada', old: 'x' });
     expect(resolveRecallText('Thanks {{name}}{{old}}!', source)).toBe('Thanks Ada!');
+  });
+});
+
+describe('stripHtmlAndTruncate with field pills', () => {
+  it('keeps a pill as its token instead of leaking "@<fieldId>"', () => {
+    const html =
+      '<p><span>Welcome </span><span data-lexical-beautiful-mention="true" data-lexical-beautiful-mention-trigger="@" data-lexical-beautiful-mention-value="fQq9k1CHKP">@fQq9k1CHKP</span></p>';
+    expect(stripHtmlAndTruncate(html, 200)).toBe('Welcome {{fQq9k1CHKP}}');
   });
 });

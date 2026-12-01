@@ -1,7 +1,8 @@
-import React, {
+import {
   forwardRef,
   useCallback,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
 } from 'react';
@@ -182,14 +183,48 @@ function initializeEditorState(
   $getRoot().clear().append(paragraph);
 }
 
+const MENU_VIEWPORT_GAP = 8;
+
+/** How far to move a box spanning `left`..`right` so it sits inside the viewport. */
+export const shiftIntoViewport = (left: number, right: number, viewportWidth: number): number => {
+  const overflowRight = right - (viewportWidth - MENU_VIEWPORT_GAP);
+  const shift = overflowRight > 0 ? -overflowRight : 0;
+  return Math.max(shift, MENU_VIEWPORT_GAP - left);
+};
+
 export const MentionMenu = forwardRef<HTMLUListElement, BeautifulMentionsMenuProps>(
-  ({ loading: _loading, ...props }, ref) => (
-    <ul
-      {...props}
-      ref={ref}
-      className="absolute z-[9999] min-w-56 max-h-48 overflow-y-auto rounded-lg border border-[rgba(81,76,84,0.15)] bg-white dark:bg-neutral-900 dark:border-white/10 shadow-lg py-1 m-0 list-none"
-    />
-  )
+  ({ loading: _loading, ...props }, ref) => {
+    const menuRef = useRef<HTMLUListElement>(null);
+    useImperativeHandle(ref, () => menuRef.current as HTMLUListElement, []);
+
+    // Lexical lines the menu up with the editor's right edge, which puts it off screen
+    // when the editor is narrower than the menu (the page rail) or at the window's edge
+    useLayoutEffect(() => {
+      const menu = menuRef.current;
+      if (!menu) return;
+      const keepInViewport = () => {
+        menu.style.marginLeft = '0px';
+        const { left, right, width } = menu.getBoundingClientRect();
+        if (width === 0) return;
+        menu.style.marginLeft = `${shiftIntoViewport(left, right, document.documentElement.clientWidth)}px`;
+      };
+      keepInViewport();
+      // Lexical moves the anchor (our parent) after the menu renders
+      const observer = new MutationObserver(keepInViewport);
+      if (menu.parentElement) {
+        observer.observe(menu.parentElement, { attributes: true, attributeFilter: ['style'] });
+      }
+      return () => observer.disconnect();
+    });
+
+    return (
+      <ul
+        {...props}
+        ref={menuRef}
+        className="absolute z-[9999] min-w-56 max-w-72 max-h-48 overflow-y-auto rounded-lg border border-[rgba(81,76,84,0.15)] bg-white dark:bg-neutral-900 dark:border-white/10 shadow-lg py-1 m-0 list-none"
+      />
+    );
+  }
 );
 MentionMenu.displayName = 'MentionMenu';
 
@@ -205,7 +240,7 @@ export const MentionMenuItem = forwardRef<HTMLLIElement, BeautifulMentionsMenuIt
       )}
     >
       <span className="font-semibold text-[#655d67] dark:text-gray-400">@</span>
-      {String((item?.data as any)?.label ?? item?.value ?? '')}
+      <span className="min-w-0 truncate">{String((item?.data as any)?.label ?? item?.value ?? '')}</span>
     </li>
   )
 );
@@ -324,6 +359,9 @@ export const MentionPlainTextEditor = forwardRef<
             triggers={MENTION_TRIGGERS}
             onSearch={handleMentionSearch}
             searchDelay={0}
+            insertOnBlur={false}
+            // The library shows only 5 matches by default; the menu scrolls instead
+            menuItemLimit={false}
             menuComponent={MentionMenu}
             menuItemComponent={MentionMenuItem}
           />

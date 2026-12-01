@@ -4,6 +4,7 @@
  * Pure — no I/O — so it is unit-tested directly.
  */
 import { stripRecallTokens } from '@dculus/types';
+import { mentionSpansToRecallTokens } from '@dculus/utils';
 
 export type MockFieldKind = 'text' | 'long' | 'choice' | 'multi' | 'select' | 'file' | 'date' | 'phone' | 'rating';
 
@@ -66,7 +67,9 @@ const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>'
 const decode = (s: string): string => s.replace(/&(nbsp|amp|lt|gt|quot|apos|#39);/g, (_m, name: string) => ENTITIES[name]);
 
 const stripTags = (html: string): string =>
-  stripRecallTokens(decode(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim());
+  stripRecallTokens(
+    decode(mentionSpansToRecallTokens(html).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim()
+  );
 
 /** First heading and first paragraph of the intro rich text. */
 export const introFromHtml = (html: unknown): { headline?: string; intro?: string } => {

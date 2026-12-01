@@ -1,4 +1,5 @@
 // Dependencies
+import { mentionSpansToRecallTokens } from './recall.js';
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { nanoid, customAlphabet } from "nanoid";
@@ -256,14 +257,16 @@ export function readableOn(hex: string): '#ffffff' | '#111111' {
  */
 export function stripHtmlAndTruncate(html: string, maxLength: number = 50): string {
   if (!html) return '';
+  // A field pill's own text is "@<fieldId>"; keep it as a {{fieldId}} token callers can make readable
+  const source = mentionSpansToRecallTokens(html);
 
   // Safe HTML tag removal without polynomial regex (avoids ReDoS)
   // Use split-based approach that processes tags linearly
   let plainText = '';
   let inTag = false;
 
-  for (let i = 0; i < html.length; i++) {
-    const char = html[i];
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
     if (char === '<') {
       inTag = true;
     } else if (char === '>') {
