@@ -48,7 +48,8 @@ export const FieldDragPreview: React.FC<FieldDragPreviewProps> = ({
         const content = field.content;
         if (content && content.trim()) {
           // No form schema here to name a quoted field, so the preview leaves the quote out
-          const text = stripRecallTokens(stripHtmlAndTruncate(content, content.length));
+          const text = stripRecallTokens(stripHtmlAndTruncate(content, content.length)).trim();
+          if (!text) return 'Rich Text';
           return text.length > 40 ? `${text.slice(0, 40)}...` : text;
         }
         return 'Rich Text';

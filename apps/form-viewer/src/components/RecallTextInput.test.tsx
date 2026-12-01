@@ -161,4 +161,59 @@ describe('RecallTextInput', () => {
       expect(screen.getByTestId('recall').textContent).toBe('');
     });
   });
+
+  describe.each([
+    ['active', options],
+    ['inactive', []],
+  ])('blur with the %s insert button', (_state, quotable) => {
+    const renderInline = (onBlur: () => void) =>
+      render(
+        <>
+          <RecallTextInput
+            value="Title"
+            onChange={() => undefined}
+            options={quotable}
+            describe={describePill}
+            insertLabel="Insert answer"
+            insertUnavailableHint="Nothing to quote yet."
+            onBlur={onBlur}
+            data-testid="recall"
+          />
+          <button type="button">Elsewhere</button>
+        </>
+      );
+
+    it('does not count moving to the button as leaving the input', async () => {
+      const onBlur = vi.fn();
+      renderInline(onBlur);
+      const editor = screen.getByTestId('recall');
+      const insert = screen.getByRole('button', { name: /Insert answer/ });
+
+      await act(async () => {
+        editor.focus();
+      });
+      await act(async () => {
+        insert.focus();
+      });
+
+      expect(onBlur).not.toHaveBeenCalled();
+    });
+
+    it('reports leaving once focus moves outside, from the button too', async () => {
+      const onBlur = vi.fn();
+      renderInline(onBlur);
+
+      await act(async () => {
+        screen.getByTestId('recall').focus();
+      });
+      await act(async () => {
+        screen.getByRole('button', { name: /Insert answer/ }).focus();
+      });
+      await act(async () => {
+        screen.getByRole('button', { name: 'Elsewhere' }).focus();
+      });
+
+      expect(onBlur).toHaveBeenCalledTimes(1);
+    });
+  });
 });

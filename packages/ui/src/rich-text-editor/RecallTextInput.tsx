@@ -16,7 +16,6 @@ import {
   $isLineBreakNode,
   $isRangeSelection,
   $isTextNode,
-  BLUR_COMMAND,
   CLEAR_HISTORY_COMMAND,
   COPY_COMMAND,
   COMMAND_PRIORITY_LOW,
@@ -222,11 +221,10 @@ const ValueSyncPlugin: React.FC<{ value: string; lastEmitted: React.MutableRefOb
   return null;
 };
 
-const KeysPlugin: React.FC<Pick<RecallTextInputProps, 'multiline' | 'onEnter' | 'onEscape' | 'onBlur'>> = ({
+const KeysPlugin: React.FC<Pick<RecallTextInputProps, 'multiline' | 'onEnter' | 'onEscape'>> = ({
   multiline,
   onEnter,
   onEscape,
-  onBlur,
 }) => {
   const [editor] = useLexicalComposerContext();
   useEffect(() => {
@@ -252,20 +250,11 @@ const KeysPlugin: React.FC<Pick<RecallTextInputProps, 'multiline' | 'onEnter' | 
       },
       COMMAND_PRIORITY_LOW
     );
-    const offBlur = editor.registerCommand(
-      BLUR_COMMAND,
-      () => {
-        onBlur?.();
-        return false;
-      },
-      COMMAND_PRIORITY_LOW
-    );
     return () => {
       offEnter();
       offEscape();
-      offBlur();
     };
-  }, [editor, multiline, onEnter, onEscape, onBlur]);
+  }, [editor, multiline, onEnter, onEscape]);
   return null;
 };
 
@@ -489,6 +478,11 @@ export const RecallTextInput: React.FC<RecallTextInputProps> = ({
           className
         )}
         style={{ overflow: 'visible' }}
+        // The editor and its button are one focus area: inline editors save and close on blur,
+        // so tabbing to the button must not count as leaving
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onBlur?.();
+        }}
       >
         <LexicalComposer initialConfig={initialConfig}>
           <div className="relative min-w-0 flex-1">
@@ -526,7 +520,7 @@ export const RecallTextInput: React.FC<RecallTextInputProps> = ({
             }}
           />
           <ValueSyncPlugin value={value} lastEmitted={lastEmitted} />
-          <KeysPlugin multiline={multiline} onEnter={onEnter} onEscape={onEscape} onBlur={onBlur} />
+          <KeysPlugin multiline={multiline} onEnter={onEnter} onEscape={onEscape} />
           <RecallClipboardPlugin />
           <EditableSync disabled={disabled} />
           <HistoryPlugin />
