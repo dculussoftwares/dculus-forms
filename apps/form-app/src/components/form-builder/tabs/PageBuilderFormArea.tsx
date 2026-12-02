@@ -2,7 +2,8 @@ import React, { useMemo, useEffect } from 'react';
 import { ScrollArea, Button, toast, resolveFormTheme, useFormFonts, FormThemeContext, buttonTokenClass, RecallTextPreview } from '@dculus/ui';
 import { FormPage, FormField, FieldType, buildPageTree, countQuestionFields, isLayoutField, pageHasGrid } from '@dculus/types';
 import { cn } from '@dculus/utils';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-react';
+import { RecallInput } from '../recall/RecallInput';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useEffectiveTokens } from '../../../store/useBrandPreviewStore';
 import { useCanvasStyleStore } from '../../../store/useCanvasStyleStore';
@@ -398,6 +399,29 @@ export const PageHeader: React.FC<{
   const toggleCanvasStyle = useCanvasStyleStore((s) => s.toggle);
   // A page title quoting an earlier answer shows the quote as a pill
   const recall = useAnswerRecall(selectedPage ? { kind: 'page', pageId: selectedPage.id } : null);
+  const permissions = useFormPermissions();
+  const updatePageTitle = useFormBuilderStore((state) => state.updatePageTitle);
+  const canEditTitle = permissions.canEditFields();
+  const [isEditing, setIsEditing] = React.useState(false);
+  const [draft, setDraft] = React.useState('');
+  const pageId = selectedPage?.id;
+
+  // Switching pages abandons any edit in progress
+  useEffect(() => {
+    setIsEditing(false);
+  }, [pageId]);
+
+  const startEditing = () => {
+    if (!selectedPage || !canEditTitle) return;
+    setDraft(selectedPage.title ?? '');
+    setIsEditing(true);
+  };
+  const saveTitle = () => {
+    if (!isEditing || !selectedPage) return;
+    setIsEditing(false);
+    const next = draft.trim();
+    if (next !== (selectedPage.title ?? '')) updatePageTitle(selectedPage.id, next);
+  };
 
   if (!selectedPage) {
     return (
@@ -413,6 +437,23 @@ export const PageHeader: React.FC<{
 
   return (
     <div className="mb-4 flex items-baseline gap-3 sm:mb-6">
+      {isEditing ? (
+        <div className="min-w-0 flex-1">
+          <RecallInput
+            location={{ kind: 'page', pageId: selectedPage.id }}
+            value={draft}
+            onChange={setDraft}
+            onBlur={saveTitle}
+            onEnter={saveTitle}
+            onEscape={() => setIsEditing(false)}
+            placeholder={t('formArea.untitledPage')}
+            ariaLabel={t('formArea.editPageTitle')}
+            className="text-2xl font-bold"
+            autoFocus
+            data-testid="page-title-inline-editor"
+          />
+        </div>
+      ) : (
       <CanvasStylePopover target="title">
         <h1
           className="text-3xl font-bold tracking-tight text-[#3c323e] dark:text-white"
@@ -423,6 +464,7 @@ export const PageHeader: React.FC<{
             title={tDesign('brandStyle.canvasStyle.hint')}
             data-testid="canvas-style-title"
             onClick={() => toggleCanvasStyle('title')}
+            onDoubleClick={startEditing}
             className="rounded text-left hover:bg-black/5 focus-visible:outline focus-visible:outline-2 dark:hover:bg-white/10"
           >
             {selectedPage.title ? (
@@ -433,6 +475,19 @@ export const PageHeader: React.FC<{
           </button>
         </h1>
       </CanvasStylePopover>
+      )}
+      {canEditTitle && !isEditing && (
+        <button
+          type="button"
+          onClick={startEditing}
+          aria-label={t('formArea.editPageTitle')}
+          title={t('formArea.editPageTitle')}
+          data-testid="page-title-edit-button"
+          className="rounded p-1 text-[#655d67] hover:bg-black/5 focus-visible:outline focus-visible:outline-2 dark:text-gray-400 dark:hover:bg-white/10"
+        >
+          <Pencil className="h-4 w-4" />
+        </button>
+      )}
       <span className="text-xs text-[#655d67] dark:text-gray-400">
         {t(questionCount === 1 ? 'formArea.fieldCount' : 'formArea.fieldCount_plural', {
           values: { count: questionCount },

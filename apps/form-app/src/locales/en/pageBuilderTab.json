@@ -24,6 +24,7 @@
   },
   "formArea": {
     "untitledPage": "Untitled Page",
+    "editPageTitle": "Edit page title",
     "noPageSelected": "No page selected",
     "fieldCount": "{{count}} field",
     "fieldCount_plural": "{{count}} fields",
