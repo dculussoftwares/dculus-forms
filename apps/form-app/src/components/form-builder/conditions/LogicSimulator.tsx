@@ -18,10 +18,10 @@ import {
   FormPage,
   FormResponsesByPage,
   evaluateConditions,
-  getYesNoLabels,
 } from '@dculus/types';
 import { formatCalendarDate, parseCalendarDate, cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { localizedYesNoLabels } from '../../../lib/yesNoLabels';
 import { getTriggerFieldOptions, fieldDisplayLabel } from './conditionFieldConfig';
 import { LogicIndex, fieldVisual, resolveFieldRef, resolvePageRef } from './logicVisuals';
 import { FieldRefChip, PageRefChip } from './RefChips';
@@ -187,7 +187,7 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
     }
 
     if (field.type === FieldType.YES_NO_FIELD) {
-      const labels = getYesNoLabels(field as { yesLabel?: string; noLabel?: string });
+      const labels = localizedYesNoLabels(field as { yesLabel?: string; noLabel?: string }, { yes: t('yesNo.yes'), no: t('yesNo.no') });
       return (
         <Select
           value={typeof value === 'string' ? value : ''}

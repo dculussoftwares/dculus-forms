@@ -20,7 +20,6 @@ import {
   deserializeFormSchema,
   findPrefillParamCollisions,
   getPrefillParamName,
-  getYesNoLabels,
   normalizeRatingConfig,
   resolveLabelForDisplay,
   type FillableFormField,
@@ -28,6 +27,7 @@ import {
 } from '@dculus/types';
 import { AlertTriangle, Check, ChevronDown, Copy, EyeOff, Link2 } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
+import { localizedYesNoLabels, type YesNoLabelDefaults } from '../../lib/yesNoLabels';
 
 interface PrefillLinkBuilderProps {
   /** Public respondent URL the query string is added to. */
@@ -52,9 +52,9 @@ const inputTypeFor = (type: FieldType): 'text' | 'number' | 'date' | 'email' | '
   }
 };
 
-const choiceLabel = (field: FormField, item: string): string => {
+const choiceLabel = (field: FormField, item: string, defaults: YesNoLabelDefaults): string => {
   if (field.type !== FieldType.YES_NO_FIELD) return item;
-  const labels = getYesNoLabels(field as { yesLabel?: string; noLabel?: string });
+  const labels = localizedYesNoLabels(field as { yesLabel?: string; noLabel?: string }, defaults);
   return item === 'yes' ? labels.yes : labels.no;
 };
 
@@ -168,7 +168,7 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
             <SelectItem value={NO_VALUE}>—</SelectItem>
             {items.map((option, index) => (
               <SelectItem key={`${index}-${option}`} value={`opt-${index}`}>
-                {choiceLabel(field, option)}
+                {choiceLabel(field, option, { yes: t('yesNo.yes'), no: t('yesNo.no') })}
               </SelectItem>
             ))}
           </SelectContent>

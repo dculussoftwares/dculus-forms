@@ -70,5 +70,9 @@
       "invalidValue": "The form would ignore this value: it doesn't fit the field (too long, wrong format or not one of the options)."
     }
   },
-  "close": "Close"
+  "close": "Close",
+  "yesNo": {
+    "yes": "Yes",
+    "no": "No"
+  }
 }

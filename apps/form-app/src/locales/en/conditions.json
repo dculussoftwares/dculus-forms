@@ -276,5 +276,9 @@
     "url_field": "Website URL",
     "time_field": "Time",
     "yes_no_field": "Yes / No"
+  },
+  "yesNo": {
+    "yes": "Yes",
+    "no": "No"
   }
 }

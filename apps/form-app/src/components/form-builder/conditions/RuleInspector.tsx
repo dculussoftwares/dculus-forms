@@ -19,10 +19,10 @@ import {
   ConditionalRule,
   FormPage,
   resolveLabelForDisplay,
-  getYesNoLabels,
 } from '@dculus/types';
 import { parseCalendarDate, formatCalendarDate, cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { localizedYesNoLabels } from '../../../lib/yesNoLabels';
 import {
   TRIGGER_OPERATORS,
   getTriggerFieldOptions,
@@ -518,7 +518,7 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
           />
         );
       case 'yesNo': {
-        const labels = getYesNoLabels(field as { yesLabel?: string; noLabel?: string });
+        const labels = localizedYesNoLabels(field as { yesLabel?: string; noLabel?: string }, { yes: t('yesNo.yes'), no: t('yesNo.no') });
         return (
           <Select
             value={typeof term.value === 'string' ? term.value : ''}
