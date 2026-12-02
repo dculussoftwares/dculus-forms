@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { FieldType, FormPage, evaluateConditions, isLayoutField, stripHiddenResponses } from '@dculus/types';
+import { normalizeUrlAnswers } from './normalizeUrlAnswers';
 import { RendererMode, cn } from '@dculus/utils';
 import { SinglePageForm, LayoutStyles } from './SinglePageForm';
 import { useFormResponseStore } from '../stores/useFormResponseStore';
@@ -208,19 +209,15 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     const allData = store.getAllResponses();
     const finalVisibility = evaluateConditions(formSchema?.conditions, allData, { pages });
     const strippedData = stripHiddenResponses(allData, finalVisibility);
-    const formattedData: Record<string, any> = {};
-    Object.values(strippedData).forEach((pageResponses) => {
-      Object.entries(pageResponses).forEach(([fieldId, value]) => {
-        formattedData[fieldId] = value;
-      });
-    });
+    // A URL answer is stored as a complete web address, whichever callback receives it
+    const { byPage: normalizedData, flat: formattedData } = normalizeUrlAnswers(pages, strippedData);
 
     if (contextMode === RendererMode.EDIT && onResponseUpdate && responseId) {
       await onResponseUpdate(responseId, formattedData);
     } else if (onFormSubmit && formId) {
       await onFormSubmit(formId, formattedData);
     } else if (onFormComplete) {
-      await onFormComplete(strippedData);
+      await onFormComplete(normalizedData);
     }
   }, [store, formSchema, pages, contextMode, onResponseUpdate, responseId, onFormSubmit, formId, onFormComplete]);
 

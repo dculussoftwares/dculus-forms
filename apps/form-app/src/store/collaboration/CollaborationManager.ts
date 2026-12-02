@@ -10,6 +10,7 @@ import {
   FormLayout,
   FormPage,
   normalizeRatingConfig,
+  normalizeTimeConfig,
   sanitizeConditions,
   sanitizeDesignTokens,
   sanitizeFieldGrading,
@@ -47,6 +48,13 @@ export type FieldData = {
   maxValue?: number;
   lowLabel?: string;
   highLabel?: string;
+  /** Time fields only: the allowed window ("HH:mm") and how the picker is drawn. */
+  minTime?: string;
+  maxTime?: string;
+  timeFormat?: '12h' | '24h';
+  /** Yes/No fields only: the two button labels (the stored answer is always yes or no). */
+  yesLabel?: string;
+  noLabel?: string;
   deleted?: boolean;
   grading?: FieldGrading;
   /** Grid layout pointers; present only on fields that live in a grid. */
@@ -170,6 +178,23 @@ export const extractFieldData = (fieldMap: Y.Map<any>): FieldData => {
     result.maxValue = rating.maxValue;
     result.lowLabel = fieldMap.get('lowLabel') || undefined;
     result.highLabel = fieldMap.get('highLabel') || undefined;
+  }
+
+  if (fieldType === FieldType.TIME_FIELD) {
+    // Normalized on read so a stale or hand-edited document never feeds the UI an invalid bound
+    const time = normalizeTimeConfig({
+      minTime: fieldMap.get('minTime'),
+      maxTime: fieldMap.get('maxTime'),
+      timeFormat: fieldMap.get('timeFormat'),
+    });
+    result.timeFormat = time.timeFormat;
+    result.minTime = time.minTime;
+    result.maxTime = time.maxTime;
+  }
+
+  if (fieldType === FieldType.YES_NO_FIELD) {
+    result.yesLabel = fieldMap.get('yesLabel') || undefined;
+    result.noLabel = fieldMap.get('noLabel') || undefined;
   }
 
   if (fieldType === FieldType.HIDDEN_FIELD) {

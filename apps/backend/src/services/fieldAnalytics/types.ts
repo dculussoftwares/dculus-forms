@@ -139,6 +139,12 @@ export interface RatingFieldAnalytics {
   nps: RatingNpsBreakdown | null;
 }
 
+/** The Yes/No field's own button labels, so analytics reads the way the respondent saw it. */
+export interface YesNoFieldConfig {
+  yesLabel?: string;
+  noLabel?: string;
+}
+
 export interface RatingFieldConfig {
   ratingStyle?: unknown;
   minValue?: unknown;
@@ -263,12 +269,17 @@ export type FieldAnalytics = FieldAnalyticsBase &
           | FieldType.TEXT_INPUT_FIELD
           | FieldType.TEXT_AREA_FIELD
           | FieldType.PHONE_NUMBER_FIELD
+          | FieldType.URL_FIELD
           | FieldType.HIDDEN_FIELD;
       } & TextFieldAnalytics)
     | ({ fieldType: FieldType.NUMBER_FIELD } & NumberFieldAnalytics)
     | ({ fieldType: FieldType.RATING_FIELD } & RatingFieldAnalytics)
     | ({
-        fieldType: FieldType.SELECT_FIELD | FieldType.RADIO_FIELD;
+        fieldType:
+          | FieldType.SELECT_FIELD
+          | FieldType.RADIO_FIELD
+          | FieldType.TIME_FIELD
+          | FieldType.YES_NO_FIELD;
       } & SelectionFieldAnalytics)
     | ({ fieldType: FieldType.CHECKBOX_FIELD } & CheckboxFieldAnalytics)
     | ({ fieldType: FieldType.DATE_FIELD } & DateFieldAnalytics)

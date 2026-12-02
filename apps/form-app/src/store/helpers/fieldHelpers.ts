@@ -21,6 +21,9 @@ import {
   FileUploadField,
   PhoneNumberField,
   RatingField,
+  UrlField,
+  TimeField,
+  YesNoField,
   HiddenField,
   FillableFormFieldValidation,
   TextFieldValidation,
@@ -52,6 +55,9 @@ export const FIELD_CONFIGS: Partial<
   [FieldType.FILE_UPLOAD_FIELD]: { label: 'File Upload' },
   [FieldType.PHONE_NUMBER_FIELD]: { label: 'Phone Number' },
   [FieldType.RATING_FIELD]: { label: 'Rating' },
+  [FieldType.URL_FIELD]: { label: 'Website URL' },
+  [FieldType.TIME_FIELD]: { label: 'Time' },
+  [FieldType.YES_NO_FIELD]: { label: 'Yes / No' },
   [FieldType.HIDDEN_FIELD]: { label: 'Hidden Field' },
   // NOTE: RICH_TEXT_FIELD omitted intentionally - it's non-fillable and shouldn't have a label
 };
@@ -365,6 +371,41 @@ const createFormFieldInstance = (
         new FillableFormFieldValidation(false),
         fieldData.paramName
       );
+    case FieldType.URL_FIELD:
+      return new UrlField(
+        fieldId,
+        label,
+        defaultValue,
+        prefix,
+        hint,
+        placeholder,
+        new FillableFormFieldValidation(fieldData.required || false)
+      );
+    case FieldType.TIME_FIELD:
+      return new TimeField(
+        fieldId,
+        label,
+        defaultValue,
+        prefix,
+        hint,
+        placeholder,
+        new FillableFormFieldValidation(fieldData.required || false),
+        fieldData.minTime,
+        fieldData.maxTime,
+        fieldData.timeFormat
+      );
+    case FieldType.YES_NO_FIELD:
+      return new YesNoField(
+        fieldId,
+        label,
+        defaultValue,
+        prefix,
+        hint,
+        placeholder,
+        new FillableFormFieldValidation(fieldData.required || false),
+        fieldData.yesLabel,
+        fieldData.noLabel
+      );
     case FieldType.RATING_FIELD: {
       const validation = new FillableFormFieldValidation(
         fieldData.required || false
@@ -641,6 +682,19 @@ export const serializeFieldToYMap = (field: FormField): Y.Map<any> => {
           maxValue: (fillableField as RatingField).maxValue,
           lowLabel: (fillableField as RatingField).lowLabel,
           highLabel: (fillableField as RatingField).highLabel,
+        }
+      : {}),
+    ...(field.type === FieldType.TIME_FIELD
+      ? {
+          minTime: (fillableField as TimeField).minTime,
+          maxTime: (fillableField as TimeField).maxTime,
+          timeFormat: (fillableField as TimeField).timeFormat,
+        }
+      : {}),
+    ...(field.type === FieldType.YES_NO_FIELD
+      ? {
+          yesLabel: (fillableField as YesNoField).yesLabel,
+          noLabel: (fillableField as YesNoField).noLabel,
         }
       : {}),
     gridId: field.gridId,

@@ -177,7 +177,9 @@
     "fieldResponses": {
       "noResponse": "பதில் இல்லை",
       "deletedBadge": "நீக்கப்பட்டது",
-      "unknownField": "அறியப்படாத புலம்"
+      "unknownField": "அறியப்படாத புலம்",
+      "yes": "ஆம்",
+      "no": "இல்லை"
     },
     "empty": {
       "noFields": "புலங்கள் எதுவும் இல்லை"

@@ -51,6 +51,8 @@ export const questionGradeResultSchema = z.object({
   overriddenBy: z.string().optional(),
   graderComment: z.string().optional(),
   feedbackShown: z.string().optional(),
+  submittedDisplay: z.string().optional(),
+  acceptedDisplay: z.array(z.string()).optional(),
 });
 
 // `formId` is deliberately NOT accepted here — it is denormalized on
@@ -222,14 +224,14 @@ export const toRespondentView = (
     ? readDetail(grade).map((q) => ({
         fieldId: q.fieldId,
         label: q.fieldLabel,
-        yourAnswer: q.submittedValue,
+        yourAnswer: q.submittedDisplay ?? q.submittedValue,
         ...(visibility.perQuestionCorrectness && q.correct !== null
           ? { correct: q.correct }
           : {}),
         ...(visibility.pointValues
           ? { pointsAwarded: q.pointsAwarded, pointValue: q.pointValue }
           : {}),
-        ...(visibility.correctAnswers ? { correctAnswer: q.acceptedAnswers } : {}),
+        ...(visibility.correctAnswers ? { correctAnswer: q.acceptedDisplay ?? q.acceptedAnswers } : {}),
         ...(visibility.feedback && q.feedbackShown ? { feedback: q.feedbackShown } : {}),
       }))
     : undefined;

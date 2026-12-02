@@ -14,7 +14,10 @@
     "fileUpload": "File Upload",
     "columns": "Columns",
     "rating": "Rating",
-    "hidden": "Hidden Field"
+    "hidden": "Hidden Field",
+    "url": "Website URL",
+    "time": "Time",
+    "yesNo": "Yes / No"
   },
   "header": {
     "settings": "Settings",

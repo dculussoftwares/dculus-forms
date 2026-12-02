@@ -27,6 +27,7 @@ import {
 } from '@dculus/types';
 import { AlertTriangle, Check, ChevronDown, Copy, EyeOff, Link2 } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
+import { localizedYesNoLabels, type YesNoLabelDefaults } from '../../lib/yesNoLabels';
 
 interface PrefillLinkBuilderProps {
   /** Public respondent URL the query string is added to. */
@@ -36,7 +37,7 @@ interface PrefillLinkBuilderProps {
 }
 
 /** Placeholder hints per field type; the reader in @dculus/types accepts exactly these shapes. */
-const inputTypeFor = (type: FieldType): 'text' | 'number' | 'date' | 'email' => {
+const inputTypeFor = (type: FieldType): 'text' | 'number' | 'date' | 'email' | 'time' => {
   switch (type) {
     case FieldType.NUMBER_FIELD:
       return 'number';
@@ -44,9 +45,17 @@ const inputTypeFor = (type: FieldType): 'text' | 'number' | 'date' | 'email' => 
       return 'date';
     case FieldType.EMAIL_FIELD:
       return 'email';
+    case FieldType.TIME_FIELD:
+      return 'time';
     default:
       return 'text';
   }
+};
+
+const choiceLabel = (field: FormField, item: string, defaults: YesNoLabelDefaults): string => {
+  if (field.type !== FieldType.YES_NO_FIELD) return item;
+  const labels = localizedYesNoLabels(field as { yesLabel?: string; noLabel?: string }, defaults);
+  return item === 'yes' ? labels.yes : labels.no;
 };
 
 const optionsOf = (field: FormField): string[] => {
@@ -60,6 +69,8 @@ const optionsOf = (field: FormField): string[] => {
  */
 const NO_VALUE = 'none';
 const choiceItems = (field: FormField): string[] => {
+  // The link carries the stored keys; the picker shows the field's own button labels
+  if (field.type === FieldType.YES_NO_FIELD) return ['yes', 'no'];
   if (field.type === FieldType.RATING_FIELD) {
     const { minValue, maxValue } = normalizeRatingConfig(field);
     return Array.from({ length: maxValue - minValue + 1 }, (_, i) => String(minValue + i));
@@ -140,7 +151,8 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
     if (
       field.type === FieldType.SELECT_FIELD ||
       field.type === FieldType.RADIO_FIELD ||
-      field.type === FieldType.RATING_FIELD
+      field.type === FieldType.RATING_FIELD ||
+      field.type === FieldType.YES_NO_FIELD
     ) {
       const items = choiceItems(field);
       const selected = items.indexOf(value);
@@ -156,7 +168,7 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
             <SelectItem value={NO_VALUE}>—</SelectItem>
             {items.map((option, index) => (
               <SelectItem key={`${index}-${option}`} value={`opt-${index}`}>
-                {option}
+                {choiceLabel(field, option, { yes: t('yesNo.yes'), no: t('yesNo.no') })}
               </SelectItem>
             ))}
           </SelectContent>

@@ -8,7 +8,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@dculus/ui';
-import { FillableFormField, FormResponse, FieldType, resolveLabelForDisplay } from '@dculus/types';
+import { FillableFormField, FormResponse, FieldType, resolveLabelForDisplay, formatStoredTime, YesNoField, TimeField } from '@dculus/types';
+import { formatLocalizedYesNo, type YesNoLabelDefaults } from '../../lib/yesNoLabels';
 import type { FormSchema } from '@dculus/types';
 import { formatFieldValue } from '@dculus/utils';
 import { Award, Edit2, FileDown, Loader2, Trash2 } from 'lucide-react';
@@ -47,7 +48,8 @@ const FieldValueDisplay: React.FC<{
   field: FillableFormField;
   value: unknown;
   noResponseLabel: string;
-}> = ({ field, value, noResponseLabel }) => {
+  yesNoDefaults: YesNoLabelDefaults;
+}> = ({ field, value, noResponseLabel, yesNoDefaults }) => {
   if (value === undefined || value === null || value === '') {
     return <span className="text-xs italic text-muted-foreground">{noResponseLabel}</span>;
   }
@@ -63,7 +65,24 @@ const FieldValueDisplay: React.FC<{
     );
   }
 
-  const formatted = formatFieldValue(value, field.type);
+  // A stored URL is only a link when it is a plain http(s) address; anything else stays text
+  if (field.type === FieldType.URL_FIELD && typeof value === 'string' && /^https?:\/\//i.test(value)) {
+    return (
+      <a
+        href={value}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-sm text-primary underline break-all"
+      >
+        {value}
+      </a>
+    );
+  }
+
+  let formatted = formatFieldValue(value, field.type);
+  // These two read the field's own settings (custom Yes/No labels, 12/24-hour display)
+  if (field.type === FieldType.YES_NO_FIELD) formatted = formatLocalizedYesNo(value, field as YesNoField, yesNoDefaults);
+  if (field.type === FieldType.TIME_FIELD) formatted = formatStoredTime(value, (field as TimeField).timeFormat);
   return <span className="text-sm">{formatted || <span className="italic text-muted-foreground">{noResponseLabel}</span>}</span>;
 };
 
@@ -205,6 +224,7 @@ export const ResponseDetailPanel: React.FC<ResponseDetailPanelProps> = ({
                       field={field}
                       value={(response.data as Record<string, unknown>)?.[field.id]}
                       noResponseLabel={t('table.fieldResponses.noResponse')}
+                      yesNoDefaults={{ yes: t('table.fieldResponses.yes'), no: t('table.fieldResponses.no') }}
                     />
                   </div>
                 </div>

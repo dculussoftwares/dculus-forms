@@ -1,3 +1,5 @@
+import { isStoredTimeValue, normalizeTimeValue } from '@dculus/types';
+
 export interface ResponseFilter {
   fieldId: string;
   operator: string;
@@ -70,11 +72,26 @@ const parseDate = (value: unknown): Date => {
   return new Date(String(value));
 };
 
+const SINGLE_VALUE_DATE_TIME_OPERATORS = new Set([
+  'DATE_EQUALS',
+  'DATE_BEFORE',
+  'DATE_AFTER',
+  'TIME_BEFORE',
+  'TIME_AFTER',
+]);
+
+export const isBlankDateTimeFilter = (filter: ResponseFilter): boolean =>
+  SINGLE_VALUE_DATE_TIME_OPERATORS.has(filter.operator) &&
+  (filter.value === undefined || filter.value === null || String(filter.value).trim() === '');
+
 export function applyResponseFilters(
   responses: any[],
   filters?: ResponseFilter[],
   filterLogic: 'AND' | 'OR' = 'AND'
 ): any[] {
+  // A single-value date/time comparison with a blank value is no filter at all — the SQL path drops
+  // it too (buildRawSQLCondition returns no condition), so both paths return the same rows.
+  filters = filters?.filter((f) => !isBlankDateTimeFilter(f));
   if (!filters || filters.length === 0) {
     return responses;
   }
@@ -350,6 +367,15 @@ export function evaluateFilterOperator(
           } catch {
             return false;
           }
+        }
+
+        // Time of day: zero-padded 24-hour "HH:mm" compares as text; mirrors the DB path, where
+        // a stored value of any other shape never matches.
+        case 'TIME_BEFORE':
+        case 'TIME_AFTER': {
+          const wanted = normalizeTimeValue(input.value ?? '');
+          if (!wanted || !isStoredTimeValue(fieldValue)) return false;
+          return operator === 'TIME_BEFORE' ? fieldValue < wanted : fieldValue > wanted;
         }
 
         case 'DATE_BETWEEN': {

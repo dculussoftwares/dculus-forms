@@ -661,6 +661,13 @@ export const getFormSchemaFromHocuspocus = async (
                       'maxValue',
                       'lowLabel',
                       'highLabel',
+                      // Time field window and display; Yes/No button labels. They drive
+                      // server-side answer validation and the viewer.
+                      'minTime',
+                      'maxTime',
+                      'timeFormat',
+                      'yesLabel',
+                      'noLabel',
                     ]) {
                       if (fieldMap.has(key)) field[key] = fieldMap.get(key);
                     }
@@ -983,6 +990,11 @@ export const initializeHocuspocusDocument = async (
                 'maxValue',
                 'lowLabel',
                 'highLabel',
+                'minTime',
+                'maxTime',
+                'timeFormat',
+                'yesLabel',
+                'noLabel',
               ]) {
                 if (field[key] !== undefined) fieldMap.set(key, field[key]);
               }

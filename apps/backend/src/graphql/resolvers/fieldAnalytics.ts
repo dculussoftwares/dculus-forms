@@ -7,6 +7,7 @@ import {
   type FieldAnalytics,
   type FileUploadFieldConfig,
   type RatingFieldConfig,
+  type YesNoFieldConfig,
   type UploadedFileSummary,
 } from '../../services/fieldAnalytics/index.js';
 import { requireAuth, type BetterAuthContext } from '../../middleware/better-auth-middleware.js';
@@ -26,6 +27,7 @@ const getFieldInfo = (
   label: string;
   fileUploadConfig?: FileUploadFieldConfig;
   ratingConfig?: RatingFieldConfig;
+  yesNoConfig?: YesNoFieldConfig;
 } | null => {
   if (!formSchema.pages) return null;
 
@@ -48,6 +50,12 @@ const getFieldInfo = (
               ratingStyle: field.ratingStyle,
               minValue: field.minValue,
               maxValue: field.maxValue,
+            },
+          }),
+          ...(field.type === FieldType.YES_NO_FIELD && {
+            yesNoConfig: {
+              yesLabel: field.yesLabel,
+              noLabel: field.noLabel,
             },
           }),
         };
@@ -90,6 +98,7 @@ const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
     case FieldType.TEXT_INPUT_FIELD:
     case FieldType.TEXT_AREA_FIELD:
     case FieldType.PHONE_NUMBER_FIELD:
+    case FieldType.URL_FIELD:
     case FieldType.HIDDEN_FIELD:
       if ('averageLength' in analytics) {
         base.textAnalytics = {
@@ -139,6 +148,8 @@ const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
 
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
+    case FieldType.TIME_FIELD:
+    case FieldType.YES_NO_FIELD:
       if ('options' in analytics) {
         base.selectionAnalytics = {
           options: analytics.options,
@@ -315,6 +326,9 @@ export const fieldAnalyticsResolvers = {
         FieldType.DATE_FIELD,
         FieldType.EMAIL_FIELD,
         FieldType.PHONE_NUMBER_FIELD,
+        FieldType.URL_FIELD,
+        FieldType.TIME_FIELD,
+        FieldType.YES_NO_FIELD,
         FieldType.HIDDEN_FIELD,
         FieldType.FILE_UPLOAD_FIELD,
       ];
@@ -327,7 +341,9 @@ export const fieldAnalyticsResolvers = {
       }
 
       try {
-        const analytics = fieldInfo.ratingConfig
+        const analytics = fieldInfo.yesNoConfig
+          ? await getFieldAnalytics(formId, fieldId, fieldInfo.type, fieldInfo.label, undefined, undefined, fieldInfo.yesNoConfig)
+          : fieldInfo.ratingConfig
           ? await getFieldAnalytics(formId, fieldId, fieldInfo.type, fieldInfo.label, undefined, fieldInfo.ratingConfig)
           : fieldInfo.fileUploadConfig
             ? await getFieldAnalytics(formId, fieldId, fieldInfo.type, fieldInfo.label, fieldInfo.fileUploadConfig)

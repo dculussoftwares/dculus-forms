@@ -21,6 +21,9 @@ const TOKEN_TO_FIELD_TYPE: Record<string, FieldType> = {
   phone: FieldType.PHONE_NUMBER_FIELD,
   rating: FieldType.RATING_FIELD,
   hidden: FieldType.HIDDEN_FIELD,
+  url: FieldType.URL_FIELD,
+  time: FieldType.TIME_FIELD,
+  yesNo: FieldType.YES_NO_FIELD,
 };
 
 /**

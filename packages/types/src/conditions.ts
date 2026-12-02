@@ -363,6 +363,7 @@ const evaluateTerm = (
     case FieldType.TEXT_INPUT_FIELD:
     case FieldType.TEXT_AREA_FIELD:
     case FieldType.EMAIL_FIELD:
+    case FieldType.URL_FIELD:
     case FieldType.HIDDEN_FIELD:
       return evaluateTextTerm(term.operator, term.value, raw);
     case FieldType.PHONE_NUMBER_FIELD:
@@ -372,8 +373,12 @@ const evaluateTerm = (
       return evaluateNumberTerm(term.operator, term.value, raw);
     case FieldType.DATE_FIELD:
       return evaluateDateTerm(term.operator, term.value, raw);
+    case FieldType.TIME_FIELD:
+      // Zero-padded "HH:mm" sorts like the clock, so the same string compare as dates is right
+      return evaluateDateTerm(term.operator, term.value, raw);
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
+    case FieldType.YES_NO_FIELD:
       return evaluateChoiceTerm(term.operator, term.value, raw);
     case FieldType.CHECKBOX_FIELD:
       return evaluateCheckboxTerm(term.operator, term.value, raw);

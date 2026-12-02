@@ -209,7 +209,13 @@
       "brokenRefs": "This rule points to deleted fields or pages.",
       "removeBrokenRefs": "Remove broken references",
       "lostAccess": "You no longer have edit access, so these changes can't be saved."
-    }
+    },
+    "timeHour": "Hour",
+    "timeMinute": "Minute",
+    "timePeriod": "AM or PM",
+    "timeAm": "AM",
+    "timePm": "PM",
+    "timeGroup": "Time"
   },
   "actions": {
     "showField": "Show field(s)",
@@ -266,6 +272,13 @@
     "file_upload_field": "File Upload",
     "rating_field": "Rating",
     "grid_field": "Column group",
-    "hidden_field": "Hidden Field"
+    "hidden_field": "Hidden Field",
+    "url_field": "Website URL",
+    "time_field": "Time",
+    "yes_no_field": "Yes / No"
+  },
+  "yesNo": {
+    "yes": "Yes",
+    "no": "No"
   }
 }

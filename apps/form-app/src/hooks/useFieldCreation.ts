@@ -60,6 +60,27 @@ export const useFieldCreation = () => {
       };
     }
 
+    // Time and Yes/No are widgets, not text boxes: no placeholder. A new time field starts on the 12-hour display.
+    if (fieldType.type === FieldType.TIME_FIELD) {
+      return {
+        label: fieldType.label,
+        required: false,
+        hint: '',
+        prefix: '',
+        defaultValue: '',
+        timeFormat: '12h' as const,
+      };
+    }
+    if (fieldType.type === FieldType.YES_NO_FIELD) {
+      return {
+        label: fieldType.label,
+        required: false,
+        hint: '',
+        prefix: '',
+        defaultValue: '',
+      };
+    }
+
     // Hidden field: nothing to type, so no placeholder. Without a param name it is filled by its id.
     if (fieldType.type === FieldType.HIDDEN_FIELD) {
       return {

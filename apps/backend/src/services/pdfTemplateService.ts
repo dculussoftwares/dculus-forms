@@ -20,7 +20,20 @@ import {
   barcodes,
 } from '@pdfme/schemas';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
-import { FieldType, isLayoutField, normalizeRatingConfig, resolveLabelForDisplay } from '@dculus/types';
+import {
+  FieldType,
+  formatYesNoValue,
+  isLayoutField,
+  isStoredTimeValue,
+  isStoredUrlValue,
+  isTimeInRange,
+  isYesNoValue,
+  normalizeRatingConfig,
+  normalizeTimeConfig,
+  normalizeTimeValue,
+  normalizeUrlValue,
+  resolveLabelForDisplay,
+} from '@dculus/types';
 import { substitutePlaceholdersPlainText, createFieldLabelsMap } from '@dculus/utils';
 import { downloadFileBuffer } from './fileUploadService.js';
 import { pdfTemplateRepository, createPdfTemplateRepository } from '../repositories/index.js';
@@ -258,7 +271,11 @@ export function validatePdfTemplate(template: any, hasUploadedPdf: boolean): voi
  * Mirrors the formatting rules of unifiedExportService (dates, file
  * uploads, phone numbers, arrays).
  */
-export function formatResponseValueForPdf(value: any, fieldType?: FieldType): string {
+export function formatResponseValueForPdf(
+  value: any,
+  fieldType?: FieldType,
+  field?: { yesLabel?: string; noLabel?: string }
+): string {
   if (value === null || value === undefined || value === '') return '';
 
   if (fieldType === FieldType.FILE_UPLOAD_FIELD && Array.isArray(value)) {
@@ -296,6 +313,9 @@ export function formatResponseValueForPdf(value: any, fieldType?: FieldType): st
       const parsed = parsePhoneNumberFromString(stringValue);
       return parsed ? parsed.formatInternational() : stringValue;
     }
+    case FieldType.YES_NO_FIELD:
+      // The label the respondent saw; an unknown stored value is shown as is
+      return formatYesNoValue(value, field) || stringValue;
     default:
       return stringValue;
   }
@@ -310,15 +330,19 @@ export function buildSubstitutionValues(
   responseData: Record<string, any>
 ): Record<string, string> {
   const fieldTypes: Record<string, FieldType> = {};
+  const fieldsById: Record<string, { yesLabel?: string; noLabel?: string }> = {};
   for (const page of deserializedSchema?.pages ?? []) {
     for (const field of page?.fields ?? []) {
-      if (field?.id) fieldTypes[field.id] = field.type;
+      if (field?.id) {
+        fieldTypes[field.id] = field.type;
+        fieldsById[field.id] = field;
+      }
     }
   }
 
   const values: Record<string, string> = {};
   for (const [fieldId, raw] of Object.entries(responseData ?? {})) {
-    values[fieldId] = formatResponseValueForPdf(raw, fieldTypes[fieldId]);
+    values[fieldId] = formatResponseValueForPdf(raw, fieldTypes[fieldId], fieldsById[fieldId]);
   }
   return values;
 }
@@ -356,6 +380,18 @@ export function buildSampleResponseData(deserializedSchema: any): Record<string,
           // The field's own fallback reads more like real data than a generic sample
           data[field.id] =
             typeof field.defaultValue === 'string' && field.defaultValue ? field.defaultValue : 'Sample answer';
+          break;
+        case FieldType.URL_FIELD:
+          data[field.id] = 'https://example.com';
+          break;
+        case FieldType.TIME_FIELD: {
+          // Inside the field's own window, so the sample is a valid answer for it
+          const { minTime, maxTime } = normalizeTimeConfig(field);
+          data[field.id] = minTime ?? maxTime ?? '09:30';
+          break;
+        }
+        case FieldType.YES_NO_FIELD:
+          data[field.id] = 'yes';
           break;
         case FieldType.RATING_FIELD:
           // Within the field's own range; a 3-star field can't sample 4
@@ -446,6 +482,22 @@ export function coerceAiSampleData(
         case FieldType.DATE_FIELD:
           if (/^\d{4}-\d{2}-\d{2}$/.test(value)) data[field.id] = value;
           break;
+        case FieldType.URL_FIELD: {
+          // Fake rows bypass answer validation, so only a stored-form address is accepted
+          const url = normalizeUrlValue(value);
+          if (url && isStoredUrlValue(url)) data[field.id] = url;
+          break;
+        }
+        case FieldType.TIME_FIELD: {
+          const time = normalizeTimeValue(value);
+          if (time && isStoredTimeValue(time) && isTimeInRange(time, normalizeTimeConfig(field))) data[field.id] = time;
+          break;
+        }
+        case FieldType.YES_NO_FIELD: {
+          const answer = value.toLowerCase();
+          if (isYesNoValue(answer)) data[field.id] = answer;
+          break;
+        }
         case FieldType.SELECT_FIELD:
         case FieldType.RADIO_FIELD:
           if (options.includes(value)) data[field.id] = value;

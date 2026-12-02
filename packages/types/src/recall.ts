@@ -119,6 +119,9 @@ const getRecallSourceTypes = (): Set<string> =>
     FieldType.DATE_FIELD,
     FieldType.PHONE_NUMBER_FIELD,
     FieldType.RATING_FIELD,
+    FieldType.URL_FIELD,
+    FieldType.TIME_FIELD,
+    FieldType.YES_NO_FIELD,
     FieldType.HIDDEN_FIELD,
   ]));
 

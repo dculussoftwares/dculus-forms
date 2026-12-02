@@ -84,14 +84,63 @@
     }
   },
   "metaBooleanLabels": {
-    "gradePassed": { "true": "தேர்ச்சி", "false": "தோல்வி" },
-    "quizPassed": { "true": "தேர்ச்சி", "false": "தோல்வி" },
-    "respondentType": { "authenticated": "உள்நுழைந்தவர்", "anonymous": "அநாமதேயர்" },
-    "duplicateEmail": { "true": "நகல்", "false": "தனித்துவமானது" },
-    "pdfGenerated": { "true": "உருவாக்கப்பட்டது", "false": "உருவாக்கப்படவில்லை" }
+    "gradePassed": {
+      "true": "தேர்ச்சி",
+      "false": "தோல்வி"
+    },
+    "quizPassed": {
+      "true": "தேர்ச்சி",
+      "false": "தோல்வி"
+    },
+    "respondentType": {
+      "authenticated": "உள்நுழைந்தவர்",
+      "anonymous": "அநாமதேயர்"
+    },
+    "duplicateEmail": {
+      "true": "நகல்",
+      "false": "தனித்துவமானது"
+    },
+    "pdfGenerated": {
+      "true": "உருவாக்கப்பட்டது",
+      "false": "உருவாக்கப்படவில்லை"
+    }
   },
   "metaSelectValuePlaceholder": "தேர்ந்தெடுக்கவும்...",
   "metaSuggestions": {
     "noMatches": "பொருந்தும் மதிப்புகள் இல்லை — நீங்கள் இன்னும் உங்கள் சொந்த மதிப்பை உள்ளிடலாம்"
+  },
+  "timeInput": {
+    "hour": "மணி",
+    "minute": "நிமிடம்",
+    "period": "AM அல்லது PM",
+    "am": "AM",
+    "pm": "PM",
+    "group": "நேரம்"
+  },
+  "chip": {
+    "equals": "\"{{value}}\" க்குச் சமம்",
+    "equalsList": "{{values}} க்குச் சமம்",
+    "notEquals": "\"{{value}}\" க்குச் சமமில்லை",
+    "contains": "\"{{value}}\" உள்ளது",
+    "notContains": "\"{{value}}\" இல்லை",
+    "startsWith": "\"{{value}}\" உடன் தொடங்குகிறது",
+    "endsWith": "\"{{value}}\" உடன் முடிகிறது",
+    "isEmpty": "காலியாக உள்ளது",
+    "isNotEmpty": "காலியாக இல்லை",
+    "greaterThan": "> {{value}}",
+    "lessThan": "< {{value}}",
+    "between": "{{min}} முதல் {{max}} வரை",
+    "dateEquals": "தேதி {{value}}",
+    "before": "{{value}} க்கு முன்",
+    "after": "{{value}} க்குப் பின்",
+    "isIn": "{{values}}",
+    "isNotIn": "{{values}} இல்லை",
+    "hasAll": "அனைத்தும்: {{values}}",
+    "more": "{{values}} +{{count}} மேலும்",
+    "filtered": "வடிகட்டப்பட்டது"
+  },
+  "yesNo": {
+    "yes": "ஆம்",
+    "no": "இல்லை"
   }
 }

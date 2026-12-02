@@ -49,6 +49,9 @@ export const FIELD_TYPE_ICON_MAP: Record<FieldType, string> = {
   [FieldType.PHONE_NUMBER_FIELD]: 'Phone',
   [FieldType.RATING_FIELD]: 'Star',
   [FieldType.HIDDEN_FIELD]: 'EyeOff',
+  [FieldType.URL_FIELD]: 'Link',
+  [FieldType.TIME_FIELD]: 'Clock',
+  [FieldType.YES_NO_FIELD]: 'ToggleLeft',
   [FieldType.RICH_TEXT_FIELD]: 'FileText',
   [FieldType.GRID_FIELD]: 'Columns',
   // Base types - fallback to generic icon
@@ -92,6 +95,9 @@ export const FIELD_TYPE_TRANSLATION_KEYS: Record<FieldType, string> = {
   [FieldType.PHONE_NUMBER_FIELD]: 'fieldTypes.phone_number_field',
   [FieldType.RATING_FIELD]: 'fieldTypes.rating_field',
   [FieldType.HIDDEN_FIELD]: 'fieldTypes.hidden_field',
+  [FieldType.URL_FIELD]: 'fieldTypes.url_field',
+  [FieldType.TIME_FIELD]: 'fieldTypes.time_field',
+  [FieldType.YES_NO_FIELD]: 'fieldTypes.yes_no_field',
   [FieldType.RICH_TEXT_FIELD]: 'fieldTypes.rich_text_field',
   [FieldType.GRID_FIELD]: 'fieldTypes.grid_field',
   // Base types
@@ -143,6 +149,9 @@ export const isFillableFieldType = (fieldType: string): boolean => {
     FieldType.FILE_UPLOAD_FIELD,
     FieldType.PHONE_NUMBER_FIELD,
     FieldType.RATING_FIELD,
+    FieldType.URL_FIELD,
+    FieldType.TIME_FIELD,
+    FieldType.YES_NO_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
   return fillableTypes.includes(fieldType as FieldType);
@@ -160,6 +169,7 @@ export const isTextFieldType = (fieldType: string): boolean => {
     FieldType.TEXT_AREA_FIELD,
     FieldType.EMAIL_FIELD,
     FieldType.PHONE_NUMBER_FIELD,
+    FieldType.URL_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
   return textTypes.includes(fieldType as FieldType);
@@ -207,6 +217,9 @@ export const getAllFillableFieldTypes = (): FieldType[] => {
     FieldType.FILE_UPLOAD_FIELD,
     FieldType.PHONE_NUMBER_FIELD,
     FieldType.RATING_FIELD,
+    FieldType.URL_FIELD,
+    FieldType.TIME_FIELD,
+    FieldType.YES_NO_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
 };
@@ -228,6 +241,9 @@ export const getAnalyticsEnabledFieldTypes = (): FieldType[] => {
     FieldType.FILE_UPLOAD_FIELD,
     FieldType.PHONE_NUMBER_FIELD,
     FieldType.RATING_FIELD,
+    FieldType.URL_FIELD,
+    FieldType.TIME_FIELD,
+    FieldType.YES_NO_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
 };

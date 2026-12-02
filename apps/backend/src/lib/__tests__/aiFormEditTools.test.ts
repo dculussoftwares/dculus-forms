@@ -584,6 +584,50 @@ describe('upsertConditionRule (proposal only)', () => {
     });
   });
 
+  describe('time and yes/no triggers', () => {
+    const timeYesNoSchema = {
+      pages: [{
+        id: 'page-1', title: 'Details', fields: [
+          { id: 'start', type: FieldType.TIME_FIELD, label: 'Start time' },
+          { id: 'consent', type: FieldType.YES_NO_FIELD, label: 'Consent', yesLabel: 'ஆம்', noLabel: 'இல்லை' },
+          { id: 'gst', type: 'TEXT_INPUT_FIELD', label: 'GST field' },
+        ],
+      }],
+    };
+    const propose = (term: Record<string, unknown>) =>
+      makeFullTools(timeYesNoSchema).upsertConditionRule.execute!({
+        combinator: 'all',
+        terms: [term],
+        actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'hidden' }],
+        rationale: 'Test',
+      }, { messages: [], toolCallId: 'test' });
+
+    it.each(['equals', 'notEquals', 'before', 'after'])('rejects a time "%s" term with no value', async (operator) => {
+      const result = await propose({ field: 'Start time', operator });
+      expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining('14:30') }));
+    });
+
+    it('still accepts a time isFilled term without a value', async () => {
+      const result = await propose({ field: 'Start time', operator: 'isFilled' });
+      expect(result).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { terms: [{ fieldId: 'start', operator: 'isFilled' }] } });
+    });
+
+    it.each([
+      ['ஆம்', 'yes'],
+      ['இல்லை', 'no'],
+      ['yes', 'yes'],
+      ['No', 'no'],
+    ])('maps the Tamil-labelled answer "%s" to the stored "%s"', async (value, stored) => {
+      const result = await propose({ field: 'Consent', operator: 'equals', value });
+      expect(result).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { terms: [{ fieldId: 'consent', value: stored }] } });
+    });
+
+    it('rejects a yes/no value that is neither answer', async () => {
+      const result = await propose({ field: 'Consent', operator: 'equals', value: 'சரி' });
+      expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining('must be yes or no') }));
+    });
+  });
+
   describe('with a grid layout field on the page', () => {
     const gridSchema = {
       pages: [{

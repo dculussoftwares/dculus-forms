@@ -71,6 +71,9 @@ async function getFormSchemaFromYjs(formId: string): Promise<{ pages: any[] } | 
             placeholder: fieldMap.get('placeholder') ?? null,
             hint: fieldMap.get('hint') ?? null,
             options,
+            // Yes/No button labels let a condition name "Agree" instead of "yes"
+            ...(fieldMap.get('yesLabel') !== undefined && { yesLabel: fieldMap.get('yesLabel') }),
+            ...(fieldMap.get('noLabel') !== undefined && { noLabel: fieldMap.get('noLabel') }),
           };
         }) : [];
         return { id: pageMap.get('id'), title: pageMap.get('title'), fields };
@@ -130,6 +133,9 @@ const TYPE_MAP: Record<string, string> = {
   phone_number_field: 'phone', PHONE_NUMBER_FIELD: 'phone',
   rating_field: 'rating',    RATING_FIELD: 'rating',
   hidden_field: 'hidden',    HIDDEN_FIELD: 'hidden',
+  url_field: 'url',          URL_FIELD: 'url',
+  time_field: 'time',        TIME_FIELD: 'time',
+  yes_no_field: 'yesNo',     YES_NO_FIELD: 'yesNo',
 };
 
 export function countFields(schema: { pages: any[] }): number {

@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { z } from 'zod';
-import { FormResponse, FormSchema, FieldType, QuestionGradeResult, resolveLabelForDisplay } from '@dculus/types';
+import { FormResponse, FormSchema, FieldType, QuestionGradeResult, formatYesNoValue, resolveLabelForDisplay } from '@dculus/types';
 import { hasResponseValue } from '@dculus/utils';
 import {
   getPluginTypesWithData,
@@ -82,6 +82,19 @@ export interface ExportResult {
 export const MAX_ORPHAN_EXPORT_COLUMNS = 100;
 export const MAX_SCHEMALESS_EXPORT_COLUMNS = 500;
 
+// A Yes/No answer is stored as 'yes' | 'no'; the export shows the field's own button labels
+const buildYesNoLabelMap = (formSchema: FormSchema): Map<string, { yesLabel?: string; noLabel?: string }> => {
+  const labels = new Map<string, { yesLabel?: string; noLabel?: string }>();
+  for (const page of formSchema.pages) {
+    for (const field of page.fields) {
+      if (field.type === FieldType.YES_NO_FIELD && !labels.has(field.id)) {
+        labels.set(field.id, field as { yesLabel?: string; noLabel?: string });
+      }
+    }
+  }
+  return labels;
+};
+
 const buildFieldTypeMap = (formSchema: FormSchema): Map<string, FieldType> => {
   const types = new Map<string, FieldType>();
   for (const page of formSchema.pages) {
@@ -96,7 +109,8 @@ const buildFieldTypeMap = (formSchema: FormSchema): Map<string, FieldType> => {
 const formatFieldValue = (
   value: any,
   fieldType?: FieldType,
-  format: ExportFormat = 'excel'
+  format: ExportFormat = 'excel',
+  yesNoLabels?: { yesLabel?: string; noLabel?: string }
 ): string => {
   if (value === null || value === undefined) return '';
 
@@ -149,6 +163,10 @@ const formatFieldValue = (
         }
         break;
       }
+      case FieldType.YES_NO_FIELD:
+        // The label the respondent saw; an unknown stored value is exported as is
+        stringValue = formatYesNoValue(value, yesNoLabels) || stringValue;
+        break;
       default:
         // Use the string value as is
         break;
@@ -572,6 +590,7 @@ const generateCsvContent = (data: UnifiedExportData): string => {
     responses
   );
   const fieldTypes = buildFieldTypeMap(formSchema);
+  const yesNoLabels = buildYesNoLabelMap(formSchema);
 
   const quizPlan = buildQuizExportPlan(formSchema, responses, data);
 
@@ -669,7 +688,7 @@ const generateCsvContent = (data: UnifiedExportData): string => {
 
       const fieldType = fieldTypes.get(fieldId);
 
-      row.push(formatFieldValue(value, fieldType, 'csv'));
+      row.push(formatFieldValue(value, fieldType, 'csv', yesNoLabels.get(fieldId)));
     });
 
     rows.push(row.join(','));
@@ -703,6 +722,7 @@ const generateExcelContent = async (
     responses
   );
   const fieldTypes = buildFieldTypeMap(formSchema);
+  const yesNoLabels = buildYesNoLabelMap(formSchema);
 
   const quizPlan = buildQuizExportPlan(formSchema, responses, data);
 
@@ -802,7 +822,7 @@ const generateExcelContent = async (
 
       const fieldType = fieldTypes.get(fieldId);
 
-      rowData.push(formatFieldValue(value, fieldType, 'excel') || '');
+      rowData.push(formatFieldValue(value, fieldType, 'excel', yesNoLabels.get(fieldId)) || '');
     });
 
     worksheet.addRow(rowData);

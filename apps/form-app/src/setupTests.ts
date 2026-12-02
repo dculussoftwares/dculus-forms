@@ -99,6 +99,9 @@ jest.mock('@dculus/types', () => {
     PHONE_NUMBER_FIELD: 'phone_number_field',
     RATING_FIELD: 'rating_field',
     HIDDEN_FIELD: 'hidden_field',
+    URL_FIELD: 'url_field',
+    TIME_FIELD: 'time_field',
+    YES_NO_FIELD: 'yes_no_field',
     RICH_TEXT_FIELD: 'rich_text_field',
     GRID_FIELD: 'grid_field',
   };
@@ -317,6 +320,114 @@ jest.mock('@dculus/types', () => {
     }
   }
 
+  class UrlField {
+    id: string;
+    label: string;
+    defaultValue: string;
+    prefix: string;
+    hint: string;
+    placeholder: string;
+    validation: FillableFormFieldValidation;
+    type: string;
+
+    constructor(
+      id: string,
+      label: string,
+      defaultValue: string,
+      prefix: string,
+      hint: string,
+      placeholder: string,
+      validation: FillableFormFieldValidation
+    ) {
+      this.id = id;
+      this.label = label;
+      this.defaultValue = actualUrl.normalizeUrlValue(defaultValue ?? '') ?? '';
+      this.prefix = prefix;
+      this.hint = hint;
+      this.placeholder = placeholder;
+      this.validation = validation;
+      this.type = FieldType.URL_FIELD;
+    }
+  }
+
+  class TimeField {
+    id: string;
+    label: string;
+    defaultValue: string;
+    prefix: string;
+    hint: string;
+    placeholder: string;
+    validation: FillableFormFieldValidation;
+    minTime?: string;
+    maxTime?: string;
+    timeFormat: string;
+    type: string;
+
+    constructor(
+      id: string,
+      label: string,
+      defaultValue: string,
+      prefix: string,
+      hint: string,
+      placeholder: string,
+      validation: FillableFormFieldValidation,
+      minTime?: string,
+      maxTime?: string,
+      timeFormat?: string
+    ) {
+      this.id = id;
+      this.label = label;
+      this.defaultValue = actualTime.normalizeTimeValue(defaultValue ?? '') ?? '';
+      this.prefix = prefix;
+      this.hint = hint;
+      this.placeholder = placeholder;
+      this.validation = validation;
+      const config = actualTime.normalizeTimeConfig({ minTime, maxTime, timeFormat });
+      this.timeFormat = config.timeFormat;
+      if (config.minTime) this.minTime = config.minTime;
+      if (config.maxTime) this.maxTime = config.maxTime;
+      this.type = FieldType.TIME_FIELD;
+    }
+  }
+
+  class YesNoField {
+    id: string;
+    label: string;
+    defaultValue: string;
+    prefix: string;
+    hint: string;
+    placeholder: string;
+    validation: FillableFormFieldValidation;
+    yesLabel?: string;
+    noLabel?: string;
+    type: string;
+
+    constructor(
+      id: string,
+      label: string,
+      defaultValue: string,
+      prefix: string,
+      hint: string,
+      placeholder: string,
+      validation: FillableFormFieldValidation,
+      yesLabel?: string,
+      noLabel?: string
+    ) {
+      this.id = id;
+      this.label = label;
+      this.defaultValue = actualYesNo.isYesNoValue(defaultValue) ? defaultValue : '';
+      this.prefix = prefix;
+      this.hint = hint;
+      this.placeholder = placeholder;
+      this.validation = validation;
+      const yes = actualYesNo.normalizeYesNoLabel(yesLabel);
+      const no = actualYesNo.normalizeYesNoLabel(noLabel);
+      if (yes) this.yesLabel = yes;
+      if (no) this.noLabel = no;
+      this.type = FieldType.YES_NO_FIELD;
+    }
+  }
+
   // Mock validation schema
   const textInputFieldValidationSchema = {
     safeParse: jest.fn((data: any) => {
@@ -412,6 +523,10 @@ jest.mock('@dculus/types', () => {
   const actualGrid = jest.requireActual('../../../packages/types/src/grid');
   const actualRating = jest.requireActual('../../../packages/types/src/ratingConstants');
   const actualHidden = jest.requireActual('../../../packages/types/src/hiddenFieldConstants');
+  // Real URL / time / yes-no rules (leaf modules, no import cycle): the mock classes below use them
+  const actualUrl = jest.requireActual('../../../packages/types/src/urlConstants');
+  const actualTime = jest.requireActual('../../../packages/types/src/timeConstants');
+  const actualYesNo = jest.requireActual('../../../packages/types/src/yesNoConstants');
   // Real answer-recall helpers (token parsing, readable labels): pure string functions
   const actualRecall = jest.requireActual('../../../packages/types/src/recall');
 
@@ -432,6 +547,9 @@ jest.mock('@dculus/types', () => {
     ...actualGrid,
     ...actualRating,
     ...actualHidden,
+    ...actualUrl,
+    ...actualTime,
+    ...actualYesNo,
     ...actualRecall,
     FieldType,
     GridField,
@@ -442,6 +560,9 @@ jest.mock('@dculus/types', () => {
     FileUploadField,
     PhoneNumberField,
     RatingField,
+    UrlField,
+    TimeField,
+    YesNoField,
     HiddenField,
     textInputFieldValidationSchema,
     getFieldValidationSchema: jest.fn(() => ({

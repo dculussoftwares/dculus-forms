@@ -6,6 +6,9 @@ export { DateFieldSettings } from './DateFieldSettings';
 export { RichTextFieldSettings } from './RichTextFieldSettings';
 export { PhoneNumberFieldSettings } from './PhoneNumberFieldSettings';
 export { RatingFieldSettings } from './RatingFieldSettings';
+export { UrlFieldSettings } from './UrlFieldSettings';
+export { TimeFieldSettings } from './TimeFieldSettings';
+export { YesNoFieldSettings } from './YesNoFieldSettings';
 export { HiddenFieldSettings } from './HiddenFieldSettings';
 export { GridSettings } from './GridSettings';
 

@@ -156,6 +156,9 @@ describe('extractFieldData', () => {
       { type: FieldType.FILE_UPLOAD_FIELD },
       { type: FieldType.PHONE_NUMBER_FIELD },
       { type: FieldType.HIDDEN_FIELD, paramName: 'utm_source' },
+      { type: FieldType.URL_FIELD },
+      { type: FieldType.TIME_FIELD, minTime: '09:00', maxTime: '17:00' },
+      { type: FieldType.YES_NO_FIELD, yesLabel: 'Agreed' },
       { type: FieldType.RICH_TEXT_FIELD, content: '<p>x</p>' },
     ];
     for (const overrides of types) {

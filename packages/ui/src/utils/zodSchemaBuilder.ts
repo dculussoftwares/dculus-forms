@@ -9,6 +9,11 @@ import {
   NumberField,
   RatingField,
   normalizeRatingConfig,
+  normalizeUrlValue,
+  normalizeTimeConfig,
+  isTimeInRange,
+  isStoredTimeValue,
+  TimeField,
   DateField,
   CheckboxField,
   FileUploadField,
@@ -200,6 +205,52 @@ export const createFieldSchema = (field: FormField): z.ZodTypeAny => {
       return ratingSchema.refine((val) => val !== undefined, {
         message: `${label} is required`,
       });
+    }
+
+    case FieldType.URL_FIELD: {
+      // Same rules as backend lib/responseAnswerValidation.ts (checkUrl): a complete http(s)
+      // address. A value missing only its scheme passes here because the widget (and the
+      // final submit step) completes it to https:// before it is stored.
+      const label = fillableField.label;
+      const urlSchema = z.string().refine((val) => val === '' || normalizeUrlValue(val) !== null, {
+        message: `${label} must be a valid web address (e.g. https://example.com)`,
+      });
+      if (!isRequired) return urlSchema.optional();
+      return urlSchema.refine((val) => val.trim() !== '', { message: `${label} is required` });
+    }
+
+    case FieldType.TIME_FIELD: {
+      // Stored answer is "HH:mm" on a 24-hour clock, within the optional min/max window
+      // (a min after the max wraps midnight). Same rules as the backend (checkTime).
+      const { minTime, maxTime } = normalizeTimeConfig(field as TimeField);
+      const label = fillableField.label;
+      const rangeText =
+        minTime && maxTime
+          ? `between ${minTime} and ${maxTime}`
+          : minTime
+            ? `at or after ${minTime}`
+            : `at or before ${maxTime}`;
+      const timeSchema = z
+        .string()
+        .refine((val) => val === '' || isStoredTimeValue(val), {
+          message: `${label} must be a valid time`,
+        })
+        .refine(
+          (val) => val === '' || !isStoredTimeValue(val) || isTimeInRange(val, { minTime, maxTime }),
+          { message: `${label} must be ${rangeText}` }
+        );
+      if (!isRequired) return timeSchema.optional();
+      return timeSchema.refine((val) => val !== '', { message: `${label} is required` });
+    }
+
+    case FieldType.YES_NO_FIELD: {
+      // Stored answer is exactly 'yes' or 'no' (never a boolean or the button label)
+      const label = fillableField.label;
+      const yesNoSchema = z.union([z.literal(''), z.literal('yes'), z.literal('no')], {
+        message: `${label} must be yes or no`,
+      });
+      if (!isRequired) return yesNoSchema.optional();
+      return yesNoSchema.refine((val) => val !== '', { message: `${label} is required` });
     }
 
     case FieldType.NUMBER_FIELD: {
@@ -478,6 +529,9 @@ export const createPageDefaultValues = (
       case FieldType.RADIO_FIELD:
       case FieldType.PHONE_NUMBER_FIELD:
       case FieldType.HIDDEN_FIELD:
+      case FieldType.URL_FIELD:
+      case FieldType.TIME_FIELD:
+      case FieldType.YES_NO_FIELD:
         defaultValues[field.id] = fillableField?.defaultValue || '';
         break;
       case FieldType.NUMBER_FIELD:

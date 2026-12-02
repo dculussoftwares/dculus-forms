@@ -34,6 +34,9 @@ import {
   Phone,
   Star,
   EyeOff,
+  Link,
+  Clock,
+  ToggleLeft,
 } from 'lucide-react';
 
 describe('analyticsRegistry', () => {
@@ -109,6 +112,24 @@ describe('analyticsRegistry', () => {
       component: TextFieldAnalytics,
       dataKey: 'textAnalytics',
       icon: EyeOff,
+    },
+    {
+      fieldType: FieldType.URL_FIELD,
+      component: TextFieldAnalytics,
+      dataKey: 'textAnalytics',
+      icon: Link,
+    },
+    {
+      fieldType: FieldType.TIME_FIELD,
+      component: SelectionFieldAnalytics,
+      dataKey: 'selectionAnalytics',
+      icon: Clock,
+    },
+    {
+      fieldType: FieldType.YES_NO_FIELD,
+      component: SelectionFieldAnalytics,
+      dataKey: 'selectionAnalytics',
+      icon: ToggleLeft,
     },
   ] as const;
 

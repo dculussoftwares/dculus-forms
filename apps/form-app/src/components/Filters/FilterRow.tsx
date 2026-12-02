@@ -7,6 +7,7 @@ import {
   DatePicker,
   Input,
   Label,
+  TimeInput,
   Select,
   SelectContent,
   SelectItem,
@@ -19,10 +20,13 @@ import {
   SelectField,
   RadioField,
   CheckboxField,
+  TimeField,
+  YesNoField,
 } from '@dculus/types';
 import type { RecallLabelSource } from '@dculus/types';
 import { FilterState } from './FilterPanel';
 import { useTranslation } from '../../hooks/useTranslation';
+import { localizedYesNoLabels } from '../../lib/yesNoLabels';
 import { MetaFilterField, MetaFieldKind } from './metaFilterFields';
 import { FilterFieldSelect, FilterableField, isMetaFilterField } from './FilterFieldSelect';
 import { AsyncValueCombobox } from './AsyncValueCombobox';
@@ -60,6 +64,7 @@ const getFormFieldOperatorOptions = (
     case FieldType.TEXT_AREA_FIELD:
     case FieldType.EMAIL_FIELD:
     case FieldType.PHONE_NUMBER_FIELD:
+    case FieldType.URL_FIELD:
     case FieldType.HIDDEN_FIELD:
       return [
         { value: 'CONTAINS', label: t('operators.contains') },
@@ -95,6 +100,24 @@ const getFormFieldOperatorOptions = (
         { value: 'DATE_BETWEEN', label: t('operators.between') },
         { value: 'DATE_TODAY', label: t('operators.today') },
         { value: 'DATE_LAST_N_DAYS', label: t('operators.lastNDays') },
+        ...baseOptions,
+      ];
+
+    // "HH:mm" compares like the clock, in the backend's SQL and in-memory filters alike
+    case FieldType.TIME_FIELD:
+      return [
+        { value: 'EQUALS', label: t('operators.equals') },
+        { value: 'NOT_EQUALS', label: t('operators.notEquals') },
+        { value: 'TIME_BEFORE', label: t('operators.before') },
+        { value: 'TIME_AFTER', label: t('operators.after') },
+        ...baseOptions,
+      ];
+
+    // One of two fixed stored keys, so a single pick with equals / not equals is enough
+    case FieldType.YES_NO_FIELD:
+      return [
+        { value: 'EQUALS', label: t('operators.equals') },
+        { value: 'NOT_EQUALS', label: t('operators.notEquals') },
         ...baseOptions,
       ];
 
@@ -169,6 +192,8 @@ const OPERATOR_LABEL_KEY: Record<string, string> = {
   LESS_THAN: 'lessThan',
   LESS_THAN_OR_EQUAL: 'lessThanOrEqual',
   BETWEEN: 'between',
+  TIME_BEFORE: 'before',
+  TIME_AFTER: 'after',
 };
 
 /** Dispatches on whether `field` is a real form field or a response meta-filter — the
@@ -231,6 +256,7 @@ const renderFormFieldInput = (
     case FieldType.TEXT_AREA_FIELD:
     case FieldType.EMAIL_FIELD:
     case FieldType.PHONE_NUMBER_FIELD:
+    case FieldType.URL_FIELD:
     case FieldType.HIDDEN_FIELD:
       return (
         <Input
@@ -337,6 +363,41 @@ const renderFormFieldInput = (
           className="h-9 min-w-[200px]"
         />
       );
+
+    case FieldType.TIME_FIELD:
+      return (
+        <TimeInput
+          value={filter.value || ''}
+          timeFormat={(field as TimeField).timeFormat}
+          // A cleared time is no filter, so it must not stay active as a comparison with ''
+          onChange={(next) =>
+            onChange({ fieldId: filter.fieldId, operator: filter.operator, value: next, active: next.trim() !== '' })
+          }
+          aria-label={t('timeInput.group')}
+          labels={{
+            hour: t('timeInput.hour'),
+            minute: t('timeInput.minute'),
+            period: t('timeInput.period'),
+            am: t('timeInput.am'),
+            pm: t('timeInput.pm'),
+          }}
+        />
+      );
+
+    case FieldType.YES_NO_FIELD: {
+      const labels = localizedYesNoLabels(field as YesNoField, { yes: t('yesNo.yes'), no: t('yesNo.no') });
+      return (
+        <Select value={filter.value || ''} onValueChange={(value) => handleValueChange(value)}>
+          <SelectTrigger className="h-9 min-w-[200px]">
+            <SelectValue placeholder={t('placeholders.selectOption')} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="yes">{labels.yes}</SelectItem>
+            <SelectItem value="no">{labels.no}</SelectItem>
+          </SelectContent>
+        </Select>
+      );
+    }
 
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:

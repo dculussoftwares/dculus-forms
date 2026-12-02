@@ -10,6 +10,9 @@ import {
   Phone,
   Star,
   EyeOff,
+  Link,
+  Clock,
+  ToggleLeft,
 } from 'lucide-react';
 import { FieldType } from '@dculus/types';
 
@@ -24,6 +27,15 @@ export const getFieldIcon = (fieldType: FieldType): React.ReactNode => {
 
     case FieldType.PHONE_NUMBER_FIELD:
       return <Phone className="h-4 w-4" />;
+
+    case FieldType.URL_FIELD:
+      return <Link className="h-4 w-4" />;
+
+    case FieldType.TIME_FIELD:
+      return <Clock className="h-4 w-4" />;
+
+    case FieldType.YES_NO_FIELD:
+      return <ToggleLeft className="h-4 w-4" />;
 
     case FieldType.RATING_FIELD:
       return <Star className="h-4 w-4" />;

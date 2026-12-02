@@ -156,3 +156,68 @@ describe('validateResponseAnswers: hidden field', () => {
     expect(validateResponseAnswers(requiredByRule, { name: 'Ada', src: '' }, opts)).toEqual({ name: 'Ada', src: '' });
   });
 });
+
+describe('validateResponseAnswers: url, time and yes/no fields', () => {
+  const single = (field: Record<string, unknown>, required = false) => ({
+    ...schema,
+    pages: [{ id: 'p1', title: 'Page', order: 0, fields: [{ id: 'f', label: 'Q', validation: { required }, ...field }] }],
+  });
+  const url = single({ type: 'url_field' });
+  const time = single({ type: 'time_field', minTime: '09:00', maxTime: '17:00' });
+  const night = single({ type: 'time_field', minTime: '22:00', maxTime: '02:00' });
+  const yesNo = single({ type: 'yes_no_field', yesLabel: 'Agree', noLabel: 'Disagree' });
+
+  it('keeps answers of the new types instead of deleting them (ANSWERABLE_TYPES)', () => {
+    expect(validateResponseAnswers(url, { f: 'https://example.com' }, opts)).toEqual({ f: 'https://example.com' });
+    expect(validateResponseAnswers(time, { f: '12:30' }, opts)).toEqual({ f: '12:30' });
+    expect(validateResponseAnswers(yesNo, { f: 'yes' }, opts)).toEqual({ f: 'yes' });
+  });
+
+  it('url: accepts only an already-normalized http(s) address, with no coercion', () => {
+    expect(() => validateResponseAnswers(url, { f: 'example.com' }, opts)).toThrow(/web address/);
+    expect(() => validateResponseAnswers(url, { f: 'javascript:alert(1)' }, opts)).toThrow(/web address/);
+    expect(() => validateResponseAnswers(url, { f: 'ftp://example.com' }, opts)).toThrow(/web address/);
+    expect(() => validateResponseAnswers(url, { f: `https://example.com/${'a'.repeat(2100)}` }, opts)).toThrow(/web address/);
+    expect(() => validateResponseAnswers(url, { f: 5 }, opts)).toThrow(/web address/);
+    expect(() => validateResponseAnswers(url, { f: ['https://example.com'] }, opts)).toThrow(/web address/);
+  });
+
+  it('time: accepts HH:mm inside the window and rejects other shapes or times outside it', () => {
+    expect(() => validateResponseAnswers(time, { f: '9:30' }, opts)).toThrow(/valid time/);
+    expect(() => validateResponseAnswers(time, { f: '24:00' }, opts)).toThrow(/valid time/);
+    expect(() => validateResponseAnswers(time, { f: 930 }, opts)).toThrow(/valid time/);
+    expect(() => validateResponseAnswers(time, { f: '08:59' }, opts)).toThrow(/between 09:00 and 17:00/);
+    expect(() => validateResponseAnswers(time, { f: '17:01' }, opts)).toThrow(/between 09:00 and 17:00/);
+    expect(validateResponseAnswers(time, { f: '09:00' }, opts)).toEqual({ f: '09:00' });
+    expect(validateResponseAnswers(time, { f: '17:00' }, opts)).toEqual({ f: '17:00' });
+  });
+
+  it('time: a min after the max wraps midnight', () => {
+    expect(validateResponseAnswers(night, { f: '23:15' }, opts)).toEqual({ f: '23:15' });
+    expect(validateResponseAnswers(night, { f: '01:00' }, opts)).toEqual({ f: '01:00' });
+    expect(() => validateResponseAnswers(night, { f: '12:00' }, opts)).toThrow(/between 22:00 and 02:00/);
+  });
+
+  it('time: ignores a corrupt stored bound instead of trusting it', () => {
+    const corrupt = single({ type: 'time_field', minTime: '99:99', maxTime: '17:00' });
+    expect(validateResponseAnswers(corrupt, { f: '03:00' }, opts)).toEqual({ f: '03:00' });
+    expect(() => validateResponseAnswers(corrupt, { f: '18:00' }, opts)).toThrow(/at or before 17:00/);
+  });
+
+  it('yes/no: only the canonical keys, never a boolean or the label', () => {
+    expect(validateResponseAnswers(yesNo, { f: 'no' }, opts)).toEqual({ f: 'no' });
+    for (const bad of [true, false, 'Yes', 'Agree', 1, 'maybe', ['yes']]) {
+      expect(() => validateResponseAnswers(yesNo, { f: bad }, opts), String(bad)).toThrow(/yes or no/);
+    }
+  });
+
+  it('enforces required and accepts a blank optional answer', () => {
+    for (const field of [{ type: 'url_field' }, { type: 'time_field' }, { type: 'yes_no_field' }]) {
+      const req = single(field, true);
+      expect(() => validateResponseAnswers(req, {}, opts)).toThrow(/Q/);
+      expect(() => validateResponseAnswers(req, { f: '' }, opts)).toThrow(/required/);
+      expect(validateResponseAnswers(req, {}, { ...opts, partial: true })).toEqual({});
+      expect(validateResponseAnswers(single(field), { f: '' }, opts)).toEqual({ f: '' });
+    }
+  });
+});

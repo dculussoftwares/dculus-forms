@@ -1,4 +1,14 @@
-import { FieldType, normalizeRatingConfig, type FormField, type FormSchema } from '@dculus/types';
+import {
+  FieldType,
+  isStoredTimeValue,
+  isTimeInRange,
+  isYesNoValue,
+  normalizeRatingConfig,
+  normalizeTimeConfig,
+  normalizeUrlValue,
+  type FormField,
+  type FormSchema,
+} from '@dculus/types';
 
 export type DraftData = Record<string, unknown>;
 export type PageResponses = Record<string, Record<string, unknown>>;
@@ -76,6 +86,19 @@ function restoreAnswer(field: FormField, value: unknown, keepFiles: boolean): un
         ? value
         : undefined;
     }
+    case FieldType.URL_FIELD: {
+      // A web address, completed to the stored form (a draft typed before blur may lack https://)
+      const url = normalizeUrlValue(value);
+      return url ? url : undefined;
+    }
+    case FieldType.TIME_FIELD: {
+      // "HH:mm" still inside the field's window (the owner may have narrowed it since)
+      if (!isStoredTimeValue(value)) return undefined;
+      return isTimeInRange(value, normalizeTimeConfig(field)) ? value : undefined;
+    }
+    case FieldType.YES_NO_FIELD:
+      // Only the stored keys: a draft never holds a boolean or a button label
+      return isYesNoValue(value) ? value : undefined;
     default:
       // Text, email, phone and date fields all hold strings.
       return typeof value === 'string' ? value : undefined;

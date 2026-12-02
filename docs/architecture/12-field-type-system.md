@@ -41,6 +41,11 @@ hand a class instance to something that persists. Cross the boundary through
   │   ├── PhoneNumberField        + defaultCountry
   │   ├── RatingField             + ratingStyle, minValue, maxValue,
   │   │                             lowLabel, highLabel
+  │   ├── UrlField                (stored as a normalized http(s) address)
+  │   ├── TimeField               + minTime, maxTime, timeFormat
+  │   │                             (stored as "HH:mm"; min after max wraps midnight)
+  │   ├── YesNoField              + yesLabel, noLabel
+  │   │                             (stored as 'yes' / 'no', never the label)
   │   └── HiddenField             + paramName (never shown, never required)
   │
   └── NonFillableFormField
@@ -54,7 +59,7 @@ hand a class instance to something that persists. Cross the boundary through
   └── CheckboxFieldValidation     + minSelections, maxSelections
 ```
 
-Fourteen concrete field types. `FieldType` also carries entries for the abstract
+Seventeen concrete field types. `FieldType` also carries entries for the abstract
 bases and the validation classes, which are not usable field types — the enum is
 broader than the set of things you can put on a form.
 
@@ -275,7 +280,7 @@ None. No env vars, no flags — a pure library.
   are in the enum but aren't usable field types. Don't iterate the enum to build a
   field-type picker.
 - **`CLAUDE.md`'s hierarchy is out of date.** It predates `PhoneNumberField`,
-  `RatingField`, `GridField` and `HiddenField` and lists ten types; there are fourteen.
+  `RatingField`, `GridField`, `HiddenField`, `UrlField`, `TimeField` and `YesNoField` and lists ten types; there are seventeen.
 - **Y.js stores plain data, not instances.** A class written into a `Y.Map` comes
   back as a plain object. This is the boundary people cross accidentally.
 - **`__type` and `type` can disagree** on hand-edited or partially-migrated data.

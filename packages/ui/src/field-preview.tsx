@@ -5,6 +5,8 @@ import {
   RichTextFormField,
   PhoneNumberField,
   RatingField,
+  TimeField,
+  YesNoField,
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
   getPrefillParamName,
 } from '@dculus/types';
@@ -26,6 +28,9 @@ import {
   RadioGroupItem,
   PhoneNumberInput,
   RatingInput,
+  UrlInput,
+  TimeInput,
+  YesNoInput,
 } from './index';
 import {
   checkboxTokenClass,
@@ -73,6 +78,12 @@ const getDefaultLabel = (type: FieldType): string => {
       return 'Phone Number';
     case FieldType.RATING_FIELD:
       return 'Rating';
+    case FieldType.URL_FIELD:
+      return 'Website URL';
+    case FieldType.TIME_FIELD:
+      return 'Time';
+    case FieldType.YES_NO_FIELD:
+      return 'Yes / No';
     case FieldType.HIDDEN_FIELD:
       return 'Hidden Field';
     case FieldType.RICH_TEXT_FIELD:
@@ -275,6 +286,48 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
             placeholder={placeholder || 'Phone number'}
             disabled={disabled}
             controlClassName={inputTokenClass(theme)}
+          />
+        );
+      }
+
+      case FieldType.URL_FIELD:
+        return (
+          <UrlInput
+            id={inputId}
+            value={defaultValue}
+            onChange={() => {}} // Disabled preview - no actual interaction
+            prefixText={prefix}
+            suffixText={suffix}
+            placeholder={placeholder || 'https://example.com'}
+            disabled={disabled}
+            className={cn('text-sm', inputTokenClass(theme))}
+          />
+        );
+
+      case FieldType.TIME_FIELD: {
+        const timeField = field as TimeField;
+        return (
+          <TimeInput
+            id={inputId}
+            value={defaultValue}
+            timeFormat={timeField.timeFormat}
+            aria-label={fieldData.label}
+            disabled={disabled}
+          />
+        );
+      }
+
+      case FieldType.YES_NO_FIELD: {
+        const yesNoField = field as YesNoField;
+        return (
+          <YesNoInput
+            id={inputId}
+            value={defaultValue === 'yes' || defaultValue === 'no' ? defaultValue : ''}
+            yesLabel={yesNoField.yesLabel}
+            noLabel={yesNoField.noLabel}
+            aria-label={fieldData.label}
+            disabled={disabled}
+            className={ratingTokenClass(theme) || undefined}
           />
         );
       }

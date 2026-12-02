@@ -98,6 +98,24 @@ describe('applyAIOp — ADD_FIELD', () => {
     }));
   });
 
+  it('creates time and yes/no fields without a placeholder and keeps their settings', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'time', label: 'Pickup', required: false, placeholder: 'x', options: null, minTime: '09:00', maxTime: '17:00' }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.TIME_FIELD, expect.objectContaining({
+      placeholder: '', minTime: '09:00', maxTime: '17:00', timeFormat: '12h',
+    }));
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'yesNo', label: 'Agree', required: false, placeholder: 'x', options: null, yesLabel: 'Agreed', noLabel: 'Declined' }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.YES_NO_FIELD, expect.objectContaining({
+      placeholder: '', yesLabel: 'Agreed', noLabel: 'Declined',
+    }));
+  });
+
+  it('maps the url token to a URL field', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'url', label: 'Site', required: false, placeholder: null, options: null }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.URL_FIELD, expect.anything());
+  });
+
   it('attaches no grading when correctAnswers is absent', () => {
     const store = makeStore();
     applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'radio', label: 'Colour', required: false, placeholder: null, options: ['Red', 'Blue'] }, store as any);

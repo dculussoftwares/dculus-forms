@@ -281,6 +281,14 @@ export type { CountryOption, CountryCode } from "./phone-number-input"
 export { RatingInput } from "./rating-input"
 export type { RatingInputProps } from "./rating-input"
 
+// URL, Time and Yes/No inputs
+export { UrlInput } from "./url-input"
+export type { UrlInputProps } from "./url-input"
+export { TimeInput } from "./time-input"
+export type { TimeInputProps, TimeInputLabels } from "./time-input"
+export { YesNoInput } from "./yes-no-input"
+export type { YesNoInputProps } from "./yes-no-input"
+
 // Renderers
 export { LayoutRenderer } from "./renderers/LayoutRenderer"
 export {

@@ -39,7 +39,12 @@
     "ratingLabelTooLong": "லேபிள் 40 எழுத்துகளுக்குள் இருக்க வேண்டும்",
     "hiddenParamNameTooLong": "URL அளவுரு 64 எழுத்துகளுக்குள் இருக்க வேண்டும்",
     "invalidHiddenParamName": "எழுத்துகள், எண்கள், _, - மற்றும் . மட்டும் பயன்படுத்தவும்",
-    "reservedHiddenParamName": "இந்தப் பெயரைப் படிவமே பயன்படுத்துகிறது. வேறு பெயரைத் தேர்ந்தெடுக்கவும்."
+    "reservedHiddenParamName": "இந்தப் பெயரைப் படிவமே பயன்படுத்துகிறது. வேறு பெயரைத் தேர்ந்தெடுக்கவும்.",
+    "invalidUrl": "சரியான இணைய முகவரியை உள்ளிடவும், எ.கா. https://example.com",
+    "invalidTime": "சரியான நேரத்தை உள்ளிடவும்",
+    "defaultTimeOutOfRange": "இயல்புநிலை நேரம் முந்தைய மற்றும் பிந்தைய நேரங்களுக்குள் இருக்க வேண்டும்",
+    "yesNoLabelTooLong": "பெயர் அதிகபட்சம் 40 எழுத்துகள் இருக்கலாம்",
+    "invalidYesNoDefault": "இயல்புநிலை ஆம் அல்லது இல்லை ஆக இருக்க வேண்டும்"
   },
   "placeholders": {
     "fieldLabel": "புல முத்திரை",
@@ -59,7 +64,10 @@
     "ratingLowLabel": "எ.கா. வாய்ப்பு குறைவு",
     "ratingHighLabel": "எ.கா. மிகவும் வாய்ப்பு",
     "hiddenFieldName": "எ.கா. பிரச்சார மூலம்",
-    "hiddenDefaultValue": "இணைப்பில் மதிப்பு இல்லாதபோது பயன்படும்"
+    "hiddenDefaultValue": "இணைப்பில் மதிப்பு இல்லாதபோது பயன்படும்",
+    "urlDefaultValue": "https://example.com",
+    "yesNoYesLabel": "ஆம்",
+    "yesNoNoLabel": "இல்லை"
   },
   "sectionTitles": {
     "basicSettings": "அடிப்படை அமைப்புகள்",
@@ -72,7 +80,9 @@
     "fileUploadSettings": "பதிவேற்ற கட்டுப்பாடுகள்",
     "phoneSettings": "தொலைபேசி அமைப்புகள்",
     "ratingSettings": "மதிப்பீட்டு அமைப்புகள்",
-    "hiddenSettings": "இணைப்பு மதிப்பு"
+    "hiddenSettings": "இணைப்பு மதிப்பு",
+    "timeSettings": "நேர அமைப்புகள்",
+    "yesNoSettings": "ஆம் / இல்லை அமைப்புகள்"
   },
   "labels": {
     "label": "லேபிள்",
@@ -100,7 +110,12 @@
     "ratingHighLabel": "உயர் முனை லேபிள்",
     "hiddenFieldName": "பெயர்",
     "hiddenParamName": "URL அளவுரு",
-    "hiddenDefaultValue": "மாற்று மதிப்பு"
+    "hiddenDefaultValue": "மாற்று மதிப்பு",
+    "timeFormat": "காட்சி வடிவம்",
+    "timeMin": "முந்தைய நேரம்",
+    "timeMax": "பிந்தைய நேரம்",
+    "yesNoYesLabel": "\"ஆம்\" பொத்தான் பெயர்",
+    "yesNoNoLabel": "\"இல்லை\" பொத்தான் பெயர்"
   },
   "buttons": {
     "add": "சேர்",
@@ -130,5 +145,24 @@
     "exampleValue": "மதிப்பு",
     "defaultHelp": "இணைப்பில் மதிப்பு இல்லாதபோது எதையும் சேமிக்காமல் இருக்க காலியாக விடவும்.",
     "paramCollision": "\"{{field}}\" புலம் ஏற்கனவே இந்தப் பெயரைப் பயன்படுத்துகிறது, எனவே இணைப்பால் இரண்டையும் நிரப்ப முடியாது. வேறு URL அளவுருவைத் தேர்ந்தெடுக்கவும்."
+  },
+  "timeFormat": {
+    "12h": "12 மணி",
+    "24h": "24 மணி"
+  },
+  "timeSettings": {
+    "wrapNote": "முந்தைய நேரம் பிந்தைய நேரத்தை விடப் பின்னால் இருந்தால், அனுமதிக்கப்பட்ட வரம்பு நள்ளிரவைத் தாண்டிச் செல்லும்."
+  },
+  "timeInput": {
+    "hour": "மணி",
+    "minute": "நிமிடம்",
+    "period": "AM அல்லது PM",
+    "am": "AM",
+    "pm": "PM"
+  },
+  "yesNoSettings": {
+    "noDefault": "இயல்புநிலை இல்லை",
+    "yes": "ஆம்",
+    "no": "இல்லை"
   }
 }

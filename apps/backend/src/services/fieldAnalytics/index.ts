@@ -10,7 +10,7 @@ import { formRepository } from '../../repositories/index.js';
 import { getFormSchemaFromHocuspocus } from '../hocuspocus.js';
 
 // Import types
-import { FieldAnalytics, FileUploadFieldConfig, RatingFieldConfig } from './types.js';
+import { FieldAnalytics, FileUploadFieldConfig, RatingFieldConfig, YesNoFieldConfig } from './types.js';
 
 // Import base utilities
 import { getFormResponses, extractFieldValues } from './base.js';
@@ -24,6 +24,8 @@ import { processCheckboxFieldAnalytics } from './checkboxFieldAnalytics.js';
 import { processDateFieldAnalytics } from './dateFieldAnalytics.js';
 import { processEmailFieldAnalytics } from './emailFieldAnalytics.js';
 import { processFileUploadFieldAnalytics } from './fileUploadFieldAnalytics.js';
+import { processTimeFieldAnalytics } from './timeFieldAnalytics.js';
+import { processYesNoFieldAnalytics } from './yesNoFieldAnalytics.js';
 import {
   isResponseFileKeyForForm,
   loadFileRecords,
@@ -38,7 +40,8 @@ export const getFieldAnalytics = async (
   fieldType: FieldType,
   fieldLabel: string,
   fileUploadConfig?: FileUploadFieldConfig,
-  ratingConfig?: RatingFieldConfig
+  ratingConfig?: RatingFieldConfig,
+  yesNoConfig?: YesNoFieldConfig
 ): Promise<FieldAnalytics> => {
   // Get all form responses
   const responses = await getFormResponses(formId);
@@ -58,6 +61,7 @@ export const getFieldAnalytics = async (
     case FieldType.TEXT_INPUT_FIELD:
     case FieldType.TEXT_AREA_FIELD:
     case FieldType.PHONE_NUMBER_FIELD:
+    case FieldType.URL_FIELD:
     case FieldType.HIDDEN_FIELD:
       result = {
         ...processTextFieldAnalytics(
@@ -100,6 +104,27 @@ export const getFieldAnalytics = async (
         ),
         fieldType,
       } as FieldAnalytics;
+      break;
+
+    // Time answers are bucketed by hour and reported in the selection shape;
+    // Yes/No answers are counted like a two-option choice.
+    case FieldType.TIME_FIELD:
+      result = processTimeFieldAnalytics(
+        fieldResponses,
+        fieldId,
+        fieldLabel,
+        totalFormResponses
+      ) as FieldAnalytics;
+      break;
+
+    case FieldType.YES_NO_FIELD:
+      result = processYesNoFieldAnalytics(
+        fieldResponses,
+        fieldId,
+        fieldLabel,
+        totalFormResponses,
+        yesNoConfig
+      ) as FieldAnalytics;
       break;
 
     case FieldType.CHECKBOX_FIELD:
@@ -203,6 +228,7 @@ export const getAllFieldsAnalytics = async (
     label: string;
     fileUploadConfig?: FileUploadFieldConfig;
     ratingConfig?: RatingFieldConfig;
+    yesNoConfig?: YesNoFieldConfig;
   }> = [];
 
   if (formSchema.pages) {
@@ -236,6 +262,12 @@ export const getAllFieldsAnalytics = async (
                   maxValue: field.maxValue,
                 },
               }),
+              ...(field.type === FieldType.YES_NO_FIELD && {
+                yesNoConfig: {
+                  yesLabel: field.yesLabel,
+                  noLabel: field.noLabel,
+                },
+              }),
             });
           }
         });
@@ -251,7 +283,9 @@ export const getAllFieldsAnalytics = async (
     const batch = allFields.slice(i, i + batchSize);
     const batchResults = await Promise.all(
       batch.map((field) =>
-        field.fileUploadConfig
+        field.yesNoConfig
+          ? getFieldAnalytics(formId, field.id, field.type, field.label, undefined, undefined, field.yesNoConfig)
+          : field.fileUploadConfig
           ? getFieldAnalytics(formId, field.id, field.type, field.label, field.fileUploadConfig)
           : field.ratingConfig
             ? getFieldAnalytics(formId, field.id, field.type, field.label, undefined, field.ratingConfig)

@@ -191,3 +191,33 @@ describe('fileNameFromKey', () => {
     expect(rows.find((row) => row.fieldId === 'why')?.label).toBe('Why?');
   });
 });
+
+describe('listAnsweredQuestions: yes/no and time', () => {
+  const s = deserializeFormSchema({
+    pages: [
+      {
+        id: 'p1',
+        title: 'P',
+        order: 0,
+        fields: [
+          field('a', FieldType.YES_NO_FIELD, 'Consent', { yesLabel: 'Agree', noLabel: 'Disagree' }),
+          field('b', FieldType.YES_NO_FIELD, 'Plain'),
+          field('t', FieldType.TIME_FIELD, 'Time', { timeFormat: '24h' }),
+          field('u', FieldType.URL_FIELD, 'Site'),
+        ],
+      },
+    ],
+    layout: {},
+    isShuffleEnabled: false,
+  });
+
+  it('shows the field own button text, or the localized Yes / No', () => {
+    const rows = listAnsweredQuestions(s, { a: 'no', b: 'yes', t: '14:05', u: 'https://x.com' }, { yes: 'Ama', no: 'Illai' });
+    expect(rows.map((r) => r.answer)).toEqual(['Disagree', 'Ama', '14:05', 'https://x.com']);
+  });
+
+  it('leaves a blank answer as null', () => {
+    const rows = listAnsweredQuestions(s, { a: '', b: '' }, labels);
+    expect(rows.map((r) => r.answer)).toEqual([null, null, null, null]);
+  });
+});

@@ -879,6 +879,132 @@ export class HiddenField extends FillableFormField {
   }
 }
 
+import { normalizeUrlValue, isStoredUrlValue, URL_FIELD_MAX_LENGTH } from './urlConstants.js';
+import {
+  TIME_VALUE_PATTERN,
+  DEFAULT_TIME_FORMAT,
+  isStoredTimeValue,
+  normalizeTimeValue,
+  normalizeTimeConfig,
+  isTimeInRange,
+  getTimeBucketLabel,
+  formatStoredTime,
+} from './timeConstants.js';
+import type { TimeFormat, TimeConfig } from './timeConstants.js';
+import {
+  YES_NO_VALUES,
+  YES_NO_LABEL_MAX_LENGTH,
+  DEFAULT_YES_LABEL,
+  DEFAULT_NO_LABEL,
+  isYesNoValue,
+  normalizeYesNoLabel,
+  getYesNoLabels,
+  formatYesNoValue,
+} from './yesNoConstants.js';
+import type { YesNoValue } from './yesNoConstants.js';
+export {
+  normalizeUrlValue,
+  isStoredUrlValue,
+  URL_FIELD_MAX_LENGTH,
+  TIME_VALUE_PATTERN,
+  DEFAULT_TIME_FORMAT,
+  isStoredTimeValue,
+  normalizeTimeValue,
+  normalizeTimeConfig,
+  isTimeInRange,
+  getTimeBucketLabel,
+  formatStoredTime,
+  YES_NO_VALUES,
+  YES_NO_LABEL_MAX_LENGTH,
+  DEFAULT_YES_LABEL,
+  DEFAULT_NO_LABEL,
+  isYesNoValue,
+  normalizeYesNoLabel,
+  getYesNoLabels,
+  formatYesNoValue,
+};
+export type { TimeFormat, TimeConfig, YesNoValue };
+
+/**
+ * Website URL field. The answer is a plain string holding an absolute http(s) address;
+ * the widget adds "https://" when the respondent leaves the scheme off (see normalizeUrlValue).
+ */
+export class UrlField extends FillableFormField {
+  constructor(
+    id: string,
+    label: string,
+    defaultValue: string,
+    prefix: string,
+    hint: string,
+    placeholder: string,
+    validation: FillableFormFieldValidation
+  ) {
+    // A stored default that isn't a valid address is dropped, never thrown
+    const normalizedDefault = normalizeUrlValue(defaultValue ?? '');
+    super(id, label, normalizedDefault ?? '', prefix, hint, placeholder, validation);
+    this.type = FieldType.URL_FIELD;
+  }
+}
+
+/**
+ * Time-of-day field. The answer is a "HH:mm" string on a 24-hour clock; timeFormat only
+ * changes how the picker shows it. A min after the max means the window wraps midnight.
+ */
+export class TimeField extends FillableFormField {
+  declare minTime?: string;
+  declare maxTime?: string;
+  timeFormat: TimeFormat;
+
+  constructor(
+    id: string,
+    label: string,
+    defaultValue: string,
+    prefix: string,
+    hint: string,
+    placeholder: string,
+    validation: FillableFormFieldValidation,
+    minTime?: string,
+    maxTime?: string,
+    timeFormat?: string
+  ) {
+    const normalizedDefault = normalizeTimeValue(defaultValue ?? '');
+    super(id, label, normalizedDefault ?? '', prefix, hint, placeholder, validation);
+    this.type = FieldType.TIME_FIELD;
+    const config = normalizeTimeConfig({ minTime, maxTime, timeFormat });
+    this.timeFormat = config.timeFormat;
+    if (config.minTime) this.minTime = config.minTime;
+    if (config.maxTime) this.maxTime = config.maxTime;
+  }
+}
+
+/**
+ * Yes/No field: two buttons with customizable labels. The answer is the string 'yes' or
+ * 'no' (never the label, and never a boolean), so renaming a label can't orphan answers.
+ */
+export class YesNoField extends FillableFormField {
+  declare yesLabel?: string;
+  declare noLabel?: string;
+
+  constructor(
+    id: string,
+    label: string,
+    defaultValue: string,
+    prefix: string,
+    hint: string,
+    placeholder: string,
+    validation: FillableFormFieldValidation,
+    yesLabel?: string,
+    noLabel?: string
+  ) {
+    super(id, label, isYesNoValue(defaultValue) ? defaultValue : '', prefix, hint, placeholder, validation);
+    this.type = FieldType.YES_NO_FIELD;
+    const yes = normalizeYesNoLabel(yesLabel);
+    const no = normalizeYesNoLabel(noLabel);
+    if (yes) this.yesLabel = yes;
+    if (no) this.noLabel = no;
+  }
+}
+
 export enum FieldType {
   TEXT = 'text',
   TEXT_INPUT_FIELD = 'text_input_field',
@@ -893,6 +1019,9 @@ export enum FieldType {
   PHONE_NUMBER_FIELD = 'phone_number_field',
   RATING_FIELD = 'rating_field',
   HIDDEN_FIELD = 'hidden_field',
+  URL_FIELD = 'url_field',
+  TIME_FIELD = 'time_field',
+  YES_NO_FIELD = 'yes_no_field',
   RICH_TEXT_FIELD = 'rich_text_field',
   GRID_FIELD = 'grid_field',
   FORM_FIELD = 'form_field',
@@ -1132,6 +1261,50 @@ const deserializeFieldByType = (data: any): FormField | null => {
           FieldType.HIDDEN_FIELD
         ) as FillableFormFieldValidation,
         data.paramName
+      ));
+    case FieldType.URL_FIELD:
+      return withGrading(new UrlField(
+        data.id,
+        data.label || '',
+        typeof data.defaultValue === 'string' ? data.defaultValue : '',
+        data.prefix || '',
+        data.hint || '',
+        data.placeholder || '',
+        getValidation(
+          data,
+          FieldType.URL_FIELD
+        ) as FillableFormFieldValidation
+      ));
+    case FieldType.TIME_FIELD:
+      return withGrading(new TimeField(
+        data.id,
+        data.label || '',
+        typeof data.defaultValue === 'string' ? data.defaultValue : '',
+        data.prefix || '',
+        data.hint || '',
+        data.placeholder || '',
+        getValidation(
+          data,
+          FieldType.TIME_FIELD
+        ) as FillableFormFieldValidation,
+        typeof data.minTime === 'string' ? data.minTime : undefined,
+        typeof data.maxTime === 'string' ? data.maxTime : undefined,
+        typeof data.timeFormat === 'string' ? data.timeFormat : undefined
+      ));
+    case FieldType.YES_NO_FIELD:
+      return withGrading(new YesNoField(
+        data.id,
+        data.label || '',
+        typeof data.defaultValue === 'string' ? data.defaultValue : '',
+        data.prefix || '',
+        data.hint || '',
+        data.placeholder || '',
+        getValidation(
+          data,
+          FieldType.YES_NO_FIELD
+        ) as FillableFormFieldValidation,
+        typeof data.yesLabel === 'string' ? data.yesLabel : undefined,
+        typeof data.noLabel === 'string' ? data.noLabel : undefined
       ));
     case FieldType.RICH_TEXT_FIELD: {
       const richTextContent = data.content || '';

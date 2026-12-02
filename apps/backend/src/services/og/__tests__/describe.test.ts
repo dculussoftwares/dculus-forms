@@ -91,3 +91,16 @@ describe('introFromHtml with answer pills', () => {
     expect(introFromHtml(`<p>Hello ${pill('fName')} and welcome</p>`).intro).toBe('Hello and welcome');
   });
 });
+
+describe('yes/no fields on share images', () => {
+  it('draws the two buttons, with custom labels when set', () => {
+    const s = describeSchema(
+      schema([
+        { id: 'a', type: 'yes_no_field', label: 'Agree?' },
+        { id: 'b', type: 'yes_no_field', label: 'Coming?', yesLabel: 'Count me in', noLabel: '  ' },
+      ])
+    );
+    expect(s.fields[0]).toMatchObject({ kind: 'choice', options: ['Yes', 'No'] });
+    expect(s.fields[1].options).toEqual(['Count me in', 'No']);
+  });
+});

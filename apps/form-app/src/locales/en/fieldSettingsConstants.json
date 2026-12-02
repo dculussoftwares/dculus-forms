@@ -39,7 +39,12 @@
     "ratingLabelTooLong": "Label must be 40 characters or fewer",
     "hiddenParamNameTooLong": "URL parameter must be 64 characters or fewer",
     "invalidHiddenParamName": "Use only letters, numbers, _, - and .",
-    "reservedHiddenParamName": "The form itself uses this name. Choose another one."
+    "reservedHiddenParamName": "The form itself uses this name. Choose another one.",
+    "invalidUrl": "Enter a valid web address, for example https://example.com",
+    "invalidTime": "Enter a valid time",
+    "defaultTimeOutOfRange": "The default time must be inside the earliest and latest times",
+    "yesNoLabelTooLong": "The label can be at most 40 characters",
+    "invalidYesNoDefault": "The default must be Yes or No"
   },
   "placeholders": {
     "fieldLabel": "Field label",
@@ -59,7 +64,10 @@
     "ratingLowLabel": "e.g. Not likely",
     "ratingHighLabel": "e.g. Very likely",
     "hiddenFieldName": "e.g. Campaign source",
-    "hiddenDefaultValue": "Used when the link has no value"
+    "hiddenDefaultValue": "Used when the link has no value",
+    "urlDefaultValue": "https://example.com",
+    "yesNoYesLabel": "Yes",
+    "yesNoNoLabel": "No"
   },
   "sectionTitles": {
     "basicSettings": "Basic Settings",
@@ -72,7 +80,9 @@
     "fileUploadSettings": "Upload Constraints",
     "phoneSettings": "Phone Settings",
     "ratingSettings": "Rating Settings",
-    "hiddenSettings": "Link value"
+    "hiddenSettings": "Link value",
+    "timeSettings": "Time Settings",
+    "yesNoSettings": "Yes / No Settings"
   },
   "labels": {
     "label": "Label",
@@ -100,7 +110,12 @@
     "ratingHighLabel": "High end label",
     "hiddenFieldName": "Name",
     "hiddenParamName": "URL parameter",
-    "hiddenDefaultValue": "Fallback value"
+    "hiddenDefaultValue": "Fallback value",
+    "timeFormat": "Display format",
+    "timeMin": "Earliest time",
+    "timeMax": "Latest time",
+    "yesNoYesLabel": "Yes button label",
+    "yesNoNoLabel": "No button label"
   },
   "buttons": {
     "add": "Add",
@@ -130,5 +145,24 @@
     "exampleValue": "value",
     "defaultHelp": "Leave it empty to store nothing when the link has no value.",
     "paramCollision": "The field \"{{field}}\" already uses this name, so a link can't fill both. Choose another URL parameter."
+  },
+  "timeFormat": {
+    "12h": "12-hour",
+    "24h": "24-hour"
+  },
+  "timeSettings": {
+    "wrapNote": "If the earliest time is after the latest time, the allowed window runs past midnight."
+  },
+  "timeInput": {
+    "hour": "Hour",
+    "minute": "Minute",
+    "period": "AM or PM",
+    "am": "AM",
+    "pm": "PM"
+  },
+  "yesNoSettings": {
+    "noDefault": "None",
+    "yes": "Yes",
+    "no": "No"
   }
 }

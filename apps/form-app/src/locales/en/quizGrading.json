@@ -76,5 +76,10 @@
     "pointsBadgeTooltip_other": "{{count}} points for a correct answer",
     "noKeyBadge": "No answer key",
     "noKeyBadgeTooltip": "Quiz mode is on but this question has no answer key yet"
+  },
+  "yesNo": {
+    "correctLabel": "Correct answer",
+    "yes": "Yes",
+    "no": "No"
   }
 }

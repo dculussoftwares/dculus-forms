@@ -110,6 +110,9 @@ field: `id`, `type`, `label`, `hint`, `placeholder`, `prefix`, `defaultValue`,
 | `text_area_field` | same as above | Messages, explanations | `maxLength` 1500–2000 for open feedback |
 | `email_field` | — | Any email | Placeholder `name@example.com` |
 | `phone_number_field` | `defaultCountry` | Phone numbers | Country picker built in |
+| `url_field` | — | A website or profile link | Stored with `https://` added; only http(s) addresses are accepted |
+| `time_field` | `minTime`, `maxTime` (`"HH:mm"`), `timeFormat` (`"12h"`/`"24h"`) | A time of day (pickup, appointment) | A `minTime` after `maxTime` wraps past midnight; no placeholder |
+| `yes_no_field` | `yesLabel`, `noLabel` | A two-way answer | Stored as `yes`/`no`, labels are display only; `defaultValue` is `"yes"` or `"no"` |
 | `hidden_field` | `paramName`, `defaultValue` | A value from the form link (UTM tag, referral code) | Never shown or counted as a question; leave out of most templates |
 | `number_field` | `min`, `max`, `suffix` | Counts, ages, amounts | Always bound counts (party size 1–20) |
 | `date_field` | `minDate`, `maxDate` | Dates | ISO strings |

@@ -514,7 +514,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_EQUALS without value', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_EQUALS' }, 1);
-      expect(r.sql).toBe('');
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_BEFORE with value', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_BEFORE', value: '2026-06-01' }, 1);
@@ -522,7 +522,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_BEFORE without value', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_BEFORE' }, 1);
-      expect(r.sql).toBe('');
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_AFTER with value', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_AFTER', value: '2026-06-01' }, 1);
@@ -530,7 +530,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_AFTER without value', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_AFTER' }, 1);
-      expect(r.sql).toBe('');
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_BETWEEN with from and to', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_BETWEEN', dateRange: { from: '2026-01-01', to: '2026-06-01' } }, 1);
@@ -701,7 +701,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_EQUALS for a field without value', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_EQUALS' }, 1);
-      expect(r.sql).toBe('');
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_BEFORE for a field with value', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_BEFORE', value: '2026-06-01' }, 1);
@@ -709,7 +709,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_BEFORE for a field without value', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_BEFORE' }, 1);
-      expect(r.sql).toBe('');
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_AFTER for a field with value', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_AFTER', value: '2026-01-01' }, 1);
@@ -717,7 +717,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_AFTER for a field without value', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_AFTER' }, 1);
-      expect(r.sql).toBe('');
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_BETWEEN for a field with from+to', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_BETWEEN', dateRange: { from: '2026-01-01', to: '2026-06-01' } }, 1);
@@ -879,7 +879,7 @@ describe('response meta filters', () => {
   describe('__browser / __operatingSystem / __country filters', () => {
     it('__browser CONTAINS', () => {
       const r = buildRawSQLCondition({ fieldId: '__browser', operator: 'CONTAINS', value: 'Chrome' }, 1);
-      expect(r.sql).toBe('fsa.browser ILIKE $1');
+      expect(r.sql).toBe("fsa.browser ILIKE $1 ESCAPE '\\'");
       expect(r.values).toEqual(['%Chrome%']);
     });
     it('__operatingSystem EQUALS', () => {
@@ -909,7 +909,7 @@ describe('response meta filters', () => {
   describe('__respondentEmail filters', () => {
     it('CONTAINS', () => {
       const r = buildRawSQLCondition({ fieldId: '__respondentEmail', operator: 'CONTAINS', value: 'acme.com' }, 1);
-      expect(r.sql).toBe('"response"."respondentEmail" ILIKE $1');
+      expect(r.sql).toBe(`"response"."respondentEmail" ILIKE $1 ESCAPE '\\'`);
     });
   });
 
@@ -1049,5 +1049,92 @@ describe('SQL_SAFE_CAST_PATTERNS (cast guards for respondent-controlled values)'
     expect(numeric.test('-12.5')).toBe(true);
     expect(numeric.test('9'.repeat(31))).toBe(false);
     expect(numeric.test('1.5abc')).toBe(false);
+  });
+});
+
+describe('whitespace-only date values are no filter, as in the in-memory path', () => {
+  it.each(['__submittedAt', '__lastEditedAt', 'field-date'])('%s ignores a blank date for every single-value operator', (fieldId) => {
+    for (const operator of ['DATE_EQUALS', 'DATE_BEFORE', 'DATE_AFTER']) {
+      expect(buildRawSQLCondition({ fieldId, operator, value: '   ' }, 1)).toEqual({ sql: '', values: [] });
+    }
+  });
+
+  it('still builds a comparison for a real date', () => {
+    expect(buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_BEFORE', value: '2026-06-01' }, 1).sql).not.toBe('');
+  });
+});
+
+describe('time field filters (SQL)', () => {
+  it('TIME_BEFORE compares valid HH:mm text and binds the normalized value', () => {
+    const r = buildRawSQLCondition({ fieldId: 'field-time', operator: 'TIME_BEFORE', value: '9:30' }, 3);
+    expect(r.sql).toContain(`data->>'field-time'`);
+    expect(r.sql).toContain('<');
+    expect(r.sql).toContain('$3::text');
+    expect(r.sql).toContain('~');
+    expect(r.values).toEqual(['09:30']);
+  });
+
+  it('TIME_AFTER uses the greater-than comparison', () => {
+    const r = buildRawSQLCondition({ fieldId: 'field-time', operator: 'TIME_AFTER', value: '17:00' }, 1);
+    expect(r.sql).toContain('>');
+    expect(r.values).toEqual(['17:00']);
+  });
+
+  it('adds no condition for a blank time (same as the in-memory path)', () => {
+    for (const value of [undefined, '', '  ']) {
+      const r = buildRawSQLCondition({ fieldId: 'field-time', operator: 'TIME_BEFORE', value }, 1);
+      expect(r.sql).toBe('');
+    }
+  });
+
+  it('matches nothing for a filled-in value that is not a time (same as the in-memory path)', () => {
+    for (const value of ['soon', '25:00']) {
+      const r = buildRawSQLCondition({ fieldId: 'field-time', operator: 'TIME_BEFORE', value }, 1);
+      expect(r.sql).toBe('FALSE');
+      expect(r.values).toEqual([]);
+    }
+  });
+
+  it('never interpolates the filter value into the SQL text', () => {
+    const r = buildRawSQLCondition({ fieldId: 'field-time', operator: 'TIME_AFTER', value: "10:00'; DROP TABLE x;--" }, 1);
+    expect(r.sql).toBe('FALSE');
+  });
+
+  it('binds a valid time as a parameter rather than writing it into the SQL', () => {
+    const r = buildRawSQLCondition({ fieldId: 'field-time', operator: 'TIME_BEFORE', value: ' 12:00 ' }, 2);
+    expect(r.sql).not.toContain('12:00');
+    expect(r.sql).toContain('$2::text');
+    expect(r.values).toEqual(['12:00']);
+  });
+});
+
+describe('text filters treat LIKE wildcards literally (URL values contain _ and %)', () => {
+  it.each([
+    ['CONTAINS', 'my_site', '%my\\_site%', 1],
+    ['NOT_CONTAINS', '100%', '%100\\%%', 1],
+    ['STARTS_WITH', 'https://a_b', 'https://a\\_b%', 0],
+    ['ENDS_WITH', '%20', '%\\%20', 0],
+  ] as const)('%s escapes %s', (operator, value, pattern, patternIndex) => {
+    const r = buildRawSQLCondition({ fieldId: 'field-url', operator, value }, 1);
+    expect(r.sql).toContain("ESCAPE '\\'");
+    expect(r.values[patternIndex]).toBe(pattern);
+  });
+
+  it('escapes a backslash in the value too', () => {
+    const r = buildRawSQLCondition({ fieldId: 'field-url', operator: 'STARTS_WITH', value: 'a\\b' }, 1);
+    expect(r.values).toEqual(['a\\\\b%']);
+  });
+
+  it('escapes wildcards for response metadata text columns', () => {
+    const r = buildRawSQLCondition({ fieldId: '__respondentEmail', operator: 'CONTAINS', value: 'first_last' }, 1);
+    expect(r.values).toEqual(['%first\\_last%']);
+  });
+});
+
+describe('NOT_EQUALS on a field with no answer', () => {
+  it('includes rows where the key is missing or null, as the in-memory path does', () => {
+    const r = buildRawSQLCondition({ fieldId: 'field-yes-no', operator: 'NOT_EQUALS', value: 'yes' }, 1);
+    expect(r.sql).toMatch(/IS NULL OR LOWER\(/);
+    expect(r.values).toEqual(['yes']);
   });
 });

@@ -122,6 +122,9 @@ describe('deserializeFormField layout pointers', () => {
     file_upload_field: {},
     phone_number_field: {},
     hidden_field: { paramName: 'ref' },
+    url_field: {},
+    time_field: { minTime: '09:00', maxTime: '17:00' },
+    yes_no_field: { yesLabel: 'Agree' },
     rich_text_field: { content: '<p>x</p>' },
   };
 

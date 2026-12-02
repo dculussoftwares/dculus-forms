@@ -1,6 +1,6 @@
 import React from 'react';
 import { parseCalendarDate } from '@dculus/utils';
-import { ResponseFieldChange, ChangeType } from '@dculus/types';
+import { ResponseFieldChange, ChangeType, formatStoredTime } from '@dculus/types';
 import {
   Card,
   CardContent,
@@ -18,7 +18,10 @@ import {
   CheckSquare,
   Circle,
   Square,
-  Type
+  Type,
+  Link,
+  Clock,
+  ToggleLeft
 } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
 
@@ -74,6 +77,12 @@ export const FieldChangeCard: React.FC<FieldChangeCardProps> = ({
         return <Circle className="h-4 w-4" />;
       case 'select_field':
         return <Square className="h-4 w-4" />;
+      case 'url_field':
+        return <Link className="h-4 w-4" />;
+      case 'time_field':
+        return <Clock className="h-4 w-4" />;
+      case 'yes_no_field':
+        return <ToggleLeft className="h-4 w-4" />;
       case 'rich_text_field':
         return <FileText className="h-4 w-4" />;
       default:
@@ -120,6 +129,11 @@ export const FieldChangeCard: React.FC<FieldChangeCardProps> = ({
         return isNaN(Number(value)) ? String(value) : Number(value).toLocaleString();
       case 'rating_field':
         return String(value);
+      case 'time_field':
+        return formatStoredTime(value);
+      case 'yes_no_field':
+        // Custom button labels aren't known here; the stored answer is always yes or no
+        return value === 'yes' ? t('fieldChangeCard.yes') : value === 'no' ? t('fieldChangeCard.no') : String(value);
       default:
         return String(value);
     }

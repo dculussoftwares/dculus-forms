@@ -192,6 +192,9 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
     file_upload_field: { validation: validation('file_upload_field') },
     phone_number_field: { validation: validation('phone_number_field') },
     hidden_field: { paramName: 'utm_source', defaultValue: 'direct', validation: validation('hidden_field') },
+    url_field: { validation: validation('url_field') },
+    time_field: { minTime: '09:00', maxTime: '17:00', timeFormat: '24h', validation: validation('time_field') },
+    yes_no_field: { yesLabel: 'Agree', noLabel: 'Disagree', validation: validation('yes_no_field') },
     rich_text_field: { content: '<p>x</p>' },
   };
 
@@ -217,6 +220,39 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
     if (node.kind !== 'grid') throw new Error('expected a grid node');
     expect(node.columns.map((c) => c.widthPercent)).toEqual([40, 60]);
     expect(node.columns.flatMap((c) => c.fields.map((f) => f.type)).sort()).toEqual(Object.keys(children).sort());
+  });
+
+  it('keeps the time window, display format and yes/no labels, and a url default', async () => {
+    await seed(
+      schemaOf([
+        { id: 't', type: 'time_field', label: 'T', minTime: '22:00', maxTime: '02:00', timeFormat: '24h', defaultValue: '23:00', validation: validation('time_field') },
+        { id: 'y', type: 'yes_no_field', label: 'Y', yesLabel: 'Agree', noLabel: 'Disagree', defaultValue: 'no', validation: validation('yes_no_field') },
+        { id: 'u', type: 'url_field', label: 'U', defaultValue: 'https://example.com', validation: validation('url_field') },
+      ])
+    );
+
+    const fields = deserializeFormSchema(await getFormSchemaFromHocuspocus('form-grid')).pages[0].fields as unknown as Record<string, any>[];
+    expect([fields[0].type, fields[0].minTime, fields[0].maxTime, fields[0].timeFormat, fields[0].defaultValue]).toEqual([
+      'time_field', '22:00', '02:00', '24h', '23:00',
+    ]);
+    expect([fields[1].type, fields[1].yesLabel, fields[1].noLabel, fields[1].defaultValue]).toEqual([
+      'yes_no_field', 'Agree', 'Disagree', 'no',
+    ]);
+    expect([fields[2].type, fields[2].defaultValue]).toEqual(['url_field', 'https://example.com']);
+  });
+
+  it('writes no extra keys for the new types when their props are unset', async () => {
+    await seed(
+      schemaOf([
+        { id: 't', type: 'time_field', label: 'T', validation: validation('time_field') },
+        { id: 'y', type: 'yes_no_field', label: 'Y', validation: validation('yes_no_field') },
+      ])
+    );
+    const [t, y] = docJson();
+    for (const key of ['minTime', 'maxTime', 'yesLabel', 'noLabel']) {
+      expect(key in t).toBe(false);
+      expect(key in y).toBe(false);
+    }
   });
 
   it("keeps a hidden field's URL parameter and default value", async () => {
