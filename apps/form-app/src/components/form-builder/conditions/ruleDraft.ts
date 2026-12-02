@@ -10,6 +10,7 @@ import type {
   ConditionalRule,
   FieldType,
 } from '@dculus/types';
+import { TIME_VALUE_PATTERN, isYesNoValue } from '@dculus/types';
 import { TRIGGER_OPERATORS, getValueInputKind } from './conditionFieldConfig';
 
 export type EditorActionType =
@@ -143,6 +144,10 @@ export const getTermIssue = (
   if (kind === 'none') return null;
   // The number input tolerates a numeric string (e.g. an AI-authored rule).
   if (kind === 'number') return isFiniteNumeric(term.value) ? null : 'enterNumber';
+  if (kind === 'time') {
+    return typeof term.value === 'string' && TIME_VALUE_PATTERN.test(term.value) ? null : 'enterValue';
+  }
+  if (kind === 'yesNo') return isYesNoValue(term.value) ? null : 'enterValue';
   return typeof term.value === 'string' && term.value.trim() !== '' ? null : 'enterValue';
 };
 

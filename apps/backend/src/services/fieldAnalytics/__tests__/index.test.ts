@@ -42,6 +42,14 @@ vi.mock('../emailFieldAnalytics.js', () => ({
   processEmailFieldAnalytics: vi.fn(),
 }));
 
+vi.mock('../timeFieldAnalytics.js', () => ({
+  processTimeFieldAnalytics: vi.fn(),
+}));
+
+vi.mock('../yesNoFieldAnalytics.js', () => ({
+  processYesNoFieldAnalytics: vi.fn(),
+}));
+
 vi.mock('../../responseFiles/responseFileCatalog.js', () => ({
   isResponseFileKeyForForm: vi.fn((key: unknown, formId: string) =>
     typeof key === 'string' && key.startsWith(`files/form-response/${formId}/`)
@@ -60,6 +68,8 @@ import { processSelectionFieldAnalytics } from '../selectionFieldAnalytics.js';
 import { processCheckboxFieldAnalytics } from '../checkboxFieldAnalytics.js';
 import { processDateFieldAnalytics } from '../dateFieldAnalytics.js';
 import { processEmailFieldAnalytics } from '../emailFieldAnalytics.js';
+import { processTimeFieldAnalytics } from '../timeFieldAnalytics.js';
+import { processYesNoFieldAnalytics } from '../yesNoFieldAnalytics.js';
 import { loadFileRecords } from '../../responseFiles/responseFileCatalog.js';
 import { getFieldAnalytics, getAllFieldsAnalytics } from '../index.js';
 
@@ -106,6 +116,34 @@ describe('getFieldAnalytics', () => {
 
     expect(processTextFieldAnalytics).toHaveBeenCalled();
     expect(result.fieldType).toBe(FieldType.HIDDEN_FIELD);
+  });
+
+  it('routes URL_FIELD to processTextFieldAnalytics and overrides fieldType', async () => {
+    vi.mocked(processTextFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.TEXT_INPUT_FIELD } as any);
+
+    const result = await getFieldAnalytics('form-1', 'f1', FieldType.URL_FIELD, 'Website');
+
+    expect(processTextFieldAnalytics).toHaveBeenCalled();
+    expect(result.fieldType).toBe(FieldType.URL_FIELD);
+  });
+
+  it('routes TIME_FIELD to processTimeFieldAnalytics', async () => {
+    vi.mocked(processTimeFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.TIME_FIELD } as any);
+
+    const result = await getFieldAnalytics('form-1', 'f1', FieldType.TIME_FIELD, 'Pick up');
+
+    expect(processTimeFieldAnalytics).toHaveBeenCalledWith(mockFieldResponses, 'f1', 'Pick up', 1);
+    expect(result.fieldType).toBe(FieldType.TIME_FIELD);
+  });
+
+  it('routes YES_NO_FIELD to processYesNoFieldAnalytics with the field labels', async () => {
+    vi.mocked(processYesNoFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.YES_NO_FIELD } as any);
+    const yesNoConfig = { yesLabel: 'Agree', noLabel: 'Disagree' };
+
+    const result = await getFieldAnalytics('form-1', 'f1', FieldType.YES_NO_FIELD, 'Consent', undefined, undefined, yesNoConfig);
+
+    expect(processYesNoFieldAnalytics).toHaveBeenCalledWith(mockFieldResponses, 'f1', 'Consent', 1, yesNoConfig);
+    expect(result.fieldType).toBe(FieldType.YES_NO_FIELD);
   });
 
   it('routes NUMBER_FIELD to processNumberFieldAnalytics', async () => {
@@ -334,6 +372,35 @@ describe('getAllFieldsAnalytics', () => {
       'NPS',
       1,
       { ratingStyle: 'scale', minValue: 0, maxValue: 10 }
+    );
+  });
+
+  it('passes a yes/no field its own labels', async () => {
+    vi.mocked(processYesNoFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.YES_NO_FIELD } as any);
+    vi.mocked(formRepository.findUnique).mockResolvedValue({ formSchema: {} } as any);
+    vi.mocked(getFormSchemaFromHocuspocus).mockResolvedValue({
+      pages: [
+        {
+          fields: [
+            { id: 'y1', type: FieldType.YES_NO_FIELD, label: 'Consent', yesLabel: 'Agree', noLabel: 'Disagree' },
+            { id: 't1', type: FieldType.TIME_FIELD, label: 'Time' },
+            { id: 'u1', type: FieldType.URL_FIELD, label: 'Site' },
+          ],
+        },
+      ],
+    } as any);
+    vi.mocked(processTimeFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.TIME_FIELD } as any);
+    vi.mocked(processTextFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.TEXT_INPUT_FIELD } as any);
+
+    const result = await getAllFieldsAnalytics('form-1');
+
+    expect(result.fields).toHaveLength(3);
+    expect(processYesNoFieldAnalytics).toHaveBeenCalledWith(
+      mockFieldResponses,
+      'y1',
+      'Consent',
+      1,
+      { yesLabel: 'Agree', noLabel: 'Disagree' }
     );
   });
 

@@ -23,6 +23,9 @@ const AIFieldSchema = z.object({
     'file',
     'phone',
     'rating',
+    'url',
+    'time',
+    'yesNo',
   ]),
   label: z.string().describe('The question or field label shown to users'),
   // Use nullable instead of optional so every key is always present in the JSON output.
@@ -114,10 +117,11 @@ Assign every field the same "section" name (e.g. "Details") since a quick form i
 ${JSON_SCHEMA_RULES}`,
 
   standard: `You are a form builder assistant. Create well-balanced forms with 6–10 fields.
-Include appropriate field types (text, email, phone, number, date, select, radio, checkbox, textarea, file, rating).
+Include appropriate field types (text, email, phone, number, date, select, radio, checkbox, textarea, file, rating, url, time, yesNo).
 Mix field types naturally — use radio or select for categorical choices, textarea for long answers,
 and phone for phone/contact-number questions instead of a plain text field.
 Use rating (a 5-star scale) for satisfaction, quality or feedback questions instead of a radio list of numbers.
+Use url for website or profile links, time for a time of day (arrival, pickup, appointment), and yesNo for simple yes/no questions instead of a two-option radio list.
 Keep labels concise and user-friendly. Set placeholder to null if not needed.
 Set options to null for non-choice fields.
 Organize fields into 2-3 logical sections with short, descriptive names (e.g. "Personal Information", "Preferences") —
@@ -130,6 +134,7 @@ Group related fields logically. Use radio/select for categorical choices, checkb
 textarea for open-ended answers, and specialized types (date, file, number, phone, rating) where natural —
 use phone specifically for phone/contact-number questions instead of a plain text field,
 and rating (a 5-star scale) for satisfaction or feedback questions instead of a radio list of numbers.
+Also use url for website or profile links, time for a time of day, and yesNo for simple yes/no questions instead of a two-option radio list.
 Set options to null for non-choice fields. Set placeholder to null only if truly unnecessary.
 Organize fields into 3-6 logical sections with short, descriptive names (e.g. "Personal Information",
 "Employment History", "Emergency Contact") — list fields belonging to the same section consecutively,
@@ -262,6 +267,7 @@ Rules:
 - select/radio: copy exactly one of the listed options, verbatim.
 - checkbox: copy one or more listed options verbatim, joined with ", ".
 - date: YYYY-MM-DD. number: digits only. rating: a whole number from 1 to 5. email/phone: plausible but clearly fictional.
+- url: a full https:// address, clearly fictional. time: 24-hour HH:mm (for example 14:30). yes no: the word yes or no.
 - Keep long-text answers to one or two sentences.
 - Include every field id exactly once.`,
     prompt: `Form title: ${fields.formTitle || 'Untitled form'}\nFields:\n${fieldLines}`,
@@ -332,6 +338,7 @@ Rules:
 - checkbox: copy one or more listed options verbatim, joined with ", ". Vary the selection across responses.
 - date: YYYY-MM-DD, spread across a plausible range rather than reusing one date.
 - number: digits only, varied values.
+- url: a full https:// address, clearly fictional. time: 24-hour HH:mm, varied across the day. yes no: the word yes or no, varied across responses.
 - email/phone: plausible but clearly fictional, unique per persona.
 - Keep long-text answers to one or two sentences; vary length and tone across responses.
 - Include every field id exactly once per response.

@@ -243,7 +243,7 @@ export class ResponseEditTrackingService {
   ): number | undefined {
     if (
       !fieldType ||
-      !['text_input_field', 'text_area_field', 'email_field'].includes(
+      !['text_input_field', 'text_area_field', 'email_field', 'url_field'].includes(
         fieldType
       )
     ) {

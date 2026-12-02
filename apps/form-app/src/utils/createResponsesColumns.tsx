@@ -48,6 +48,8 @@ import {
   Phone,
   Star,
   EyeOff,
+  Link,
+  ToggleLeft,
   Tag,
   Type,
   Upload,
@@ -61,6 +63,10 @@ import {
   FormSchema,
   RatingField,
   resolveLabelForDisplay,
+  formatYesNoValue,
+  formatStoredTime,
+  YesNoField,
+  TimeField,
 } from '@dculus/types';
 import { formatFieldValue as formatFieldValueUtil } from '@dculus/utils';
 import { getPluginColumns, PluginInstance } from '../plugins/core/registry';
@@ -140,6 +146,12 @@ const fieldIconStyle = (fieldType: FieldType): { bg: string; color: string } => 
       return { bg: '#dbeafe', color: '#1d4ed8' };
     case FieldType.RATING_FIELD:
       return { bg: '#fef3c7', color: '#b45309' };
+    case FieldType.URL_FIELD:
+      return { bg: '#dbeafe', color: '#1d4ed8' };
+    case FieldType.TIME_FIELD:
+      return { bg: '#c9ece3', color: '#0f7a63' };
+    case FieldType.YES_NO_FIELD:
+      return { bg: '#ddd6fa', color: '#6d4fc6' };
     default:
       return { bg: '#dedcde', color: '#655d67' };
   }
@@ -158,6 +170,9 @@ const fieldIconNode = (fieldType: FieldType) => {
     case FieldType.NUMBER_FIELD:      return <Hash className="h-4 w-4" />;
     case FieldType.PHONE_NUMBER_FIELD: return <Phone className="h-4 w-4" />;
     case FieldType.RATING_FIELD:      return <Star className="h-4 w-4" />;
+    case FieldType.URL_FIELD:         return <Link className="h-4 w-4" />;
+    case FieldType.TIME_FIELD:        return <Clock className="h-4 w-4" />;
+    case FieldType.YES_NO_FIELD:      return <ToggleLeft className="h-4 w-4" />;
     case FieldType.HIDDEN_FIELD:      return <EyeOff className="h-4 w-4" />;
     default:                          return <Type className="h-4 w-4" />;
   }
@@ -224,6 +239,12 @@ const getFieldIcon = (fieldType: FieldType) => {
       return <Phone className="h-4 w-4" />;
     case FieldType.RATING_FIELD:
       return <Star className="h-4 w-4" />;
+    case FieldType.URL_FIELD:
+      return <Link className="h-4 w-4" />;
+    case FieldType.TIME_FIELD:
+      return <Clock className="h-4 w-4" />;
+    case FieldType.YES_NO_FIELD:
+      return <ToggleLeft className="h-4 w-4" />;
     case FieldType.HIDDEN_FIELD:
       return <EyeOff className="h-4 w-4" />;
     default:
@@ -425,6 +446,12 @@ const createFieldColumns = (
         }
 
         let formattedValue = formatFieldValueUtil(value, field.type);
+        // These two read the field's own settings (custom Yes/No labels, 12/24-hour display)
+        if (field.type === FieldType.YES_NO_FIELD) {
+          formattedValue = formatYesNoValue(value, field as YesNoField);
+        } else if (field.type === FieldType.TIME_FIELD) {
+          formattedValue = formatStoredTime(value, (field as TimeField).timeFormat);
+        }
         // Stars read as "4 / 5" in the table; exports keep the plain number
         if (
           formattedValue &&

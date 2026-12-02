@@ -9,6 +9,9 @@ import {
   HIDDEN_FIELD_PARAM_PATTERN,
   isReservedPrefillParam,
 } from './hiddenFieldConstants.js';
+import { URL_FIELD_MAX_LENGTH, normalizeUrlValue } from './urlConstants.js';
+import { TIME_VALUE_PATTERN } from './timeConstants.js';
+import { YES_NO_LABEL_MAX_LENGTH } from './yesNoConstants.js';
 import { MAX_GRID_COLUMNS, MIN_GRID_COLUMN_PERCENT } from './gridConstants.js';
 
 // Mirrors MAX_REGEX_PATTERN_LENGTH in apps/backend/src/services/quiz/gradingEngine.ts —
@@ -767,6 +770,59 @@ export const hiddenFieldValidationSchema = z.object({
     .optional(),
 });
 
+// URL field: a default must already be a web address (the field stores it as typed, plus "https://")
+export const urlFieldValidationSchema = baseFieldValidationSchema
+  .extend({
+    grading: gradingFormSchema.optional(),
+  })
+  .refine(
+    (data) => {
+      if (!data.defaultValue) return true;
+      const normalized = normalizeUrlValue(data.defaultValue);
+      return normalized !== null && normalized.length <= URL_FIELD_MAX_LENGTH;
+    },
+    {
+      message: 'fieldSettingsConstants:errorMessages.invalidUrl',
+      path: ['defaultValue'],
+    }
+  );
+
+const optionalTimeSchema = z
+  .string()
+  .refine((value) => value === '' || TIME_VALUE_PATTERN.test(value), {
+    message: 'fieldSettingsConstants:errorMessages.invalidTime',
+  })
+  .optional();
+
+// Time field: min/max are "HH:mm"; a min after the max is allowed and wraps midnight
+export const timeFieldValidationSchema = baseFieldValidationSchema
+  .extend({
+    minTime: optionalTimeSchema,
+    maxTime: optionalTimeSchema,
+    timeFormat: z.enum(['12h', '24h']).default('12h'),
+  })
+  .refine((data) => !data.defaultValue || TIME_VALUE_PATTERN.test(data.defaultValue), {
+    message: 'fieldSettingsConstants:errorMessages.invalidTime',
+    path: ['defaultValue'],
+  });
+
+const yesNoLabelSchema = z
+  .string()
+  .max(YES_NO_LABEL_MAX_LENGTH, 'fieldSettingsConstants:errorMessages.yesNoLabelTooLong')
+  .optional();
+
+// Yes/No field: the two labels are display only; the stored answer is 'yes' or 'no'
+export const yesNoFieldValidationSchema = baseFieldValidationSchema
+  .extend({
+    grading: gradingFormSchema.optional(),
+    yesLabel: yesNoLabelSchema,
+    noLabel: yesNoLabelSchema,
+  })
+  .refine((data) => !data.defaultValue || data.defaultValue === 'yes' || data.defaultValue === 'no', {
+    message: 'fieldSettingsConstants:errorMessages.invalidYesNoDefault',
+    path: ['defaultValue'],
+  });
+
 // Rich text field validation schema
 export const richTextFieldValidationSchema = z.object({
   content: z
@@ -814,6 +870,12 @@ export function getFieldValidationSchema(fieldType: FieldType) {
       return ratingFieldValidationSchema;
     case FieldType.HIDDEN_FIELD:
       return hiddenFieldValidationSchema;
+    case FieldType.URL_FIELD:
+      return urlFieldValidationSchema;
+    case FieldType.TIME_FIELD:
+      return timeFieldValidationSchema;
+    case FieldType.YES_NO_FIELD:
+      return yesNoFieldValidationSchema;
     case FieldType.RICH_TEXT_FIELD:
       return richTextFieldValidationSchema;
     case FieldType.GRID_FIELD:
@@ -847,6 +909,9 @@ export type PhoneNumberFieldFormData = z.infer<
 >;
 export type RatingFieldFormData = z.infer<typeof ratingFieldValidationSchema>;
 export type HiddenFieldFormData = z.infer<typeof hiddenFieldValidationSchema>;
+export type UrlFieldFormData = z.infer<typeof urlFieldValidationSchema>;
+export type TimeFieldFormData = z.infer<typeof timeFieldValidationSchema>;
+export type YesNoFieldFormData = z.infer<typeof yesNoFieldValidationSchema>;
 export type RichTextFieldFormData = z.infer<
   typeof richTextFieldValidationSchema
 >;
@@ -865,6 +930,9 @@ export type FieldFormData =
   | PhoneNumberFieldFormData
   | RatingFieldFormData
   | HiddenFieldFormData
+  | UrlFieldFormData
+  | TimeFieldFormData
+  | YesNoFieldFormData
   | FileUploadFieldFormData
   | RichTextFieldFormData
   | GridFieldFormData;

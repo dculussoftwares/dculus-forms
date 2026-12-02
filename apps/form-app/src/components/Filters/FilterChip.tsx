@@ -49,6 +49,10 @@ const getFilterLabel = (filter: FilterState): string => {
       return `before ${filter.value}`;
     case 'DATE_AFTER':
       return `after ${filter.value}`;
+    case 'TIME_BEFORE':
+      return `before ${filter.value}`;
+    case 'TIME_AFTER':
+      return `after ${filter.value}`;
     case 'DATE_BETWEEN': {
       const from = filter.dateRange?.from ?? '';
       const to = filter.dateRange?.to ?? '';

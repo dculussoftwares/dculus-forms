@@ -19,6 +19,8 @@ import {
   RichTextFormField,
   PhoneNumberField,
   RatingField,
+  TimeField,
+  YesNoField,
   hasRecallTokens,
   isLayoutField,
 } from '@dculus/types';
@@ -44,6 +46,9 @@ import {
   DatePicker,
   PhoneNumberInput,
   RatingInput,
+  UrlInput,
+  TimeInput,
+  YesNoInput,
 } from '../index';
 
 /* ── Types ── */
@@ -352,6 +357,82 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     disabled={!isInteractive}
                     error={hasError}
                     className={rf.ratingStyle !== 'stars' ? ratingTokenClass(theme) || undefined : undefined}
+                    aria-label={fillableField?.label}
+                  />
+                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                </div>
+              );
+            }
+
+            /* ─── Website URL ─── */
+            case FieldType.URL_FIELD:
+              return (
+                <div>
+                  <UrlInput
+                    id={field.id}
+                    name={cf.name}
+                    ref={cf.ref}
+                    value={typeof cf.value === 'string' ? cf.value : ''}
+                    onChange={cf.onChange}
+                    onBlur={cf.onBlur}
+                    prefixText={fillableField?.prefix}
+                    suffixText={fillableField?.suffix}
+                    placeholder={fillableField?.placeholder || 'https://example.com'}
+                    disabled={!isInteractive}
+                    error={hasError}
+                    className={inputCls}
+                    aria-label={fillableField?.label}
+                  />
+                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                </div>
+              );
+
+            /* ─── Time of day ─── */
+            case FieldType.TIME_FIELD: {
+              const tf = field as TimeField;
+              return (
+                <div>
+                  <TimeInput
+                    id={field.id}
+                    name={cf.name}
+                    ref={cf.ref}
+                    value={typeof cf.value === 'string' ? cf.value : ''}
+                    onChange={(next) => {
+                      cf.onChange(next);
+                    }}
+                    onBlur={cf.onBlur}
+                    timeFormat={tf.timeFormat}
+                    disabled={!isInteractive}
+                    error={hasError}
+                    aria-label={fillableField?.label}
+                  />
+                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                </div>
+              );
+            }
+
+            /* ─── Yes / No ─── */
+            case FieldType.YES_NO_FIELD: {
+              const yn = field as YesNoField;
+              return (
+                <div>
+                  <YesNoInput
+                    id={field.id}
+                    name={cf.name}
+                    ref={cf.ref}
+                    value={cf.value === 'yes' || cf.value === 'no' ? cf.value : ''}
+                    onChange={(next) => {
+                      cf.onChange(next);
+                      // A click is a complete interaction, mark touched so validation shows
+                      cf.onBlur();
+                    }}
+                    onBlur={cf.onBlur}
+                    yesLabel={yn.yesLabel}
+                    noLabel={yn.noLabel}
+                    allowClear={!isRequired}
+                    disabled={!isInteractive}
+                    error={hasError}
+                    className={ratingTokenClass(theme) || undefined}
                     aria-label={fillableField?.label}
                   />
                   {hasError && <ErrorMessage message={fieldState.error!.message!} />}

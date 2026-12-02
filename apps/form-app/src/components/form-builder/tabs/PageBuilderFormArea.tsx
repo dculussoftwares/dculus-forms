@@ -122,6 +122,7 @@ export const EmptyFormAreaPlaceholder: React.FC<{
               FieldType.EMAIL_FIELD,
               FieldType.RADIO_FIELD,
               FieldType.NUMBER_FIELD,
+              FieldType.YES_NO_FIELD,
             ] as const).map((type) => {
               const cfg = FIELD_TYPES.find((f) => f.type === type);
               return (

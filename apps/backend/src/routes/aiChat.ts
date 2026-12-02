@@ -130,6 +130,9 @@ const TYPE_MAP: Record<string, string> = {
   phone_number_field: 'phone', PHONE_NUMBER_FIELD: 'phone',
   rating_field: 'rating',    RATING_FIELD: 'rating',
   hidden_field: 'hidden',    HIDDEN_FIELD: 'hidden',
+  url_field: 'url',          URL_FIELD: 'url',
+  time_field: 'time',        TIME_FIELD: 'time',
+  yes_no_field: 'yesno',     YES_NO_FIELD: 'yesno',
 };
 
 export function countFields(schema: { pages: any[] }): number {

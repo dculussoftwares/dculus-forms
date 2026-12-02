@@ -14,6 +14,9 @@ import {
   RichTextFormField,
   PhoneNumberField,
   RatingField,
+  UrlField,
+  TimeField,
+  YesNoField,
   HiddenField,
   GridField,
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
@@ -38,6 +41,9 @@ import {
   RichTextFieldSettings,
   PhoneNumberFieldSettings,
   RatingFieldSettings,
+  UrlFieldSettings,
+  TimeFieldSettings,
+  YesNoFieldSettings,
   HiddenFieldSettings,
   GridSettings,
 } from './field-settings-v2';
@@ -428,6 +434,54 @@ export const FieldSettingsV2: React.FC<FieldSettingsV2Props> = ({
         >
           <HiddenFieldSettings
             field={field as HiddenField}
+            isConnected={isConnected}
+            isReadOnly={isReadOnly}
+            onUpdate={updateHandler}
+          />
+        </FieldSettingsWrapper>
+      );
+
+    case FieldType.URL_FIELD:
+      return (
+        <FieldSettingsWrapper
+          onDelete={deleteHandler}
+          isConnected={isConnected}
+          deleteButtonLabel={t('deleteField.button')}
+        >
+          <UrlFieldSettings
+            field={field as UrlField}
+            isConnected={isConnected}
+            isReadOnly={isReadOnly}
+            onUpdate={updateHandler}
+          />
+        </FieldSettingsWrapper>
+      );
+
+    case FieldType.TIME_FIELD:
+      return (
+        <FieldSettingsWrapper
+          onDelete={deleteHandler}
+          isConnected={isConnected}
+          deleteButtonLabel={t('deleteField.button')}
+        >
+          <TimeFieldSettings
+            field={field as TimeField}
+            isConnected={isConnected}
+            isReadOnly={isReadOnly}
+            onUpdate={updateHandler}
+          />
+        </FieldSettingsWrapper>
+      );
+
+    case FieldType.YES_NO_FIELD:
+      return (
+        <FieldSettingsWrapper
+          onDelete={deleteHandler}
+          isConnected={isConnected}
+          deleteButtonLabel={t('deleteField.button')}
+        >
+          <YesNoFieldSettings
+            field={field as YesNoField}
             isConnected={isConnected}
             isReadOnly={isReadOnly}
             onUpdate={updateHandler}

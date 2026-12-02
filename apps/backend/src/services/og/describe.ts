@@ -46,6 +46,9 @@ const KIND: Record<string, MockFieldKind> = {
   date_field: 'date',
   phone_number_field: 'phone',
   rating_field: 'rating',
+  url_field: 'text',
+  time_field: 'text',
+  yes_no_field: 'choice',
 };
 
 /** Rough seconds per answer, for "about N min". */

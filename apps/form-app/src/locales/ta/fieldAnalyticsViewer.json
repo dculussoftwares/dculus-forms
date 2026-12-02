@@ -16,6 +16,9 @@
     "file_upload_field": "கோப்பு பதிவேற்றம்",
     "phone_number_field": "தொலைபேசி எண்",
     "rating_field": "மதிப்பீடு",
+    "url_field": "இணையதள முகவரி",
+    "time_field": "நேரம்",
+    "yes_no_field": "ஆம் / இல்லை",
     "unknown": "தெரியாத புலம்",
     "hidden_field": "மறைந்த புலம்"
   },

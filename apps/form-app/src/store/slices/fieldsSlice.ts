@@ -488,10 +488,14 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
       // the grading's own mode — e.g. radio_field -> select_field (both 'exact').
       // Otherwise drop it: a stale key on an incompatible field (e.g. select_field ->
       // file_upload_field, 'exact' vs 'manual') is worse than no key at all.
+      // A Yes/No key holds the stored keys 'yes'/'no' while a radio key holds option labels,
+      // so a key never crosses into or out of a Yes/No field even though both are 'exact'.
       if (
         oldData.grading &&
         isGradableFieldType(newType) &&
-        oldData.grading.mode === FIELD_TYPE_DEFAULT_GRADING_MODE[newType]
+        oldData.grading.mode === FIELD_TYPE_DEFAULT_GRADING_MODE[newType] &&
+        oldType !== FieldType.YES_NO_FIELD &&
+        newType !== FieldType.YES_NO_FIELD
       ) {
         carriedData.grading = oldData.grading;
       }

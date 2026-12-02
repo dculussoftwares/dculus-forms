@@ -20,6 +20,9 @@ import {
   FileCode,
   Upload,
   Phone,
+  Link,
+  Clock,
+  ToggleLeft,
   Star,
   EyeOff,
   Square,
@@ -87,6 +90,22 @@ export const getFieldTypesConfig = (t: (key: string) => string): FieldTypeConfig
     icon: <Phone className="w-5 h-5" />,
     category: 'input',
   },
+  {
+    type: FieldType.URL_FIELD,
+    label: t('fieldTypes.url.label'),
+    description: t('fieldTypes.url.description'),
+    icon: <Link className="w-5 h-5" />,
+    category: 'input',
+    testIdSlug: 'url',
+  },
+  {
+    type: FieldType.TIME_FIELD,
+    label: t('fieldTypes.time.label'),
+    description: t('fieldTypes.time.description'),
+    icon: <Clock className="w-5 h-5" />,
+    category: 'input',
+    testIdSlug: 'time',
+  },
 
   // Choice Fields
   {
@@ -109,6 +128,14 @@ export const getFieldTypesConfig = (t: (key: string) => string): FieldTypeConfig
     description: t('fieldTypes.checkbox.description'),
     icon: <CheckSquare className="w-5 h-5" />,
     category: 'choice',
+  },
+  {
+    type: FieldType.YES_NO_FIELD,
+    label: t('fieldTypes.yesNo.label'),
+    description: t('fieldTypes.yesNo.description'),
+    icon: <ToggleLeft className="w-5 h-5" />,
+    category: 'choice',
+    testIdSlug: 'yes-no',
   },
   {
     type: FieldType.RATING_FIELD,

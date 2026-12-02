@@ -241,3 +241,21 @@ describe('hidden field as a condition trigger', () => {
     expect(getValueInputKind(FieldType.HIDDEN_FIELD, 'equals')).toBe('text');
   });
 });
+
+describe('url, time and yes/no fields as condition triggers', () => {
+  it('url offers the text operators and a text value', () => {
+    expect(TRIGGER_OPERATORS[FieldType.URL_FIELD]).toEqual(TRIGGER_OPERATORS[FieldType.EMAIL_FIELD]);
+    expect(getValueInputKind(FieldType.URL_FIELD, 'contains')).toBe('text');
+  });
+
+  it('time compares like a date and edits the value as a time', () => {
+    expect(TRIGGER_OPERATORS[FieldType.TIME_FIELD]).toEqual(TRIGGER_OPERATORS[FieldType.DATE_FIELD]);
+    expect(getValueInputKind(FieldType.TIME_FIELD, 'before')).toBe('time');
+    expect(getValueInputKind(FieldType.TIME_FIELD, 'isFilled')).toBe('none');
+  });
+
+  it('yes/no offers equality and picks between the two stored keys', () => {
+    expect(TRIGGER_OPERATORS[FieldType.YES_NO_FIELD]).toEqual(['equals', 'notEquals', 'isEmpty', 'isFilled']);
+    expect(getValueInputKind(FieldType.YES_NO_FIELD, 'equals')).toBe('yesNo');
+  });
+});

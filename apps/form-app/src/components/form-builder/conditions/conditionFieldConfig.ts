@@ -54,6 +54,19 @@ export const TRIGGER_OPERATORS: Partial<Record<FieldType, ConditionOperator[]>> 
     'isFilled',
   ],
   [FieldType.PHONE_NUMBER_FIELD]: ['equals', 'notEquals', 'startsWith', 'isEmpty', 'isFilled'],
+  [FieldType.URL_FIELD]: [
+    'equals',
+    'notEquals',
+    'contains',
+    'notContains',
+    'startsWith',
+    'endsWith',
+    'isEmpty',
+    'isFilled',
+  ],
+  // Stored as zero-padded "HH:mm", so before/after compare like the clock
+  [FieldType.TIME_FIELD]: ['equals', 'notEquals', 'before', 'after', 'isEmpty', 'isFilled'],
+  [FieldType.YES_NO_FIELD]: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
   // A hidden field holds link text (a campaign tag, a referrer), so it gets the text operators
   [FieldType.HIDDEN_FIELD]: [
     'equals',
@@ -74,7 +87,7 @@ export const TRIGGER_OPERATORS: Partial<Record<FieldType, ConditionOperator[]>> 
   [FieldType.FILE_UPLOAD_FIELD]: ['isEmpty', 'isFilled'],
 };
 
-export type ConditionValueInputKind = 'none' | 'text' | 'number' | 'date' | 'option';
+export type ConditionValueInputKind = 'none' | 'text' | 'number' | 'date' | 'time' | 'yesNo' | 'option';
 
 /** Which VALUE editor the term row renders (JotForm-style STATE/VALUE morphing). */
 export const getValueInputKind = (
@@ -88,6 +101,10 @@ export const getValueInputKind = (
       return 'number';
     case FieldType.DATE_FIELD:
       return 'date';
+    case FieldType.TIME_FIELD:
+      return 'time';
+    case FieldType.YES_NO_FIELD:
+      return 'yesNo';
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
     case FieldType.CHECKBOX_FIELD:

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { FieldType, FormPage, evaluateConditions, isLayoutField, stripHiddenResponses } from '@dculus/types';
+import { FieldType, FormPage, evaluateConditions, isLayoutField, normalizeUrlValue, stripHiddenResponses } from '@dculus/types';
 import { RendererMode, cn } from '@dculus/utils';
 import { SinglePageForm, LayoutStyles } from './SinglePageForm';
 import { useFormResponseStore } from '../stores/useFormResponseStore';
@@ -208,10 +208,19 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     const allData = store.getAllResponses();
     const finalVisibility = evaluateConditions(formSchema?.conditions, allData, { pages });
     const strippedData = stripHiddenResponses(allData, finalVisibility);
+    // A URL answer is stored as a complete web address; complete one a respondent left
+    // without a scheme (Enter can submit before the input's blur normalized it).
+    const urlFieldIds = new Set<string>();
+    for (const page of pages) {
+      for (const field of page.fields) {
+        if (field.type === FieldType.URL_FIELD) urlFieldIds.add(field.id);
+      }
+    }
     const formattedData: Record<string, any> = {};
     Object.values(strippedData).forEach((pageResponses) => {
       Object.entries(pageResponses).forEach(([fieldId, value]) => {
-        formattedData[fieldId] = value;
+        const normalizedUrl = urlFieldIds.has(fieldId) ? normalizeUrlValue(value) : null;
+        formattedData[fieldId] = normalizedUrl !== null ? normalizedUrl : value;
       });
     });
 

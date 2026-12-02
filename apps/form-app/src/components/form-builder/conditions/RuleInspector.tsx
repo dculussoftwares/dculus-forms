@@ -4,6 +4,7 @@ import {
   Button,
   DatePicker,
   Input,
+  TimeInput,
   Label,
   Select,
   SelectContent,
@@ -18,6 +19,7 @@ import {
   ConditionalRule,
   FormPage,
   resolveLabelForDisplay,
+  getYesNoLabels,
 } from '@dculus/types';
 import { parseCalendarDate, formatCalendarDate, cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
@@ -439,6 +441,14 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
     }
   };
 
+  const timeLabels = {
+    hour: t('editor.timeHour'),
+    minute: t('editor.timeMinute'),
+    period: t('editor.timePeriod'),
+    am: t('editor.timeAm'),
+    pm: t('editor.timePm'),
+  };
+
   const renderValueInput = (term: ConditionTerm, index: number) => {
     const field = fieldById.get(term.fieldId);
     if (!field) return null;
@@ -492,6 +502,34 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
             }
             placeholder={t('editor.pickDate')}
           />
+        );
+      }
+      case 'time':
+        return (
+          <TimeInput
+            value={typeof term.value === 'string' ? term.value : ''}
+            timeFormat={(field as { timeFormat?: '12h' | '24h' }).timeFormat}
+            disabled={!canEdit}
+            onChange={(next) => updateTerm(index, { value: next || undefined })}
+            labels={timeLabels}
+          />
+        );
+      case 'yesNo': {
+        const labels = getYesNoLabels(field as { yesLabel?: string; noLabel?: string });
+        return (
+          <Select
+            value={typeof term.value === 'string' ? term.value : ''}
+            disabled={!canEdit}
+            onValueChange={(value) => updateTerm(index, { value })}
+          >
+            <SelectTrigger className="h-10 text-sm" data-testid={`condition-term-value-${index}`}>
+              <SelectValue placeholder={t('editor.selectOption')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="yes">{labels.yes}</SelectItem>
+              <SelectItem value="no">{labels.no}</SelectItem>
+            </SelectContent>
+          </Select>
         );
       }
       case 'option': {

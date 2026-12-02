@@ -51,13 +51,14 @@ export const GRAPH_ERROR_CODES = {
   RESPONSE_FIELD_NOT_AVAILABLE_IN_DIGEST: 'RESPONSE_FIELD_NOT_AVAILABLE_IN_DIGEST',
 } as const;
 
-// Mirrors the 22-operator FilterOperator enum in graphql/schema.ts / responseFilterService.ts.
+// Mirrors the 24-operator FilterOperator enum in graphql/schema.ts / responseFilterService.ts.
 const FILTER_OPERATORS = [
   'EQUALS', 'NOT_EQUALS', 'CONTAINS', 'NOT_CONTAINS', 'STARTS_WITH', 'ENDS_WITH',
   'IN', 'NOT_IN', 'CONTAINS_ALL',
   'GREATER_THAN', 'GREATER_THAN_OR_EQUAL', 'LESS_THAN', 'LESS_THAN_OR_EQUAL', 'BETWEEN',
   'IS_EMPTY', 'IS_NOT_EMPTY',
   'DATE_EQUALS', 'DATE_BEFORE', 'DATE_AFTER', 'DATE_BETWEEN', 'DATE_TODAY', 'DATE_LAST_N_DAYS',
+  'TIME_BEFORE', 'TIME_AFTER',
 ] as const;
 
 const MAX_DELAY_DAYS = 30;

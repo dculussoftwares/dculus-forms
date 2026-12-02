@@ -74,6 +74,18 @@
     "hidden": {
       "label": "Hidden Field",
       "description": "Store a value from the form link, like a campaign tag"
+    },
+    "url": {
+      "label": "Website URL",
+      "description": "A web address, https:// added for you"
+    },
+    "time": {
+      "label": "Time",
+      "description": "A time of day, with an optional allowed window"
+    },
+    "yesNo": {
+      "label": "Yes / No",
+      "description": "Two buttons with labels you choose"
     }
   }
 }

@@ -27,6 +27,10 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
   phone: FieldType.PHONE_NUMBER_FIELD,
   rating: FieldType.RATING_FIELD,
   hidden: FieldType.HIDDEN_FIELD,
+  url: FieldType.URL_FIELD,
+  time: FieldType.TIME_FIELD,
+  yesNo: FieldType.YES_NO_FIELD,
+  yesno: FieldType.YES_NO_FIELD,
   // Full store type names used by copyField (sourceField.type from Y.js)
   text_input_field: FieldType.TEXT_INPUT_FIELD,
   TEXT_INPUT_FIELD: FieldType.TEXT_INPUT_FIELD,
@@ -52,6 +56,12 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
   RATING_FIELD: FieldType.RATING_FIELD,
   hidden_field: FieldType.HIDDEN_FIELD,
   HIDDEN_FIELD: FieldType.HIDDEN_FIELD,
+  url_field: FieldType.URL_FIELD,
+  URL_FIELD: FieldType.URL_FIELD,
+  time_field: FieldType.TIME_FIELD,
+  TIME_FIELD: FieldType.TIME_FIELD,
+  yes_no_field: FieldType.YES_NO_FIELD,
+  YES_NO_FIELD: FieldType.YES_NO_FIELD,
 };
 
 const CHOICE_TYPES = new Set([FieldType.SELECT_FIELD, FieldType.RADIO_FIELD, FieldType.CHECKBOX_FIELD]);
@@ -138,6 +148,18 @@ export function applyAIOp(
           required: false,
           placeholder: '',
           paramName: op.paramName || undefined,
+        }),
+        // Time and Yes/No are widgets, not text boxes: no placeholder
+        ...(fieldType === FieldType.TIME_FIELD && {
+          placeholder: '',
+          timeFormat: '12h' as const,
+          minTime: op.minTime || undefined,
+          maxTime: op.maxTime || undefined,
+        }),
+        ...(fieldType === FieldType.YES_NO_FIELD && {
+          placeholder: '',
+          yesLabel: op.yesLabel || undefined,
+          noLabel: op.noLabel || undefined,
         }),
       };
 
@@ -331,6 +353,17 @@ export function applyAIOp(
             maxValue: sourceField.maxValue,
             lowLabel: sourceField.lowLabel,
             highLabel: sourceField.highLabel,
+          }),
+          ...(fieldType === FieldType.TIME_FIELD && {
+            placeholder: '',
+            timeFormat: sourceField.timeFormat,
+            minTime: sourceField.minTime,
+            maxTime: sourceField.maxTime,
+          }),
+          ...(fieldType === FieldType.YES_NO_FIELD && {
+            placeholder: '',
+            yesLabel: sourceField.yesLabel,
+            noLabel: sourceField.noLabel,
           }),
           // A hidden field's fallback value is part of its setup, not an answer
           ...(fieldType === FieldType.HIDDEN_FIELD && {

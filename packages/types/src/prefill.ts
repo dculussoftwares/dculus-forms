@@ -1,5 +1,7 @@
 import { FieldType, type FormField, type FormSchema } from './index.js';
 import { clampHiddenFieldValue, isReservedPrefillParam, normalizeHiddenParamName } from './hiddenFieldConstants.js';
+import { normalizeUrlValue } from './urlConstants.js';
+import { normalizeTimeValue } from './timeConstants.js';
 
 /**
  * URL prefill: a form link can carry answers, `?<key>=<value>`.
@@ -32,6 +34,9 @@ const getPrefillableTypes = (): Set<string> =>
     FieldType.DATE_FIELD,
     FieldType.PHONE_NUMBER_FIELD,
     FieldType.RATING_FIELD,
+    FieldType.URL_FIELD,
+    FieldType.TIME_FIELD,
+    FieldType.YES_NO_FIELD,
     FieldType.HIDDEN_FIELD,
   ]));
 
@@ -146,6 +151,21 @@ export const coercePrefillValue = (field: FormField, raws: readonly string[]): u
     case FieldType.DATE_FIELD: {
       const text = first?.trim();
       return text && isRealDate(text) ? text : undefined;
+    }
+    case FieldType.URL_FIELD: {
+      // Stored exactly as a respondent's own entry would be; anything that isn't a web address is dropped
+      const url = normalizeUrlValue(first ?? '');
+      return url ? url : undefined;
+    }
+    case FieldType.TIME_FIELD: {
+      const time = normalizeTimeValue(first ?? '');
+      return time ? time : undefined;
+    }
+    case FieldType.YES_NO_FIELD: {
+      const answer = first?.trim().toLowerCase();
+      if (answer === 'yes' || answer === 'true' || answer === '1') return 'yes';
+      if (answer === 'no' || answer === 'false' || answer === '0') return 'no';
+      return undefined;
     }
     case FieldType.TEXT_INPUT_FIELD:
     case FieldType.TEXT_AREA_FIELD:

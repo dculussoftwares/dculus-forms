@@ -135,6 +135,24 @@ export interface RatingFieldData {
 }
 
 /**
+ * Time field configuration: the allowed window ("HH:mm", a min after the max wraps midnight)
+ * and how the picker is drawn
+ */
+export interface TimeFieldData {
+  minTime?: string;
+  maxTime?: string;
+  timeFormat: '12h' | '24h';
+}
+
+/**
+ * Yes/No field configuration: the two button labels (the stored answer is always yes or no)
+ */
+export interface YesNoFieldData {
+  yesLabel?: string;
+  noLabel?: string;
+}
+
+/**
  * Base field data that all fields share
  */
 export interface BaseFieldData {

@@ -93,5 +93,12 @@
   "metaSelectValuePlaceholder": "Select...",
   "metaSuggestions": {
     "noMatches": "No matching values yet — you can still type your own"
+  },
+  "timeInput": {
+    "hour": "Hour",
+    "minute": "Minute",
+    "period": "AM or PM",
+    "am": "AM",
+    "pm": "PM"
   }
 }

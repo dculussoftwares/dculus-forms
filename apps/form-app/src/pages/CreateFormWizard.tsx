@@ -146,6 +146,9 @@ const AI_TYPE_MAP: Record<string, string> = {
   file: 'file_upload_field',
   phone: 'phone_number_field',
   rating: 'rating_field',
+  url: 'url_field',
+  time: 'time_field',
+  yesNo: 'yes_no_field',
 };
 
 function buildFieldJson(f: AIField) {
@@ -177,6 +180,14 @@ function buildFieldJson(f: AIField) {
       id: base.id, type: fieldType, label: f.label, required: f.required,
       hint: '', prefix: '', defaultValue: '',
       ratingStyle: 'stars', minValue: 1, maxValue: 5,
+    };
+  }
+  if (fieldType === 'time_field' || fieldType === 'yes_no_field') {
+    // Widgets, not text boxes: no placeholder. A time field starts on the 12-hour display.
+    return {
+      id: base.id, type: fieldType, label: f.label, required: f.required,
+      hint: '', prefix: '', defaultValue: '',
+      ...(fieldType === 'time_field' ? { timeFormat: '12h' } : {}),
     };
   }
   if (fieldType === 'file_upload_field') {

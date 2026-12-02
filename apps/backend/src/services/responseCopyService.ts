@@ -4,6 +4,8 @@ import {
   FieldType,
   FillableFormField,
   FileUploadField,
+  formatStoredTime,
+  formatYesNoValue,
   type FormSchema,
 } from '@dculus/types';
 import { createRecallAnswerSource, escapeHtml, resolveRecallText } from '@dculus/utils';
@@ -167,6 +169,15 @@ function formatAnswerValue(field: FillableFormField, value: any): string {
 
   if (Array.isArray(value)) {
     return value.length ? escapeHtml(value.map(String).join(', ')) : '&mdash;';
+  }
+
+  // Yes/No is stored as 'yes' | 'no'; the respondent sees the labels they answered with
+  if (field.type === FieldType.YES_NO_FIELD) {
+    return escapeHtml(formatYesNoValue(value, field as { yesLabel?: string; noLabel?: string }) || String(value));
+  }
+  if (field.type === FieldType.TIME_FIELD) {
+    const timeFormat = (field as { timeFormat?: string }).timeFormat === '24h' ? '24h' : '12h';
+    return escapeHtml(formatStoredTime(value, timeFormat, 'en-US'));
   }
 
   return escapeHtml(String(value));

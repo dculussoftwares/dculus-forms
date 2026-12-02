@@ -5,7 +5,12 @@ import {
   deserializeFormSchema,
   evaluateConditions,
   isLayoutField,
+  isStoredTimeValue,
+  isStoredUrlValue,
+  isTimeInRange,
+  isYesNoValue,
   normalizeRatingConfig,
+  normalizeTimeConfig,
   stripRecallTokens,
   type FormField,
   type FormPage,
@@ -41,6 +46,9 @@ const ANSWERABLE_TYPES = new Set<string>([
   FieldType.FILE_UPLOAD_FIELD,
   FieldType.PHONE_NUMBER_FIELD,
   FieldType.RATING_FIELD,
+  FieldType.URL_FIELD,
+  FieldType.TIME_FIELD,
+  FieldType.YES_NO_FIELD,
   FieldType.HIDDEN_FIELD,
 ]);
 
@@ -93,6 +101,26 @@ const checkRating = (field: AnswerField, value: unknown): void => {
   if (value < minValue || value > maxValue) {
     return fail(field, `must be between ${minValue} and ${maxValue}`);
   }
+};
+
+/** A URL answer is stored exactly as the widget normalizes it, so anything else is rejected, not repaired. */
+const checkUrl = (field: AnswerField, value: unknown): void => {
+  if (!isStoredUrlValue(value)) return fail(field, 'must be a valid web address starting with http:// or https://');
+};
+
+// Same window rules as the class: a bound the stored config can't parse is ignored, and a min after the max wraps midnight.
+const checkTime = (field: AnswerField, value: unknown): void => {
+  if (!isStoredTimeValue(value)) return fail(field, 'must be a valid time (HH:mm)');
+  const { minTime, maxTime } = normalizeTimeConfig(field);
+  if (!isTimeInRange(value, { minTime, maxTime })) {
+    const window = minTime && maxTime ? `between ${minTime} and ${maxTime}` : minTime ? `at or after ${minTime}` : `at or before ${maxTime}`;
+    return fail(field, `must be ${window}`);
+  }
+};
+
+/** Yes/No is stored as the string 'yes' or 'no': never a boolean and never the button label. */
+const checkYesNo = (field: AnswerField, value: unknown): void => {
+  if (!isYesNoValue(value)) return fail(field, 'must be yes or no');
 };
 
 const checkDate = (field: AnswerField, value: unknown): void => {
@@ -175,6 +203,12 @@ const checkField = (
       return checkRating(field, value);
     case FieldType.DATE_FIELD:
       return checkDate(field, value);
+    case FieldType.URL_FIELD:
+      return checkUrl(field, value);
+    case FieldType.TIME_FIELD:
+      return checkTime(field, value);
+    case FieldType.YES_NO_FIELD:
+      return checkYesNo(field, value);
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
       return checkChoice(field, value);

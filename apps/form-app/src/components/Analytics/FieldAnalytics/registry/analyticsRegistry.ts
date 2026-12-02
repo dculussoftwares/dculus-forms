@@ -19,6 +19,9 @@ import {
   Phone,
   Star,
   EyeOff,
+  Link,
+  Clock,
+  ToggleLeft,
 } from 'lucide-react';
 import { TextFieldAnalytics } from '../TextFieldAnalytics';
 import { NumberFieldAnalytics } from '../NumberFieldAnalytics';
@@ -95,6 +98,23 @@ export const analyticsRegistry: AnalyticsRegistry = {
     component: TextFieldAnalytics,
     dataKey: 'textAnalytics',
     icon: Phone,
+  },
+  [FieldType.URL_FIELD]: {
+    // Web addresses are plain strings, like text answers
+    component: TextFieldAnalytics,
+    dataKey: 'textAnalytics',
+    icon: Link,
+  },
+  [FieldType.TIME_FIELD]: {
+    // Answers are bucketed by hour on the server, in the selection shape
+    component: SelectionFieldAnalytics,
+    dataKey: 'selectionAnalytics',
+    icon: Clock,
+  },
+  [FieldType.YES_NO_FIELD]: {
+    component: SelectionFieldAnalytics,
+    dataKey: 'selectionAnalytics',
+    icon: ToggleLeft,
   },
   [FieldType.HIDDEN_FIELD]: {
     // Link values (campaign tags, referrers) are plain strings, like text answers

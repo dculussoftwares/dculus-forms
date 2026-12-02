@@ -8,6 +8,7 @@ import {
   type FieldFormData,
   type FieldGrading,
   type GradingMode,
+  getYesNoLabels,
 } from '@dculus/types';
 import {
   Label,
@@ -56,6 +57,8 @@ export interface GradingSettingsProps {
    * with in-progress edits in the Options section above, which is what makes the
    * "renamed option" staleness warning possible. */
   options?: string[];
+  /** Yes/No fields only: the field's custom button labels (answers are always stored as yes/no). */
+  yesNoLabels?: { yesLabel?: string; noLabel?: string };
   // `FieldFormData` (not a per-field-type member) because every call site's `form`
   // comes from `useFieldEditor`'s `useForm<FieldFormData>(...)` — the same union
   // type regardless of which specific field is being edited.
@@ -82,6 +85,7 @@ export interface GradingSettingsProps {
 export const GradingSettings: React.FC<GradingSettingsProps> = ({
   fieldType,
   options = [],
+  yesNoLabels,
   watch,
   setValue,
   errors,
@@ -132,7 +136,9 @@ export const GradingSettings: React.FC<GradingSettingsProps> = ({
   const isText =
     fieldType === FieldType.TEXT_INPUT_FIELD ||
     fieldType === FieldType.TEXT_AREA_FIELD ||
-    fieldType === FieldType.EMAIL_FIELD;
+    fieldType === FieldType.EMAIL_FIELD ||
+    fieldType === FieldType.URL_FIELD;
+  const isYesNo = fieldType === FieldType.YES_NO_FIELD;
   const isManualText = fieldType === FieldType.TEXT_AREA_FIELD;
   const isNumber = fieldType === FieldType.NUMBER_FIELD;
   const isDate = fieldType === FieldType.DATE_FIELD;
@@ -704,6 +710,43 @@ export const GradingSettings: React.FC<GradingSettingsProps> = ({
     </div>
   );
 
+  // ---------------------------------------------------------------------------
+  // Yes/No field — one of two fixed keys. The answer key stores 'yes' / 'no',
+  // never the (customizable) button label, so renaming a label never stales it.
+  // ---------------------------------------------------------------------------
+  const renderYesNo = () => {
+    const labels = getYesNoLabels(yesNoLabels);
+    return (
+      <div className="space-y-1.5" data-testid="grading-yes-no">
+        <Label className={constants.CSS_CLASSES.LABEL_STYLE}>
+          {t('yesNo.correctLabel')}
+        </Label>
+        <RadioGroup
+          value={acceptedAnswers[0] ?? ''}
+          onValueChange={(value) => updateGrading({ mode: 'exact', acceptedAnswers: [value] })}
+          className="space-y-2"
+        >
+          {(['yes', 'no'] as const).map((key) => (
+            <div key={key} className="flex items-center gap-2">
+              <RadioGroupItem
+                value={key}
+                id={`grading-yes-no-${key}`}
+                disabled={!isEditable}
+                aria-label={t('selection.markCorrectSingle')}
+              />
+              <Label
+                htmlFor={`grading-yes-no-${key}`}
+                className="text-sm font-normal text-foreground dark:text-gray-300 cursor-pointer truncate"
+              >
+                {labels[key]}
+              </Label>
+            </div>
+          ))}
+        </RadioGroup>
+      </div>
+    );
+  };
+
   return (
     <div className={constants.CSS_CLASSES.SECTION_SPACING} data-testid="grading-settings-section">
       <h4 className={constants.CSS_CLASSES.SECTION_TITLE}>{t('sectionTitle')}</h4>
@@ -712,6 +755,7 @@ export const GradingSettings: React.FC<GradingSettingsProps> = ({
       {isText && renderText()}
       {isNumber && renderNumber()}
       {isDate && renderDate()}
+      {isYesNo && renderYesNo()}
 
       {!isManualText && pointValueInput}
 

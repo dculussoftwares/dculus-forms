@@ -5,6 +5,7 @@ import {
   Checkbox,
   DatePicker,
   Input,
+  TimeInput,
   Select,
   SelectContent,
   SelectItem,
@@ -17,6 +18,7 @@ import {
   FormPage,
   FormResponsesByPage,
   evaluateConditions,
+  getYesNoLabels,
 } from '@dculus/types';
 import { formatCalendarDate, parseCalendarDate, cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
@@ -163,6 +165,41 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
           }
           placeholder={t('simulator.noAnswer')}
         />
+      );
+    }
+
+    if (field.type === FieldType.TIME_FIELD) {
+      return (
+        <TimeInput
+          value={typeof value === 'string' ? value : ''}
+          timeFormat={(field as { timeFormat?: '12h' | '24h' }).timeFormat}
+          onChange={(next) => setAnswer(field.id, next || undefined)}
+          labels={{
+            hour: t('editor.timeHour'),
+            minute: t('editor.timeMinute'),
+            period: t('editor.timePeriod'),
+            am: t('editor.timeAm'),
+            pm: t('editor.timePm'),
+          }}
+        />
+      );
+    }
+
+    if (field.type === FieldType.YES_NO_FIELD) {
+      const labels = getYesNoLabels(field as { yesLabel?: string; noLabel?: string });
+      return (
+        <Select
+          value={typeof value === 'string' ? value : ''}
+          onValueChange={(next) => setAnswer(field.id, next)}
+        >
+          <SelectTrigger className="h-10 text-sm">
+            <SelectValue placeholder={t('simulator.noAnswer')} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="yes">{labels.yes}</SelectItem>
+            <SelectItem value="no">{labels.no}</SelectItem>
+          </SelectContent>
+        </Select>
       );
     }
 

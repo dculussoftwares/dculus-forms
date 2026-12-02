@@ -1,3 +1,5 @@
+import { isStoredTimeValue, normalizeTimeValue } from '@dculus/types';
+
 export interface ResponseFilter {
   fieldId: string;
   operator: string;
@@ -350,6 +352,15 @@ export function evaluateFilterOperator(
           } catch {
             return false;
           }
+        }
+
+        // Time of day: zero-padded 24-hour "HH:mm" compares as text; mirrors the DB path, where
+        // a stored value of any other shape never matches.
+        case 'TIME_BEFORE':
+        case 'TIME_AFTER': {
+          const wanted = normalizeTimeValue(input.value ?? '');
+          if (!wanted || !isStoredTimeValue(fieldValue)) return false;
+          return operator === 'TIME_BEFORE' ? fieldValue < wanted : fieldValue > wanted;
         }
 
         case 'DATE_BETWEEN': {

@@ -10,6 +10,8 @@ import {
   FileUploadField,
   PhoneNumberField,
   RatingField,
+  TimeField,
+  YesNoField,
   HiddenField,
   RichTextFormField,
   TextFieldValidation,
@@ -28,6 +30,8 @@ import {
   FileUploadFieldData,
   PhoneNumberFieldData,
   RatingFieldData,
+  TimeFieldData,
+  YesNoFieldData,
   HiddenFieldData,
 } from './types';
 
@@ -159,6 +163,29 @@ export function extractRatingData(field: FormField): RatingFieldData {
     maxValue: ratingField.maxValue,
     lowLabel: ratingField.lowLabel || '',
     highLabel: ratingField.highLabel || '',
+  };
+}
+
+/**
+ * Extract the allowed window and display format for time fields
+ */
+export function extractTimeData(field: FormField): TimeFieldData {
+  const timeField = field as TimeField;
+  return {
+    minTime: timeField.minTime,
+    maxTime: timeField.maxTime,
+    timeFormat: timeField.timeFormat,
+  };
+}
+
+/**
+ * Extract the two button labels for yes/no fields
+ */
+export function extractYesNoData(field: FormField): YesNoFieldData {
+  const yesNoField = field as YesNoField;
+  return {
+    yesLabel: yesNoField.yesLabel || '',
+    noLabel: yesNoField.noLabel || '',
   };
 }
 
@@ -309,6 +336,39 @@ const FIELD_DATA_EXTRACTORS: Partial<
       ...restBaseData,
       required,
       ...extractRatingData(field),
+      validation: {
+        required: required,
+      },
+    };
+  },
+
+  // Same shape as email: base settings plus the answer key
+  [FieldType.URL_FIELD]: (field: FormField) => ({
+    ...extractBaseFieldData(field),
+    ...extractGradingData(field),
+  }),
+
+  [FieldType.TIME_FIELD]: (field: FormField) => {
+    const baseData = extractBaseFieldData(field);
+    const { required, ...restBaseData } = baseData;
+    return {
+      ...restBaseData,
+      required,
+      ...extractTimeData(field),
+      validation: {
+        required: required,
+      },
+    };
+  },
+
+  [FieldType.YES_NO_FIELD]: (field: FormField) => {
+    const baseData = extractBaseFieldData(field);
+    const { required, ...restBaseData } = baseData;
+    return {
+      ...restBaseData,
+      required,
+      ...extractYesNoData(field),
+      ...extractGradingData(field),
       validation: {
         required: required,
       },

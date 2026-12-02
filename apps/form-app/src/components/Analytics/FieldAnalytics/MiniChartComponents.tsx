@@ -260,6 +260,8 @@ export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ fiel
 
       case 'select_field':
       case 'radio_field':
+      case 'time_field':
+      case 'yes_no_field':
         if (field.selectionAnalytics?.options && field.selectionAnalytics.options.length > 0) {
           return {
             type: 'pie' as const,
@@ -284,6 +286,7 @@ export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ fiel
         break;
 
       case 'phone_number_field':
+      case 'url_field':
       case 'hidden_field':
         if (field.textAnalytics?.recentResponses && field.textAnalytics.recentResponses.length > 0) {
           return {

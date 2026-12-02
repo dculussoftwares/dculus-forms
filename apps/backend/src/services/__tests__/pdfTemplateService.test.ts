@@ -756,3 +756,55 @@ describe('resolveResponsePdfAttachment', () => {
     expect(result.error).toBeTruthy();
   });
 });
+
+describe('url, time and yes/no fields in PDF output', () => {
+  const schema = {
+    pages: [
+      {
+        fields: [
+          { id: 'u', type: FieldType.URL_FIELD, label: 'Site' },
+          { id: 't', type: FieldType.TIME_FIELD, label: 'Time', minTime: '13:00', maxTime: '17:00' },
+          { id: 't2', type: FieldType.TIME_FIELD, label: 'Any time' },
+          { id: 'y', type: FieldType.YES_NO_FIELD, label: 'Consent', yesLabel: 'Agree', noLabel: 'Disagree' },
+          { id: 'y2', type: FieldType.YES_NO_FIELD, label: 'Plain' },
+        ],
+      },
+    ],
+  };
+
+  it('formats a yes/no answer with the field own labels, or Yes / No by default', () => {
+    expect(formatResponseValueForPdf('yes', FieldType.YES_NO_FIELD, { yesLabel: 'Agree' })).toBe('Agree');
+    expect(formatResponseValueForPdf('no', FieldType.YES_NO_FIELD, { noLabel: 'Disagree' })).toBe('Disagree');
+    expect(formatResponseValueForPdf('no', FieldType.YES_NO_FIELD)).toBe('No');
+    expect(formatResponseValueForPdf('maybe', FieldType.YES_NO_FIELD)).toBe('maybe');
+    expect(formatResponseValueForPdf('09:30', FieldType.TIME_FIELD)).toBe('09:30');
+    expect(formatResponseValueForPdf('https://example.com', FieldType.URL_FIELD)).toBe('https://example.com');
+  });
+
+  it('substitutes a yes/no answer with the schema field labels', () => {
+    const values = buildSubstitutionValues(schema, { y: 'yes', y2: 'no' });
+    expect(values).toEqual({ y: 'Agree', y2: 'No' });
+  });
+
+  it('samples valid answers, with the time inside the field window', () => {
+    const data = buildSampleResponseData(schema);
+    expect(data.u).toBe('https://example.com');
+    expect(data.t).toBe('13:00');
+    expect(data.t2).toBe('09:30');
+    expect(data.y).toBe('yes');
+  });
+
+  it('accepts AI answers only when they are valid for the field', () => {
+    const good = coerceAiSampleData(schema, { u: 'dculus.com', t: '15:45', y: 'No' });
+    expect(good.u).toBe('https://dculus.com');
+    expect(good.t).toBe('15:45');
+    expect(good.y).toBe('no');
+
+    const bad = coerceAiSampleData(schema, { u: 'javascript:alert(1)', t: '20:00', t2: '25:99', y: 'maybe' });
+    expect(bad.u).toBe('https://example.com');
+    // Outside the 13:00-17:00 window, so the deterministic sample is kept
+    expect(bad.t).toBe('13:00');
+    expect(bad.t2).toBe('09:30');
+    expect(bad.y).toBe('yes');
+  });
+});

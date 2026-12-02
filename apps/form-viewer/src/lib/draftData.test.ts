@@ -107,3 +107,37 @@ describe('buildPageResponses: rating field', () => {
     expect(buildPageResponses(schema, { score: '7' })).toEqual({});
   });
 });
+
+describe('buildPageResponses: url, time and yes/no fields', () => {
+  const newSchema = {
+    pages: [
+      {
+        id: 'p1',
+        fields: [
+          { id: 'site', type: FieldType.URL_FIELD },
+          { id: 'when', type: FieldType.TIME_FIELD, minTime: '09:00', maxTime: '17:00' },
+          { id: 'ok', type: FieldType.YES_NO_FIELD },
+        ],
+      },
+    ],
+  } as unknown as FormSchema;
+
+  it('restores valid answers (a scheme-less address is completed)', () => {
+    expect(buildPageResponses(newSchema, { site: 'https://a.com', when: '10:15', ok: 'no' }).p1).toEqual({
+      site: 'https://a.com',
+      when: '10:15',
+      ok: 'no',
+    });
+    expect(buildPageResponses(newSchema, { site: 'example.com' }).p1).toEqual({ site: 'https://example.com' });
+  });
+
+  it('drops anything that no longer fits, so editing a response never submits a blank over it', () => {
+    expect(buildPageResponses(newSchema, { site: 'javascript:alert(1)', when: '20:00', ok: true })).toEqual({});
+    expect(buildPageResponses(newSchema, { when: '9:30', ok: 'Yes' })).toEqual({});
+    expect(buildPageResponses(newSchema, { site: 5, when: 930, ok: 1 })).toEqual({});
+  });
+
+  it('keeps yes and no through pruning like any other string answer', () => {
+    expect(pruneDraftData({ ok: 'yes', when: '', site: '' })).toEqual({ ok: 'yes' });
+  });
+});

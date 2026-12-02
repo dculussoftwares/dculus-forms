@@ -128,6 +128,8 @@ export const FIELD_TYPE_DEFAULT_GRADING_MODE = {
   date_field: 'exact',
   email_field: 'text',
   phone_number_field: 'text',
+  url_field: 'text',
+  yes_no_field: 'exact',
   file_upload_field: 'manual',
 } as Partial<Record<FieldType, GradingMode>>;
 

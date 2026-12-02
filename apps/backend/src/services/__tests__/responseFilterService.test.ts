@@ -1136,3 +1136,77 @@ describe('Response Filter Service', () => {
   });
 });
 
+
+describe('time field filters (in memory)', () => {
+  const rows = [
+    { id: 'early', responseData: { t: '08:30' } },
+    { id: 'noon', responseData: { t: '12:00' } },
+    { id: 'late', responseData: { t: '17:45' } },
+    { id: 'blank', responseData: { t: '' } },
+    { id: 'legacy', responseData: { t: '9am' } },
+  ];
+  const ids = (filters: ResponseFilter[]) => applyResponseFilters(rows, filters).map((r) => r.id);
+
+  it('TIME_BEFORE and TIME_AFTER compare the clock, excluding blank and malformed values', () => {
+    expect(ids([{ fieldId: 't', operator: 'TIME_BEFORE', value: '12:00' }])).toEqual(['early']);
+    expect(ids([{ fieldId: 't', operator: 'TIME_AFTER', value: '12:00' }])).toEqual(['late']);
+    expect(ids([{ fieldId: 't', operator: 'TIME_AFTER', value: '08:30' }])).toEqual(['noon', 'late']);
+  });
+
+  it('pads a loosely typed filter value and ignores one that is not a time', () => {
+    expect(ids([{ fieldId: 't', operator: 'TIME_BEFORE', value: '9:00' }])).toEqual(['early']);
+    expect(ids([{ fieldId: 't', operator: 'TIME_BEFORE', value: 'soon' }])).toEqual([]);
+    expect(ids([{ fieldId: 't', operator: 'TIME_BEFORE' }])).toEqual([]);
+  });
+
+  it('equals and empty operators work on the stored text', () => {
+    expect(ids([{ fieldId: 't', operator: 'EQUALS', value: '12:00' }])).toEqual(['noon']);
+    expect(ids([{ fieldId: 't', operator: 'NOT_EQUALS', value: '12:00' }])).toContain('early');
+    expect(ids([{ fieldId: 't', operator: 'IS_EMPTY' }])).toContain('blank');
+    expect(ids([{ fieldId: 't', operator: 'IS_NOT_EMPTY' }])).toContain('early');
+  });
+});
+
+describe('new field types: filter behaviour shared with the SQL path', () => {
+  const rows = [
+    { id: 'yes', responseData: { yn: 'yes', t: '10:00', url: 'https://my_site.com/a%20b' } },
+    { id: 'no', responseData: { yn: 'no', t: '09:30', url: 'https://myXsite.com/a20b' } },
+    { id: 'blank', responseData: { yn: '', t: '', url: '' } },
+    { id: 'missing', responseData: {} },
+  ];
+  const ids = (filters: ResponseFilter[]) => applyResponseFilters(rows, filters).map((r) => r.id);
+
+  it('time boundaries are exclusive and 10:00 sorts after 09:30', () => {
+    expect(ids([{ fieldId: 't', operator: 'TIME_BEFORE', value: '10:00' }])).toEqual(['no']);
+    expect(ids([{ fieldId: 't', operator: 'TIME_AFTER', value: '10:00' }])).toEqual([]);
+    expect(ids([{ fieldId: 't', operator: 'TIME_AFTER', value: '09:30' }])).toEqual(['yes']);
+  });
+
+  it('a before + after pair on one field forms a window', () => {
+    expect(
+      ids([
+        { fieldId: 't', operator: 'TIME_AFTER', value: '09:00' },
+        { fieldId: 't', operator: 'TIME_BEFORE', value: '10:00' },
+      ])
+    ).toEqual(['no']);
+  });
+
+  it('a time filter with no usable value matches nothing (the SQL path returns FALSE too)', () => {
+    for (const value of [undefined, '', '25:00', '09:00:00']) {
+      expect(ids([{ fieldId: 't', operator: 'TIME_AFTER', value }])).toEqual([]);
+    }
+  });
+
+  it('yes/no equals is exact on the stored key, and not-equals includes unanswered rows', () => {
+    expect(ids([{ fieldId: 'yn', operator: 'EQUALS', value: 'yes' }])).toEqual(['yes']);
+    expect(ids([{ fieldId: 'yn', operator: 'EQUALS', value: 'YES' }])).toEqual(['yes']);
+    expect(ids([{ fieldId: 'yn', operator: 'NOT_EQUALS', value: 'yes' }])).toEqual(['no', 'blank', 'missing']);
+    expect(ids([{ fieldId: 'yn', operator: 'IS_EMPTY' }])).toEqual(['blank', 'missing']);
+  });
+
+  it('URL text filters treat _ and % literally', () => {
+    expect(ids([{ fieldId: 'url', operator: 'CONTAINS', value: 'my_site' }])).toEqual(['yes']);
+    expect(ids([{ fieldId: 'url', operator: 'CONTAINS', value: '%20' }])).toEqual(['yes']);
+    expect(ids([{ fieldId: 'url', operator: 'STARTS_WITH', value: 'https://my_' }])).toEqual(['yes']);
+  });
+});

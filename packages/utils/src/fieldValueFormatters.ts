@@ -13,7 +13,7 @@
  * ```
  */
 
-import { FieldType } from '@dculus/types';
+import { FieldType, formatYesNoValue } from '@dculus/types';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 
 /**
@@ -288,6 +288,19 @@ export const formatFieldValue = (
     case FieldType.TEXT_INPUT_FIELD:
     case FieldType.TEXT_AREA_FIELD:
       return formatTextFieldValue(value, options?.maxLength);
+
+    case FieldType.URL_FIELD:
+      // Stored as a normalized address: shown as is
+      return String(value);
+
+    case FieldType.TIME_FIELD:
+      // Stored "HH:mm" (24h); the table, export and PDF show the same stable text
+      return typeof value === 'string' ? value : '';
+
+    case FieldType.YES_NO_FIELD:
+      // Stored 'yes' | 'no'. This formatter only knows the type, so custom labels
+      // (a viewer/builder-only setting) are not applied here.
+      return formatYesNoValue(value) || String(value);
 
     case FieldType.RADIO_FIELD:
       return String(value);

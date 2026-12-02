@@ -5,6 +5,8 @@
 import {
   FieldType,
   formatRecallToken,
+  formatStoredTime,
+  formatYesNoValue,
   getRecallSourceFields,
   hasRecallTokens,
   replaceRecallTokens,
@@ -59,6 +61,13 @@ export const formatRecallValue = (
       return formatRecallDate(value, options.locale);
     case FieldType.PHONE_NUMBER_FIELD:
       return formatPhoneFieldValue(value);
+    case FieldType.TIME_FIELD: {
+      const timeFormat = (field as { timeFormat?: unknown }).timeFormat;
+      return formatStoredTime(value, timeFormat === '24h' ? '24h' : '12h', options.locale);
+    }
+    case FieldType.YES_NO_FIELD:
+      // The field's own button labels, when the caller passes the full field
+      return formatYesNoValue(value, field as { yesLabel?: unknown; noLabel?: unknown });
     case FieldType.NUMBER_FIELD:
     case FieldType.RATING_FIELD: {
       if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';

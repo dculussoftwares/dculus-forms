@@ -6,6 +6,9 @@ import {
   PhoneNumberField,
   NumberField,
   RatingField,
+  UrlField,
+  TimeField,
+  YesNoField,
   DateField,
   SelectField,
   CheckboxField,
@@ -260,5 +263,117 @@ describe('answer recall in validation messages', () => {
     const result = createPageSchema(recallPage).safeParse({ q: '' });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0].message).toBe('Thanks! Which session? is required');
+  });
+});
+
+describe('url field validation', () => {
+  const urlPage = (req: boolean): FormPage => ({
+    id: 'p',
+    title: 'P',
+    order: 0,
+    fields: [new UrlField('u', 'Website', '', '', '', '', new FillableFormFieldValidation(req))],
+  });
+  const ok = (p: FormPage, value: unknown) => validatePageData(p, { u: value }).isValid;
+
+  it('accepts complete and scheme-less web addresses', () => {
+    expect(ok(urlPage(true), 'https://example.com')).toBe(true);
+    expect(ok(urlPage(true), 'http://example.com/a?b=1')).toBe(true);
+    expect(ok(urlPage(true), 'example.com')).toBe(true);
+  });
+
+  it('rejects non-web schemes, plain words and non-strings', () => {
+    expect(ok(urlPage(false), 'javascript:alert(1)')).toBe(false);
+    expect(ok(urlPage(false), 'ftp://example.com')).toBe(false);
+    expect(ok(urlPage(false), 'not a url')).toBe(false);
+    expect(ok(urlPage(false), 5)).toBe(false);
+  });
+
+  it('enforces required and lets an optional field stay blank', () => {
+    expect(ok(urlPage(true), '')).toBe(false);
+    expect(ok(urlPage(true), undefined)).toBe(false);
+    expect(ok(urlPage(false), '')).toBe(true);
+    expect(ok(urlPage(false), undefined)).toBe(true);
+    expect(createPageSchema(urlPage(false)).safeParse({ u: '' }).success).toBe(true);
+  });
+
+  it('seeds the default value', () => {
+    const field = new UrlField('u', 'Website', 'example.com', '', '', '', optional);
+    expect(createPageDefaultValues({ id: 'p', title: 'P', order: 0, fields: [field] })).toEqual({
+      u: 'https://example.com',
+    });
+  });
+});
+
+describe('time field validation', () => {
+  const timePage = (req: boolean, min?: string, max?: string): FormPage => ({
+    id: 'p',
+    title: 'P',
+    order: 0,
+    fields: [new TimeField('t', 'Time', '', '', '', '', new FillableFormFieldValidation(req), min, max)],
+  });
+  const ok = (p: FormPage, value: unknown) => validatePageData(p, { t: value }).isValid;
+
+  it('accepts HH:mm and rejects other shapes', () => {
+    expect(ok(timePage(true), '09:30')).toBe(true);
+    expect(ok(timePage(true), '23:59')).toBe(true);
+    for (const bad of ['9:30', '24:00', '12:60', '12:30:00', 'noon', 930, true]) {
+      expect(ok(timePage(false), bad), String(bad)).toBe(false);
+    }
+  });
+
+  it('enforces min and max, and a window that wraps midnight', () => {
+    const day = timePage(true, '09:00', '17:00');
+    expect(ok(day, '09:00')).toBe(true);
+    expect(ok(day, '17:01')).toBe(false);
+    expect(ok(day, '08:59')).toBe(false);
+    const night = timePage(true, '22:00', '02:00');
+    expect(ok(night, '23:00')).toBe(true);
+    expect(ok(night, '01:00')).toBe(true);
+    expect(ok(night, '12:00')).toBe(false);
+  });
+
+  it('enforces required and lets an optional field stay blank', () => {
+    expect(ok(timePage(true), '')).toBe(false);
+    expect(ok(timePage(false), '')).toBe(true);
+    expect(ok(timePage(false), undefined)).toBe(true);
+  });
+
+  it('uses the field own window in the error message', () => {
+    const result = validatePageData(timePage(false, '09:00', '17:00'), { t: '20:00' });
+    expect(result.errors[0].message).toContain('between 09:00 and 17:00');
+  });
+
+  it('repairs corrupt config instead of throwing', () => {
+    expect(ok(timePage(true, '99:99', 'later'), '12:00')).toBe(true);
+  });
+});
+
+describe('yes/no field validation', () => {
+  const ynPage = (req: boolean): FormPage => ({
+    id: 'p',
+    title: 'P',
+    order: 0,
+    fields: [new YesNoField('y', 'Consent', '', '', '', '', new FillableFormFieldValidation(req), 'Agree', 'Disagree')],
+  });
+  const ok = (p: FormPage, value: unknown) => validatePageData(p, { y: value }).isValid;
+
+  it('accepts only the canonical keys, never booleans or labels', () => {
+    expect(ok(ynPage(true), 'yes')).toBe(true);
+    expect(ok(ynPage(true), 'no')).toBe(true);
+    for (const bad of [true, false, 'Yes', 'Agree', 1, 'maybe']) {
+      expect(ok(ynPage(false), bad), String(bad)).toBe(false);
+    }
+  });
+
+  it('enforces required and lets an optional field stay blank', () => {
+    expect(ok(ynPage(true), '')).toBe(false);
+    expect(ok(ynPage(true), undefined)).toBe(false);
+    expect(ok(ynPage(false), '')).toBe(true);
+    expect(ok(ynPage(false), undefined)).toBe(true);
+  });
+
+  it('seeds the default value', () => {
+    const field = new YesNoField('y', 'Q', 'no', '', '', '', optional);
+    expect(createPageDefaultValues({ id: 'p', title: 'P', order: 0, fields: [field] })).toEqual({ y: 'no' });
   });
 });

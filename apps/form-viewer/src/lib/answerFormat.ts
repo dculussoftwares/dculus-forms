@@ -2,6 +2,9 @@ import {
   evaluateConditions,
   FieldType,
   FillableFormField,
+  formatStoredTime,
+  isYesNoValue,
+  normalizeYesNoLabel,
   type FormResponsesByPage,
   type FormSchema,
 } from '@dculus/types';
@@ -18,8 +21,22 @@ export interface AnsweredQuestion {
 export const fileNameFromKey = (key: string) =>
   (key.split('/').pop() ?? key).replace(/^\d{13}-[0-9a-f-]{36}-/i, '');
 
-const formatAnswer = (type: string, value: unknown, labels: { yes: string; no: string }): string | null => {
+const formatAnswer = (
+  field: { type: string; yesLabel?: unknown; noLabel?: unknown; timeFormat?: unknown },
+  value: unknown,
+  labels: { yes: string; no: string }
+): string | null => {
+  const type = field.type;
   if (value === undefined || value === null || value === '') return null;
+  // Stored 'yes' | 'no' shows as the field's own button text, or the localized Yes / No
+  if (type === FieldType.YES_NO_FIELD && isYesNoValue(value)) {
+    return value === 'yes'
+      ? normalizeYesNoLabel(field.yesLabel) ?? labels.yes
+      : normalizeYesNoLabel(field.noLabel) ?? labels.no;
+  }
+  if (type === FieldType.TIME_FIELD && typeof value === 'string') {
+    return formatStoredTime(value, field.timeFormat === '24h' ? '24h' : '12h');
+  }
   if (Array.isArray(value)) {
     const items = value.filter((item) => item !== null && item !== undefined && item !== '').map(String);
     if (items.length === 0) return null;
@@ -84,7 +101,7 @@ export function listAnsweredQuestions(
         return {
           fieldId: field.id,
           label: resolveRecallText(field.label, recall),
-          answer: formatAnswer(field.type, data[field.id], labels),
+          answer: formatAnswer(field, data[field.id], labels),
         };
       })
   );

@@ -10,6 +10,8 @@ import {
   DateField,
   FileUploadField,
   PhoneNumberField,
+  UrlField,
+  YesNoField,
   RichTextFormField,
   FillableFormField,
   TextFieldValidation,
@@ -104,6 +106,8 @@ describe('quiz.ts — round-trip: grading through serializeFormSchema/deserializ
       | typeof DateField
       | typeof FileUploadField
       | typeof PhoneNumberField
+      | typeof UrlField
+      | typeof YesNoField
     >;
     grading: FieldGrading;
   }> = [
@@ -245,6 +249,18 @@ describe('quiz.ts — round-trip: grading through serializeFormSchema/deserializ
           new FillableFormFieldValidation(false)
         ),
       grading: textGrading,
+    },
+    {
+      name: 'URL_FIELD',
+      build: () =>
+        new UrlField('f11', 'Label', '', '', '', '', new FillableFormFieldValidation(false)),
+      grading: textGrading,
+    },
+    {
+      name: 'YES_NO_FIELD',
+      build: () =>
+        new YesNoField('f12', 'Label', '', '', '', '', new FillableFormFieldValidation(false)),
+      grading: exactGrading,
     },
   ];
 

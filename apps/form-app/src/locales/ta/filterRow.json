@@ -93,5 +93,12 @@
   "metaSelectValuePlaceholder": "தேர்ந்தெடுக்கவும்...",
   "metaSuggestions": {
     "noMatches": "பொருந்தும் மதிப்புகள் இல்லை — நீங்கள் இன்னும் உங்கள் சொந்த மதிப்பை உள்ளிடலாம்"
+  },
+  "timeInput": {
+    "hour": "மணி",
+    "minute": "நிமிடம்",
+    "period": "AM அல்லது PM",
+    "am": "AM",
+    "pm": "PM"
   }
 }

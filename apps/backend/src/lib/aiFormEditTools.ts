@@ -7,8 +7,10 @@ const DESIGN_FONT_IDS = [
 ] as const;
 import {
   conditionalRuleSchema,
+  getYesNoLabels,
   isLayoutField,
   isReservedPrefillParam,
+  normalizeTimeValue,
   sanitizeConditions,
   type ConditionOperator,
   type ConditionalRule,
@@ -19,7 +21,7 @@ import { prisma } from './prisma.js';
 import { assertOutboundUrlAllowed, UnsafeUrlError } from './urlGuard.js';
 
 // Field type tokens the AI uses (kept in sync with addField's fieldType enum).
-const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden'] as const;
+const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo'] as const;
 
 // Normalize a stored field type (e.g. 'text_input_field' / 'TEXT_INPUT_FIELD') to the short token.
 const STORED_TYPE_TO_TOKEN: Record<string, string> = {
@@ -35,6 +37,9 @@ const STORED_TYPE_TO_TOKEN: Record<string, string> = {
   phone_number_field: 'phone', PHONE_NUMBER_FIELD: 'phone',
   rating_field: 'rating',    RATING_FIELD: 'rating',
   hidden_field: 'hidden',    HIDDEN_FIELD: 'hidden',
+  url_field: 'url',          URL_FIELD: 'url',
+  time_field: 'time',        TIME_FIELD: 'time',
+  yes_no_field: 'yesNo',     YES_NO_FIELD: 'yesNo',
 };
 
 function findFieldInSchema(
@@ -61,6 +66,9 @@ const CONDITION_OPERATORS_BY_TYPE: Record<string, readonly ConditionOperator[]> 
   checkbox_field: ['contains', 'notContains', 'isEmpty', 'isFilled'],
   file_upload_field: ['isEmpty', 'isFilled'],
   hidden_field: ['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled'],
+  url_field: ['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled'],
+  time_field: ['equals', 'notEquals', 'before', 'after', 'isEmpty', 'isFilled'],
+  yes_no_field: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
 };
 
 /** Normalise a stored field type string to lowercase for map lookups (e.g. 'TEXT_INPUT_FIELD' → 'text_input_field'). */
@@ -119,6 +127,13 @@ const updatesSchema = z.object({
   highLabel: z.string().nullable().optional(),
   minDate: z.string().nullable().optional(),
   maxDate: z.string().nullable().optional(),
+  // Time fields only: the earliest and latest allowed answer, "HH:mm" on a 24-hour clock
+  // (a min after the max allows a window across midnight, e.g. 22:00 to 02:00)
+  minTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional().describe('TIME ONLY: earliest allowed time, 24-hour "HH:mm"'),
+  maxTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional().describe('TIME ONLY: latest allowed time, 24-hour "HH:mm"'),
+  // Yes/No fields only: the two button labels (the stored answer is always yes or no)
+  yesLabel: z.string().max(40).nullable().optional().describe('YES/NO ONLY: text of the Yes button'),
+  noLabel: z.string().max(40).nullable().optional().describe('YES/NO ONLY: text of the No button'),
   // Hidden fields only: the URL parameter that fills the field
   paramName: z
     .string()
@@ -184,6 +199,9 @@ export function createFormEditTools(
           phone_number_field: 'phone', PHONE_NUMBER_FIELD: 'phone',
           rating_field: 'rating',    RATING_FIELD: 'rating',
           hidden_field: 'hidden',    HIDDEN_FIELD: 'hidden',
+          url_field: 'url',          URL_FIELD: 'url',
+          time_field: 'time',        TIME_FIELD: 'time',
+          yes_no_field: 'yesno',     YES_NO_FIELD: 'yesno',
         };
 
         return {
@@ -235,7 +253,7 @@ export function createFormEditTools(
       inputSchema: z.object({
         pageId: z.string().describe('ID of the page to add the field to'),
         insertAfterFieldId: z.string().nullable().describe('Insert after this field ID; null to append'),
-        fieldType: z.enum(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden']),
+        fieldType: z.enum(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo']),
         label: z.string().describe('The question/label shown to users'),
         required: z.boolean(),
         placeholder: z.string().nullable(),
@@ -260,6 +278,10 @@ export function createFormEditTools(
           .describe('RATING ONLY: highest value, 3-10 (default 5)'),
         lowLabel: z.string().nullable().optional().describe('RATING ONLY: short label under the lowest value, e.g. "Not likely"'),
         highLabel: z.string().nullable().optional().describe('RATING ONLY: short label under the highest value, e.g. "Very likely"'),
+        minTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional().describe('TIME ONLY: earliest allowed time, 24-hour "HH:mm" (a min after the max spans midnight)'),
+        maxTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional().describe('TIME ONLY: latest allowed time, 24-hour "HH:mm"'),
+        yesLabel: z.string().max(40).nullable().optional().describe('YES/NO ONLY: text of the Yes button, e.g. "I agree". Default "Yes".'),
+        noLabel: z.string().max(40).nullable().optional().describe('YES/NO ONLY: text of the No button. Default "No".'),
         paramName: z
           .string()
           .regex(/^[A-Za-z0-9_.-]{1,64}$/)
@@ -580,6 +602,20 @@ export function createFormEditTools(
             const num = typeof resolvedValue === 'number' ? resolvedValue : Number(resolvedValue);
             if (!Number.isFinite(num)) return { error: `"${String(resolvedValue)}" is not a valid number for "${field.label ?? term.field}".` };
             resolvedValue = num;
+          } else if (resolvedValue !== undefined && fieldTypeToken === 'time_field') {
+            // Stored times are zero-padded 24-hour "HH:mm" strings compared as text (conditions.ts)
+            const time = normalizeTimeValue(String(resolvedValue));
+            if (!time) return { error: `"${String(resolvedValue)}" must be a 24-hour time like 14:30 for "${field.label ?? term.field}".` };
+            resolvedValue = time;
+          } else if (resolvedValue !== undefined && fieldTypeToken === 'yes_no_field') {
+            // The stored answer is 'yes' or 'no', never the button label or a boolean
+            const wanted = normalizeLabel(String(resolvedValue));
+            const labels = getYesNoLabels(field);
+            const yesWords = ['yes', 'true', normalizeLabel(labels.yes)];
+            const noWords = ['no', 'false', normalizeLabel(labels.no)];
+            if (yesWords.includes(wanted) && !noWords.includes(wanted)) resolvedValue = 'yes';
+            else if (noWords.includes(wanted) && !yesWords.includes(wanted)) resolvedValue = 'no';
+            else return { error: `"${String(resolvedValue)}" must be yes or no for "${field.label ?? term.field}".` };
           } else if (resolvedValue !== undefined && fieldTypeToken === 'date_field') {
             // Stored dates are plain 'YYYY-MM-DD' strings compared lexicographically
             // (conditions.ts evaluateDateTerm) — any other format never matches.

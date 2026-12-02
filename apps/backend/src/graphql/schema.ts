@@ -1748,6 +1748,8 @@ export const typeDefs = gql`
     DATE_AFTER
     DATE_TODAY
     DATE_LAST_N_DAYS
+    TIME_BEFORE
+    TIME_AFTER
   }
 
   input DateRangeInput {

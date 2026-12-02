@@ -16,6 +16,7 @@
  * - Full-text search capabilities
  */
 
+import { normalizeTimeValue } from '@dculus/types';
 import { ResponseFilter } from './responseFilterService.js';
 
 const SAFE_FIELD_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -33,8 +34,20 @@ const YMD_DATE =
 const TIME_SUFFIX =
   '(([T ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9]([.][0-9]{1,6})?)?)(Z|[+-](0[0-9]|1[0-4])(:?[0-5][0-9])?)?)?';
 const YMD_SQL_REGEX = `^${YMD_DATE}${TIME_SUFFIX}$`;
+/** A stored time-field answer: 24-hour "HH:mm". */
+const TIME_SQL_REGEX = '^([01][0-9]|2[0-3]):[0-5][0-9]$';
 const EPOCH_SQL_REGEX = '^[0-9]{1,15}$';
 const NUMERIC_SQL_REGEX = '^-?[0-9]{1,30}([.][0-9]{1,30})?$';
+
+/**
+ * A date/time comparison with no usable value matches nothing. This mirrors the in-memory path
+ * (responseFilterService), which returns false for such a filter; returning '' would drop the
+ * condition instead, so the two paths would disagree (all rows vs none).
+ */
+const NO_MATCH = { sql: 'FALSE', values: [] as string[] };
+
+/** Escape LIKE/ILIKE wildcards so a user's `%` or `_` matches literally, as the in-memory path does. */
+const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 export const SQL_SAFE_CAST_PATTERNS = {
   ymd: YMD_SQL_REGEX,
   epoch: EPOCH_SQL_REGEX,
@@ -239,13 +252,13 @@ function buildSubmittedAtCondition(filter: ResponseFilter, startIndex: number): 
   const col = '"submittedAt"';
   switch (filter.operator) {
     case 'DATE_EQUALS':
-      if (!filter.value) return { sql: '', values: [] };
+      if (!filter.value) return NO_MATCH;
       return { sql: `DATE(${col}) = DATE($${startIndex}::timestamptz)`, values: [filter.value] };
     case 'DATE_BEFORE':
-      if (!filter.value) return { sql: '', values: [] };
+      if (!filter.value) return NO_MATCH;
       return { sql: `${col} < $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_AFTER':
-      if (!filter.value) return { sql: '', values: [] };
+      if (!filter.value) return NO_MATCH;
       return { sql: `${col} > $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_BETWEEN': {
       if (!filter.dateRange) return { sql: '', values: [] };
@@ -372,16 +385,16 @@ function buildTextColumnCondition(col: string, filter: ResponseFilter, startInde
       return { sql: `(${col} IS NULL OR LOWER(${col}) != LOWER($${startIndex}))`, values: [String(filter.value)] };
     case 'CONTAINS':
       if (!filter.value) return { sql: '', values: [] };
-      return { sql: `${col} ILIKE $${startIndex}`, values: [`%${filter.value}%`] };
+      return { sql: `${col} ILIKE $${startIndex} ESCAPE '\\'`, values: [`%${escapeLike(String(filter.value))}%`] };
     case 'NOT_CONTAINS':
       if (!filter.value) return { sql: '', values: [] };
-      return { sql: `(${col} IS NULL OR ${col} NOT ILIKE $${startIndex})`, values: [`%${filter.value}%`] };
+      return { sql: `(${col} IS NULL OR ${col} NOT ILIKE $${startIndex} ESCAPE '\\')`, values: [`%${escapeLike(String(filter.value))}%`] };
     case 'STARTS_WITH':
       if (!filter.value) return { sql: '', values: [] };
-      return { sql: `${col} ILIKE $${startIndex}`, values: [`${filter.value}%`] };
+      return { sql: `${col} ILIKE $${startIndex} ESCAPE '\\'`, values: [`${escapeLike(String(filter.value))}%`] };
     case 'ENDS_WITH':
       if (!filter.value) return { sql: '', values: [] };
-      return { sql: `${col} ILIKE $${startIndex}`, values: [`%${filter.value}`] };
+      return { sql: `${col} ILIKE $${startIndex} ESCAPE '\\'`, values: [`%${escapeLike(String(filter.value))}`] };
     default:
       return { sql: '', values: [] };
   }
@@ -449,13 +462,13 @@ function buildDateColumnCondition(col: string, filter: ResponseFilter, startInde
     case 'IS_NOT_EMPTY':
       return { sql: `${col} IS NOT NULL`, values: [] };
     case 'DATE_EQUALS':
-      if (!filter.value) return { sql: '', values: [] };
+      if (!filter.value) return NO_MATCH;
       return { sql: `DATE(${col}) = DATE($${startIndex}::timestamptz)`, values: [filter.value] };
     case 'DATE_BEFORE':
-      if (!filter.value) return { sql: '', values: [] };
+      if (!filter.value) return NO_MATCH;
       return { sql: `${col} < $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_AFTER':
-      if (!filter.value) return { sql: '', values: [] };
+      if (!filter.value) return NO_MATCH;
       return { sql: `${col} > $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_BETWEEN': {
       if (!filter.dateRange) return { sql: '', values: [] };
@@ -674,7 +687,8 @@ export function buildRawSQLCondition(
     case 'NOT_EQUALS':
       if (filter.value === undefined) return { sql: '', values: [] };
       return {
-        sql: `LOWER(${textAccessor}) != LOWER($${startIndex})`,
+        // A missing key or JSON null counts as "not equal", as in the in-memory path
+        sql: `(${textAccessor} IS NULL OR LOWER(${textAccessor}) != LOWER($${startIndex}))`,
         values: [String(filter.value)],
       };
 
@@ -689,9 +703,9 @@ export function buildRawSQLCondition(
             SELECT 1 FROM jsonb_array_elements_text(${jsonAccessor}) elem
             WHERE LOWER(elem) = $${startIndex}
           )) OR
-          (jsonb_typeof(${jsonAccessor}) = 'string' AND ${textAccessor} ILIKE $${startIndex + 1})
+          (jsonb_typeof(${jsonAccessor}) = 'string' AND ${textAccessor} ILIKE $${startIndex + 1} ESCAPE '\\')
         )`,
-        values: [String(filter.value).toLowerCase(), `%${filter.value}%`],
+        values: [String(filter.value).toLowerCase(), `%${escapeLike(String(filter.value))}%`],
       };
 
     case 'NOT_CONTAINS':
@@ -703,23 +717,23 @@ export function buildRawSQLCondition(
             SELECT 1 FROM jsonb_array_elements_text(${jsonAccessor}) elem
             WHERE LOWER(elem) = $${startIndex}
           )) OR
-          (jsonb_typeof(${jsonAccessor}) = 'string' AND ${textAccessor} NOT ILIKE $${startIndex + 1})
+          (jsonb_typeof(${jsonAccessor}) = 'string' AND ${textAccessor} NOT ILIKE $${startIndex + 1} ESCAPE '\\')
         )`,
-        values: [String(filter.value).toLowerCase(), `%${filter.value}%`],
+        values: [String(filter.value).toLowerCase(), `%${escapeLike(String(filter.value))}%`],
       };
 
     case 'STARTS_WITH':
       if (!filter.value) return { sql: '', values: [] };
       return {
-        sql: `${textAccessor} ILIKE $${startIndex}`,
-        values: [`${filter.value}%`],
+        sql: `${textAccessor} ILIKE $${startIndex} ESCAPE '\\'`,
+        values: [`${escapeLike(String(filter.value))}%`],
       };
 
     case 'ENDS_WITH':
       if (!filter.value) return { sql: '', values: [] };
       return {
-        sql: `${textAccessor} ILIKE $${startIndex}`,
-        values: [`%${filter.value}`],
+        sql: `${textAccessor} ILIKE $${startIndex} ESCAPE '\\'`,
+        values: [`%${escapeLike(String(filter.value))}`],
       };
 
     case 'GREATER_THAN':
@@ -865,7 +879,7 @@ export function buildRawSQLCondition(
     // Stored as YYYY-MM-DD string; WHEN isEpoch is a legacy fallback for
     // epoch-ms numeric strings from before the ba4023b5 date-format migration.
     case 'DATE_EQUALS': {
-      if (!filter.value) return { sql: '', values: [] };
+      if (!filter.value) return NO_MATCH;
       return {
         sql: `(
           CASE
@@ -881,7 +895,7 @@ export function buildRawSQLCondition(
     }
 
     case 'DATE_BEFORE': {
-      if (!filter.value) return { sql: '', values: [] };
+      if (!filter.value) return NO_MATCH;
       return {
         sql: `(
           CASE
@@ -897,7 +911,7 @@ export function buildRawSQLCondition(
     }
 
     case 'DATE_AFTER': {
-      if (!filter.value) return { sql: '', values: [] };
+      if (!filter.value) return NO_MATCH;
       return {
         sql: `(
           CASE
@@ -909,6 +923,19 @@ export function buildRawSQLCondition(
           END
         )`,
         values: [filter.value],
+      };
+    }
+
+    // Time of day: stored as zero-padded 24-hour "HH:mm" text, so the clock order is the text order.
+    // Anything that isn't that shape (a legacy or hand-edited value) never matches, like the date operators.
+    case 'TIME_BEFORE':
+    case 'TIME_AFTER': {
+      const wanted = normalizeTimeValue(filter.value ?? '');
+      if (!wanted) return NO_MATCH;
+      const comparison = filter.operator === 'TIME_BEFORE' ? '<' : '>';
+      return {
+        sql: `(${textAccessor} ~ '${TIME_SQL_REGEX}' AND ${textAccessor} ${comparison} $${startIndex}::text)`,
+        values: [wanted],
       };
     }
 

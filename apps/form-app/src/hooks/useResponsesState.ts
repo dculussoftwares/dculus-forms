@@ -20,6 +20,14 @@ import { DELETE_RESPONSES, RELEASE_RESPONSE_GRADES } from '../graphql/mutations'
 
 const getStorageKey = (formId: string) => `dculus-responses-col-${formId}`;
 
+const SINGLE_VALUE_DATE_TIME_OPERATORS = new Set<string>([
+  'DATE_EQUALS',
+  'DATE_BEFORE',
+  'DATE_AFTER',
+  'TIME_BEFORE',
+  'TIME_AFTER',
+]);
+
 // Maps a ServerDataTable column id to the `sortBy` value getResponsesByFormId
 // actually understands (apps/backend/src/services/responseService.ts's
 // `allowedSortFields`/`isFormFieldSort`/`isGradeSort`). Native Quiz (epic
@@ -304,7 +312,11 @@ export const useResponsesState = ({ formId }: UseResponsesStateProps): UseRespon
 
   // Convert filters to GraphQL format (includes synthetic __submittedAt filter when date range is set)
   const graphqlFilters = useMemo(() => {
-    const activeFilters = Object.values(filters).filter((f) => f.active);
+    // A single-value date/time comparison with no value yet (e.g. a half-picked time) is not sent:
+    // the server treats it as "matches nothing", which would empty the table while the user types.
+    const activeFilters = Object.values(filters).filter(
+      (f) => f.active && !(SINGLE_VALUE_DATE_TIME_OPERATORS.has(f.operator) && !f.value?.trim())
+    );
     const mapped = activeFilters.map((filter) => ({
       fieldId: filter.fieldId,
       operator: filter.operator,
