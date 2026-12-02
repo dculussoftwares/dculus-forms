@@ -126,7 +126,7 @@ export type AIModelTier = 'nano' | 'mini';
 // Ratio is ~3.6-3.75x depending on input/output mix (stable across mixes, since
 // both tiers scale similarly) — not the previously assumed 5x, which matched the
 // prior-generation gpt-5-mini/nano pricing ($0.25/$2.00 vs $0.05/$0.40) rather than
-// the gpt-5.4 models actually in use. See docs/superpowers/specs/2026-07-08-ai-credit-weight-calibration.md.
+// the gpt-5.4 models actually in use. See docs/ai/credit-weight-calibration.md.
 const DEFAULT_CREDIT_WEIGHTS: Record<AIModelTier, number> = {
   nano: 1,
   mini: 3.75,

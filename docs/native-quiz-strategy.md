@@ -3,7 +3,6 @@
 **Status:** Approved — tracked in Epic #289 (stories #290–#304)
 **Date:** 2026-08-19
 **Supersedes:** the `quiz-grading` plugin (`apps/backend/src/plugins/quiz/`, `apps/form-app/src/plugins/quiz/`)
-**Agent prompts:** [`docs/native-quiz-agent-prompts.md`](./native-quiz-agent-prompts.md)
 **Related:** `docs/architecture/05-plugin-pipeline.md`, `docs/architecture/12-field-type-system.md`, `docs/conditional-logic-v1-strategy.md`, `docs/automations-strategy.md`
 
 ---
