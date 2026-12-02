@@ -105,7 +105,7 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
     // Checkbox responses are genuinely multi-select, and contains/notContains
     // rules are written against several values at once — a single-value Select
     // cannot express that, so checkboxes get toggles.
-    if (field.type === FieldType.CHECKBOX_FIELD) {
+    if (field.type === FieldType.CHECKBOX_FIELD || field.type === FieldType.IMAGE_CHOICE_FIELD) {
       const selected = Array.isArray(value) ? (value as string[]) : [];
       return (
         <div className="space-y-1 rounded-lg bg-[var(--tf-faint)] p-2 dark:bg-gray-800/40">
@@ -204,7 +204,11 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
       );
     }
 
-    if (field.type === FieldType.NUMBER_FIELD || field.type === FieldType.RATING_FIELD) {
+    if (
+      field.type === FieldType.NUMBER_FIELD ||
+      field.type === FieldType.RATING_FIELD ||
+      field.type === FieldType.SLIDER_FIELD
+    ) {
       return (
         <Input
           type="number"

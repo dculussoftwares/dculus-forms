@@ -55,6 +55,7 @@ export const formatRecallValue = (
     case FieldType.GRID_FIELD:
       return '';
     case FieldType.CHECKBOX_FIELD:
+    case FieldType.IMAGE_CHOICE_FIELD:
     case FieldType.SELECT_FIELD:
       return Array.isArray(value) ? joinList(value) : String(value).trim();
     case FieldType.DATE_FIELD:
@@ -69,6 +70,7 @@ export const formatRecallValue = (
       // The field's own button labels, when the caller passes the full field
       return formatYesNoValue(value, field as { yesLabel?: unknown; noLabel?: unknown });
     case FieldType.NUMBER_FIELD:
+    case FieldType.SLIDER_FIELD:
     case FieldType.RATING_FIELD: {
       if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
       return String(value).trim();

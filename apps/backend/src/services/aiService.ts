@@ -26,6 +26,7 @@ const AIFieldSchema = z.object({
     'url',
     'time',
     'yesNo',
+    'slider',
   ]),
   label: z.string().describe('The question or field label shown to users'),
   // Use nullable instead of optional so every key is always present in the JSON output.
@@ -117,11 +118,12 @@ Assign every field the same "section" name (e.g. "Details") since a quick form i
 ${JSON_SCHEMA_RULES}`,
 
   standard: `You are a form builder assistant. Create well-balanced forms with 6–10 fields.
-Include appropriate field types (text, email, phone, number, date, select, radio, checkbox, textarea, file, rating, url, time, yesNo).
+Include appropriate field types (text, email, phone, number, date, select, radio, checkbox, textarea, file, rating, url, time, yesNo, slider).
 Mix field types naturally — use radio or select for categorical choices, textarea for long answers,
 and phone for phone/contact-number questions instead of a plain text field.
 Use rating (a 5-star scale) for satisfaction, quality or feedback questions instead of a radio list of numbers.
 Use url for website or profile links, time for a time of day (arrival, pickup, appointment), and yesNo for simple yes/no questions instead of a two-option radio list.
+Use slider for a value on a range (budget, hours, a 0-100 score); it runs 0 to 100 unless told otherwise, so only use it when that fits.
 Keep labels concise and user-friendly. Set placeholder to null if not needed.
 Set options to null for non-choice fields.
 Organize fields into 2-3 logical sections with short, descriptive names (e.g. "Personal Information", "Preferences") —
@@ -248,12 +250,13 @@ export interface AISampleDataResult {
  */
 export async function generateAiSampleData(fields: {
   formTitle: string;
-  entries: { id: string; type: string; label: string; options?: string[] }[];
+  entries: { id: string; type: string; label: string; options?: string[]; range?: string }[];
 }): Promise<AISampleDataResult> {
   const fieldLines = fields.entries
     .map((f) => {
       const options = f.options?.length ? ` options: [${f.options.join(' | ')}]` : '';
-      return `- id: ${f.id} | type: ${f.type} | label: ${f.label}${options}`;
+      const range = f.range ? ` range: ${f.range}` : '';
+      return `- id: ${f.id} | type: ${f.type} | label: ${f.label}${options}${range}`;
     })
     .join('\n');
 
@@ -268,6 +271,7 @@ Rules:
 - checkbox: copy one or more listed options verbatim, joined with ", ".
 - date: YYYY-MM-DD. number: digits only. rating: a whole number from 1 to 5. email/phone: plausible but clearly fictional.
 - url: a full https:// address, clearly fictional. time: 24-hour HH:mm (for example 14:30). yes no: the word yes or no.
+- slider: a number inside the listed range, on its step. image choice: copy one listed option verbatim (several joined with ", " only if the label asks for several).
 - Keep long-text answers to one or two sentences.
 - Include every field id exactly once.`,
     prompt: `Form title: ${fields.formTitle || 'Untitled form'}\nFields:\n${fieldLines}`,
@@ -317,13 +321,14 @@ export interface AIFakeResponsesResult {
  */
 export async function generateAiFakeResponses(fields: {
   formTitle: string;
-  entries: { id: string; type: string; label: string; options?: string[] }[];
+  entries: { id: string; type: string; label: string; options?: string[]; range?: string }[];
   count: number;
 }): Promise<AIFakeResponsesResult> {
   const fieldLines = fields.entries
     .map((f) => {
       const options = f.options?.length ? ` options: [${f.options.join(' | ')}]` : '';
-      return `- id: ${f.id} | type: ${f.type} | label: ${f.label}${options}`;
+      const range = f.range ? ` range: ${f.range}` : '';
+      return `- id: ${f.id} | type: ${f.type} | label: ${f.label}${options}${range}`;
     })
     .join('\n');
 
@@ -339,6 +344,7 @@ Rules:
 - date: YYYY-MM-DD, spread across a plausible range rather than reusing one date.
 - number: digits only, varied values.
 - url: a full https:// address, clearly fictional. time: 24-hour HH:mm, varied across the day. yes no: the word yes or no, varied across responses.
+- slider: a number inside the listed range, on its step, varied across responses. image choice: copy one listed option verbatim, spread across the options.
 - email/phone: plausible but clearly fictional, unique per persona.
 - Keep long-text answers to one or two sentences; vary length and tone across responses.
 - Include every field id exactly once per response.

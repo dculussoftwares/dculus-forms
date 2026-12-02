@@ -275,7 +275,9 @@
     "hidden_field": "Hidden Field",
     "url_field": "Website URL",
     "time_field": "Time",
-    "yes_no_field": "Yes / No"
+    "yes_no_field": "Yes / No",
+    "slider_field": "Slider",
+    "image_choice_field": "Image choice"
   },
   "yesNo": {
     "yes": "Yes",

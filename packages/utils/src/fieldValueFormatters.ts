@@ -13,7 +13,7 @@
  * ```
  */
 
-import { FieldType, formatYesNoValue } from '@dculus/types';
+import { FieldType, formatSliderValue, formatYesNoValue } from '@dculus/types';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 
 /**
@@ -248,7 +248,12 @@ export const formatFieldValue = (
 
   switch (fieldType) {
     case FieldType.CHECKBOX_FIELD:
+    case FieldType.IMAGE_CHOICE_FIELD:
+      // Image choice stores option labels as an array, exactly like a checkbox
       return formatCheckboxFieldValue(value, options?.separator);
+
+    case FieldType.SLIDER_FIELD:
+      return formatSliderValue(value) || String(value);
 
     case FieldType.FILE_UPLOAD_FIELD:
       // Display the number of files uploaded (values are R2 file keys)

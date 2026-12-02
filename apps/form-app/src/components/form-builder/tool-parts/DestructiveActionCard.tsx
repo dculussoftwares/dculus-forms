@@ -24,6 +24,8 @@ const TOKEN_TO_FIELD_TYPE: Record<string, FieldType> = {
   url: FieldType.URL_FIELD,
   time: FieldType.TIME_FIELD,
   yesNo: FieldType.YES_NO_FIELD,
+  slider: FieldType.SLIDER_FIELD,
+  imageChoice: FieldType.IMAGE_CHOICE_FIELD,
 };
 
 /**

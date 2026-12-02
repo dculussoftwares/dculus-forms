@@ -44,7 +44,16 @@
     "invalidTime": "Enter a valid time",
     "defaultTimeOutOfRange": "The default time must be inside the earliest and latest times",
     "yesNoLabelTooLong": "The label can be at most 40 characters",
-    "invalidYesNoDefault": "The default must be Yes or No"
+    "invalidYesNoDefault": "The default must be Yes or No",
+    "sliderLabelTooLong": "Labels can be at most 40 characters",
+    "invalidSliderBound": "Enter a valid number",
+    "invalidSliderStep": "Step must be above 0, no larger than the range, and give at most 10,000 positions",
+    "sliderMaxBelowMin": "Maximum must be greater than the minimum",
+    "invalidSliderDefault": "The default must sit on the slider: within the range and a whole number of steps from the minimum",
+    "imageChoiceLabelTooLong": "Option names can be at most 100 characters",
+    "minImageChoiceOptions": "Add at least 2 options",
+    "maxImageChoiceOptions": "You can add at most 12 options",
+    "invalidImageUrl": "Use an image uploaded here, or a web address starting with http:// or https://"
   },
   "placeholders": {
     "fieldLabel": "Field label",
@@ -67,7 +76,10 @@
     "hiddenDefaultValue": "Used when the link has no value",
     "urlDefaultValue": "https://example.com",
     "yesNoYesLabel": "Yes",
-    "yesNoNoLabel": "No"
+    "yesNoNoLabel": "No",
+    "sliderDefaultValue": "No starting value",
+    "sliderLowLabel": "e.g. Not at all",
+    "sliderHighLabel": "e.g. Completely"
   },
   "sectionTitles": {
     "basicSettings": "Basic Settings",
@@ -82,7 +94,8 @@
     "ratingSettings": "Rating Settings",
     "hiddenSettings": "Link value",
     "timeSettings": "Time Settings",
-    "yesNoSettings": "Yes / No Settings"
+    "yesNoSettings": "Yes / No Settings",
+    "sliderSettings": "Slider Settings"
   },
   "labels": {
     "label": "Label",
@@ -115,7 +128,14 @@
     "timeMin": "Earliest time",
     "timeMax": "Latest time",
     "yesNoYesLabel": "Yes button label",
-    "yesNoNoLabel": "No button label"
+    "yesNoNoLabel": "No button label",
+    "sliderMin": "Minimum",
+    "sliderMax": "Maximum",
+    "sliderStep": "Step",
+    "sliderLowLabel": "Left end label",
+    "sliderHighLabel": "Right end label",
+    "sliderShowValue": "Show the chosen number",
+    "imageChoiceMultiple": "Allow picking several options"
   },
   "buttons": {
     "add": "Add",
@@ -164,5 +184,32 @@
     "noDefault": "None",
     "yes": "Yes",
     "no": "No"
+  },
+  "sliderSettings": {
+    "stepHint": "The slider can have at most {{max}} positions (range divided by step)."
+  },
+  "imageChoiceSettings": {
+    "optionLabel": "Option {{index}} name",
+    "uploadImage": "Upload image",
+    "replaceImage": "Replace image",
+    "removeImage": "Remove image",
+    "uploading": "Uploading...",
+    "addOption": "Add option",
+    "removeOption": "Remove option {{index}}",
+    "optionsHint": "Between 2 and {{max}} options. An option without a picture shows a placeholder.",
+    "errors": {
+      "tooLarge": {
+        "title": "Image too large",
+        "message": "Choose an image of 5 MB or less."
+      },
+      "denied": {
+        "title": "Not allowed",
+        "message": "You need editor access to upload images."
+      },
+      "failed": {
+        "title": "Upload failed",
+        "message": "Use a PNG, JPEG, WebP or GIF image and try again."
+      }
+    }
   }
 }

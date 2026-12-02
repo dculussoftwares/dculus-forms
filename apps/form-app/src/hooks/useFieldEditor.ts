@@ -48,11 +48,18 @@ function getChangedKeys(next: Values, prev: Values): string[] {
 // updateField drops blank options, so a just-added empty row shouldn't block saving the rest.
 function withoutBlankOptions(values: Values): Values {
   if (!Array.isArray(values.options)) return values;
+  const keep = values.options.map(
+    (option: unknown) => typeof option === 'string' && option.trim() !== ''
+  );
   return {
     ...values,
-    options: values.options.filter(
-      (option: unknown) => typeof option === 'string' && option.trim() !== ''
-    ),
+    options: values.options.filter((_option: unknown, index: number) => keep[index]),
+    // Image choice keeps one image per option: a dropped blank row takes its image slot with it
+    ...(Array.isArray(values.optionImages)
+      ? {
+          optionImages: values.optionImages.filter((_image: unknown, index: number) => keep[index] !== false),
+        }
+      : {}),
   };
 }
 
@@ -143,6 +150,10 @@ export function useFieldEditor({
   const maxLengthValue = watch('validation.maxLength');
   const minSelectionsValue = watch('validation.minSelections');
   const maxSelectionsValue = watch('validation.maxSelections');
+  // Slider: the range, step and default check each other
+  const sliderMinValue = watch('minValue');
+  const sliderMaxValue = watch('maxValue');
+  const sliderStepValue = watch('step');
 
   // Re-trigger validation when related fields change (for cross-field validation)
   useEffect(() => {
@@ -158,8 +169,11 @@ export function useFieldEditor({
     } else if (field?.type === FieldType.CHECKBOX_FIELD) {
       // Trigger validation for selection limit fields when any of them change
       trigger(['validation.minSelections', 'validation.maxSelections', 'defaultValue', 'options']);
+    } else if (field?.type === FieldType.SLIDER_FIELD) {
+      // Range, step and default are validated against each other
+      trigger(['minValue', 'maxValue', 'step', 'defaultValue']);
     }
-  }, [minDateValue, maxDateValue, minValue, maxValue, defaultValue, minLengthValue, maxLengthValue, minSelectionsValue, maxSelectionsValue, field?.type, trigger]);
+  }, [minDateValue, maxDateValue, minValue, maxValue, defaultValue, minLengthValue, maxLengthValue, minSelectionsValue, maxSelectionsValue, sliderMinValue, sliderMaxValue, sliderStepValue, field?.type, trigger]);
 
   const fieldRef = useRef<FormField | null>(null);
   const onSaveRef = useRef(onSave);

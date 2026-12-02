@@ -668,6 +668,11 @@ export const getFormSchemaFromHocuspocus = async (
                       'timeFormat',
                       'yesLabel',
                       'noLabel',
+                      // Slider step / value display; Image choice option images (a plain
+                      // array parallel to `options`).
+                      'step',
+                      'showValue',
+                      'optionImages',
                     ]) {
                       if (fieldMap.has(key)) field[key] = fieldMap.get(key);
                     }
@@ -995,6 +1000,9 @@ export const initializeHocuspocusDocument = async (
                 'timeFormat',
                 'yesLabel',
                 'noLabel',
+                'step',
+                'showValue',
+                'optionImages',
               ]) {
                 if (field[key] !== undefined) fieldMap.set(key, field[key]);
               }

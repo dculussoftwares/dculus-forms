@@ -78,6 +78,7 @@ const getFormFieldOperatorOptions = (
 
     case FieldType.NUMBER_FIELD:
     case FieldType.RATING_FIELD:
+    case FieldType.SLIDER_FIELD:
       return [
         { value: 'EQUALS', label: t('operators.equals') },
         { value: 'NOT_EQUALS', label: t('operators.notEquals') },
@@ -129,7 +130,9 @@ const getFormFieldOperatorOptions = (
         ...baseOptions,
       ];
 
+    // Image choice answers are a list of option names (single-pick included), like checkboxes
     case FieldType.CHECKBOX_FIELD:
+    case FieldType.IMAGE_CHOICE_FIELD:
       return [
         { value: 'IN', label: t('operators.includesAny') },
         { value: 'NOT_IN', label: t('operators.notIncludesAny') },
@@ -269,6 +272,7 @@ const renderFormFieldInput = (
 
     case FieldType.NUMBER_FIELD:
     case FieldType.RATING_FIELD:
+    case FieldType.SLIDER_FIELD:
       if (filter.operator === 'BETWEEN') {
         return (
           <div className="flex items-center gap-2">
@@ -401,7 +405,8 @@ const renderFormFieldInput = (
 
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
-    case FieldType.CHECKBOX_FIELD: {
+    case FieldType.CHECKBOX_FIELD:
+    case FieldType.IMAGE_CHOICE_FIELD: {
       const options =
         (field as SelectField | RadioField | CheckboxField).options || [];
 

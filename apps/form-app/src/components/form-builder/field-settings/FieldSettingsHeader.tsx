@@ -1,5 +1,5 @@
 import React from 'react';
-import { Type, FileCode, Upload, Phone, Link, Clock, ToggleLeft, Star, EyeOff, Columns2, Loader2, Check, AlertCircle, CloudOff } from 'lucide-react';
+import { Type, FileCode, Upload, Phone, Link, Clock, ToggleLeft, SlidersHorizontal, Images, Star, EyeOff, Columns2, Loader2, Check, AlertCircle, CloudOff } from 'lucide-react';
 import { FormField, FieldType } from '@dculus/types';
 import { useTranslation } from '../../../hooks';
 import type { FieldSaveStatus } from '../../../hooks/types';
@@ -17,6 +17,8 @@ const FIELD_ICONS: Partial<Record<FieldType, React.ReactNode>> = {
   [FieldType.URL_FIELD]: <Link className="w-4 h-4" />,
   [FieldType.TIME_FIELD]: <Clock className="w-4 h-4" />,
   [FieldType.YES_NO_FIELD]: <ToggleLeft className="w-4 h-4" />,
+  [FieldType.SLIDER_FIELD]: <SlidersHorizontal className="w-4 h-4" />,
+  [FieldType.IMAGE_CHOICE_FIELD]: <Images className="w-4 h-4" />,
   [FieldType.RATING_FIELD]: <Star className="w-4 h-4" />,
   [FieldType.HIDDEN_FIELD]: <EyeOff className="w-4 h-4" />,
   [FieldType.FORM_FIELD]: <Type className="w-4 h-4" />,
@@ -38,6 +40,8 @@ const getFieldTypeLabels = (t: any) => ({
   [FieldType.URL_FIELD]: t('fieldTypes.url'),
   [FieldType.TIME_FIELD]: t('fieldTypes.time'),
   [FieldType.YES_NO_FIELD]: t('fieldTypes.yesNo'),
+  [FieldType.SLIDER_FIELD]: t('fieldTypes.slider'),
+  [FieldType.IMAGE_CHOICE_FIELD]: t('fieldTypes.imageChoice'),
   [FieldType.RATING_FIELD]: t('fieldTypes.rating'),
   [FieldType.HIDDEN_FIELD]: t('fieldTypes.hidden'),
   [FieldType.FORM_FIELD]: t('fieldTypes.formField'),

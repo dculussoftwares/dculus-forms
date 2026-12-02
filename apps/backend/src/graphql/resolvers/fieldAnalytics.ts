@@ -118,6 +118,7 @@ const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
       break;
 
     case FieldType.NUMBER_FIELD:
+    case FieldType.SLIDER_FIELD:
       if ('min' in analytics && 'max' in analytics) {
         base.numberAnalytics = {
           min: analytics.min,
@@ -161,6 +162,7 @@ const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
       break;
 
     case FieldType.CHECKBOX_FIELD:
+    case FieldType.IMAGE_CHOICE_FIELD:
       if ('individualOptions' in analytics) {
         base.checkboxAnalytics = {
           individualOptions: analytics.individualOptions,
@@ -329,6 +331,8 @@ export const fieldAnalyticsResolvers = {
         FieldType.URL_FIELD,
         FieldType.TIME_FIELD,
         FieldType.YES_NO_FIELD,
+        FieldType.SLIDER_FIELD,
+        FieldType.IMAGE_CHOICE_FIELD,
         FieldType.HIDDEN_FIELD,
         FieldType.FILE_UPLOAD_FIELD,
       ];

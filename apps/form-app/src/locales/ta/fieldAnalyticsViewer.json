@@ -19,6 +19,8 @@
     "url_field": "இணையதள முகவரி",
     "time_field": "நேரம்",
     "yes_no_field": "ஆம் / இல்லை",
+    "slider_field": "ஸ்லைடர்",
+    "image_choice_field": "படத் தேர்வு",
     "unknown": "தெரியாத புலம்",
     "hidden_field": "மறைந்த புலம்"
   },

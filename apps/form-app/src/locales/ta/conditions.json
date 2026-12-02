@@ -275,7 +275,9 @@
     "hidden_field": "மறைந்த புலம்",
     "url_field": "இணையதள முகவரி",
     "time_field": "நேரம்",
-    "yes_no_field": "ஆம் / இல்லை"
+    "yes_no_field": "ஆம் / இல்லை",
+    "slider_field": "ஸ்லைடர்",
+    "image_choice_field": "படத் தேர்வு"
   },
   "yesNo": {
     "yes": "ஆம்",

@@ -134,6 +134,8 @@ export const FIELD_TYPE_DEFAULT_GRADING_MODE = {
   phone_number_field: 'text',
   url_field: 'text',
   yes_no_field: 'exact',
+  slider_field: 'numeric',
+  image_choice_field: 'set',
   file_upload_field: 'manual',
 } as Partial<Record<FieldType, GradingMode>>;
 

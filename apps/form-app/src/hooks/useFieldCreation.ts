@@ -81,6 +81,33 @@ export const useFieldCreation = () => {
       };
     }
 
+    // Slider: a 0-100 track by default; a widget, so no placeholder. Image choice starts with two
+    // option cards (no pictures yet: they show a placeholder until one is uploaded).
+    if (fieldType.type === FieldType.SLIDER_FIELD) {
+      return {
+        label: fieldType.label,
+        required: false,
+        hint: '',
+        prefix: '',
+        defaultValue: '',
+        minValue: 0,
+        maxValue: 100,
+        step: 1,
+        showValue: true,
+      };
+    }
+    if (fieldType.type === FieldType.IMAGE_CHOICE_FIELD) {
+      return {
+        label: fieldType.label,
+        required: false,
+        hint: '',
+        prefix: '',
+        options: ['Option 1', 'Option 2'],
+        optionImages: ['', ''],
+        multiple: false,
+      };
+    }
+
     // Hidden field: nothing to type, so no placeholder. Without a param name it is filled by its id.
     if (fieldType.type === FieldType.HIDDEN_FIELD) {
       return {

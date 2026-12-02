@@ -42,11 +42,11 @@ export function getSmartFieldSuggestions(
       FieldType.DATE_FIELD,
     ];
   } else {
-    // Email and phone are covered: offer the lighter answers (yes/no, a web address, a time)
+    // Email and phone are covered: offer the lighter answers (yes/no, a slider, picture cards, a web address)
     recommendedTypes = [
-      FieldType.RADIO_FIELD,
-      FieldType.TEXT_AREA_FIELD,
       FieldType.YES_NO_FIELD,
+      FieldType.SLIDER_FIELD,
+      FieldType.IMAGE_CHOICE_FIELD,
       FieldType.URL_FIELD,
     ];
   }

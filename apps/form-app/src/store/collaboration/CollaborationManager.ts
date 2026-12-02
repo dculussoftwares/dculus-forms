@@ -11,6 +11,9 @@ import {
   FormPage,
   normalizeRatingConfig,
   normalizeTimeConfig,
+  normalizeSliderConfig,
+  normalizeImageChoiceOptions,
+  normalizeImageChoiceMultiple,
   sanitizeConditions,
   sanitizeDesignTokens,
   sanitizeFieldGrading,
@@ -55,6 +58,12 @@ export type FieldData = {
   /** Yes/No fields only: the two button labels (the stored answer is always yes or no). */
   yesLabel?: string;
   noLabel?: string;
+  /** Slider fields only (minValue/maxValue/lowLabel/highLabel are shared with Rating). */
+  step?: number;
+  showValue?: boolean;
+  /** Image choice fields only: one image address per option (parallel to `options`), and the pick mode. */
+  optionImages?: string[];
+  multiple?: boolean;
   deleted?: boolean;
   grading?: FieldGrading;
   /** Grid layout pointers; present only on fields that live in a grid. */
@@ -195,6 +204,31 @@ export const extractFieldData = (fieldMap: Y.Map<any>): FieldData => {
   if (fieldType === FieldType.YES_NO_FIELD) {
     result.yesLabel = fieldMap.get('yesLabel') || undefined;
     result.noLabel = fieldMap.get('noLabel') || undefined;
+  }
+
+  if (fieldType === FieldType.SLIDER_FIELD) {
+    // Normalized on read so a stale or hand-edited document never feeds the UI an invalid range
+    const slider = normalizeSliderConfig({
+      minValue: fieldMap.get('minValue'),
+      maxValue: fieldMap.get('maxValue'),
+      step: fieldMap.get('step'),
+    });
+    result.minValue = slider.minValue;
+    result.maxValue = slider.maxValue;
+    result.step = slider.step;
+    // Only an explicit false hides the value, matching the class
+    result.showValue = fieldMap.get('showValue') !== false;
+    result.lowLabel = fieldMap.get('lowLabel') || undefined;
+    result.highLabel = fieldMap.get('highLabel') || undefined;
+  }
+
+  if (fieldType === FieldType.IMAGE_CHOICE_FIELD) {
+    // `optionImages` is a plain array replaced as one value (never a Y.Array, so no .toArray());
+    // padded/trimmed to the options so the two always line up
+    const choice = normalizeImageChoiceOptions(result.options, fieldMap.get('optionImages'));
+    result.options = choice.options;
+    result.optionImages = choice.optionImages;
+    result.multiple = normalizeImageChoiceMultiple(fieldMap.get('multiple'));
   }
 
   if (fieldType === FieldType.HIDDEN_FIELD) {

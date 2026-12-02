@@ -9,6 +9,11 @@ import {
   isStoredUrlValue,
   isTimeInRange,
   isYesNoValue,
+  isSliderValueValid,
+  isImageChoiceAnswer,
+  normalizeSliderConfig,
+  normalizeImageChoiceOptions,
+  normalizeImageChoiceMultiple,
   normalizeRatingConfig,
   normalizeTimeConfig,
   stripRecallTokens,
@@ -49,6 +54,8 @@ const ANSWERABLE_TYPES = new Set<string>([
   FieldType.URL_FIELD,
   FieldType.TIME_FIELD,
   FieldType.YES_NO_FIELD,
+  FieldType.SLIDER_FIELD,
+  FieldType.IMAGE_CHOICE_FIELD,
   FieldType.HIDDEN_FIELD,
 ]);
 
@@ -121,6 +128,29 @@ const checkTime = (field: AnswerField, value: unknown): void => {
 /** Yes/No is stored as the string 'yes' or 'no': never a boolean and never the button label. */
 const checkYesNo = (field: AnswerField, value: unknown): void => {
   if (!isYesNoValue(value)) return fail(field, 'must be yes or no');
+};
+
+/** A slider answer is a plain number inside the range on the step grid (config normalized like the class does). */
+const checkSlider = (field: AnswerField, value: unknown): void => {
+  const config = normalizeSliderConfig(field);
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return fail(field, `must be a number between ${config.minValue} and ${config.maxValue}`);
+  }
+  if (!isSliderValueValid(value, config)) {
+    return fail(field, `must be between ${config.minValue} and ${config.maxValue}, in steps of ${config.step}`);
+  }
+};
+
+/** Image choice is always a list of existing option labels: one entry unless the field allows several. */
+const checkImageChoice = (field: AnswerField, value: unknown): void => {
+  const config = {
+    options: normalizeImageChoiceOptions(field.options, []).options,
+    multiple: normalizeImageChoiceMultiple(field.multiple),
+  };
+  if (!Array.isArray(value)) return fail(field, 'a list of selected options is required');
+  if (!isImageChoiceAnswer(value, config)) {
+    return fail(field, config.multiple ? 'contains an option that is not available' : 'select a single available option');
+  }
 };
 
 const checkDate = (field: AnswerField, value: unknown): void => {
@@ -201,6 +231,10 @@ const checkField = (
       return checkNumber(field, value);
     case FieldType.RATING_FIELD:
       return checkRating(field, value);
+    case FieldType.SLIDER_FIELD:
+      return checkSlider(field, value);
+    case FieldType.IMAGE_CHOICE_FIELD:
+      return checkImageChoice(field, value);
     case FieldType.DATE_FIELD:
       return checkDate(field, value);
     case FieldType.URL_FIELD:

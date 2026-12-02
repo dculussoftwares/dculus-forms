@@ -17,7 +17,9 @@
     "hidden": "Hidden Field",
     "url": "Website URL",
     "time": "Time",
-    "yesNo": "Yes / No"
+    "yesNo": "Yes / No",
+    "slider": "Slider",
+    "imageChoice": "Image choice"
   },
   "header": {
     "settings": "Settings",

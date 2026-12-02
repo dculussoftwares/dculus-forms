@@ -370,6 +370,7 @@ const evaluateTerm = (
       return evaluatePhoneTerm(term.operator, term.value, raw);
     case FieldType.NUMBER_FIELD:
     case FieldType.RATING_FIELD:
+    case FieldType.SLIDER_FIELD:
       return evaluateNumberTerm(term.operator, term.value, raw);
     case FieldType.DATE_FIELD:
       return evaluateDateTerm(term.operator, term.value, raw);
@@ -381,6 +382,7 @@ const evaluateTerm = (
     case FieldType.YES_NO_FIELD:
       return evaluateChoiceTerm(term.operator, term.value, raw);
     case FieldType.CHECKBOX_FIELD:
+    case FieldType.IMAGE_CHOICE_FIELD:
       return evaluateCheckboxTerm(term.operator, term.value, raw);
     case FieldType.FILE_UPLOAD_FIELD:
       return evaluateFileTerm(term.operator, raw);

@@ -49,6 +49,8 @@ const KIND: Record<string, MockFieldKind> = {
   url_field: 'text',
   time_field: 'text',
   yes_no_field: 'choice',
+  slider_field: 'text',
+  image_choice_field: 'choice',
 };
 
 /** Rough seconds per answer, for "about N min". */

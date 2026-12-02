@@ -21,7 +21,7 @@ import { prisma } from './prisma.js';
 import { assertOutboundUrlAllowed, UnsafeUrlError } from './urlGuard.js';
 
 // Field type tokens the AI uses (kept in sync with addField's fieldType enum).
-const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo'] as const;
+const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice'] as const;
 
 // Normalize a stored field type (e.g. 'text_input_field' / 'TEXT_INPUT_FIELD') to the short token.
 const STORED_TYPE_TO_TOKEN: Record<string, string> = {
@@ -40,6 +40,8 @@ const STORED_TYPE_TO_TOKEN: Record<string, string> = {
   url_field: 'url',          URL_FIELD: 'url',
   time_field: 'time',        TIME_FIELD: 'time',
   yes_no_field: 'yesNo',     YES_NO_FIELD: 'yesNo',
+  slider_field: 'slider',    SLIDER_FIELD: 'slider',
+  image_choice_field: 'imageChoice', IMAGE_CHOICE_FIELD: 'imageChoice',
 };
 
 function findFieldInSchema(
@@ -69,6 +71,8 @@ const CONDITION_OPERATORS_BY_TYPE: Record<string, readonly ConditionOperator[]> 
   url_field: ['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled'],
   time_field: ['equals', 'notEquals', 'before', 'after', 'isEmpty', 'isFilled'],
   yes_no_field: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
+  slider_field: ['equals', 'notEquals', 'lessThan', 'greaterThan', 'isEmpty', 'isFilled'],
+  image_choice_field: ['contains', 'notContains', 'isEmpty', 'isFilled'],
 };
 
 /** Normalise a stored field type string to lowercase for map lookups (e.g. 'TEXT_INPUT_FIELD' → 'text_input_field'). */
@@ -138,6 +142,13 @@ const updatesSchema = z.object({
   // Yes/No fields only: the two button labels (the stored answer is always yes or no)
   yesLabel: z.string().max(40).nullable().optional().describe('YES/NO ONLY: text of the Yes button'),
   noLabel: z.string().max(40).nullable().optional().describe('YES/NO ONLY: text of the No button'),
+  // Slider fields only (named apart from the rating minValue/maxValue, which are 0/1 and 3-10)
+  sliderMin: z.number().nullable().optional().describe('SLIDER ONLY: lowest value (default 0)'),
+  sliderMax: z.number().nullable().optional().describe('SLIDER ONLY: highest value, above sliderMin (default 100)'),
+  step: z.number().positive().nullable().optional().describe('SLIDER ONLY: step between values (default 1)'),
+  showValue: z.boolean().optional().describe('SLIDER ONLY: show the chosen number above the track'),
+  // Image choice only: pictures are added by people in the builder; the AI can only set the mode
+  multiple: z.boolean().optional().describe('IMAGE CHOICE ONLY: true lets respondents pick several options'),
   // Hidden fields only: the URL parameter that fills the field
   paramName: z
     .string()
@@ -206,6 +217,8 @@ export function createFormEditTools(
           url_field: 'url',          URL_FIELD: 'url',
           time_field: 'time',        TIME_FIELD: 'time',
           yes_no_field: 'yesNo',     YES_NO_FIELD: 'yesNo',
+          slider_field: 'slider',    SLIDER_FIELD: 'slider',
+          image_choice_field: 'imageChoice', IMAGE_CHOICE_FIELD: 'imageChoice',
         };
 
         return {
@@ -257,11 +270,11 @@ export function createFormEditTools(
       inputSchema: z.object({
         pageId: z.string().describe('ID of the page to add the field to'),
         insertAfterFieldId: z.string().nullable().describe('Insert after this field ID; null to append'),
-        fieldType: z.enum(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo']),
+        fieldType: z.enum(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice']),
         label: z.string().describe('The question/label shown to users'),
         required: z.boolean(),
         placeholder: z.string().nullable(),
-        options: z.array(z.string()).nullable().describe('For select/radio/checkbox only; null otherwise'),
+        options: z.array(z.string()).nullable().describe('For select/radio/checkbox/imageChoice only (imageChoice needs 2-12 labels; people add the pictures later); null otherwise'),
         ratingStyle: z
           .enum(['stars', 'scale'])
           .nullable()
@@ -286,6 +299,10 @@ export function createFormEditTools(
         maxTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional().describe('TIME ONLY: latest allowed time, 24-hour "HH:mm"'),
         yesLabel: z.string().max(40).nullable().optional().describe('YES/NO ONLY: text of the Yes button, e.g. "I agree". Default "Yes".'),
         noLabel: z.string().max(40).nullable().optional().describe('YES/NO ONLY: text of the No button. Default "No".'),
+        sliderMin: z.number().nullable().optional().describe('SLIDER ONLY: lowest value (default 0)'),
+        sliderMax: z.number().nullable().optional().describe('SLIDER ONLY: highest value, above sliderMin (default 100)'),
+        sliderStep: z.number().positive().nullable().optional().describe('SLIDER ONLY: step between values (default 1)'),
+        multiple: z.boolean().nullable().optional().describe('IMAGE CHOICE ONLY: true lets respondents pick several options (default one)'),
         paramName: z
           .string()
           .regex(/^[A-Za-z0-9_.-]{1,64}$/)
@@ -598,14 +615,14 @@ export function createFormEditTools(
             && (resolvedValue === undefined || String(resolvedValue).trim() === '')) {
             return { error: `"${term.operator}" needs a 24-hour time like 14:30 for "${field.label ?? term.field}".` };
           }
-          if (resolvedValue !== undefined && ['select_field', 'radio_field', 'checkbox_field'].includes(fieldTypeToken)) {
+          if (resolvedValue !== undefined && ['select_field', 'radio_field', 'checkbox_field', 'image_choice_field'].includes(fieldTypeToken)) {
             const options = ((field.options ?? []) as unknown[]).map(String);
             const match =
               options.find((option) => option === String(resolvedValue)) ??
               options.find((option) => normalizeLabel(option) === normalizeLabel(String(resolvedValue)));
             if (!match) return { error: `"${String(resolvedValue)}" is not one of the options for "${field.label ?? term.field}" (${options.join(', ')}).` };
             resolvedValue = match;
-          } else if (resolvedValue !== undefined && (fieldTypeToken === 'number_field' || fieldTypeToken === 'rating_field')) {
+          } else if (resolvedValue !== undefined && (fieldTypeToken === 'number_field' || fieldTypeToken === 'rating_field' || fieldTypeToken === 'slider_field')) {
             // evaluateNumberTerm silently treats a non-finite value as "never matches" —
             // catch a non-numeric string here instead of creating a dead rule.
             const num = typeof resolvedValue === 'number' ? resolvedValue : Number(resolvedValue);
@@ -868,7 +885,7 @@ export function createFormEditTools(
 }
 
 export type FormOperation =
-  | { type: 'ADD_FIELD'; pageId: string; insertAfterFieldId: string | null; fieldType: string; label: string; required: boolean; placeholder: string | null; options: string[] | null; correctAnswers?: string[] | null; ratingStyle?: 'stars' | 'scale' | null; ratingMin?: 0 | 1 | null; ratingMax?: number | null; lowLabel?: string | null; highLabel?: string | null; paramName?: string | null }
+  | { type: 'ADD_FIELD'; pageId: string; insertAfterFieldId: string | null; fieldType: string; label: string; required: boolean; placeholder: string | null; options: string[] | null; correctAnswers?: string[] | null; ratingStyle?: 'stars' | 'scale' | null; ratingMin?: 0 | 1 | null; ratingMax?: number | null; lowLabel?: string | null; highLabel?: string | null; sliderMin?: number | null; sliderMax?: number | null; sliderStep?: number | null; multiple?: boolean | null; paramName?: string | null }
   | { type: 'UPDATE_FIELDS'; fieldIds: string[]; updates: Record<string, unknown> }
   | { type: 'RELOCATE_FIELD'; fieldId: string; targetPageId: string; insertAfterFieldId: string | null; mode: 'move' | 'copy' }
   | { type: 'REORDER'; scope: 'fields' | 'pages'; ids: string[]; pageId?: string }

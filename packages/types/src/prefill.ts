@@ -2,6 +2,7 @@ import { FieldType, type FormField, type FormSchema } from './index.js';
 import { clampHiddenFieldValue, isReservedPrefillParam, normalizeHiddenParamName } from './hiddenFieldConstants.js';
 import { normalizeUrlValue } from './urlConstants.js';
 import { normalizeTimeValue } from './timeConstants.js';
+import { isSliderValueValid, normalizeSliderConfig } from './sliderConstants.js';
 
 /**
  * URL prefill: a form link can carry answers, `?<key>=<value>`.
@@ -37,6 +38,8 @@ const getPrefillableTypes = (): Set<string> =>
     FieldType.URL_FIELD,
     FieldType.TIME_FIELD,
     FieldType.YES_NO_FIELD,
+    FieldType.SLIDER_FIELD,
+    FieldType.IMAGE_CHOICE_FIELD,
     FieldType.HIDDEN_FIELD,
   ]));
 
@@ -135,7 +138,15 @@ export const coercePrefillValue = (field: FormField, raws: readonly string[]): u
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
       return first === undefined ? undefined : matchOption(optionsOf(field), first);
-    case FieldType.CHECKBOX_FIELD: {
+    case FieldType.SLIDER_FIELD: {
+      const text = first?.trim();
+      if (!text) return undefined;
+      const value = Number(text);
+      // Only an allowed position: the same rule the widget, the server and a restored draft apply
+      return Number.isFinite(value) && isSliderValueValid(value, normalizeSliderConfig(field)) ? value : undefined;
+    }
+    case FieldType.CHECKBOX_FIELD:
+    case FieldType.IMAGE_CHOICE_FIELD: {
       const options = optionsOf(field);
       const picked: string[] = [];
       for (const raw of raws) {
@@ -145,6 +156,10 @@ export const coercePrefillValue = (field: FormField, raws: readonly string[]): u
         for (const option of parts) {
           if (option !== undefined && !picked.includes(option)) picked.push(option);
         }
+      }
+      if (field.type === FieldType.IMAGE_CHOICE_FIELD && (field as { multiple?: unknown }).multiple !== true) {
+        // A single-pick field takes one answer, whatever the link carries
+        return picked.length > 0 ? picked.slice(0, 1) : undefined;
       }
       return picked.length > 0 ? picked : undefined;
     }

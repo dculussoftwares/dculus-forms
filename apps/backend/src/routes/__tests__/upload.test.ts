@@ -495,6 +495,36 @@ describe('Upload Routes', () => {
     });
   });
 
+  describe('FormOptionImage auth', () => {
+    it('returns 400 when formId missing', async () => {
+      const res = await request(app)
+        .post('/api/upload/upload')
+        .field('type', 'FormOptionImage')
+        .attach('file', Buffer.from('img'), 'a.png');
+      expect(res.status).toBe(400);
+    });
+
+    it('returns 401 when unauthenticated', async () => {
+      vi.mocked(auth.api.getSession).mockResolvedValue(null as any);
+      const res = await request(app)
+        .post('/api/upload/upload')
+        .field('type', 'FormOptionImage')
+        .field('formId', 'form-1')
+        .attach('file', Buffer.from('img'), 'a.png');
+      expect(res.status).toBe(401);
+    });
+
+    it('returns 403 without editor access', async () => {
+      vi.mocked(formSharing.checkFormAccess).mockResolvedValue({ hasAccess: false } as any);
+      const res = await request(app)
+        .post('/api/upload/upload')
+        .field('type', 'FormOptionImage')
+        .field('formId', 'form-1')
+        .attach('file', Buffer.from('img'), 'a.png');
+      expect(res.status).toBe(403);
+    });
+  });
+
   describe('FormBackground auth', () => {
     it('returns 400 when formId missing for FormBackground', async () => {
       const res = await request(app)

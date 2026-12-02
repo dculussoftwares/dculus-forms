@@ -76,6 +76,7 @@ type BucketMode = 'PUBLIC' | 'PRIVATE';
 const UPLOAD_TYPE_BUCKET_MAP: Record<string, BucketMode> = {
   FormTemplate: 'PUBLIC', // Template thumbnails shown in the UI
   FormBackground: 'PUBLIC', // Form background images served in the viewer
+  FormOptionImage: 'PUBLIC', // Picture-choice option images shown to respondents
   UserAvatar: 'PUBLIC', // Profile pictures shown across the app
   OrganizationLogo: 'PUBLIC', // Org logos shown in the UI
   FormResponse: 'PRIVATE', // Respondent-uploaded files — only form owners/editors may access
@@ -146,6 +147,10 @@ function generateS3Key(
       return formId
         ? `files/form-background/${formId}/${uniqueFilename}`
         : `files/form-background/${uniqueFilename}`;
+    case 'FormOptionImage':
+      return formId
+        ? `files/form-option-image/${sanitizeKeySegment(formId)}/${uniqueFilename}`
+        : `files/form-option-image/${uniqueFilename}`;
     case 'UserAvatar':
       return ownerId
         ? `files/user-avatar/${sanitizeKeySegment(ownerId)}/${uniqueFilename}`

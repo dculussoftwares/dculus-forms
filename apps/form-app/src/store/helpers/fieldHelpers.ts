@@ -24,6 +24,8 @@ import {
   UrlField,
   TimeField,
   YesNoField,
+  SliderField,
+  ImageChoiceField,
   HiddenField,
   FillableFormFieldValidation,
   TextFieldValidation,
@@ -58,6 +60,8 @@ export const FIELD_CONFIGS: Partial<
   [FieldType.URL_FIELD]: { label: 'Website URL' },
   [FieldType.TIME_FIELD]: { label: 'Time' },
   [FieldType.YES_NO_FIELD]: { label: 'Yes / No' },
+  [FieldType.SLIDER_FIELD]: { label: 'Slider' },
+  [FieldType.IMAGE_CHOICE_FIELD]: { label: 'Image choice' },
   [FieldType.HIDDEN_FIELD]: { label: 'Hidden Field' },
   // NOTE: RICH_TEXT_FIELD omitted intentionally - it's non-fillable and shouldn't have a label
 };
@@ -406,6 +410,35 @@ const createFormFieldInstance = (
         fieldData.yesLabel,
         fieldData.noLabel
       );
+    case FieldType.SLIDER_FIELD:
+      return new SliderField(
+        fieldId,
+        label,
+        defaultValue,
+        prefix,
+        hint,
+        placeholder,
+        new FillableFormFieldValidation(fieldData.required || false),
+        fieldData.minValue,
+        fieldData.maxValue,
+        fieldData.step,
+        fieldData.lowLabel,
+        fieldData.highLabel,
+        fieldData.showValue
+      );
+    case FieldType.IMAGE_CHOICE_FIELD:
+      return new ImageChoiceField(
+        fieldId,
+        label,
+        defaultValue,
+        prefix,
+        hint,
+        new FillableFormFieldValidation(fieldData.required || false),
+        // Two starter options when none are given, like the other choice types
+        fieldData.options ?? ['Option 1', 'Option 2'],
+        fieldData.optionImages,
+        fieldData.multiple
+      );
     case FieldType.RATING_FIELD: {
       const validation = new FillableFormFieldValidation(
         fieldData.required || false
@@ -543,13 +576,28 @@ export const createGradingYMap = (
 };
 
 /**
+ * `options` drops blank names when written, so a parallel `optionImages` array must drop the
+ * same slots or every picture after a blank would slide onto the wrong option.
+ */
+export const alignOptionImages = (options: unknown, images: unknown[]): unknown[] =>
+  Array.isArray(options)
+    ? images.filter((_image, index) => {
+        const option = options[index];
+        return typeof option === 'string' ? option.trim() !== '' : !!option;
+      })
+    : images;
+
+/**
  * Create a YJS Map from field data
  */
 export const createYJSFieldMap = (fieldData: FieldData): Y.Map<any> => {
   const fieldMap = new Y.Map();
 
   Object.entries(fieldData).forEach(([key, value]) => {
-    if (key === 'options' && Array.isArray(value)) {
+    if (key === 'optionImages' && Array.isArray(value)) {
+      // A plain array replaced as one value (never a Y.Array: it is only ever rewritten whole)
+      fieldMap.set('optionImages', alignOptionImages(fieldData.options, value));
+    } else if (key === 'options' && Array.isArray(value)) {
       const optionsArray = new Y.Array();
       value
         .filter((option) => option && option.trim() !== '')
@@ -695,6 +743,22 @@ export const serializeFieldToYMap = (field: FormField): Y.Map<any> => {
       ? {
           yesLabel: (fillableField as YesNoField).yesLabel,
           noLabel: (fillableField as YesNoField).noLabel,
+        }
+      : {}),
+    ...(field.type === FieldType.SLIDER_FIELD
+      ? {
+          minValue: (fillableField as SliderField).minValue,
+          maxValue: (fillableField as SliderField).maxValue,
+          step: (fillableField as SliderField).step,
+          showValue: (fillableField as SliderField).showValue,
+          lowLabel: (fillableField as SliderField).lowLabel,
+          highLabel: (fillableField as SliderField).highLabel,
+        }
+      : {}),
+    ...(field.type === FieldType.IMAGE_CHOICE_FIELD
+      ? {
+          optionImages: (fillableField as ImageChoiceField).optionImages,
+          multiple: (fillableField as ImageChoiceField).multiple,
         }
       : {}),
     gridId: field.gridId,

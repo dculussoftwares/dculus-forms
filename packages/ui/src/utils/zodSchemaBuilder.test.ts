@@ -9,6 +9,8 @@ import {
   UrlField,
   TimeField,
   YesNoField,
+  SliderField,
+  ImageChoiceField,
   DateField,
   SelectField,
   CheckboxField,
@@ -375,5 +377,75 @@ describe('yes/no field validation', () => {
   it('seeds the default value', () => {
     const field = new YesNoField('y', 'Q', 'no', '', '', '', optional);
     expect(createPageDefaultValues({ id: 'p', title: 'P', order: 0, fields: [field] })).toEqual({ y: 'no' });
+  });
+});
+
+describe('slider field validation', () => {
+  const sliderPage = (req: boolean, def = ''): FormPage => ({
+    id: 'p',
+    title: 'P',
+    order: 0,
+    fields: [new SliderField('s', 'Level', def, '', '', '', new FillableFormFieldValidation(req), 10, 50, 5)],
+  });
+  const ok = (p: FormPage, value: unknown) => validatePageData(p, { s: value }).isValid;
+
+  it('accepts numbers on the step grid inside the range', () => {
+    expect(ok(sliderPage(true), 10)).toBe(true);
+    expect(ok(sliderPage(true), 25)).toBe(true);
+    expect(ok(sliderPage(true), 50)).toBe(true);
+  });
+
+  it('rejects out-of-range, off-step and non-numeric answers', () => {
+    for (const bad of [5, 55, 12, 2.5, '25', 'abc']) expect(ok(sliderPage(false), bad)).toBe(false);
+  });
+
+  it('enforces required but lets an optional slider stay blank', () => {
+    expect(ok(sliderPage(true), '')).toBe(false);
+    expect(ok(sliderPage(true), undefined)).toBe(false);
+    expect(ok(sliderPage(false), '')).toBe(true);
+    expect(ok(sliderPage(false), undefined)).toBe(true);
+  });
+
+  it('puts the field own range in the error message', () => {
+    expect(validatePageData(sliderPage(false), { s: 99 }).errors[0].message).toContain('between 10 and 50');
+  });
+
+  it('seeds the default (or nothing)', () => {
+    expect(createPageDefaultValues(sliderPage(false, '30'))).toEqual({ s: 30 });
+    expect(createPageDefaultValues(sliderPage(false))).toEqual({ s: '' });
+  });
+});
+
+describe('image choice field validation', () => {
+  const choicePage = (req: boolean, multiple = false): FormPage => ({
+    id: 'p',
+    title: 'P',
+    order: 0,
+    fields: [
+      new ImageChoiceField('i', 'Pick', '', '', '', new FillableFormFieldValidation(req), ['A', 'B', 'C'], [], multiple),
+    ],
+  });
+  const ok = (p: FormPage, value: unknown) => validatePageData(p, { i: value }).isValid;
+
+  it('accepts one existing option, or several when multiple is on', () => {
+    expect(ok(choicePage(true), ['A'])).toBe(true);
+    expect(ok(choicePage(true, true), ['A', 'C'])).toBe(true);
+  });
+
+  it('rejects several picks on a single-pick field, unknown options and duplicates', () => {
+    expect(ok(choicePage(false), ['A', 'B'])).toBe(false);
+    expect(ok(choicePage(false, true), ['Z'])).toBe(false);
+    expect(ok(choicePage(false, true), ['A', 'A'])).toBe(false);
+    expect(ok(choicePage(false), 'A')).toBe(false);
+  });
+
+  it('enforces required but lets an optional field stay empty', () => {
+    expect(ok(choicePage(true), [])).toBe(false);
+    expect(ok(choicePage(false), [])).toBe(true);
+    expect(ok(choicePage(false), undefined)).toBe(true);
+  });
+
+  it('starts as an empty list', () => {
+    expect(createPageDefaultValues(choicePage(false))).toEqual({ i: [] });
   });
 });

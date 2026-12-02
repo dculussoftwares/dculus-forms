@@ -22,6 +22,7 @@ import {
   createFormField,
   createYJSFieldMap,
   createGradingYMap,
+  alignOptionImages,
   serializeFieldToYMap,
   generateUniqueId,
   visualToRawIndex,
@@ -264,7 +265,10 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
           fieldType,
         });
 
-        if (key === 'options' && Array.isArray(value)) {
+        if (key === 'optionImages' && Array.isArray(value)) {
+          // A plain array replaced as one value; drops the slots `options` drops below so the two stay parallel
+          fieldMap.set('optionImages', alignOptionImages(updates.options, value));
+        } else if (key === 'options' && Array.isArray(value)) {
           const optionsArray = new Y.Array();
           value
             .filter((option) => option && option.trim() !== '')
@@ -455,7 +459,7 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
       const oldData = extractFieldData(oldFieldMap);
       const oldType = oldData.type;
 
-      const CHOICE_TYPES = [FieldType.SELECT_FIELD, FieldType.RADIO_FIELD, FieldType.CHECKBOX_FIELD];
+      const CHOICE_TYPES = [FieldType.SELECT_FIELD, FieldType.RADIO_FIELD, FieldType.CHECKBOX_FIELD, FieldType.IMAGE_CHOICE_FIELD];
       const isChoice = (t: FieldType) => CHOICE_TYPES.includes(t);
 
       const carriedData: Partial<FieldData> = {

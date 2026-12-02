@@ -37,6 +37,8 @@ import {
   Link,
   Clock,
   ToggleLeft,
+  SlidersHorizontal,
+  Images,
 } from 'lucide-react';
 
 describe('analyticsRegistry', () => {
@@ -112,6 +114,18 @@ describe('analyticsRegistry', () => {
       component: TextFieldAnalytics,
       dataKey: 'textAnalytics',
       icon: EyeOff,
+    },
+    {
+      fieldType: FieldType.SLIDER_FIELD,
+      component: NumberFieldAnalytics,
+      dataKey: 'numberAnalytics',
+      icon: SlidersHorizontal,
+    },
+    {
+      fieldType: FieldType.IMAGE_CHOICE_FIELD,
+      component: CheckboxFieldAnalytics,
+      dataKey: 'checkboxAnalytics',
+      icon: Images,
     },
     {
       fieldType: FieldType.URL_FIELD,

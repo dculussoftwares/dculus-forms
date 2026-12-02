@@ -455,3 +455,76 @@ describe('applyAIOp — PROPOSE_DELETE_PAGE (no immediate delete)', () => {
     expect(store.addPendingDestructiveAction).not.toHaveBeenCalled();
   });
 });
+
+describe('applyAIOp — slider and image choice', () => {
+  it('maps the slider token and its range onto the field data, with no placeholder', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'Pain', required: false, placeholder: 'x', options: null, sliderMin: 1, sliderMax: 10, sliderStep: 1, lowLabel: 'None', highLabel: 'Worst' }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.SLIDER_FIELD, expect.objectContaining({
+      placeholder: '', minValue: 1, maxValue: 10, step: 1, lowLabel: 'None', highLabel: 'Worst', showValue: true,
+    }));
+  });
+
+  it('defaults a slider to 0-100 in steps of 1', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'Mood', required: false, placeholder: null, options: null }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.SLIDER_FIELD, expect.objectContaining({ minValue: 0, maxValue: 100, step: 1 }));
+  });
+
+  it('creates an image choice field with one empty picture slot per option and an answer key', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'imageChoice', label: 'Pet', required: false, placeholder: null, options: ['Cat', 'Dog'], multiple: true, correctAnswers: ['Cat'] }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.IMAGE_CHOICE_FIELD, expect.objectContaining({
+      placeholder: '', options: ['Cat', 'Dog'], optionImages: ['', ''], multiple: true,
+      grading: expect.objectContaining({ mode: 'set', acceptedAnswers: ['Cat'] }),
+    }));
+  });
+
+  it('maps both types from their stored names', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider_field', label: 'S', required: false, placeholder: null, options: null }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.SLIDER_FIELD, expect.anything());
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'IMAGE_CHOICE_FIELD', label: 'I', required: false, placeholder: null, options: null }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.IMAGE_CHOICE_FIELD, expect.objectContaining({ options: ['Option 1', 'Option 2'] }));
+  });
+
+  it('renames the slider range keys on update', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { sliderMin: 5, sliderMax: 20, step: 5 } }, store as any);
+    expect(store.updateField).toHaveBeenCalledWith('page-1', 'f-1', { minValue: 5, maxValue: 20, step: 5 });
+  });
+
+  it('keeps the pictures of the options that stay when an image choice is renamed or reordered', () => {
+    const store = makeStore({
+      pages: [{
+        id: 'page-1',
+        fields: [{ id: 'img', type: FieldType.IMAGE_CHOICE_FIELD, options: ['Cat', 'Dog'], optionImages: ['https://x.test/cat.png', 'https://x.test/dog.png'] }],
+      }],
+    });
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['img'], updates: { options: ['Dog', 'Bird', 'Cat'] } }, store as any);
+    expect(store.updateField).toHaveBeenCalledWith('page-1', 'img', {
+      options: ['Dog', 'Bird', 'Cat'],
+      optionImages: ['https://x.test/dog.png', '', 'https://x.test/cat.png'],
+    });
+  });
+
+  it('copies the slider and image choice settings with RELOCATE_FIELD', () => {
+    const store = makeStore({
+      pages: [
+        { id: 'page-1', fields: [
+          { id: 's', type: FieldType.SLIDER_FIELD, label: 'S', minValue: 2, maxValue: 8, step: 2, showValue: false, lowLabel: 'lo', highLabel: 'hi' },
+          { id: 'i', type: FieldType.IMAGE_CHOICE_FIELD, label: 'I', options: ['A', 'B'], optionImages: ['https://x.test/a.png', ''], multiple: true },
+        ] },
+        { id: 'page-2', fields: [] },
+      ],
+    });
+    applyAIOp({ type: 'RELOCATE_FIELD', mode: 'copy', fieldId: 's', targetPageId: 'page-2' }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-2', FieldType.SLIDER_FIELD, expect.objectContaining({
+      minValue: 2, maxValue: 8, step: 2, showValue: false, lowLabel: 'lo', highLabel: 'hi',
+    }));
+    applyAIOp({ type: 'RELOCATE_FIELD', mode: 'copy', fieldId: 'i', targetPageId: 'page-2' }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-2', FieldType.IMAGE_CHOICE_FIELD, expect.objectContaining({
+      options: ['A', 'B'], optionImages: ['https://x.test/a.png', ''], multiple: true,
+    }));
+  });
+});

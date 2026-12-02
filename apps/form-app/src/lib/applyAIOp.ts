@@ -31,6 +31,9 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
   time: FieldType.TIME_FIELD,
   yesNo: FieldType.YES_NO_FIELD,
   yesno: FieldType.YES_NO_FIELD,
+  slider: FieldType.SLIDER_FIELD,
+  imageChoice: FieldType.IMAGE_CHOICE_FIELD,
+  imagechoice: FieldType.IMAGE_CHOICE_FIELD,
   // Full store type names used by copyField (sourceField.type from Y.js)
   text_input_field: FieldType.TEXT_INPUT_FIELD,
   TEXT_INPUT_FIELD: FieldType.TEXT_INPUT_FIELD,
@@ -62,9 +65,30 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
   TIME_FIELD: FieldType.TIME_FIELD,
   yes_no_field: FieldType.YES_NO_FIELD,
   YES_NO_FIELD: FieldType.YES_NO_FIELD,
+  slider_field: FieldType.SLIDER_FIELD,
+  SLIDER_FIELD: FieldType.SLIDER_FIELD,
+  image_choice_field: FieldType.IMAGE_CHOICE_FIELD,
+  IMAGE_CHOICE_FIELD: FieldType.IMAGE_CHOICE_FIELD,
 };
 
-const CHOICE_TYPES = new Set([FieldType.SELECT_FIELD, FieldType.RADIO_FIELD, FieldType.CHECKBOX_FIELD]);
+const CHOICE_TYPES = new Set([
+  FieldType.SELECT_FIELD,
+  FieldType.RADIO_FIELD,
+  FieldType.CHECKBOX_FIELD,
+  FieldType.IMAGE_CHOICE_FIELD,
+]);
+
+/** The picture of each option name on an image choice field, so a rename or reorder by the AI keeps its pictures. */
+const imagesForOptions = (existing: any, nextOptions: unknown): string[] | undefined => {
+  if (!Array.isArray(nextOptions)) return undefined;
+  const labels: unknown[] = Array.isArray(existing?.options) ? existing.options : [];
+  const images: unknown[] = Array.isArray(existing?.optionImages) ? existing.optionImages : [];
+  return nextOptions.map((label) => {
+    const at = labels.indexOf(label);
+    const url = at >= 0 ? images[at] : '';
+    return typeof url === 'string' ? url : '';
+  });
+};
 
 const getRecallTokenCounts = (content: string): Map<string, number> => {
   const counts = new Map<string, number>();
@@ -149,6 +173,21 @@ export function applyAIOp(
           placeholder: '',
           paramName: op.paramName || undefined,
         }),
+        // Slider and Image choice are widgets, not text boxes: no placeholder
+        ...(fieldType === FieldType.SLIDER_FIELD && {
+          placeholder: '',
+          minValue: op.sliderMin ?? 0,
+          maxValue: op.sliderMax ?? 100,
+          step: op.sliderStep ?? 1,
+          showValue: true,
+          lowLabel: op.lowLabel || undefined,
+          highLabel: op.highLabel || undefined,
+        }),
+        ...(fieldType === FieldType.IMAGE_CHOICE_FIELD && {
+          placeholder: '',
+          optionImages: (op.options ?? ['Option 1', 'Option 2']).map(() => ''),
+          multiple: op.multiple === true,
+        }),
         // Time and Yes/No are widgets, not text boxes: no placeholder
         ...(fieldType === FieldType.TIME_FIELD && {
           placeholder: '',
@@ -199,6 +238,18 @@ export function applyAIOp(
           const updates = { ...op.updates };
           // Stars always start at 1, so switching to stars pins the start value
           if (updates.ratingStyle === 'stars') updates.minValue = 1;
+          // The slider's range arrives under its own names (Rating's min/max would be ambiguous)
+          if (updates.sliderMin !== undefined) updates.minValue = updates.sliderMin;
+          if (updates.sliderMax !== undefined) updates.maxValue = updates.sliderMax;
+          delete updates.sliderMin;
+          delete updates.sliderMax;
+          // New option names on an image choice field keep the pictures of the names that stay
+          const existingField = ((store.pages as any[]).find((p: any) => p.id === pageId)?.fields ?? []).find(
+            (f: any) => f.id === fieldId
+          );
+          if (existingField?.type === FieldType.IMAGE_CHOICE_FIELD && Array.isArray(updates.options)) {
+            updates.optionImages = imagesForOptions(existingField, updates.options);
+          }
           store.updateField(pageId, fieldId, updates);
           lastUpdatedId = fieldId;
         }
@@ -364,6 +415,21 @@ export function applyAIOp(
             placeholder: '',
             yesLabel: sourceField.yesLabel,
             noLabel: sourceField.noLabel,
+          }),
+          ...(fieldType === FieldType.SLIDER_FIELD && {
+            placeholder: '',
+            defaultValue: sourceField.defaultValue ?? '',
+            minValue: sourceField.minValue,
+            maxValue: sourceField.maxValue,
+            step: sourceField.step,
+            showValue: sourceField.showValue,
+            lowLabel: sourceField.lowLabel,
+            highLabel: sourceField.highLabel,
+          }),
+          ...(fieldType === FieldType.IMAGE_CHOICE_FIELD && {
+            placeholder: '',
+            optionImages: sourceField.optionImages ?? [],
+            multiple: sourceField.multiple === true,
           }),
           // A hidden field's fallback value is part of its setup, not an answer
           ...(fieldType === FieldType.HIDDEN_FIELD && {

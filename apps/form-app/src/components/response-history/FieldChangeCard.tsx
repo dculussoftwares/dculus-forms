@@ -21,7 +21,9 @@ import {
   Type,
   Link,
   Clock,
-  ToggleLeft
+  ToggleLeft,
+  SlidersHorizontal,
+  Images
 } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
 
@@ -81,6 +83,10 @@ export const FieldChangeCard: React.FC<FieldChangeCardProps> = ({
         return <Link className="h-4 w-4" />;
       case 'time_field':
         return <Clock className="h-4 w-4" />;
+      case 'slider_field':
+        return <SlidersHorizontal className="h-4 w-4" />;
+      case 'image_choice_field':
+        return <Images className="h-4 w-4" />;
       case 'yes_no_field':
         return <ToggleLeft className="h-4 w-4" />;
       case 'rich_text_field':

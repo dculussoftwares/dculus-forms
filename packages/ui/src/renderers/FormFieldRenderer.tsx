@@ -21,6 +21,8 @@ import {
   RatingField,
   TimeField,
   YesNoField,
+  SliderField,
+  ImageChoiceField,
   hasRecallTokens,
   isLayoutField,
 } from '@dculus/types';
@@ -31,6 +33,8 @@ import {
   inputTokenClass,
   radioTokenClass,
   ratingTokenClass,
+  sliderTokenClass,
+  imageChoiceTokenClass,
   useFormTheme,
 } from '../layouts/shared/tokens';
 import { FileUploadInput } from './FileUploadInput';
@@ -49,6 +53,8 @@ import {
   UrlInput,
   TimeInput,
   YesNoInput,
+  SliderInput,
+  ImageChoiceInput,
 } from '../index';
 
 /* ── Types ── */
@@ -433,6 +439,65 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     disabled={!isInteractive}
                     error={hasError}
                     className={ratingTokenClass(theme) || undefined}
+                    aria-label={fillableField?.label}
+                  />
+                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                </div>
+              );
+            }
+
+            /* ─── Slider ─── */
+            case FieldType.SLIDER_FIELD: {
+              const sf = field as SliderField;
+              return (
+                <div>
+                  <SliderInput
+                    id={field.id}
+                    name={cf.name}
+                    ref={cf.ref}
+                    value={typeof cf.value === 'number' ? cf.value : ''}
+                    onChange={cf.onChange}
+                    onBlur={cf.onBlur}
+                    minValue={sf.minValue}
+                    maxValue={sf.maxValue}
+                    step={sf.step}
+                    lowLabel={sf.lowLabel}
+                    highLabel={sf.highLabel}
+                    showValue={sf.showValue}
+                    allowClear={!isRequired}
+                    disabled={!isInteractive}
+                    error={hasError}
+                    className={sliderTokenClass(theme) || undefined}
+                    aria-label={fillableField?.label}
+                  />
+                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                </div>
+              );
+            }
+
+            /* ─── Image choice ─── */
+            case FieldType.IMAGE_CHOICE_FIELD: {
+              const icf = field as ImageChoiceField;
+              return (
+                <div>
+                  <ImageChoiceInput
+                    id={field.id}
+                    name={cf.name}
+                    ref={cf.ref}
+                    options={icf.options}
+                    optionImages={icf.optionImages}
+                    multiple={icf.multiple}
+                    value={Array.isArray(cf.value) ? cf.value : []}
+                    onChange={(next) => {
+                      cf.onChange(next);
+                      // A pick is a complete interaction, mark touched so validation shows
+                      cf.onBlur();
+                    }}
+                    onBlur={cf.onBlur}
+                    allowClear={!isRequired}
+                    disabled={!isInteractive}
+                    error={hasError}
+                    className={imageChoiceTokenClass(theme) || undefined}
                     aria-label={fillableField?.label}
                   />
                   {hasError && <ErrorMessage message={fieldState.error!.message!} />}

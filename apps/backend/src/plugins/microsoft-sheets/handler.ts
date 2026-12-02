@@ -354,6 +354,11 @@ const resolveFieldValue = (field: any, rawValue: any): string => {
     return rawValue.join(', ');
   }
 
+  // Image choice stores option labels as an array (its type name holds none of the words above)
+  if (fieldType.includes('image_choice')) {
+    return Array.isArray(rawValue) ? rawValue.join(', ') : String(rawValue);
+  }
+
   if (fieldType.includes('file')) {
     if (Array.isArray(rawValue)) return rawValue.join(', ');
     return String(rawValue);

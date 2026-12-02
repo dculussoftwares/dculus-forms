@@ -74,13 +74,18 @@ export const getFieldAnalytics = async (
       } as FieldAnalytics;
       break;
 
+    // A slider answer is a plain number: same statistics as a number field, labelled as a slider
     case FieldType.NUMBER_FIELD:
-      result = processNumberFieldAnalytics(
-        fieldResponses,
-        fieldId,
-        fieldLabel,
-        totalFormResponses
-      ) as FieldAnalytics;
+    case FieldType.SLIDER_FIELD:
+      result = {
+        ...processNumberFieldAnalytics(
+          fieldResponses,
+          fieldId,
+          fieldLabel,
+          totalFormResponses
+        ),
+        fieldType,
+      } as FieldAnalytics;
       break;
 
     case FieldType.RATING_FIELD:
@@ -127,13 +132,18 @@ export const getFieldAnalytics = async (
       ) as FieldAnalytics;
       break;
 
+    // Image choice stores option labels as an array, exactly like a checkbox
     case FieldType.CHECKBOX_FIELD:
-      result = processCheckboxFieldAnalytics(
-        fieldResponses,
-        fieldId,
-        fieldLabel,
-        totalFormResponses
-      ) as FieldAnalytics;
+    case FieldType.IMAGE_CHOICE_FIELD:
+      result = {
+        ...processCheckboxFieldAnalytics(
+          fieldResponses,
+          fieldId,
+          fieldLabel,
+          totalFormResponses
+        ),
+        fieldType,
+      } as FieldAnalytics;
       break;
 
     case FieldType.DATE_FIELD:

@@ -50,6 +50,8 @@ import {
   EyeOff,
   Link,
   ToggleLeft,
+  SlidersHorizontal,
+  Images,
   Tag,
   Type,
   Upload,
@@ -135,6 +137,7 @@ const fieldIconStyle = (fieldType: FieldType): { bg: string; color: string } => 
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
     case FieldType.CHECKBOX_FIELD:
+    case FieldType.IMAGE_CHOICE_FIELD:
       return { bg: '#ddd6fa', color: '#6d4fc6' };
     case FieldType.FILE_UPLOAD_FIELD:
       return { bg: '#f8cdd8', color: '#c4436d' };
@@ -145,6 +148,7 @@ const fieldIconStyle = (fieldType: FieldType): { bg: string; color: string } => 
     case FieldType.PHONE_NUMBER_FIELD:
       return { bg: '#dbeafe', color: '#1d4ed8' };
     case FieldType.RATING_FIELD:
+    case FieldType.SLIDER_FIELD:
       return { bg: '#fef3c7', color: '#b45309' };
     case FieldType.URL_FIELD:
       return { bg: '#dbeafe', color: '#1d4ed8' };
@@ -170,6 +174,8 @@ const fieldIconNode = (fieldType: FieldType) => {
     case FieldType.NUMBER_FIELD:      return <Hash className="h-4 w-4" />;
     case FieldType.PHONE_NUMBER_FIELD: return <Phone className="h-4 w-4" />;
     case FieldType.RATING_FIELD:      return <Star className="h-4 w-4" />;
+    case FieldType.SLIDER_FIELD:      return <SlidersHorizontal className="h-4 w-4" />;
+    case FieldType.IMAGE_CHOICE_FIELD: return <Images className="h-4 w-4" />;
     case FieldType.URL_FIELD:         return <Link className="h-4 w-4" />;
     case FieldType.TIME_FIELD:        return <Clock className="h-4 w-4" />;
     case FieldType.YES_NO_FIELD:      return <ToggleLeft className="h-4 w-4" />;
@@ -239,6 +245,10 @@ const getFieldIcon = (fieldType: FieldType) => {
       return <Phone className="h-4 w-4" />;
     case FieldType.RATING_FIELD:
       return <Star className="h-4 w-4" />;
+    case FieldType.SLIDER_FIELD:
+      return <SlidersHorizontal className="h-4 w-4" />;
+    case FieldType.IMAGE_CHOICE_FIELD:
+      return <Images className="h-4 w-4" />;
     case FieldType.URL_FIELD:
       return <Link className="h-4 w-4" />;
     case FieldType.TIME_FIELD:

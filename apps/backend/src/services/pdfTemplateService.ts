@@ -28,6 +28,10 @@ import {
   isStoredUrlValue,
   isTimeInRange,
   isYesNoValue,
+  isSliderValueValid,
+  normalizeImageChoiceMultiple,
+  normalizeSliderConfig,
+  snapSliderValue,
   normalizeRatingConfig,
   normalizeTimeConfig,
   normalizeTimeValue,
@@ -393,6 +397,19 @@ export function buildSampleResponseData(deserializedSchema: any): Record<string,
         case FieldType.YES_NO_FIELD:
           data[field.id] = 'yes';
           break;
+        case FieldType.SLIDER_FIELD: {
+          // A real position on this slider's own grid: its default, else the middle
+          const config = normalizeSliderConfig(field);
+          const preset = Number(field.defaultValue);
+          data[field.id] =
+            field.defaultValue !== '' && isSliderValueValid(preset, config)
+              ? preset
+              : snapSliderValue((config.minValue + config.maxValue) / 2, config);
+          break;
+        }
+        case FieldType.IMAGE_CHOICE_FIELD:
+          data[field.id] = options.length > 0 ? [options[0]] : [];
+          break;
         case FieldType.RATING_FIELD:
           // Within the field's own range; a 3-star field can't sample 4
           data[field.id] = Math.min(4, normalizeRatingConfig(field).maxValue);
@@ -425,8 +442,8 @@ export function buildSampleResponseData(deserializedSchema: any): Record<string,
  */
 export function buildAiFieldEntries(
   deserializedSchema: any
-): { id: string; type: string; label: string; options?: string[] }[] {
-  const entries: { id: string; type: string; label: string; options?: string[] }[] = [];
+): { id: string; type: string; label: string; options?: string[]; range?: string }[] {
+  const entries: { id: string; type: string; label: string; options?: string[]; range?: string }[] = [];
   for (const page of deserializedSchema?.pages ?? []) {
     for (const field of page?.fields ?? []) {
       if (!field?.id || field.type === FieldType.RICH_TEXT_FIELD || isLayoutField(field)) continue;
@@ -436,10 +453,17 @@ export function buildAiFieldEntries(
         type: String(field.type).replace(/_field$/, '').replace(/_/g, ' '),
         label: resolveLabelForDisplay(String(field.label ?? ''), deserializedSchema).slice(0, 200),
         ...(options?.length ? { options } : {}),
+        ...(field.type === FieldType.SLIDER_FIELD ? { range: describeSliderRange(field) } : {}),
       });
     }
   }
   return entries;
+}
+
+/** "0 to 100, step 5": the allowed positions of a slider, for AI prompts. */
+export function describeSliderRange(field: any): string {
+  const { minValue, maxValue, step } = normalizeSliderConfig(field);
+  return `${minValue} to ${maxValue}, step ${step}`;
 }
 
 /**
@@ -477,6 +501,21 @@ export function coerceAiSampleData(
           const { minValue, maxValue } = normalizeRatingConfig(field);
           const num = Number(value);
           if (Number.isInteger(num) && num >= minValue && num <= maxValue) data[field.id] = num;
+          break;
+        }
+        case FieldType.SLIDER_FIELD: {
+          // Fake rows bypass answer validation: only a real position on the slider's own grid is kept
+          const num = value === '' ? NaN : Number(value);
+          if (Number.isFinite(num) && isSliderValueValid(num, normalizeSliderConfig(field))) data[field.id] = num;
+          break;
+        }
+        case FieldType.IMAGE_CHOICE_FIELD: {
+          // An option label may itself hold a comma, so try the whole text before splitting it
+          const chosen = options.includes(value)
+            ? [value]
+            : [...new Set(value.split(',').map((part) => part.trim()).filter((part) => options.includes(part)))];
+          const picked = normalizeImageChoiceMultiple(field.multiple) ? chosen : chosen.slice(0, 1);
+          if (picked.length > 0) data[field.id] = picked;
           break;
         }
         case FieldType.DATE_FIELD:

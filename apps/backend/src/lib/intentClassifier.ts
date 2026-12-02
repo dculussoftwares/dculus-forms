@@ -41,7 +41,7 @@ const COMPLEX_PATTERNS: RegExp[] = [
   new RegExp(`${NOT_A_QUESTION}.*\\b(add|create|set\\s*up|make|use)\\b.{0,30}\\b(conditions?|conditional|logic|rules?|branching)\\b`, 'i'),
   // Field type change → proposeFieldTypeChange
   new RegExp(
-    `${NOT_A_QUESTION}.*\\b(change|convert|turn|switch|make)\\b.{0,40}\\b(field|question|input|it)\\b.{0,15}\\b(to|into)\\s+(an?\\s+)?(dropdown|select|radio|checkbox(es)?|multiple[-\\s]choice|text\\s*area|paragraph|number|date|email|phone|file|hidden\\s+field|url|website|link|time|yes[-/\\s]?no)\\b`,
+    `${NOT_A_QUESTION}.*\\b(change|convert|turn|switch|make)\\b.{0,40}\\b(field|question|input|it)\\b.{0,15}\\b(to|into)\\s+(an?\\s+)?(dropdown|select|radio|checkbox(es)?|multiple[-\\s]choice|text\\s*area|paragraph|number|date|email|phone|file|hidden\\s+field|url|website|link|time|yes[-/\\s]?no|slider|image\\s+choice|picture\\s+choice)\\b`,
     'i'
   ),
   // Cross-page move/copy → relocateField (same-page moves stay 'simple' via reorder)

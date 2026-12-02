@@ -3,6 +3,11 @@ import {
   isStoredTimeValue,
   isTimeInRange,
   isYesNoValue,
+  isSliderValueValid,
+  normalizeSliderConfig,
+  normalizeImageChoiceOptions,
+  normalizeImageChoiceMultiple,
+  isImageChoiceAnswer,
   normalizeRatingConfig,
   normalizeTimeConfig,
   normalizeUrlValue,
@@ -95,6 +100,18 @@ function restoreAnswer(field: FormField, value: unknown, keepFiles: boolean): un
       // "HH:mm" still inside the field's window (the owner may have narrowed it since)
       if (!isStoredTimeValue(value)) return undefined;
       return isTimeInRange(value, normalizeTimeConfig(field)) ? value : undefined;
+    }
+    case FieldType.SLIDER_FIELD:
+      // A number still on the slider's grid (the owner may have changed the range or step since)
+      return isSliderValueValid(value, normalizeSliderConfig(field)) ? value : undefined;
+    case FieldType.IMAGE_CHOICE_FIELD: {
+      // Labels that still exist; a single-pick field keeps one (the owner may have switched the mode)
+      if (!Array.isArray(value)) return undefined;
+      const options = normalizeImageChoiceOptions((field as { options?: unknown }).options, []).options;
+      const multiple = normalizeImageChoiceMultiple((field as { multiple?: unknown }).multiple);
+      const kept = [...new Set(value.filter((item): item is string => typeof item === 'string' && options.includes(item)))];
+      const limited = multiple ? kept : kept.slice(0, 1);
+      return limited.length > 0 && isImageChoiceAnswer(limited, { options, multiple }) ? limited : undefined;
     }
     case FieldType.YES_NO_FIELD:
       // Only the stored keys: a draft never holds a boolean or a button label

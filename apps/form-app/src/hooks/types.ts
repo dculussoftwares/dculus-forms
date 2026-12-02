@@ -153,6 +153,26 @@ export interface YesNoFieldData {
 }
 
 /**
+ * Slider field configuration: the numeric range, step and display options
+ */
+export interface SliderFieldData {
+  minValue: number;
+  maxValue: number;
+  step: number;
+  showValue: boolean;
+  lowLabel?: string;
+  highLabel?: string;
+}
+
+/**
+ * Image choice field configuration: one image address per option (parallel to `options`) and the pick mode
+ */
+export interface ImageChoiceFieldData {
+  optionImages: string[];
+  multiple: boolean;
+}
+
+/**
  * Base field data that all fields share
  */
 export interface BaseFieldData {

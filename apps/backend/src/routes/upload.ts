@@ -27,6 +27,7 @@ import { verifyBotPass } from '../lib/botPass.js';
 const ALLOWED_UPLOAD_TYPES = new Set([
   'FormTemplate',
   'FormBackground',
+  'FormOptionImage',
   'UserAvatar',
   'OrganizationLogo',
   'FormResponse',
@@ -43,6 +44,7 @@ const MAX_UPLOAD_BYTES: Record<string, number> = {
   UserAvatar: 5 * MB,
   OrganizationLogo: 5 * MB,
   FormBackground: 45 * MB, // stock HD video backgrounds
+  FormOptionImage: 5 * MB, // picture-choice option images
   PdfTemplateAsset: 10 * MB,
   FormResponse: 50 * MB,
 };
@@ -182,6 +184,18 @@ async function authorizeUpload(
       const accessCheck = await checkFormAccess(callerUser.id, formId, PermissionLevel.EDITOR);
       if (!accessCheck.hasAccess) {
         return reject(403, { error: 'EDITOR access required for form background uploads', code: 'FORBIDDEN' });
+      }
+    } else if (type === 'FormOptionImage') {
+      // Picture-choice option images: public images owned by the form, uploaded by its editors
+      if (!formId) {
+        return reject(400, { error: 'formId is required for FormOptionImage uploads', code: 'BAD_USER_INPUT' });
+      }
+      if (!callerUser) {
+        return reject(401, { error: 'Authentication required', code: 'UNAUTHENTICATED' });
+      }
+      const accessCheck = await checkFormAccess(callerUser.id, formId, PermissionLevel.EDITOR);
+      if (!accessCheck.hasAccess) {
+        return reject(403, { error: 'EDITOR access required for option image uploads', code: 'FORBIDDEN' });
       }
     } else if (type === 'PdfTemplateAsset') {
       if (!formId) {

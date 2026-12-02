@@ -149,6 +149,7 @@ const AI_TYPE_MAP: Record<string, string> = {
   url: 'url_field',
   time: 'time_field',
   yesNo: 'yes_no_field',
+  slider: 'slider_field',
 };
 
 function buildFieldJson(f: AIField) {
@@ -180,6 +181,14 @@ function buildFieldJson(f: AIField) {
       id: base.id, type: fieldType, label: f.label, required: f.required,
       hint: '', prefix: '', defaultValue: '',
       ratingStyle: 'stars', minValue: 1, maxValue: 5,
+    };
+  }
+  if (fieldType === 'slider_field') {
+    // A widget, not a text box: no placeholder. The wizard picks only the question; the range starts at 0-100.
+    return {
+      id: base.id, type: fieldType, label: f.label, required: f.required,
+      hint: '', prefix: '', defaultValue: '',
+      minValue: 0, maxValue: 100, step: 1, showValue: true,
     };
   }
   if (fieldType === 'time_field' || fieldType === 'yes_no_field') {
