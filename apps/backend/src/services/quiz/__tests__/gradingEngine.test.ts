@@ -589,3 +589,31 @@ describe('gradeResponse', () => {
     });
   });
 });
+
+describe('new field types in quiz grading', () => {
+  it('grades a URL against the key after normalizing both (scheme and trailing slash ignored)', async () => {
+    const { UrlField } = await import('@dculus/types');
+    const url = new UrlField('site', 'Website', '', '', '', '', new FillableFormFieldValidation(false));
+    (url as FormField & { grading?: FieldGrading }).grading = {
+      mode: 'text',
+      pointValue: 5,
+      acceptedAnswers: ['example.com'],
+    };
+    const schema = schemaWith([url]);
+    expect(gradeResponse(schema, baseSettings, { site: 'https://example.com' }).questions[0].correct).toBe(true);
+    expect(gradeResponse(schema, baseSettings, { site: 'http://Example.com/' }).questions[0].correct).toBe(true);
+    expect(gradeResponse(schema, baseSettings, { site: 'https://example.org' }).questions[0].correct).toBe(false);
+  });
+
+  it('records the Yes/No button labels for the respondent view, keeping the stored keys', async () => {
+    const { YesNoField } = await import('@dculus/types');
+    const yn = new YesNoField('agree', 'Agree?', '', '', '', '', new FillableFormFieldValidation(false), 'I agree', 'I disagree');
+    (yn as FormField & { grading?: FieldGrading }).grading = { mode: 'exact', pointValue: 1, acceptedAnswers: ['no'] };
+    const q = gradeResponse(schemaWith([yn]), baseSettings, { agree: 'yes' }).questions[0];
+    expect(q.correct).toBe(false);
+    expect(q.submittedValue).toBe('yes');
+    expect(q.acceptedAnswers).toEqual(['no']);
+    expect(q.submittedDisplay).toBe('I agree');
+    expect(q.acceptedDisplay).toEqual(['I disagree']);
+  });
+});

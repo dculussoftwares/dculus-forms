@@ -700,3 +700,30 @@ describe('gradingService', () => {
     });
   });
 });
+
+describe('toRespondentView — display labels', () => {
+  const settings = {
+    ...baseSettings,
+    respondentVisibility: { ...baseSettings.respondentVisibility, perQuestionCorrectness: true, correctAnswers: true },
+  };
+
+  it('shows the Yes/No labels the respondent saw instead of the stored keys', () => {
+    const yesNo: QuestionGradeResult = {
+      ...question,
+      fieldType: FieldType.YES_NO_FIELD,
+      mode: 'exact',
+      submittedValue: 'yes',
+      acceptedAnswers: ['no'],
+      correct: false,
+      submittedDisplay: 'I agree',
+      acceptedDisplay: ['I disagree'],
+    };
+    const view = toRespondentView(makeGrade({ detail: [yesNo], releasedAt: new Date() }) as any, settings);
+    expect(view.questions?.[0]).toMatchObject({ yourAnswer: 'I agree', correctAnswer: ['I disagree'] });
+  });
+
+  it('falls back to the stored values for grades saved before display labels existed', () => {
+    const view = toRespondentView(makeGrade({ releasedAt: new Date() }) as any, settings);
+    expect(view.questions?.[0]).toMatchObject({ yourAnswer: 4, correctAnswer: ['4'] });
+  });
+});

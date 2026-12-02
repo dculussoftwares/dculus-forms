@@ -40,9 +40,8 @@ const EPOCH_SQL_REGEX = '^[0-9]{1,15}$';
 const NUMERIC_SQL_REGEX = '^-?[0-9]{1,30}([.][0-9]{1,30})?$';
 
 /**
- * A date/time comparison with no usable value matches nothing. This mirrors the in-memory path
- * (responseFilterService), which returns false for such a filter; returning '' would drop the
- * condition instead, so the two paths would disagree (all rows vs none).
+ * A time comparison whose value is filled in but is not a time matches nothing, as in the in-memory
+ * path (responseFilterService). A blank date/time value is no filter at all in both paths.
  */
 const NO_MATCH = { sql: 'FALSE', values: [] as string[] };
 
@@ -252,13 +251,13 @@ function buildSubmittedAtCondition(filter: ResponseFilter, startIndex: number): 
   const col = '"submittedAt"';
   switch (filter.operator) {
     case 'DATE_EQUALS':
-      if (!filter.value) return NO_MATCH;
+      if (!filter.value) return { sql: '', values: [] };
       return { sql: `DATE(${col}) = DATE($${startIndex}::timestamptz)`, values: [filter.value] };
     case 'DATE_BEFORE':
-      if (!filter.value) return NO_MATCH;
+      if (!filter.value) return { sql: '', values: [] };
       return { sql: `${col} < $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_AFTER':
-      if (!filter.value) return NO_MATCH;
+      if (!filter.value) return { sql: '', values: [] };
       return { sql: `${col} > $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_BETWEEN': {
       if (!filter.dateRange) return { sql: '', values: [] };
@@ -462,13 +461,13 @@ function buildDateColumnCondition(col: string, filter: ResponseFilter, startInde
     case 'IS_NOT_EMPTY':
       return { sql: `${col} IS NOT NULL`, values: [] };
     case 'DATE_EQUALS':
-      if (!filter.value) return NO_MATCH;
+      if (!filter.value) return { sql: '', values: [] };
       return { sql: `DATE(${col}) = DATE($${startIndex}::timestamptz)`, values: [filter.value] };
     case 'DATE_BEFORE':
-      if (!filter.value) return NO_MATCH;
+      if (!filter.value) return { sql: '', values: [] };
       return { sql: `${col} < $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_AFTER':
-      if (!filter.value) return NO_MATCH;
+      if (!filter.value) return { sql: '', values: [] };
       return { sql: `${col} > $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_BETWEEN': {
       if (!filter.dateRange) return { sql: '', values: [] };
@@ -879,7 +878,7 @@ export function buildRawSQLCondition(
     // Stored as YYYY-MM-DD string; WHEN isEpoch is a legacy fallback for
     // epoch-ms numeric strings from before the ba4023b5 date-format migration.
     case 'DATE_EQUALS': {
-      if (!filter.value) return NO_MATCH;
+      if (!filter.value) return { sql: '', values: [] };
       return {
         sql: `(
           CASE
@@ -895,7 +894,7 @@ export function buildRawSQLCondition(
     }
 
     case 'DATE_BEFORE': {
-      if (!filter.value) return NO_MATCH;
+      if (!filter.value) return { sql: '', values: [] };
       return {
         sql: `(
           CASE
@@ -911,7 +910,7 @@ export function buildRawSQLCondition(
     }
 
     case 'DATE_AFTER': {
-      if (!filter.value) return NO_MATCH;
+      if (!filter.value) return { sql: '', values: [] };
       return {
         sql: `(
           CASE
@@ -931,6 +930,9 @@ export function buildRawSQLCondition(
     case 'TIME_BEFORE':
     case 'TIME_AFTER': {
       const wanted = normalizeTimeValue(filter.value ?? '');
+      // A blank value is no filter (dropped by the caller, as in applyResponseFilters); a filled-in
+      // value that isn't a time matches nothing, as in the in-memory path.
+      if (!filter.value || !String(filter.value).trim()) return { sql: '', values: [] };
       if (!wanted) return NO_MATCH;
       const comparison = filter.operator === 'TIME_BEFORE' ? '<' : '>';
       return {

@@ -132,7 +132,7 @@ const TYPE_MAP: Record<string, string> = {
   hidden_field: 'hidden',    HIDDEN_FIELD: 'hidden',
   url_field: 'url',          URL_FIELD: 'url',
   time_field: 'time',        TIME_FIELD: 'time',
-  yes_no_field: 'yesno',     YES_NO_FIELD: 'yesno',
+  yes_no_field: 'yesNo',     YES_NO_FIELD: 'yesNo',
 };
 
 export function countFields(schema: { pages: any[] }): number {

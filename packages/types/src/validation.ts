@@ -10,7 +10,7 @@ import {
   isReservedPrefillParam,
 } from './hiddenFieldConstants.js';
 import { URL_FIELD_MAX_LENGTH, normalizeUrlValue } from './urlConstants.js';
-import { TIME_VALUE_PATTERN } from './timeConstants.js';
+import { TIME_VALUE_PATTERN, isTimeInRange, normalizeTimeConfig } from './timeConstants.js';
 import { YES_NO_LABEL_MAX_LENGTH } from './yesNoConstants.js';
 import { MAX_GRID_COLUMNS, MIN_GRID_COLUMN_PERCENT } from './gridConstants.js';
 
@@ -804,7 +804,18 @@ export const timeFieldValidationSchema = baseFieldValidationSchema
   .refine((data) => !data.defaultValue || TIME_VALUE_PATTERN.test(data.defaultValue), {
     message: 'fieldSettingsConstants:errorMessages.invalidTime',
     path: ['defaultValue'],
-  });
+  })
+  // A default outside the field's own window would be prefilled but could never be submitted
+  .refine(
+    (data) =>
+      !data.defaultValue ||
+      !TIME_VALUE_PATTERN.test(data.defaultValue) ||
+      isTimeInRange(data.defaultValue, normalizeTimeConfig(data)),
+    {
+      message: 'fieldSettingsConstants:errorMessages.defaultTimeOutOfRange',
+      path: ['defaultValue'],
+    }
+  );
 
 const yesNoLabelSchema = z
   .string()

@@ -107,7 +107,16 @@ export const describeSchema = (schema: any): SchemaSummary => {
       fields.push({
         kind,
         label,
-        options: Array.isArray(f.options) ? f.options.filter((o: unknown) => typeof o === 'string' && o.trim()) : [],
+        // Yes/No has no options array: draw its two buttons (custom labels, else Yes / No)
+        options:
+          f.type === 'yes_no_field'
+            ? [
+                typeof f.yesLabel === 'string' && f.yesLabel.trim() ? f.yesLabel.trim() : 'Yes',
+                typeof f.noLabel === 'string' && f.noLabel.trim() ? f.noLabel.trim() : 'No',
+              ]
+            : Array.isArray(f.options)
+              ? f.options.filter((o: unknown) => typeof o === 'string' && o.trim())
+              : [],
         required: Boolean(f.validation?.required),
         gridId: typeof f.gridId === 'string' ? f.gridId : undefined,
       });

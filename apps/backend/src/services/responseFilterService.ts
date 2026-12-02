@@ -72,11 +72,26 @@ const parseDate = (value: unknown): Date => {
   return new Date(String(value));
 };
 
+const SINGLE_VALUE_DATE_TIME_OPERATORS = new Set([
+  'DATE_EQUALS',
+  'DATE_BEFORE',
+  'DATE_AFTER',
+  'TIME_BEFORE',
+  'TIME_AFTER',
+]);
+
+export const isBlankDateTimeFilter = (filter: ResponseFilter): boolean =>
+  SINGLE_VALUE_DATE_TIME_OPERATORS.has(filter.operator) &&
+  (filter.value === undefined || filter.value === null || String(filter.value).trim() === '');
+
 export function applyResponseFilters(
   responses: any[],
   filters?: ResponseFilter[],
   filterLogic: 'AND' | 'OR' = 'AND'
 ): any[] {
+  // A single-value date/time comparison with a blank value is no filter at all — the SQL path drops
+  // it too (buildRawSQLCondition returns no condition), so both paths return the same rows.
+  filters = filters?.filter((f) => !isBlankDateTimeFilter(f));
   if (!filters || filters.length === 0) {
     return responses;
   }

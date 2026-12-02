@@ -3,6 +3,7 @@ import { Chip } from '@dculus/ui';
 import { FilterState } from './FilterPanel';
 import { FillableFormField } from '@dculus/types';
 import { getFieldIcon } from '../utils/fieldIcons';
+import { useTranslation } from '../../hooks/useTranslation';
 
 interface FilterChipProps {
   field: FillableFormField;
@@ -10,71 +11,66 @@ interface FilterChipProps {
   onRemove: () => void;
 }
 
-const getFilterLabel = (filter: FilterState): string => {
+type TranslateFn = (key: string, options?: { values?: Record<string, string | number> }) => string;
+
+/** Up to two values, then "+N more" — e.g. "a, b +3 more". */
+const listLabel = (values: string[] | undefined, t: TranslateFn): string => {
+  const list = values ?? [];
+  const shown = list.slice(0, 2).join(', ');
+  const extra = list.length - 2;
+  return extra > 0 ? t('chip.more', { values: { values: shown, count: extra } }) : shown;
+};
+
+export const getFilterLabel = (filter: FilterState, t: TranslateFn): string => {
+  const value = String(filter.value ?? '');
   switch (filter.operator) {
-    case 'EQUALS': {
+    case 'EQUALS':
       if (filter.values && filter.values.length > 0) {
-        const eqValues = filter.values.slice(0, 2).join(', ');
-        const eqExtraCount = filter.values.length - 2;
-        return `equals ${eqValues}${eqExtraCount > 0 ? ` +${eqExtraCount} more` : ''}`;
+        return t('chip.equalsList', { values: { values: listLabel(filter.values, t) } });
       }
-      return `equals "${filter.value ?? ''}"`;
-    }
+      return t('chip.equals', { values: { value } });
     case 'NOT_EQUALS':
-      return `not equals "${filter.value}"`;
+      return t('chip.notEquals', { values: { value } });
     case 'CONTAINS':
-      return `contains "${filter.value}"`;
+      return t('chip.contains', { values: { value } });
     case 'NOT_CONTAINS':
-      return `doesn't contain "${filter.value}"`;
+      return t('chip.notContains', { values: { value } });
     case 'STARTS_WITH':
-      return `starts with "${filter.value}"`;
+      return t('chip.startsWith', { values: { value } });
     case 'ENDS_WITH':
-      return `ends with "${filter.value}"`;
+      return t('chip.endsWith', { values: { value } });
     case 'IS_EMPTY':
-      return 'is empty';
+      return t('chip.isEmpty');
     case 'IS_NOT_EMPTY':
-      return 'is not empty';
+      return t('chip.isNotEmpty');
     case 'GREATER_THAN':
-      return `> ${filter.value}`;
+      return t('chip.greaterThan', { values: { value } });
     case 'LESS_THAN':
-      return `< ${filter.value}`;
-    case 'BETWEEN': {
-      const min = filter.numberRange?.min ?? '';
-      const max = filter.numberRange?.max ?? '';
-      return `between ${min} and ${max}`;
-    }
+      return t('chip.lessThan', { values: { value } });
+    case 'BETWEEN':
+      return t('chip.between', {
+        values: { min: filter.numberRange?.min ?? '', max: filter.numberRange?.max ?? '' },
+      });
     case 'DATE_EQUALS':
-      return `date equals ${filter.value}`;
+      return t('chip.dateEquals', { values: { value } });
     case 'DATE_BEFORE':
-      return `before ${filter.value}`;
-    case 'DATE_AFTER':
-      return `after ${filter.value}`;
     case 'TIME_BEFORE':
-      return `before ${filter.value}`;
+      return t('chip.before', { values: { value } });
+    case 'DATE_AFTER':
     case 'TIME_AFTER':
-      return `after ${filter.value}`;
-    case 'DATE_BETWEEN': {
-      const from = filter.dateRange?.from ?? '';
-      const to = filter.dateRange?.to ?? '';
-      return `between ${from} and ${to}`;
-    }
-    case 'IN': {
-      const inValues = filter.values?.slice(0, 2).join(', ') || '';
-      const extraCount = (filter.values?.length ?? 0) - 2;
-      return `is ${inValues}${extraCount > 0 ? ` +${extraCount} more` : ''}`;
-    }
-    case 'NOT_IN': {
-      const notInValues = filter.values?.slice(0, 2).join(', ') || '';
-      const notInExtraCount = (filter.values?.length ?? 0) - 2;
-      return `is not ${notInValues}${notInExtraCount > 0 ? ` +${notInExtraCount} more` : ''}`;
-    }
-    case 'CONTAINS_ALL': {
-      const allValues = filter.values?.slice(0, 2).join(', ') || '';
-      const allExtraCount = (filter.values?.length ?? 0) - 2;
-      return `has all: ${allValues}${allExtraCount > 0 ? ` +${allExtraCount} more` : ''}`;
-    }
+      return t('chip.after', { values: { value } });
+    case 'DATE_BETWEEN':
+      return t('chip.between', {
+        values: { min: filter.dateRange?.from ?? '', max: filter.dateRange?.to ?? '' },
+      });
+    case 'IN':
+      return t('chip.isIn', { values: { values: listLabel(filter.values, t) } });
+    case 'NOT_IN':
+      return t('chip.isNotIn', { values: { values: listLabel(filter.values, t) } });
+    case 'CONTAINS_ALL':
+      return t('chip.hasAll', { values: { values: listLabel(filter.values, t) } });
     default:
-      return 'filtered';
+      return t('chip.filtered');
   }
 };
 
@@ -88,7 +84,8 @@ export const FilterChip: React.FC<FilterChipProps> = ({
   onRemove,
 }) => {
   const truncatedLabel = truncateLabel(field.label);
-  const filterLabel = getFilterLabel(filter);
+  const { t } = useTranslation('filterRow');
+  const filterLabel = getFilterLabel(filter, t);
 
   return (
     <Chip

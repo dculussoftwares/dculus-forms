@@ -141,3 +141,18 @@ describe('time conditions and prefill', () => {
     expect(coercePrefillValue(field, ['25:00'])).toBeUndefined();
   });
 });
+
+describe('time settings: default must sit inside the window', () => {
+  const base = { label: 'Pickup', hint: '', placeholder: '', prefix: '', required: false };
+  it('rejects a default outside min/max and accepts one inside (including a midnight wrap)', async () => {
+    const { timeFieldValidationSchema } = await import('../validation.js');
+    const parse = (extra: Record<string, unknown>) => timeFieldValidationSchema.safeParse({ ...base, ...extra });
+    const outside = parse({ minTime: '09:00', maxTime: '17:00', defaultValue: '08:00' });
+    expect(outside.success).toBe(false);
+    expect(JSON.stringify(outside.error?.issues)).toContain('defaultTimeOutOfRange');
+    expect(parse({ minTime: '09:00', maxTime: '17:00', defaultValue: '12:00' }).success).toBe(true);
+    expect(parse({ minTime: '22:00', maxTime: '02:00', defaultValue: '23:30' }).success).toBe(true);
+    expect(parse({ minTime: '22:00', maxTime: '02:00', defaultValue: '12:00' }).success).toBe(false);
+    expect(parse({ defaultValue: '08:00' }).success).toBe(true);
+  });
+});

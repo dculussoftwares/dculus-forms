@@ -6,7 +6,8 @@
  * a future regrade job, and preview.
  */
 import { runInNewContext } from 'node:vm';
-import { hasQuantifiedAlternation } from '@dculus/types';
+import { FieldType, formatYesNoValue, hasQuantifiedAlternation, normalizeUrlValue } from '@dculus/types';
+import type { YesNoField } from '@dculus/types';
 import { createRecallAnswerSource, resolveRecallText } from '@dculus/utils';
 import type {
   FieldGrading,
@@ -182,6 +183,22 @@ const gradeNumeric = (grading: FieldGrading, value: unknown): ModeOutcome => {
 
 const gradeManual = (): ModeOutcome => ({ correct: null, points: 0 });
 
+/**
+ * URL answers are stored normalized ("example.com" becomes "https://example.com"), so the key is
+ * normalized the same way before comparing; the scheme and a trailing slash are ignored.
+ */
+const urlForGrading = (value: unknown): unknown => {
+  const normalized = normalizeUrlValue(value);
+  if (!normalized) return value;
+  return normalized.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+};
+
+const gradeUrlText = (grading: FieldGrading, value: unknown): ModeOutcome =>
+  gradeText(
+    { ...grading, acceptedAnswers: grading.acceptedAnswers.map((a) => String(urlForGrading(a))) },
+    urlForGrading(value)
+  );
+
 const gradeByMode = (mode: GradingMode, grading: FieldGrading, value: unknown): ModeOutcome => {
   switch (mode) {
     case 'exact':
@@ -233,7 +250,18 @@ export function gradeResponse(
 
       const grading = field.grading;
       const value = data[field.id];
-      const { correct, points } = gradeByMode(grading.mode, grading, value);
+      const isUrlText = field.type === FieldType.URL_FIELD && grading.mode === 'text' && !grading.text?.regex;
+      const { correct, points } = isUrlText
+        ? gradeUrlText(grading, value)
+        : gradeByMode(grading.mode, grading, value);
+      // Yes/No is stored as 'yes' / 'no'; the respondent saw (and should read back) the button labels
+      const yesNoDisplay =
+        field.type === FieldType.YES_NO_FIELD
+          ? {
+              submittedDisplay: formatYesNoValue(value, field as YesNoField) || undefined,
+              acceptedDisplay: grading.acceptedAnswers.map((a) => formatYesNoValue(a, field as YesNoField) || a),
+            }
+          : {};
       const pointsAwarded = round2(points);
 
       score += pointsAwarded;
@@ -252,6 +280,7 @@ export function gradeResponse(
         pointValue: grading.pointValue,
         autoPointsAwarded: pointsAwarded,
         feedbackShown: feedbackFor(grading, correct),
+        ...yesNoDisplay,
       });
     }
   }

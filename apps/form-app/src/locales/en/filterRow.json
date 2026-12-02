@@ -84,11 +84,26 @@
     }
   },
   "metaBooleanLabels": {
-    "gradePassed": { "true": "Passed", "false": "Failed" },
-    "quizPassed": { "true": "Passed", "false": "Failed" },
-    "respondentType": { "authenticated": "Authenticated", "anonymous": "Anonymous" },
-    "duplicateEmail": { "true": "Duplicate", "false": "Unique" },
-    "pdfGenerated": { "true": "Generated", "false": "Not generated" }
+    "gradePassed": {
+      "true": "Passed",
+      "false": "Failed"
+    },
+    "quizPassed": {
+      "true": "Passed",
+      "false": "Failed"
+    },
+    "respondentType": {
+      "authenticated": "Authenticated",
+      "anonymous": "Anonymous"
+    },
+    "duplicateEmail": {
+      "true": "Duplicate",
+      "false": "Unique"
+    },
+    "pdfGenerated": {
+      "true": "Generated",
+      "false": "Not generated"
+    }
   },
   "metaSelectValuePlaceholder": "Select...",
   "metaSuggestions": {
@@ -100,5 +115,27 @@
     "period": "AM or PM",
     "am": "AM",
     "pm": "PM"
+  },
+  "chip": {
+    "equals": "equals \"{{value}}\"",
+    "equalsList": "equals {{values}}",
+    "notEquals": "not equals \"{{value}}\"",
+    "contains": "contains \"{{value}}\"",
+    "notContains": "doesn't contain \"{{value}}\"",
+    "startsWith": "starts with \"{{value}}\"",
+    "endsWith": "ends with \"{{value}}\"",
+    "isEmpty": "is empty",
+    "isNotEmpty": "is not empty",
+    "greaterThan": "> {{value}}",
+    "lessThan": "< {{value}}",
+    "between": "between {{min}} and {{max}}",
+    "dateEquals": "date equals {{value}}",
+    "before": "before {{value}}",
+    "after": "after {{value}}",
+    "isIn": "is {{values}}",
+    "isNotIn": "is not {{values}}",
+    "hasAll": "has all: {{values}}",
+    "more": "{{values}} +{{count}} more",
+    "filtered": "filtered"
   }
 }

@@ -514,7 +514,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_EQUALS without value', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_EQUALS' }, 1);
-      expect(r.sql).toBe('FALSE'); // matches nothing, like the in-memory path
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_BEFORE with value', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_BEFORE', value: '2026-06-01' }, 1);
@@ -522,7 +522,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_BEFORE without value', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_BEFORE' }, 1);
-      expect(r.sql).toBe('FALSE'); // matches nothing, like the in-memory path
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_AFTER with value', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_AFTER', value: '2026-06-01' }, 1);
@@ -530,7 +530,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_AFTER without value', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_AFTER' }, 1);
-      expect(r.sql).toBe('FALSE'); // matches nothing, like the in-memory path
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_BETWEEN with from and to', () => {
       const r = buildRawSQLCondition({ fieldId: '__submittedAt', operator: 'DATE_BETWEEN', dateRange: { from: '2026-01-01', to: '2026-06-01' } }, 1);
@@ -701,7 +701,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_EQUALS for a field without value', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_EQUALS' }, 1);
-      expect(r.sql).toBe('FALSE'); // matches nothing, like the in-memory path
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_BEFORE for a field with value', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_BEFORE', value: '2026-06-01' }, 1);
@@ -709,7 +709,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_BEFORE for a field without value', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_BEFORE' }, 1);
-      expect(r.sql).toBe('FALSE'); // matches nothing, like the in-memory path
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_AFTER for a field with value', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_AFTER', value: '2026-01-01' }, 1);
@@ -717,7 +717,7 @@ describe('buildRawSQLCondition', () => {
     });
     it('DATE_AFTER for a field without value', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_AFTER' }, 1);
-      expect(r.sql).toBe('FALSE'); // matches nothing, like the in-memory path
+      expect(r.sql).toBe(''); // a blank value is no filter, in both paths
     });
     it('DATE_BETWEEN for a field with from+to', () => {
       const r = buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_BETWEEN', dateRange: { from: '2026-01-01', to: '2026-06-01' } }, 1);
@@ -1068,8 +1068,15 @@ describe('time field filters (SQL)', () => {
     expect(r.values).toEqual(['17:00']);
   });
 
-  it('matches nothing for a missing or malformed time (same as the in-memory path)', () => {
-    for (const value of [undefined, '', 'soon', '25:00']) {
+  it('adds no condition for a blank time (same as the in-memory path)', () => {
+    for (const value of [undefined, '', '  ']) {
+      const r = buildRawSQLCondition({ fieldId: 'field-time', operator: 'TIME_BEFORE', value }, 1);
+      expect(r.sql).toBe('');
+    }
+  });
+
+  it('matches nothing for a filled-in value that is not a time (same as the in-memory path)', () => {
+    for (const value of ['soon', '25:00']) {
       const r = buildRawSQLCondition({ fieldId: 'field-time', operator: 'TIME_BEFORE', value }, 1);
       expect(r.sql).toBe('FALSE');
       expect(r.values).toEqual([]);

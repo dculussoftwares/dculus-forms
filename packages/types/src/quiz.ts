@@ -88,6 +88,10 @@ export interface QuestionGradeResult {
   overriddenBy?: string;
   graderComment?: string;
   feedbackShown?: string;
+  /** How the respondent sees their answer and the key, when that differs from the stored value
+   *  (Yes/No shows its button labels, not 'yes' / 'no'). */
+  submittedDisplay?: string;
+  acceptedDisplay?: string[];
 }
 
 export interface RespondentGradeView {

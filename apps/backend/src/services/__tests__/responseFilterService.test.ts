@@ -785,12 +785,12 @@ describe('Response Filter Service', () => {
       expect(result[0].id).toBe('r-today');
     });
 
-    it('DATE_EQUALS returns nothing when value is missing', () => {
+    it('DATE_EQUALS with no value is no filter (as in the SQL path)', () => {
       const filters: ResponseFilter[] = [
         { fieldId: '__submittedAt', operator: 'DATE_EQUALS' },
       ];
       const result = applyResponseFilters(scopeResponses, filters);
-      expect(result).toHaveLength(0);
+      expect(result).toHaveLength(scopeResponses.length);
     });
 
     it('DATE_BEFORE matches responses submitted before the given date', () => {
@@ -802,12 +802,12 @@ describe('Response Filter Service', () => {
       expect(result.map(r => r.id)).not.toContain('r-today');
     });
 
-    it('DATE_BEFORE returns nothing when value is missing', () => {
+    it('DATE_BEFORE with no value is no filter (as in the SQL path)', () => {
       const filters: ResponseFilter[] = [
         { fieldId: '__submittedAt', operator: 'DATE_BEFORE' },
       ];
       const result = applyResponseFilters(scopeResponses, filters);
-      expect(result).toHaveLength(0);
+      expect(result).toHaveLength(scopeResponses.length);
     });
 
     it('DATE_AFTER matches responses submitted after the given date', () => {
@@ -819,12 +819,12 @@ describe('Response Filter Service', () => {
       expect(result[0].id).toBe('r-today');
     });
 
-    it('DATE_AFTER returns nothing when value is missing', () => {
+    it('DATE_AFTER with no value is no filter (as in the SQL path)', () => {
       const filters: ResponseFilter[] = [
         { fieldId: '__submittedAt', operator: 'DATE_AFTER' },
       ];
       const result = applyResponseFilters(scopeResponses, filters);
-      expect(result).toHaveLength(0);
+      expect(result).toHaveLength(scopeResponses.length);
     });
 
     it('DATE_BETWEEN matches responses within the range', () => {
@@ -1153,10 +1153,10 @@ describe('time field filters (in memory)', () => {
     expect(ids([{ fieldId: 't', operator: 'TIME_AFTER', value: '08:30' }])).toEqual(['noon', 'late']);
   });
 
-  it('pads a loosely typed filter value and ignores one that is not a time', () => {
+  it('pads a loosely typed filter value and matches nothing for one that is not a time, and ignores a blank one', () => {
     expect(ids([{ fieldId: 't', operator: 'TIME_BEFORE', value: '9:00' }])).toEqual(['early']);
     expect(ids([{ fieldId: 't', operator: 'TIME_BEFORE', value: 'soon' }])).toEqual([]);
-    expect(ids([{ fieldId: 't', operator: 'TIME_BEFORE' }])).toEqual([]);
+    expect(ids([{ fieldId: 't', operator: 'TIME_BEFORE' }])).toEqual(rows.map((r) => r.id));
   });
 
   it('equals and empty operators work on the stored text', () => {
@@ -1191,9 +1191,15 @@ describe('new field types: filter behaviour shared with the SQL path', () => {
     ).toEqual(['no']);
   });
 
-  it('a time filter with no usable value matches nothing (the SQL path returns FALSE too)', () => {
-    for (const value of [undefined, '', '25:00', '09:00:00']) {
+  it('a filled-in time that is not a time matches nothing (the SQL path returns FALSE too)', () => {
+    for (const value of ['25:00', '09:00:00', 'soon']) {
       expect(ids([{ fieldId: 't', operator: 'TIME_AFTER', value }])).toEqual([]);
+    }
+  });
+
+  it('a blank time filter is no filter (the SQL path adds no condition either)', () => {
+    for (const value of [undefined, '', '  ']) {
+      expect(ids([{ fieldId: 't', operator: 'TIME_AFTER', value }])).toEqual(rows.map((r) => r.id));
     }
   });
 

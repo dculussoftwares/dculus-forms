@@ -201,7 +201,7 @@ export function createFormEditTools(
           hidden_field: 'hidden',    HIDDEN_FIELD: 'hidden',
           url_field: 'url',          URL_FIELD: 'url',
           time_field: 'time',        TIME_FIELD: 'time',
-          yes_no_field: 'yesno',     YES_NO_FIELD: 'yesno',
+          yes_no_field: 'yesNo',     YES_NO_FIELD: 'yesNo',
         };
 
         return {

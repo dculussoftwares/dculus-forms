@@ -42,6 +42,7 @@
     "reservedHiddenParamName": "The form itself uses this name. Choose another one.",
     "invalidUrl": "Enter a valid web address, for example https://example.com",
     "invalidTime": "Enter a valid time",
+    "defaultTimeOutOfRange": "The default time must be inside the earliest and latest times",
     "yesNoLabelTooLong": "The label can be at most 40 characters",
     "invalidYesNoDefault": "The default must be Yes or No"
   },
