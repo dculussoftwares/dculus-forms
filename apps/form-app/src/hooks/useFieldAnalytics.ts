@@ -126,6 +126,25 @@ const GET_FIELD_ANALYTICS : TypedDocumentNode<any, any> = gql`
         }
       }
 
+      matrixAnalytics {
+        columns {
+          id
+          label
+        }
+        rows {
+          rowId
+          label
+          answered
+          average
+          distribution {
+            columnId
+            label
+            count
+            percentage
+          }
+        }
+      }
+
       ratingAnalytics {
         ratingStyle
         minValue
@@ -310,6 +329,25 @@ const GET_ALL_FIELDS_ANALYTICS : TypedDocumentNode<any, any> = gql`
           }
         }
 
+        matrixAnalytics {
+          columns {
+            id
+            label
+          }
+          rows {
+            rowId
+            label
+            answered
+            average
+            distribution {
+              columnId
+              label
+              count
+              percentage
+            }
+          }
+        }
+
         ratingAnalytics {
           ratingStyle
           minValue
@@ -444,6 +482,7 @@ export interface FieldAnalyticsData {
   textAnalytics?: TextFieldAnalyticsData;
   numberAnalytics?: NumberFieldAnalyticsData;
   ratingAnalytics?: RatingFieldAnalyticsData;
+  matrixAnalytics?: MatrixFieldAnalyticsData;
   selectionAnalytics?: SelectionFieldAnalyticsData;
   checkboxAnalytics?: CheckboxFieldAnalyticsData;
   dateAnalytics?: DateFieldAnalyticsData;
@@ -462,6 +501,17 @@ export interface TextFieldAnalyticsData {
     value: string;
     submittedAt: string;
     responseId: string;
+  }>;
+}
+
+export interface MatrixFieldAnalyticsData {
+  columns: Array<{ id: string; label: string }>;
+  rows: Array<{
+    rowId: string;
+    label: string;
+    answered: number;
+    average?: number | null;
+    distribution: Array<{ columnId: string; label: string; count: number; percentage: number }>;
   }>;
 }
 

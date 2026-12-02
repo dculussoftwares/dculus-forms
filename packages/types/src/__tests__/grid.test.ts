@@ -127,6 +127,8 @@ describe('deserializeFormField layout pointers', () => {
     yes_no_field: { yesLabel: 'Agree' },
     slider_field: { minValue: 10, maxValue: 50, step: 5 },
     image_choice_field: { options: ['a', 'b'], optionImages: ['https://cdn.test/a.png', ''], multiple: true },
+    signature_field: { allowTyped: false },
+    matrix_field: { rows: [{ id: 'r1', label: 'A' }], columns: [{ id: 'c1', label: 'X' }, { id: 'c2', label: 'Y' }] },
     rich_text_field: { content: '<p>x</p>' },
   };
 

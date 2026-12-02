@@ -54,7 +54,14 @@
     "minImageChoiceOptions": "குறைந்தது 2 விருப்பங்களைச் சேர்க்கவும்",
     "maxImageChoiceOptions": "அதிகபட்சம் 12 விருப்பங்களைச் சேர்க்கலாம்",
     "invalidImageUrl": "இங்கே பதிவேற்றிய படத்தை அல்லது http:// அல்லது https:// இல் தொடங்கும் இணைய முகவரியைப் பயன்படுத்தவும்",
-    "singlePickKeyTooLong": "விருந்தினர்கள் ஒரே ஒரு விருப்பத்தைத் தேர்ந்தெடுக்கும்போது ஒரு விருப்பம் மட்டுமே சரியான பதிலாக இருக்க முடியும்"
+    "singlePickKeyTooLong": "விருந்தினர்கள் ஒரே ஒரு விருப்பத்தைத் தேர்ந்தெடுக்கும்போது ஒரு விருப்பம் மட்டுமே சரியான பதிலாக இருக்க முடியும்",
+    "matrixLabelRequired": "ஒவ்வொரு வரிசைக்கும் நெடுவரிசைக்கும் லேபிள் தேவை",
+    "matrixLabelTooLong": "ஒரு வரிசை அல்லது நெடுவரிசை லேபிள் மிக நீளமாக உள்ளது",
+    "matrixLabelsDuplicate": "லேபிள்கள் ஒன்றுக்கொன்று வேறுபட்டிருக்க வேண்டும்",
+    "matrixRowsMin": "குறைந்தது ஒரு வரிசையைச் சேர்க்கவும்",
+    "matrixRowsMax": "ஒரு மேட்ரிக்ஸில் அதிகபட்சம் 20 வரிசைகள் இருக்கலாம்",
+    "matrixColumnsMin": "குறைந்தது இரண்டு நெடுவரிசைகளைச் சேர்க்கவும்",
+    "matrixColumnsMax": "ஒரு மேட்ரிக்ஸில் அதிகபட்சம் 10 நெடுவரிசைகள் இருக்கலாம்"
   },
   "placeholders": {
     "fieldLabel": "புல முத்திரை",
@@ -80,7 +87,9 @@
     "yesNoNoLabel": "இல்லை",
     "sliderDefaultValue": "தொடக்க மதிப்பு இல்லை",
     "sliderLowLabel": "எ.கா. இல்லவே இல்லை",
-    "sliderHighLabel": "எ.கா. முழுமையாக"
+    "sliderHighLabel": "எ.கா. முழுமையாக",
+    "matrixRow": "கூற்று {{number}}",
+    "matrixColumn": "அளவுகோல் புள்ளி {{number}}"
   },
   "sectionTitles": {
     "basicSettings": "அடிப்படை அமைப்புகள்",
@@ -96,7 +105,9 @@
     "hiddenSettings": "இணைப்பு மதிப்பு",
     "timeSettings": "நேர அமைப்புகள்",
     "yesNoSettings": "ஆம் / இல்லை அமைப்புகள்",
-    "sliderSettings": "ஸ்லைடர் அமைப்புகள்"
+    "sliderSettings": "ஸ்லைடர் அமைப்புகள்",
+    "signatureSettings": "கையொப்ப அமைப்புகள்",
+    "matrixSettings": "மேட்ரிக்ஸ் அமைப்புகள்"
   },
   "labels": {
     "label": "லேபிள்",
@@ -136,7 +147,11 @@
     "sliderLowLabel": "இடது முனை பெயர்",
     "sliderHighLabel": "வலது முனை பெயர்",
     "sliderShowValue": "தேர்ந்தெடுத்த எண்ணைக் காட்டு",
-    "imageChoiceMultiple": "பல விருப்பங்களைத் தேர்ந்தெடுக்க அனுமதி"
+    "imageChoiceMultiple": "பல விருப்பங்களைத் தேர்ந்தெடுக்க அனுமதி",
+    "signatureAllowTyped": "பெயரைத் தட்டச்சு செய்யவும் அனுமதிக்கவும்",
+    "matrixRows": "வரிசைகள் (கூற்றுகள்)",
+    "matrixColumns": "நெடுவரிசைகள் (அளவுகோல் புள்ளிகள்)",
+    "matrixRequireAllRows": "ஒவ்வொரு வரிசைக்கும் பதிலளிக்க வேண்டும்"
   },
   "buttons": {
     "add": "சேர்",
@@ -212,5 +227,17 @@
         "message": "PNG, JPEG, WebP அல்லது GIF படத்தைப் பயன்படுத்தி மீண்டும் முயற்சிக்கவும்."
       }
     }
+  },
+  "signatureSettings": {
+    "allowTypedHelp": "மவுஸ், விரல் அல்லது பேனாவால் கையொப்பத்தை வரையலாம். பெயரைத் தட்டச்சு செய்வது அணுகக்கூடிய மாற்று வழி."
+  },
+  "matrixSettings": {
+    "addRow": "வரிசையைச் சேர்",
+    "addColumn": "நெடுவரிசையைச் சேர்",
+    "matrixRowAria": "வரிசை {{number}} லேபிள்",
+    "matrixColumnAria": "நெடுவரிசை {{number}} லேபிள்",
+    "removeRowAria": "வரிசை {{number}} ஐ நீக்கு",
+    "removeColumnAria": "நெடுவரிசை {{number}} ஐ நீக்கு",
+    "requireAllRowsHelp": "புலம் கட்டாயமாக இருக்கும்போது பொருந்தும். குறைந்தது ஒரு வரிசைக்கு பதிலளித்தால் போதும் என்றால் அணைக்கவும்."
   }
 }

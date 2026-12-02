@@ -272,3 +272,16 @@ describe('simulatedAnswer', () => {
     expect(simulatedAnswer({ type: FieldType.CHECKBOX_FIELD }, ['A', 'B'])).toEqual(['A', 'B']);
   });
 });
+
+describe('signature and matrix fields as condition triggers', () => {
+  it('signature only checks whether it is there', () => {
+    expect(TRIGGER_OPERATORS[FieldType.SIGNATURE_FIELD]).toEqual(['isEmpty', 'isFilled']);
+    expect(getValueInputKind(FieldType.SIGNATURE_FIELD, 'isFilled')).toBe('none');
+  });
+
+  it('matrix offers equality on one row and column', () => {
+    expect(TRIGGER_OPERATORS[FieldType.MATRIX_FIELD]).toEqual(['equals', 'notEquals', 'isEmpty', 'isFilled']);
+    expect(getValueInputKind(FieldType.MATRIX_FIELD, 'equals')).toBe('matrixCell');
+    expect(getValueInputKind(FieldType.MATRIX_FIELD, 'isEmpty')).toBe('none');
+  });
+});

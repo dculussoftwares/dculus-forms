@@ -97,6 +97,18 @@ function createFieldSettingsModuleStub() {
         <div data-testid="field-settings-footer">Footer</div>
       </div>
     ),
+    SignatureFieldSettings: ({ field }: any) => (
+      <div data-testid="signature-field-settings">
+        <div data-testid="field-settings-header">{field?.label ?? 'No Field'}</div>
+        <div data-testid="field-settings-footer">Footer</div>
+      </div>
+    ),
+    MatrixFieldSettings: ({ field }: any) => (
+      <div data-testid="matrix-field-settings">
+        <div data-testid="field-settings-header">{field?.label ?? 'No Field'}</div>
+        <div data-testid="field-settings-footer">Footer</div>
+      </div>
+    ),
     YesNoFieldSettings: ({ field }: any) => (
       <div data-testid="yes-no-field-settings">
         <div data-testid="field-settings-header">{field?.label ?? 'No Field'}</div>
@@ -367,6 +379,8 @@ describe('FieldSettingsV2 Integration', () => {
       { type: FieldType.YES_NO_FIELD, name: 'YesNoField' },
       { type: FieldType.SLIDER_FIELD, name: 'SliderField' },
       { type: FieldType.IMAGE_CHOICE_FIELD, name: 'ImageChoiceField' },
+      { type: FieldType.SIGNATURE_FIELD, name: 'SignatureField' },
+      { type: FieldType.MATRIX_FIELD, name: 'MatrixField' },
       { type: FieldType.HIDDEN_FIELD, name: 'HiddenField' },
       { type: FieldType.RICH_TEXT_FIELD, name: 'RichTextField' },
     ];

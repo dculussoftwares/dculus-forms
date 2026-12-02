@@ -6,6 +6,10 @@ import {
   PageModeType,
   DEFAULT_THANK_YOU_CONTENT,
   resolveLabelForDisplay,
+  formatMatrixAnswer,
+  isMatrixAnswerEmpty,
+  normalizeMatrixConfig,
+  type MatrixConfig,
 } from '@dculus/types';
 import { generateId } from '@dculus/utils';
 import { responseRepository } from '../repositories/index.js';
@@ -56,9 +60,12 @@ export class ResponseEditTrackingService {
     ]);
 
     for (const fieldId of allFieldIds) {
-      const oldValue = oldData?.[fieldId];
-      const newValue = newData?.[fieldId];
       const fieldInfo = fieldMetadata[fieldId];
+      // An unanswered matrix is stored as {}: that is "no answer", not a value
+      const blankMatrixAsEmpty = (value: any) =>
+        fieldInfo?.type === 'matrix_field' && isMatrixAnswerEmpty(value) ? undefined : value;
+      const oldValue = blankMatrixAsEmpty(oldData?.[fieldId]);
+      const newValue = blankMatrixAsEmpty(newData?.[fieldId]);
 
       // Skip if values are equivalent
       if (this.areValuesEquivalent(oldValue, newValue)) {
@@ -90,8 +97,8 @@ export class ResponseEditTrackingService {
         fieldId,
         fieldLabel: fieldInfo?.label || fieldId,
         fieldType: fieldInfo?.type || 'unknown',
-        previousValue: this.humanizeFieldValue(oldValue, fieldInfo?.type),
-        newValue: this.humanizeFieldValue(newValue, fieldInfo?.type),
+        previousValue: this.humanizeFieldValue(oldValue, fieldInfo?.type, fieldInfo?.matrix),
+        newValue: this.humanizeFieldValue(newValue, fieldInfo?.type, fieldInfo?.matrix),
         changeType,
         valueChangeSize,
       });
@@ -105,8 +112,8 @@ export class ResponseEditTrackingService {
    */
   private static createFieldMetadataMap(
     formSchema: FormSchema
-  ): Record<string, { label: string; type: string }> {
-    const metadata: Record<string, { label: string; type: string }> = {};
+  ): Record<string, { label: string; type: string; matrix?: MatrixConfig }> {
+    const metadata: Record<string, { label: string; type: string; matrix?: MatrixConfig }> = {};
 
     logger.info('Creating field metadata map from form schema');
     logger.info(
@@ -156,6 +163,8 @@ export class ResponseEditTrackingService {
               metadata[field.id] = {
                 label,
                 type: fieldType,
+                // Matrix answers are stored as ids; the history shows the labels as they are now
+                ...(fieldType === 'matrix_field' && { matrix: normalizeMatrixConfig(field as any) }),
               };
 
               logger.info(
@@ -221,8 +230,12 @@ export class ResponseEditTrackingService {
    * FILE_UPLOAD_FIELD values are R2 keys — strip the timestamp/uuid prefix so
    * history records show readable filenames instead of raw object paths.
    */
-  private static humanizeFieldValue(value: any, fieldType?: string): any {
-    if (fieldType !== 'file_upload_field') return value;
+  private static humanizeFieldValue(value: any, fieldType?: string, matrix?: MatrixConfig): any {
+    if (fieldType === 'matrix_field' && matrix) {
+      const text = formatMatrixAnswer(matrix, value);
+      return text || value;
+    }
+    if (fieldType !== 'file_upload_field' && fieldType !== 'signature_field') return value;
     if (!Array.isArray(value)) return value;
 
     return value.map((v: any) => {

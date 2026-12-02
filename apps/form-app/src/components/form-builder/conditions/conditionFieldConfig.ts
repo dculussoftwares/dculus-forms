@@ -67,6 +67,10 @@ export const TRIGGER_OPERATORS: Partial<Record<FieldType, ConditionOperator[]>> 
   // Stored as zero-padded "HH:mm", so before/after compare like the clock
   [FieldType.TIME_FIELD]: ['equals', 'notEquals', 'before', 'after', 'isEmpty', 'isFilled'],
   [FieldType.YES_NO_FIELD]: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
+  // A drawn signature is a stored file: only whether it is there
+  [FieldType.SIGNATURE_FIELD]: ['isEmpty', 'isFilled'],
+  // "Row X is / is not Y": the value names one row and one column
+  [FieldType.MATRIX_FIELD]: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
   // A hidden field holds link text (a campaign tag, a referrer), so it gets the text operators
   [FieldType.HIDDEN_FIELD]: [
     'equals',
@@ -90,7 +94,7 @@ export const TRIGGER_OPERATORS: Partial<Record<FieldType, ConditionOperator[]>> 
   [FieldType.FILE_UPLOAD_FIELD]: ['isEmpty', 'isFilled'],
 };
 
-export type ConditionValueInputKind = 'none' | 'text' | 'number' | 'date' | 'time' | 'yesNo' | 'option';
+export type ConditionValueInputKind = 'none' | 'text' | 'number' | 'date' | 'time' | 'yesNo' | 'matrixCell' | 'option';
 
 /** Which VALUE editor the term row renders (JotForm-style STATE/VALUE morphing). */
 export const getValueInputKind = (
@@ -109,6 +113,8 @@ export const getValueInputKind = (
       return 'time';
     case FieldType.YES_NO_FIELD:
       return 'yesNo';
+    case FieldType.MATRIX_FIELD:
+      return 'matrixCell';
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
     case FieldType.CHECKBOX_FIELD:

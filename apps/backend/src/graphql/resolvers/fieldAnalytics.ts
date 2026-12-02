@@ -6,6 +6,7 @@ import {
   getAllFieldsAnalytics,
   type FieldAnalytics,
   type FileUploadFieldConfig,
+  type MatrixFieldConfig,
   type RatingFieldConfig,
   type YesNoFieldConfig,
   type UploadedFileSummary,
@@ -28,6 +29,7 @@ const getFieldInfo = (
   fileUploadConfig?: FileUploadFieldConfig;
   ratingConfig?: RatingFieldConfig;
   yesNoConfig?: YesNoFieldConfig;
+  matrixConfig?: MatrixFieldConfig;
 } | null => {
   if (!formSchema.pages) return null;
 
@@ -58,6 +60,9 @@ const getFieldInfo = (
               noLabel: field.noLabel,
             },
           }),
+          ...(field.type === FieldType.MATRIX_FIELD && {
+            matrixConfig: { rows: field.rows, columns: field.columns },
+          }),
         };
       }
     }
@@ -86,6 +91,7 @@ const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
     textAnalytics: null,
     numberAnalytics: null,
     ratingAnalytics: null,
+    matrixAnalytics: null,
     selectionAnalytics: null,
     checkboxAnalytics: null,
     dateAnalytics: null,
@@ -147,10 +153,20 @@ const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
       }
       break;
 
+    case FieldType.MATRIX_FIELD:
+      if ('rows' in analytics && 'columns' in analytics) {
+        base.matrixAnalytics = {
+          columns: analytics.columns,
+          rows: analytics.rows,
+        };
+      }
+      break;
+
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
     case FieldType.TIME_FIELD:
     case FieldType.YES_NO_FIELD:
+    case FieldType.SIGNATURE_FIELD:
       if ('options' in analytics) {
         base.selectionAnalytics = {
           options: analytics.options,
@@ -333,6 +349,8 @@ export const fieldAnalyticsResolvers = {
         FieldType.YES_NO_FIELD,
         FieldType.SLIDER_FIELD,
         FieldType.IMAGE_CHOICE_FIELD,
+        FieldType.SIGNATURE_FIELD,
+        FieldType.MATRIX_FIELD,
         FieldType.HIDDEN_FIELD,
         FieldType.FILE_UPLOAD_FIELD,
       ];
@@ -345,7 +363,9 @@ export const fieldAnalyticsResolvers = {
       }
 
       try {
-        const analytics = fieldInfo.yesNoConfig
+        const analytics = fieldInfo.matrixConfig
+          ? await getFieldAnalytics(formId, fieldId, fieldInfo.type, fieldInfo.label, undefined, undefined, undefined, fieldInfo.matrixConfig)
+          : fieldInfo.yesNoConfig
           ? await getFieldAnalytics(formId, fieldId, fieldInfo.type, fieldInfo.label, undefined, undefined, fieldInfo.yesNoConfig)
           : fieldInfo.ratingConfig
           ? await getFieldAnalytics(formId, fieldId, fieldInfo.type, fieldInfo.label, undefined, fieldInfo.ratingConfig)

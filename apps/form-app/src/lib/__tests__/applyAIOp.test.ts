@@ -110,6 +110,33 @@ describe('applyAIOp — ADD_FIELD', () => {
     }));
   });
 
+  it('creates a matrix with default scale and a signature without a placeholder', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'matrix', label: 'Rate us', required: true, placeholder: 'x', options: null, rows: ['Service', 'Price'] }, store as any);
+    const [, type, data] = (store.addField as jest.Mock).mock.calls.at(-1)!;
+    expect(type).toBe(FieldType.MATRIX_FIELD);
+    expect(data.placeholder).toBe('');
+    expect(data.rows.map((r: any) => r.label)).toEqual(['Service', 'Price']);
+    expect(data.columns).toHaveLength(5);
+    expect(data.requireAllRows).toBe(true);
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'signature', label: 'Sign here', required: true, placeholder: 'x', options: null }, store as any);
+    expect(store.addField).toHaveBeenLastCalledWith('page-1', FieldType.SIGNATURE_FIELD, expect.objectContaining({ placeholder: '', allowTyped: true }));
+  });
+
+  it('keeps matrix row ids when an AI update renames or reorders rows', () => {
+    const store = makeStore();
+    (store.pages as any[])[0].fields = [{
+      id: 'm1', type: FieldType.MATRIX_FIELD, label: 'Rate',
+      rows: [{ id: 'r1', label: 'Service' }, { id: 'r2', label: 'Price' }],
+      columns: [{ id: 'c1', label: 'Poor' }, { id: 'c2', label: 'Good' }],
+    }];
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['m1'], updates: { rows: ['Price', 'Service', 'Speed'] } }, store as any);
+    const updates = (store.updateField as jest.Mock).mock.calls.at(-1)![2];
+    expect(updates.rows.slice(0, 2)).toEqual([{ id: 'r2', label: 'Price' }, { id: 'r1', label: 'Service' }]);
+    expect(updates.rows[2].label).toBe('Speed');
+    expect(['r1', 'r2']).not.toContain(updates.rows[2].id);
+  });
+
   it('maps the url token to a URL field', () => {
     const store = makeStore();
     applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'url', label: 'Site', required: false, placeholder: null, options: null }, store as any);

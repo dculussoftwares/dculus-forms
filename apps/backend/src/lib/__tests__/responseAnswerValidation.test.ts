@@ -320,3 +320,93 @@ describe('validateResponseAnswers: image choice field', () => {
     expect(Object.keys(validateResponseAnswers(single, { i: ['A'], bogus: 1 }, opts))).toEqual(['i']);
   });
 });
+
+describe('validateResponseAnswers: signature field', () => {
+  const sigSchema = (required = false) => ({
+    ...schema,
+    pages: [
+      {
+        id: 'p1',
+        title: 'Page',
+        order: 0,
+        fields: [{ id: 'sig', type: 'signature_field', label: 'Sign', validation: { required } }],
+      },
+    ],
+  });
+  const key = 'files/form-response/form-1/1712345678901-11111111-1111-1111-1111-111111111111-signature.png';
+
+  it('keeps one png key for this form (the answer is not deleted as unknown)', () => {
+    expect(validateResponseAnswers(sigSchema(), { sig: [key] }, opts)).toEqual({ sig: [key] });
+  });
+
+  it('rejects a key from another form, a non-png, several keys, and non-arrays', () => {
+    const other = key.replace('form-1', 'form-2');
+    expect(() => validateResponseAnswers(sigSchema(), { sig: [other] }, opts)).toThrow(/invalid file reference/);
+    expect(() => validateResponseAnswers(sigSchema(), { sig: [key.replace('.png', '.exe')] }, opts)).toThrow(/signature image/);
+    expect(() => validateResponseAnswers(sigSchema(), { sig: [key, key] }, opts)).toThrow(/signature image/);
+    expect(() => validateResponseAnswers(sigSchema(), { sig: key }, opts)).toThrow(/signature/);
+    expect(() => validateResponseAnswers(sigSchema(), { sig: { a: 1 } }, opts)).toThrow(/signature/);
+  });
+
+  it('enforces required but accepts a blank optional signature', () => {
+    expect(() => validateResponseAnswers(sigSchema(true), {}, opts)).toThrow(/Sign/);
+    expect(() => validateResponseAnswers(sigSchema(true), { sig: [] }, opts)).toThrow(/sign/);
+    expect(validateResponseAnswers(sigSchema(true), {}, { ...opts, partial: true })).toEqual({});
+    expect(validateResponseAnswers(sigSchema(), {}, opts)).toEqual({});
+    expect(validateResponseAnswers(sigSchema(), { sig: [] }, opts)).toEqual({ sig: [] });
+  });
+});
+
+describe('validateResponseAnswers: matrix field', () => {
+  const rows = [
+    { id: 'r1', label: 'Service' },
+    { id: 'r2', label: 'Price' },
+  ];
+  const columns = [
+    { id: 'c1', label: 'Poor' },
+    { id: 'c2', label: 'Good' },
+  ];
+  const matrixSchema = (extra: Record<string, unknown> = {}, required = false) => ({
+    ...schema,
+    pages: [
+      {
+        id: 'p1',
+        title: 'Page',
+        order: 0,
+        fields: [{ id: 'm', type: 'matrix_field', label: 'Rate', rows, columns, validation: { required }, ...extra }],
+      },
+    ],
+  });
+
+  it('keeps an answer keyed by the field\'s own row and column ids', () => {
+    expect(validateResponseAnswers(matrixSchema(), { m: { r1: 'c1', r2: 'c2' } }, opts)).toEqual({ m: { r1: 'c1', r2: 'c2' } });
+    expect(validateResponseAnswers(matrixSchema(), { m: { r1: 'c2' } }, opts)).toEqual({ m: { r1: 'c2' } });
+  });
+
+  it('rejects unknown rows or columns, non-string choices and non-objects', () => {
+    expect(() => validateResponseAnswers(matrixSchema(), { m: { rX: 'c1' } }, opts)).toThrow(/row/);
+    expect(() => validateResponseAnswers(matrixSchema(), { m: { r1: 'cX' } }, opts)).toThrow(/choice/);
+    expect(() => validateResponseAnswers(matrixSchema(), { m: { r1: 1 } }, opts)).toThrow(/Rate/);
+    expect(() => validateResponseAnswers(matrixSchema(), { m: ['c1'] }, opts)).toThrow(/Rate/);
+    expect(() => validateResponseAnswers(matrixSchema(), { m: 'c1' }, opts)).toThrow(/Rate/);
+  });
+
+  it('caps the number of keys so a huge object is rejected before it is walked', () => {
+    const huge = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`k${i}`, 'c1']));
+    expect(() => validateResponseAnswers(matrixSchema(), { m: huge }, opts)).toThrow(/Rate/);
+  });
+
+  it('required: needs every row by default, or at least one when requireAllRows is off', () => {
+    expect(() => validateResponseAnswers(matrixSchema({}, true), {}, opts)).toThrow(/Rate/);
+    expect(() => validateResponseAnswers(matrixSchema({}, true), { m: {} }, opts)).toThrow(/required/);
+    expect(() => validateResponseAnswers(matrixSchema({}, true), { m: { r1: 'c1' } }, opts)).toThrow(/Price/);
+    expect(validateResponseAnswers(matrixSchema({}, true), { m: { r1: 'c1', r2: 'c2' } }, opts)).toEqual({ m: { r1: 'c1', r2: 'c2' } });
+    expect(validateResponseAnswers(matrixSchema({ requireAllRows: false }, true), { m: { r1: 'c1' } }, opts)).toEqual({ m: { r1: 'c1' } });
+  });
+
+  it('accepts a blank optional matrix and partial required data', () => {
+    expect(validateResponseAnswers(matrixSchema(), {}, opts)).toEqual({});
+    expect(validateResponseAnswers(matrixSchema(), { m: {} }, opts)).toEqual({ m: {} });
+    expect(validateResponseAnswers(matrixSchema({}, true), {}, { ...opts, partial: true })).toEqual({});
+  });
+});

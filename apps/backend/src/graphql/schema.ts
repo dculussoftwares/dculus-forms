@@ -1095,6 +1095,7 @@ export const typeDefs = gql`
 
     # Rating field analytics (stars / number scale, NPS for 0-10)
     ratingAnalytics: RatingFieldAnalytics
+    matrixAnalytics: MatrixFieldAnalytics
 
     # Selection field analytics (Select/Radio)
     selectionAnalytics: SelectionFieldAnalytics
@@ -1163,6 +1164,31 @@ export const typeDefs = gql`
     distribution: [RatingDistributionEntry!]!
     isNps: Boolean!
     nps: RatingNpsBreakdown
+  }
+
+  type MatrixFieldAnalytics {
+    columns: [MatrixAnalyticsColumn!]!
+    rows: [MatrixAnalyticsRow!]!
+  }
+
+  type MatrixAnalyticsColumn {
+    id: String!
+    label: String!
+  }
+
+  type MatrixAnalyticsRow {
+    rowId: String!
+    label: String!
+    answered: Int!
+    average: Float
+    distribution: [MatrixDistributionEntry!]!
+  }
+
+  type MatrixDistributionEntry {
+    columnId: String!
+    label: String!
+    count: Int!
+    percentage: Float!
   }
 
   type RatingDistributionEntry {
@@ -1750,6 +1776,8 @@ export const typeDefs = gql`
     DATE_LAST_N_DAYS
     TIME_BEFORE
     TIME_AFTER
+    MATRIX_IS
+    MATRIX_IS_NOT
   }
 
   input DateRangeInput {

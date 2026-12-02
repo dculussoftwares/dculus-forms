@@ -51,6 +51,8 @@ export const formatRecallValue = (
   if (value === null || value === undefined) return '';
   switch (field.type) {
     case FieldType.FILE_UPLOAD_FIELD:
+    case FieldType.SIGNATURE_FIELD:
+    case FieldType.MATRIX_FIELD:
     case FieldType.RICH_TEXT_FIELD:
     case FieldType.GRID_FIELD:
       return '';

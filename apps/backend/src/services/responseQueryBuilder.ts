@@ -16,7 +16,7 @@
  * - Full-text search capabilities
  */
 
-import { normalizeTimeValue } from '@dculus/types';
+import { normalizeTimeValue, parseMatrixPair } from '@dculus/types';
 import { ResponseFilter, isBlankDateTimeFilter } from './responseFilterService.js';
 
 const SAFE_FIELD_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -632,7 +632,8 @@ export function buildRawSQLCondition(
         sql: `(
           ${jsonAccessor} IS NULL OR 
           ${textAccessor} = '' OR
-          (jsonb_typeof(${jsonAccessor}) = 'array' AND jsonb_array_length(${jsonAccessor}) = 0)
+          (jsonb_typeof(${jsonAccessor}) = 'array' AND jsonb_array_length(${jsonAccessor}) = 0) OR
+          (jsonb_typeof(${jsonAccessor}) = 'object' AND ${jsonAccessor} = '{}'::jsonb)
         )`,
         values: [],
       };
@@ -643,7 +644,8 @@ export function buildRawSQLCondition(
         sql: `(
           ${jsonAccessor} IS NOT NULL AND 
           ${textAccessor} != '' AND
-          NOT (jsonb_typeof(${jsonAccessor}) = 'array' AND jsonb_array_length(${jsonAccessor}) = 0)
+          NOT (jsonb_typeof(${jsonAccessor}) = 'array' AND jsonb_array_length(${jsonAccessor}) = 0) AND
+          NOT (jsonb_typeof(${jsonAccessor}) = 'object' AND ${jsonAccessor} = '{}'::jsonb)
         )`,
         values: [],
       };
@@ -923,6 +925,25 @@ export function buildRawSQLCondition(
         )`,
         values: [filter.value],
       };
+    }
+
+    // Matrix: the filter value is `rowId:columnId`. Row and column go in as bound parameters.
+    // A blank value is no filter; a filled-in value that isn't a pair matches nothing (as in memory).
+    case 'MATRIX_IS':
+    case 'MATRIX_IS_NOT': {
+      if (!filter.value || !String(filter.value).trim()) return { sql: '', values: [] };
+      const pair = parseMatrixPair(filter.value);
+      if (!pair) return NO_MATCH;
+      const picked = `${jsonAccessor}->>$${startIndex}::text`;
+      return filter.operator === 'MATRIX_IS'
+        ? {
+            sql: `(jsonb_typeof(${jsonAccessor}) = 'object' AND ${picked} = $${startIndex + 1}::text)`,
+            values: [pair.rowId, pair.columnId],
+          }
+        : {
+            sql: `(jsonb_typeof(${jsonAccessor}) IS DISTINCT FROM 'object' OR ${picked} IS DISTINCT FROM $${startIndex + 1}::text)`,
+            values: [pair.rowId, pair.columnId],
+          };
     }
 
     // Time of day: stored as zero-padded 24-hour "HH:mm" text, so the clock order is the text order.

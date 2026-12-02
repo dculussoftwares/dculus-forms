@@ -81,12 +81,15 @@ const loadFormSchema = async (formId: string): Promise<FormSchemaLike | null> =>
   return (form?.formSchema as FormSchemaLike | null) ?? null;
 };
 
-/** File upload fields in form order, including soft-deleted ones that may still hold answers. */
+/** Field types whose answers are stored file keys (a signature is a one-file upload). */
+const FILE_BEARING_FIELD_TYPES: ReadonlySet<string> = new Set([FieldType.FILE_UPLOAD_FIELD, FieldType.SIGNATURE_FIELD]);
+
+/** File-bearing fields in form order, including soft-deleted ones that may still hold answers. */
 export const listFileUploadFields = (schema: FormSchemaLike | null): FileUploadFieldInfo[] => {
   const fields: FileUploadFieldInfo[] = [];
   for (const page of schema?.pages ?? []) {
     for (const field of page?.fields ?? []) {
-      if (field?.type === FieldType.FILE_UPLOAD_FIELD && field.id) {
+      if (field?.type && FILE_BEARING_FIELD_TYPES.has(field.type) && field.id) {
         fields.push({ id: field.id, label: String(field.label || 'Untitled question'), order: fields.length });
       }
     }

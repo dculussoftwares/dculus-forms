@@ -130,7 +130,7 @@ const ResponseEdit: React.FC = () => {
         const schema = deserializeFormSchema(formData.form.formSchema);
         for (const page of schema.pages) {
           for (const field of page.fields) {
-            if (!field.deleted && field.type === FieldType.FILE_UPLOAD_FIELD) {
+            if (!field.deleted && (field.type === FieldType.FILE_UPLOAD_FIELD || field.type === FieldType.SIGNATURE_FIELD)) {
               fileFieldIds.add(field.id);
             }
           }

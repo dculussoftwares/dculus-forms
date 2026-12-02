@@ -38,6 +38,8 @@ hand a class instance to something that persists. Cross the boundary through
   │   ├── CheckboxField           CheckboxFieldValidation
   │   │                             (minSelections, maxSelections)
   │   ├── FileUploadField         + allowedMimeTypes, maxFileSizeMb, maxFiles
+  │   ├── SignatureField          + allowTyped (answer: one PNG file key)
+  │   ├── MatrixField             + rows[], columns[], requireAllRows (answer: {rowId: columnId})
   │   ├── PhoneNumberField        + defaultCountry
   │   ├── RatingField             + ratingStyle, minValue, maxValue,
   │   │                             lowLabel, highLabel

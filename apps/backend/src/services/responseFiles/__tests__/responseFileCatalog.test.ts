@@ -71,6 +71,13 @@ describe('responseFileCatalog', () => {
     expect(listFileUploadFields(null)).toEqual([]);
   });
 
+  it('treats signature fields as file-bearing', () => {
+    const withSignature = {
+      pages: [{ fields: [{ id: 'sig', type: FieldType.SIGNATURE_FIELD, label: 'Signature' }, { id: 'n', type: FieldType.TEXT_INPUT_FIELD, label: 'N' }] }],
+    };
+    expect(listFileUploadFields(withSignature)).toEqual([{ id: 'sig', label: 'Signature', order: 0 }]);
+  });
+
   it('collects files from live responses, skips foreign keys and joins file metadata', async () => {
     vi.mocked(iterateResponsesByFormId).mockReturnValue(
       batches([

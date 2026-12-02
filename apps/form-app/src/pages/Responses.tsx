@@ -219,7 +219,7 @@ const Responses: React.FC = () => {
       formSchema.pages.forEach((page) => {
         page.fields.forEach((field) => {
           if (!(field instanceof FillableFormField)) return;
-          if (field.type === FieldType.FILE_UPLOAD_FIELD) hasFileFields = true;
+          if (field.type === FieldType.FILE_UPLOAD_FIELD || field.type === FieldType.SIGNATURE_FIELD) hasFileFields = true;
           if (field.deleted) deletedIds.push(field.id);
           else fields.push(field);
         });

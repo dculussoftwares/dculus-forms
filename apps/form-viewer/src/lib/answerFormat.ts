@@ -2,7 +2,9 @@ import {
   evaluateConditions,
   FieldType,
   FillableFormField,
+  formatMatrixAnswer,
   formatStoredTime,
+  normalizeMatrixConfig,
   isYesNoValue,
   normalizeYesNoLabel,
   type FormResponsesByPage,
@@ -22,9 +24,9 @@ export const fileNameFromKey = (key: string) =>
   (key.split('/').pop() ?? key).replace(/^\d{13}-[0-9a-f-]{36}-/i, '');
 
 const formatAnswer = (
-  field: { type: string; yesLabel?: unknown; noLabel?: unknown; timeFormat?: unknown },
+  field: { type: string; rows?: unknown; columns?: unknown; yesLabel?: unknown; noLabel?: unknown; timeFormat?: unknown },
   value: unknown,
-  labels: { yes: string; no: string }
+  labels: { yes: string; no: string; signed?: string }
 ): string | null => {
   const type = field.type;
   if (value === undefined || value === null || value === '') return null;
@@ -33,6 +35,13 @@ const formatAnswer = (
     return value === 'yes'
       ? normalizeYesNoLabel(field.yesLabel) ?? labels.yes
       : normalizeYesNoLabel(field.noLabel) ?? labels.no;
+  }
+  if (type === FieldType.SIGNATURE_FIELD) {
+    return Array.isArray(value) && value.length > 0 ? labels.signed ?? 'Signed' : null;
+  }
+  if (type === FieldType.MATRIX_FIELD) {
+    const text = formatMatrixAnswer(normalizeMatrixConfig(field as { rows?: unknown; columns?: unknown }), value);
+    return text || null;
   }
   if (type === FieldType.TIME_FIELD && typeof value === 'string') {
     return formatStoredTime(value, field.timeFormat === '24h' ? '24h' : '12h');

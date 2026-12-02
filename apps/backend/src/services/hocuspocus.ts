@@ -8,6 +8,9 @@ import {
   sanitizeFieldGrading,
   sanitizeGridColumnWidths,
   DEFAULT_THANK_YOU_CONTENT,
+  MATRIX_MAX_COLUMNS,
+  MATRIX_MAX_ROWS,
+  normalizeMatrixItems,
   type FieldGrading,
 } from '@dculus/types';
 import { generateRandomString } from '@dculus/utils';
@@ -673,8 +676,22 @@ export const getFormSchemaFromHocuspocus = async (
                       'step',
                       'showValue',
                       'optionImages',
+                      // Signature: typed-name option. Matrix: stable-id rows/columns and the
+                      // required-all-rows rule (checked server-side on submit).
+                      'allowTyped',
+                      'requireAllRows',
                     ]) {
                       if (fieldMap.has(key)) field[key] = fieldMap.get(key);
+                    }
+                    // Matrix rows/columns are stored as one plain array of { id, label } values
+                    // (not a Y.Array); tolerate a Y.Array so a differently-written doc still reads.
+                    for (const key of ['rows', 'columns']) {
+                      if (!fieldMap.has(key)) continue;
+                      const stored = fieldMap.get(key);
+                      field[key] =
+                        stored instanceof Y.Array
+                          ? stored.toArray().map((item: any) => (item instanceof Y.Map ? item.toJSON() : item))
+                          : stored;
                     }
 
                     copyLayoutKeysFromYMap(fieldMap, field);
@@ -1009,6 +1026,8 @@ export const initializeHocuspocusDocument = async (
                 'step',
                 'showValue',
                 'optionImages',
+                'allowTyped',
+                'requireAllRows',
               ]) {
                 if (field[key] !== undefined) fieldMap.set(key, field[key]);
               }
@@ -1022,6 +1041,16 @@ export const initializeHocuspocusDocument = async (
                   'optionImages',
                   field.optionImages.filter((_: any, i: number) => keptOptions![i] !== false)
                 );
+              }
+              // Matrix rows/columns arrive as labels or { id, label }; store the normalized
+              // { id, label } form as one plain array, exactly as the builder client does.
+              if (field.type === 'matrix_field') {
+                if (Array.isArray(field.rows)) {
+                  fieldMap.set('rows', normalizeMatrixItems(field.rows, 'r', MATRIX_MAX_ROWS));
+                }
+                if (Array.isArray(field.columns)) {
+                  fieldMap.set('columns', normalizeMatrixItems(field.columns, 'c', MATRIX_MAX_COLUMNS));
+                }
               }
             }
 

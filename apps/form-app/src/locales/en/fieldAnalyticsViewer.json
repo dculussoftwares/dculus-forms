@@ -1,6 +1,8 @@
 {
   "title": "Field Analytics",
-  "loading": "Loading field data...",
+  "loading": {
+    "fieldAnalytics": "Loading field analytics..."
+  },
   "backToOverview": "Back to Overview",
   "fieldTypes": {
     "text_input_field": "Text Input",
@@ -20,7 +22,9 @@
     "slider_field": "Slider",
     "image_choice_field": "Image choice",
     "hidden_field": "Hidden Field",
-    "unknown": "Unknown Field"
+    "unknown": "Unknown Field",
+    "signature_field": "Signature",
+    "matrix_field": "Matrix"
   },
   "miniChart": {
     "noData": "No word data",
@@ -114,7 +118,8 @@
     "checkboxAnalytics": "No checkbox analytics data available",
     "dateAnalytics": "No date analytics data available",
     "emailAnalytics": "No email analytics data available",
-    "ratingAnalytics": "No rating analytics data available"
+    "ratingAnalytics": "No rating analytics data available",
+    "matrixAnalytics": "No matrix analytics data available"
   },
   "fieldHeader": {
     "responsesCount": "{{count}} responses",
@@ -123,8 +128,5 @@
   },
   "description": {
     "analyzePerformance": "Analyze individual field performance across {{count}} form responses"
-  },
-  "loading": {
-    "fieldAnalytics": "Loading field analytics..."
   }
 }

@@ -150,6 +150,8 @@ const AI_TYPE_MAP: Record<string, string> = {
   time: 'time_field',
   yesNo: 'yes_no_field',
   slider: 'slider_field',
+  signature: 'signature_field',
+  matrix: 'matrix_field',
 };
 
 function buildFieldJson(f: AIField) {
@@ -189,6 +191,24 @@ function buildFieldJson(f: AIField) {
       id: base.id, type: fieldType, label: f.label, required: f.required,
       hint: '', prefix: '', defaultValue: '',
       minValue: 0, maxValue: 100, step: 1, showValue: true,
+    };
+  }
+  if (fieldType === 'signature_field') {
+    return {
+      id: base.id, type: fieldType, label: f.label, required: f.required,
+      hint: '', prefix: '', defaultValue: '', allowTyped: true,
+    };
+  }
+  if (fieldType === 'matrix_field') {
+    // The statements arrive as options; the scale is the default agreement scale. The server seeder
+    // gives plain labels their ids.
+    const statements = (f.options ?? []).map((o) => o.label).filter((label) => label && label.trim() !== '');
+    return {
+      id: base.id, type: fieldType, label: f.label, required: f.required,
+      hint: '', prefix: '', defaultValue: '',
+      rows: statements.length > 0 ? statements : ['Statement 1', 'Statement 2', 'Statement 3'],
+      columns: ['Strongly disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly agree'],
+      requireAllRows: true,
     };
   }
   if (fieldType === 'time_field' || fieldType === 'yes_no_field') {

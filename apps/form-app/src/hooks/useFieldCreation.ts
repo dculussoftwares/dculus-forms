@@ -1,5 +1,11 @@
 import { useCallback } from 'react';
-import { FieldType, setColumnCount } from '@dculus/types';
+import {
+  DEFAULT_MATRIX_COLUMN_LABELS,
+  DEFAULT_MATRIX_ROW_LABELS,
+  FieldType,
+  normalizeMatrixConfig,
+  setColumnCount,
+} from '@dculus/types';
 import { FieldTypeConfig } from '../components/form-builder/FieldTypesPanel';
 
 export const useFieldCreation = () => {
@@ -69,6 +75,33 @@ export const useFieldCreation = () => {
         prefix: '',
         defaultValue: '',
         timeFormat: '12h' as const,
+      };
+    }
+    // Signature is a drawing pad and Matrix a grid of radios: neither has a placeholder
+    if (fieldType.type === FieldType.SIGNATURE_FIELD) {
+      return {
+        label: fieldType.label,
+        required: false,
+        hint: '',
+        prefix: '',
+        defaultValue: '',
+        allowTyped: true,
+      };
+    }
+    if (fieldType.type === FieldType.MATRIX_FIELD) {
+      const matrix = normalizeMatrixConfig({
+        rows: DEFAULT_MATRIX_ROW_LABELS,
+        columns: DEFAULT_MATRIX_COLUMN_LABELS,
+      });
+      return {
+        label: fieldType.label,
+        required: false,
+        hint: '',
+        prefix: '',
+        defaultValue: '',
+        rows: matrix.rows,
+        columns: matrix.columns,
+        requireAllRows: true,
       };
     }
     if (fieldType.type === FieldType.YES_NO_FIELD) {

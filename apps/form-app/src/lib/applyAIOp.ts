@@ -1,4 +1,13 @@
-import { FieldType, SLIDER_BOUND_LIMIT, parseRecallText, sanitizeConditions, sanitizeDesignTokens } from '@dculus/types';
+import {
+  DEFAULT_MATRIX_COLUMN_LABELS,
+  DEFAULT_MATRIX_ROW_LABELS,
+  FieldType,
+  SLIDER_BOUND_LIMIT,
+  createMatrixItemId,
+  parseRecallText,
+  sanitizeConditions,
+  sanitizeDesignTokens,
+} from '@dculus/types';
 import { buildAnswerKeyGrading, clampSinglePickGrading } from '@dculus/types/quiz.js';
 import { mentionSpansToRecallTokens } from '@dculus/utils';
 import type { FormBuilderState } from '../store/types/store.types';
@@ -34,6 +43,8 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
   slider: FieldType.SLIDER_FIELD,
   imageChoice: FieldType.IMAGE_CHOICE_FIELD,
   imagechoice: FieldType.IMAGE_CHOICE_FIELD,
+  signature: FieldType.SIGNATURE_FIELD,
+  matrix: FieldType.MATRIX_FIELD,
   // Full store type names used by copyField (sourceField.type from Y.js)
   text_input_field: FieldType.TEXT_INPUT_FIELD,
   TEXT_INPUT_FIELD: FieldType.TEXT_INPUT_FIELD,
@@ -69,6 +80,34 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
   SLIDER_FIELD: FieldType.SLIDER_FIELD,
   image_choice_field: FieldType.IMAGE_CHOICE_FIELD,
   IMAGE_CHOICE_FIELD: FieldType.IMAGE_CHOICE_FIELD,
+  signature_field: FieldType.SIGNATURE_FIELD,
+  SIGNATURE_FIELD: FieldType.SIGNATURE_FIELD,
+  matrix_field: FieldType.MATRIX_FIELD,
+  MATRIX_FIELD: FieldType.MATRIX_FIELD,
+};
+
+/**
+ * AI rows/columns arrive as plain labels. Reuse the id of the item with the same label, then of
+ * the item at the same position, so an edit that renames or re-adds a row keeps its answers.
+ */
+const relabelMatrixItems = (existing: unknown, labels: unknown, prefix: 'r' | 'c'): Array<{ id: string; label: string }> => {
+  const current = Array.isArray(existing)
+    ? existing.filter((item): item is { id: string; label: string } => !!item && typeof (item as any).id === 'string')
+    : [];
+  const used = new Set<string>();
+  const clean = (Array.isArray(labels) ? labels : [])
+    .map((item) => (typeof item === 'string' ? item : (item as { label?: unknown } | null)?.label))
+    .filter((label): label is string => typeof label === 'string' && label.trim() !== '');
+  return clean.map((label, index) => {
+    const wanted = label.trim().toLowerCase();
+    const byLabel = current.find((item) => !used.has(item.id) && item.label.trim().toLowerCase() === wanted);
+    const byIndex = current[index] && !used.has(current[index].id) ? current[index] : undefined;
+    const reused = byLabel ?? byIndex;
+    let id = reused?.id;
+    while (!id || used.has(id)) id = createMatrixItemId(prefix);
+    used.add(id);
+    return { id, label: label.trim() };
+  });
 };
 
 const CHOICE_TYPES = new Set([
@@ -177,6 +216,17 @@ export function applyAIOp(
           lowLabel: op.lowLabel || undefined,
           highLabel: op.highLabel || undefined,
         }),
+        // A signature pad and a matrix grid are widgets, not text boxes: no placeholder
+        ...(fieldType === FieldType.SIGNATURE_FIELD && {
+          placeholder: '',
+          allowTyped: op.allowTyped ?? true,
+        }),
+        ...(fieldType === FieldType.MATRIX_FIELD && {
+          placeholder: '',
+          rows: relabelMatrixItems([], op.rows?.length ? op.rows : DEFAULT_MATRIX_ROW_LABELS, 'r'),
+          columns: relabelMatrixItems([], op.columns?.length ? op.columns : DEFAULT_MATRIX_COLUMN_LABELS, 'c'),
+          requireAllRows: op.requireAllRows ?? true,
+        }),
         ...(fieldType === FieldType.HIDDEN_FIELD && {
           required: false,
           placeholder: '',
@@ -277,6 +327,19 @@ export function applyAIOp(
             existingField.grading?.acceptedAnswers?.length > 1
           ) {
             updates.grading = clampSinglePickGrading(existingField.grading);
+          }
+          // Matrix rows/columns come as labels; keep the ids of the ones that stay
+          if (updates.rows || updates.columns) {
+            const existing = (store.pages as any[])
+              .flatMap((p: any) => p.fields ?? [])
+              .find((f: any) => f.id === fieldId);
+            if (existing?.type === FieldType.MATRIX_FIELD) {
+              if (updates.rows) updates.rows = relabelMatrixItems(existing.rows, updates.rows, 'r');
+              if (updates.columns) updates.columns = relabelMatrixItems(existing.columns, updates.columns, 'c');
+            } else {
+              delete updates.rows;
+              delete updates.columns;
+            }
           }
           store.updateField(pageId, fieldId, updates);
           lastUpdatedId = fieldId;
@@ -432,6 +495,16 @@ export function applyAIOp(
             maxValue: sourceField.maxValue,
             lowLabel: sourceField.lowLabel,
             highLabel: sourceField.highLabel,
+          }),
+          ...(fieldType === FieldType.SIGNATURE_FIELD && {
+            placeholder: '',
+            allowTyped: sourceField.allowTyped,
+          }),
+          ...(fieldType === FieldType.MATRIX_FIELD && {
+            placeholder: '',
+            rows: sourceField.rows,
+            columns: sourceField.columns,
+            requireAllRows: sourceField.requireAllRows,
           }),
           ...(fieldType === FieldType.TIME_FIELD && {
             placeholder: '',

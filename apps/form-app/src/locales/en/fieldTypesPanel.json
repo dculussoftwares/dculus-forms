@@ -94,6 +94,14 @@
     "imageChoice": {
       "label": "Image choice",
       "description": "Choose from picture cards"
+    },
+    "matrix": {
+      "label": "Matrix",
+      "description": "Rows of statements answered on one shared scale"
+    },
+    "signature": {
+      "label": "Signature",
+      "description": "Drawn on screen, or typed as a name"
     }
   }
 }

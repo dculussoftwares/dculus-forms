@@ -145,6 +145,27 @@ export interface YesNoFieldConfig {
   noLabel?: string;
 }
 
+/** The matrix field's own rows and columns, so analytics reads under the labels respondents saw. */
+export interface MatrixFieldConfig {
+  rows?: unknown;
+  columns?: unknown;
+}
+
+export interface MatrixFieldAnalytics {
+  /** Responses that answered at least one row. */
+  totalResponses: number;
+  columns: Array<{ id: string; label: string }>;
+  rows: Array<{
+    rowId: string;
+    label: string;
+    /** Respondents who answered this row; the percentages below are of this number. */
+    answered: number;
+    /** Mean scale position, 1 = first column; null when nobody answered the row. */
+    average: number | null;
+    distribution: Array<{ columnId: string; label: string; count: number; percentage: number }>;
+  }>;
+}
+
 export interface RatingFieldConfig {
   ratingStyle?: unknown;
   minValue?: unknown;
@@ -274,12 +295,14 @@ export type FieldAnalytics = FieldAnalyticsBase &
       } & TextFieldAnalytics)
     | ({ fieldType: FieldType.NUMBER_FIELD | FieldType.SLIDER_FIELD } & NumberFieldAnalytics)
     | ({ fieldType: FieldType.RATING_FIELD } & RatingFieldAnalytics)
+    | ({ fieldType: FieldType.MATRIX_FIELD } & MatrixFieldAnalytics)
     | ({
         fieldType:
           | FieldType.SELECT_FIELD
           | FieldType.RADIO_FIELD
           | FieldType.TIME_FIELD
-          | FieldType.YES_NO_FIELD;
+          | FieldType.YES_NO_FIELD
+          | FieldType.SIGNATURE_FIELD;
       } & SelectionFieldAnalytics)
     | ({ fieldType: FieldType.CHECKBOX_FIELD | FieldType.IMAGE_CHOICE_FIELD } & CheckboxFieldAnalytics)
     | ({ fieldType: FieldType.DATE_FIELD } & DateFieldAnalytics)

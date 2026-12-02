@@ -23,7 +23,9 @@
     "notIncludesAny": "Does not include any",
     "includesSingle": "Includes (single)",
     "excludesSingle": "Excludes (single)",
-    "containsAll": "Contains all"
+    "containsAll": "Contains all",
+    "matrixIs": "Row is",
+    "matrixIsNot": "Row is not"
   },
   "conjunctions": {
     "and": "and"
@@ -42,7 +44,9 @@
     "selectDate": "Select date",
     "selectOption": "Select an option...",
     "selectOptions": "Select options...",
-    "selectedCount": "{{count}} selected"
+    "selectedCount": "{{count}} selected",
+    "matrixRow": "Row",
+    "matrixColumn": "Column"
   },
   "metaSections": {
     "formFields": "Form Fields",

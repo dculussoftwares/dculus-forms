@@ -26,6 +26,8 @@ const TOKEN_TO_FIELD_TYPE: Record<string, FieldType> = {
   yesNo: FieldType.YES_NO_FIELD,
   slider: FieldType.SLIDER_FIELD,
   imageChoice: FieldType.IMAGE_CHOICE_FIELD,
+  signature: FieldType.SIGNATURE_FIELD,
+  matrix: FieldType.MATRIX_FIELD,
 };
 
 /**

@@ -14,6 +14,8 @@ import {
   YesNoField,
   SliderField,
   ImageChoiceField,
+  SignatureField,
+  MatrixField,
   HiddenField,
   RichTextFormField,
   TextFieldValidation,
@@ -36,6 +38,8 @@ import {
   YesNoFieldData,
   SliderFieldData,
   ImageChoiceFieldData,
+  SignatureFieldData,
+  MatrixFieldData,
   HiddenFieldData,
 } from './types';
 
@@ -389,6 +393,25 @@ const FIELD_DATA_EXTRACTORS: Partial<
         required: required,
       },
     };
+  },
+
+  [FieldType.SIGNATURE_FIELD]: (field: FormField) => {
+    const baseData = extractBaseFieldData(field);
+    const { required, ...restBaseData } = baseData;
+    const data: SignatureFieldData = { allowTyped: (field as SignatureField).allowTyped };
+    return { ...restBaseData, required, ...data, validation: { required } };
+  },
+
+  [FieldType.MATRIX_FIELD]: (field: FormField) => {
+    const baseData = extractBaseFieldData(field);
+    const { required, ...restBaseData } = baseData;
+    const matrix = field as MatrixField;
+    const data: MatrixFieldData = {
+      rows: matrix.rows,
+      columns: matrix.columns,
+      requireAllRows: matrix.requireAllRows,
+    };
+    return { ...restBaseData, required, ...data, validation: { required } };
   },
 
   [FieldType.YES_NO_FIELD]: (field: FormField) => {

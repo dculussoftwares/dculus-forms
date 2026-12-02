@@ -52,6 +52,8 @@ import {
   ToggleLeft,
   SlidersHorizontal,
   Images,
+  PenTool,
+  Table,
   Tag,
   Type,
   Upload,
@@ -66,6 +68,9 @@ import {
   RatingField,
   resolveLabelForDisplay,
   formatStoredTime,
+  formatMatrixAnswer,
+  normalizeMatrixConfig,
+  MatrixField,
   YesNoField,
   TimeField,
 } from '@dculus/types';
@@ -155,7 +160,10 @@ const fieldIconStyle = (fieldType: FieldType): { bg: string; color: string } => 
     case FieldType.TIME_FIELD:
       return { bg: '#c9ece3', color: '#0f7a63' };
     case FieldType.YES_NO_FIELD:
+    case FieldType.MATRIX_FIELD:
       return { bg: '#ddd6fa', color: '#6d4fc6' };
+    case FieldType.SIGNATURE_FIELD:
+      return { bg: '#f8cdd8', color: '#c4436d' };
     default:
       return { bg: '#dedcde', color: '#655d67' };
   }
@@ -179,6 +187,8 @@ const fieldIconNode = (fieldType: FieldType) => {
     case FieldType.URL_FIELD:         return <Link className="h-4 w-4" />;
     case FieldType.TIME_FIELD:        return <Clock className="h-4 w-4" />;
     case FieldType.YES_NO_FIELD:      return <ToggleLeft className="h-4 w-4" />;
+    case FieldType.SIGNATURE_FIELD:   return <PenTool className="h-4 w-4" />;
+    case FieldType.MATRIX_FIELD:      return <Table className="h-4 w-4" />;
     case FieldType.HIDDEN_FIELD:      return <EyeOff className="h-4 w-4" />;
     default:                          return <Type className="h-4 w-4" />;
   }
@@ -255,6 +265,10 @@ const getFieldIcon = (fieldType: FieldType) => {
       return <Clock className="h-4 w-4" />;
     case FieldType.YES_NO_FIELD:
       return <ToggleLeft className="h-4 w-4" />;
+    case FieldType.SIGNATURE_FIELD:
+      return <PenTool className="h-4 w-4" />;
+    case FieldType.MATRIX_FIELD:
+      return <Table className="h-4 w-4" />;
     case FieldType.HIDDEN_FIELD:
       return <EyeOff className="h-4 w-4" />;
     default:
@@ -441,7 +455,7 @@ const createFieldColumns = (
       cell: ({ row }) => {
         const value = row.original.data[field.id];
 
-        if (field.type === FieldType.FILE_UPLOAD_FIELD) {
+        if (field.type === FieldType.FILE_UPLOAD_FIELD || field.type === FieldType.SIGNATURE_FIELD) {
           const keys: string[] = Array.isArray(value) ? value : [];
           if (keys.length === 0) {
             return null;
@@ -457,7 +471,10 @@ const createFieldColumns = (
 
         let formattedValue = formatFieldValueUtil(value, field.type);
         // These two read the field's own settings (custom Yes/No labels, 12/24-hour display)
-        if (field.type === FieldType.YES_NO_FIELD) {
+        if (field.type === FieldType.MATRIX_FIELD) {
+          // "Row: Column; Row: Column" using the field's own labels
+          formattedValue = formatMatrixAnswer(normalizeMatrixConfig(field as MatrixField), value);
+        } else if (field.type === FieldType.YES_NO_FIELD) {
           formattedValue = formatLocalizedYesNo(value, field as YesNoField, {
             yes: t('table.fieldResponses.yes'),
             no: t('table.fieldResponses.no'),

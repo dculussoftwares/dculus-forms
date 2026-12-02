@@ -145,6 +145,22 @@ export interface TimeFieldData {
 }
 
 /**
+ * Matrix field configuration: rows (statements) and columns (scale points) with stable ids
+ */
+export interface MatrixFieldData {
+  rows: Array<{ id: string; label: string }>;
+  columns: Array<{ id: string; label: string }>;
+  requireAllRows: boolean;
+}
+
+/**
+ * Signature field configuration
+ */
+export interface SignatureFieldData {
+  allowTyped: boolean;
+}
+
+/**
  * Yes/No field configuration: the two button labels (the stored answer is always yes or no)
  */
 export interface YesNoFieldData {

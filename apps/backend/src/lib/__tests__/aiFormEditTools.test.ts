@@ -1277,3 +1277,61 @@ describe('slider range and single-pick answer keys', () => {
     expect(multi.correctAnswers).toHaveLength(2);
   });
 });
+
+describe('signature and matrix in the AI editor', () => {
+  const schema = {
+    pages: [{
+      id: 'page-1', title: 'Details', fields: [
+        {
+          id: 'm1', type: 'matrix_field', label: 'Satisfaction',
+          rows: [{ id: 'r1', label: 'Service' }, { id: 'r2', label: 'Price' }],
+          columns: [{ id: 'c1', label: 'Poor' }, { id: 'c2', label: 'Great' }],
+        },
+        { id: 'sig', type: 'signature_field', label: 'Sign here' },
+        { id: 'note', type: 'TEXT_INPUT_FIELD', label: 'Note' },
+      ],
+    }],
+  };
+  const run = (term: Record<string, unknown>) =>
+    makeFullTools(schema).upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [term],
+      actions: [{ type: 'setFieldVisibility', fields: ['Note'], defaultState: 'hidden' }],
+      rationale: 'Test',
+    }, { messages: [], toolCallId: 'test' });
+
+  it('lists both types with their tokens', async () => {
+    const result = await makeFullTools(schema).listFields.execute!({}, { messages: [], toolCallId: 't' });
+    const text = JSON.stringify(result);
+    expect(text).toContain('matrix');
+    expect(text).toContain('signature');
+  });
+
+  it('turns "<row>: <column>" into the stored rowId:columnId pair', async () => {
+    const result = await run({ field: 'Satisfaction', operator: 'equals', value: 'service: great' });
+    expect(result).toMatchObject({
+      type: 'PROPOSE_CONDITION_RULE',
+      rule: { terms: [{ fieldId: 'm1', operator: 'equals', value: 'r1:c2' }] },
+    });
+  });
+
+  it('rejects an unknown row or column and lists the choices', async () => {
+    const result = await run({ field: 'Satisfaction', operator: 'equals', value: 'Speed: Great' });
+    expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining('Rows: Service, Price') }));
+  });
+
+  it('allows only isEmpty/isFilled for a signature', async () => {
+    expect(await run({ field: 'Sign here', operator: 'isFilled' })).toMatchObject({ type: 'PROPOSE_CONDITION_RULE' });
+    expect(await run({ field: 'Sign here', operator: 'equals', value: 'x' })).toEqual(
+      expect.objectContaining({ error: expect.any(String) })
+    );
+  });
+
+  it('addField carries matrix rows and columns', async () => {
+    const result = await makeFullTools(schema).addField.execute!({
+      pageId: 'page-1', fieldType: 'matrix', label: 'Rate', rows: ['A', 'B'], columns: ['Bad', 'Good'],
+    }, { messages: [], toolCallId: 't' });
+    expect(result).toMatchObject({ type: 'ADD_FIELD', fieldType: 'matrix' });
+    expect(JSON.stringify(result)).toContain('Bad');
+  });
+});

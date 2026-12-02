@@ -6,6 +6,7 @@ import {
   DatePicker,
   Input,
   TimeInput,
+  MatrixInput,
   Select,
   SelectContent,
   SelectItem,
@@ -20,6 +21,7 @@ import {
   evaluateConditions,
   isSliderValueValid,
   normalizeSliderConfig,
+  normalizeMatrixConfig,
 } from '@dculus/types';
 import { formatCalendarDate, parseCalendarDate, cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
@@ -191,6 +193,21 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
             am: t('editor.timeAm'),
             pm: t('editor.timePm'),
           }}
+        />
+      );
+    }
+
+    if (field.type === FieldType.MATRIX_FIELD) {
+      const matrix = normalizeMatrixConfig(field as { rows?: unknown; columns?: unknown });
+      return (
+        <MatrixInput
+          rows={matrix.rows}
+          columns={matrix.columns}
+          value={value}
+          allowClear
+          clearLabel={t('simulator.matrixClear')}
+          aria-label={(field as { label?: string }).label ?? ''}
+          onChange={(next) => setAnswer(field.id, Object.keys(next).length > 0 ? next : undefined)}
         />
       );
     }

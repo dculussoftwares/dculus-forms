@@ -23,7 +23,9 @@
     "notIncludesAny": "ஏதேனும் அடங்காது",
     "includesSingle": "அடங்கும் (ஒற்றை)",
     "excludesSingle": "அடங்காது (ஒற்றை)",
-    "containsAll": "அனைத்தையும் கொண்டுள்ளது"
+    "containsAll": "அனைத்தையும் கொண்டுள்ளது",
+    "matrixIs": "வரிசை இதுவாக உள்ளது",
+    "matrixIsNot": "வரிசை இதுவாக இல்லை"
   },
   "conjunctions": {
     "and": "மற்றும்"
@@ -42,7 +44,9 @@
     "selectDate": "தேதியைத் தேர்ந்தெடுக்கவும்",
     "selectOption": "ஒரு விருப்பத்தைத் தேர்ந்தெடுக்கவும்...",
     "selectOptions": "விருப்பங்களைத் தேர்ந்தெடுக்கவும்...",
-    "selectedCount": "{{count}} தேர்ந்தெடுக்கப்பட்டது"
+    "selectedCount": "{{count}} தேர்ந்தெடுக்கப்பட்டது",
+    "matrixRow": "வரிசை",
+    "matrixColumn": "நெடுவரிசை"
   },
   "metaSections": {
     "formFields": "படிவப் புலங்கள்",

@@ -8,7 +8,11 @@ import {
   normalizeImageChoiceOptions,
   normalizeImageChoiceMultiple,
   isImageChoiceAnswer,
+  normalizeMatrixConfig,
   normalizeRatingConfig,
+  sanitizeMatrixAnswer,
+  isSignatureAnswerKeys,
+  isMatrixAnswerShape,
   normalizeTimeConfig,
   normalizeUrlValue,
   type FormField,
@@ -28,7 +32,8 @@ const isEmptyAnswer = (value: unknown) =>
   value === undefined ||
   value === null ||
   value === '' ||
-  (Array.isArray(value) && value.length === 0);
+  (Array.isArray(value) && value.length === 0) ||
+  (typeof value === 'object' && !Array.isArray(value) && Object.keys(value as object).length === 0);
 
 export const containsFile = (value: unknown) =>
   typeof File !== 'undefined' &&
@@ -49,6 +54,7 @@ export function pruneDraftData(responses: Record<string, unknown>): DraftData {
       continue;
     }
     if (isPrimitiveAnswer(value)) pruned[fieldId] = value;
+    else if (isMatrixAnswerShape(value)) pruned[fieldId] = value;
   }
   return pruned;
 }
@@ -73,6 +79,14 @@ function restoreAnswer(field: FormField, value: unknown, keepFiles: boolean): un
       if (!keepFiles || !Array.isArray(value)) return undefined;
       const keys = value.filter((item): item is string => typeof item === 'string');
       return keys.length > 0 ? keys : undefined;
+    }
+    case FieldType.SIGNATURE_FIELD:
+      // A drawn signature uploads at submit, so only a submitted response holds a stored key
+      return keepFiles && isSignatureAnswerKeys(value) ? value : undefined;
+    case FieldType.MATRIX_FIELD: {
+      // Only rows and columns that still exist (the owner may have edited the scale since)
+      const kept = sanitizeMatrixAnswer(normalizeMatrixConfig(field as { rows?: unknown; columns?: unknown }), value);
+      return Object.keys(kept).length > 0 ? kept : undefined;
     }
     case FieldType.CHECKBOX_FIELD: {
       if (!Array.isArray(value) || !hasOptions(field)) return undefined;

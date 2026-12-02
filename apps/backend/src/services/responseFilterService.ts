@@ -1,4 +1,4 @@
-import { isStoredTimeValue, normalizeTimeValue } from '@dculus/types';
+import { isStoredTimeValue, normalizeTimeValue, parseMatrixPair } from '@dculus/types';
 
 export interface ResponseFilter {
   fieldId: string;
@@ -35,6 +35,10 @@ const isValueEmpty = (value: unknown): boolean => {
   }
   if (Array.isArray(value)) {
     return value.length === 0;
+  }
+  // An unanswered matrix is stored as {}
+  if (typeof value === 'object') {
+    return Object.keys(value as object).length === 0;
   }
   return false;
 };
@@ -78,6 +82,8 @@ const SINGLE_VALUE_DATE_TIME_OPERATORS = new Set([
   'DATE_AFTER',
   'TIME_BEFORE',
   'TIME_AFTER',
+  'MATRIX_IS',
+  'MATRIX_IS_NOT',
 ]);
 
 export const isBlankDateTimeFilter = (filter: ResponseFilter): boolean =>
@@ -367,6 +373,19 @@ export function evaluateFilterOperator(
           } catch {
             return false;
           }
+        }
+
+        // Matrix: the filter value is `rowId:columnId` ("row X is Y"). A row with no answer is "not Y".
+        // A filled-in value that isn't a row/column pair matches nothing, as in the SQL path.
+        case 'MATRIX_IS':
+        case 'MATRIX_IS_NOT': {
+          const pair = parseMatrixPair(input.value);
+          if (!pair) return false;
+          const answer =
+            fieldValue && typeof fieldValue === 'object' && !Array.isArray(fieldValue)
+              ? (fieldValue as Record<string, unknown>)[pair.rowId]
+              : undefined;
+          return operator === 'MATRIX_IS' ? answer === pair.columnId : answer !== pair.columnId;
         }
 
         // Time of day: zero-padded 24-hour "HH:mm" compares as text; mirrors the DB path, where

@@ -9,6 +9,8 @@ import {
   YesNoField,
   SliderField,
   ImageChoiceField,
+  SignatureField,
+  MatrixField,
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
   getPrefillParamName,
 } from '@dculus/types';
@@ -35,6 +37,8 @@ import {
   YesNoInput,
   SliderInput,
   ImageChoiceInput,
+  SignatureInput,
+  MatrixInput,
 } from './index';
 import {
   checkboxTokenClass,
@@ -94,6 +98,10 @@ const getDefaultLabel = (type: FieldType): string => {
       return 'Slider';
     case FieldType.IMAGE_CHOICE_FIELD:
       return 'Image choice';
+    case FieldType.SIGNATURE_FIELD:
+      return 'Signature';
+    case FieldType.MATRIX_FIELD:
+      return 'Matrix';
     case FieldType.HIDDEN_FIELD:
       return 'Hidden Field';
     case FieldType.RICH_TEXT_FIELD:
@@ -378,6 +386,31 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
           />
         ) : (
           <div className="text-sm text-gray-500 italic">No options added yet</div>
+        );
+      }
+
+      case FieldType.SIGNATURE_FIELD: {
+        const signatureField = field as SignatureField;
+        return (
+          <SignatureInput
+            id={inputId}
+            allowTyped={signatureField.allowTyped}
+            aria-label={fieldData.label}
+            disabled={disabled}
+          />
+        );
+      }
+
+      case FieldType.MATRIX_FIELD: {
+        const matrixField = field as MatrixField;
+        return (
+          <MatrixInput
+            id={inputId}
+            rows={matrixField.rows}
+            columns={matrixField.columns}
+            aria-label={fieldData.label}
+            disabled={disabled}
+          />
         );
       }
 

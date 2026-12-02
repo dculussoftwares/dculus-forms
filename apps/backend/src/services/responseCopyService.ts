@@ -4,8 +4,10 @@ import {
   FieldType,
   FillableFormField,
   FileUploadField,
+  formatMatrixAnswer,
   formatStoredTime,
   formatYesNoValue,
+  normalizeMatrixConfig,
   type FormSchema,
 } from '@dculus/types';
 import { createRecallAnswerSource, escapeHtml, resolveRecallText } from '@dculus/utils';
@@ -165,6 +167,16 @@ function formatAnswerValue(field: FillableFormField, value: any): string {
       .filter((key): key is string => typeof key === 'string' && key.length > 0)
       .map((key) => key.split('/').pop() || key);
     return filenames.length ? escapeHtml(filenames.join(', ')) : '&mdash;';
+  }
+
+  // A signature is a stored image; the email names it rather than attaching private storage keys
+  if (field.type === FieldType.SIGNATURE_FIELD) {
+    return Array.isArray(value) && value.length > 0 ? 'Signed' : '&mdash;';
+  }
+  // Matrix: "Row: Column" pairs with the field's current labels
+  if (field.type === FieldType.MATRIX_FIELD) {
+    const text = formatMatrixAnswer(normalizeMatrixConfig(field as { rows?: unknown; columns?: unknown }), value);
+    return text ? escapeHtml(text) : '&mdash;';
   }
 
   if (Array.isArray(value)) {

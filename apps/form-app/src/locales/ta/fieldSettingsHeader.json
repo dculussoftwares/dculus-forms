@@ -19,7 +19,9 @@
     "time": "நேரம்",
     "yesNo": "ஆம் / இல்லை",
     "slider": "ஸ்லைடர்",
-    "imageChoice": "படத் தேர்வு"
+    "imageChoice": "படத் தேர்வு",
+    "signature": "கையொப்பம்",
+    "matrix": "மேட்ரிக்ஸ்"
   },
   "header": {
     "settings": "அமைப்புகள்",

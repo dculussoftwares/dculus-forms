@@ -16,6 +16,7 @@ import {
   FormField,
   FormPage,
   isGradableFieldType,
+  normalizeMatrixConfig,
   sanitizeGridColumnWidths,
 } from '@dculus/types';
 import { getOrCreatePagesArray } from '../helpers/yjsHelpers';
@@ -279,6 +280,10 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
           const mimeArray = new Y.Array();
           value.forEach((mime: string) => mimeArray.push([mime]));
           fieldMap.set('allowedMimeTypes', mimeArray);
+        } else if ((key === 'rows' || key === 'columns') && Array.isArray(value) && fieldType === FieldType.MATRIX_FIELD) {
+          // Matrix rows/columns are one plain array each (ids must survive reorder/duplicate), never a Y.Array
+          const config = normalizeMatrixConfig({ [key]: value });
+          fieldMap.set(key, key === 'rows' ? config.rows : config.columns);
         } else if (key === 'grading' && value) {
           // `grading` is a nested shape (acceptedAnswers/text/numeric/set are their own
           // Y.Array/Y.Map, same as `createYJSFieldMap` builds for a new field) — a plain
