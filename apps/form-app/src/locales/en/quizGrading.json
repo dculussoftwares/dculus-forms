@@ -78,6 +78,8 @@
     "noKeyBadgeTooltip": "Quiz mode is on but this question has no answer key yet"
   },
   "yesNo": {
-    "correctLabel": "Correct answer"
+    "correctLabel": "Correct answer",
+    "yes": "Yes",
+    "no": "No"
   }
 }

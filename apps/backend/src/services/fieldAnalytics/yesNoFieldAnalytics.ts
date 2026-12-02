@@ -18,13 +18,22 @@ export const processYesNoFieldAnalytics = (
   config?: YesNoFieldConfig
 ): FieldAnalyticsBase & SelectionFieldAnalytics => {
   const labels = getYesNoLabels(config);
-  const labelled = fieldResponses.map((response) => ({
+  // Count by the stored key, then label: two equal labels must never merge the two outcomes
+  const canonical = fieldResponses.map((response) => ({
     ...response,
-    value: isYesNoValue(response.value) ? labels[response.value] : '',
+    value: isYesNoValue(response.value) ? response.value : '',
   }));
+  const label = (option: string): string => (isYesNoValue(option) ? labels[option] : option);
+  const analytics = processSelectionFieldAnalytics(canonical, fieldId, fieldLabel, totalFormResponses);
 
   return {
-    ...processSelectionFieldAnalytics(labelled, fieldId, fieldLabel, totalFormResponses),
+    ...analytics,
+    options: analytics.options.map((option) => ({ ...option, option: label(option.option) })),
+    trend: analytics.trend.map((day) => ({
+      ...day,
+      options: day.options.map((option) => ({ ...option, option: label(option.option) })),
+    })),
+    topOption: analytics.topOption ? label(analytics.topOption) : '',
     fieldType: FieldType.YES_NO_FIELD,
   };
 };

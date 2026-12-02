@@ -114,7 +114,8 @@
     "minute": "Minute",
     "period": "AM or PM",
     "am": "AM",
-    "pm": "PM"
+    "pm": "PM",
+    "group": "Time"
   },
   "chip": {
     "equals": "equals \"{{value}}\"",
@@ -137,5 +138,9 @@
     "hasAll": "has all: {{values}}",
     "more": "{{values}} +{{count}} more",
     "filtered": "filtered"
+  },
+  "yesNo": {
+    "yes": "Yes",
+    "no": "No"
   }
 }

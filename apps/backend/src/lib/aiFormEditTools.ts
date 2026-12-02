@@ -75,6 +75,10 @@ const CONDITION_OPERATORS_BY_TYPE: Record<string, readonly ConditionOperator[]> 
 const normalizeFieldType = (type: unknown): string => String(type ?? '').toLowerCase();
 /** Normalise a label or title to lowercase alphanumeric words for fuzzy comparison. */
 const normalizeLabel = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Keeps letters and marks from every script, so non-Latin labels (e.g. Tamil "ஆம்" / "இல்லை")
+// stay distinct instead of collapsing to an empty string the way normalizeLabel does.
+const normalizeUnicodeLabel = (value: string): string =>
+  value.normalize('NFC').toLocaleLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 
 /** Fisher–Yates shuffle into a new array — used to scramble quiz option order. */
 const shuffledCopy = <T>(items: readonly T[]): T[] => {
@@ -589,6 +593,11 @@ export function createFormEditTools(
 
           let resolvedValue = term.value;
           const fieldTypeToken = normalizeFieldType(field.type);
+          // A time comparison with no value never matches (conditions.ts), so it would be a dead rule
+          if (fieldTypeToken === 'time_field' && term.operator !== 'isEmpty' && term.operator !== 'isFilled'
+            && (resolvedValue === undefined || String(resolvedValue).trim() === '')) {
+            return { error: `"${term.operator}" needs a 24-hour time like 14:30 for "${field.label ?? term.field}".` };
+          }
           if (resolvedValue !== undefined && ['select_field', 'radio_field', 'checkbox_field'].includes(fieldTypeToken)) {
             const options = ((field.options ?? []) as unknown[]).map(String);
             const match =
@@ -609,10 +618,11 @@ export function createFormEditTools(
             resolvedValue = time;
           } else if (resolvedValue !== undefined && fieldTypeToken === 'yes_no_field') {
             // The stored answer is 'yes' or 'no', never the button label or a boolean
-            const wanted = normalizeLabel(String(resolvedValue));
+            const wanted = normalizeUnicodeLabel(String(resolvedValue));
             const labels = getYesNoLabels(field);
-            const yesWords = ['yes', 'true', normalizeLabel(labels.yes)];
-            const noWords = ['no', 'false', normalizeLabel(labels.no)];
+            const yesWords = ['yes', 'true', normalizeUnicodeLabel(labels.yes)];
+            const noWords = ['no', 'false', normalizeUnicodeLabel(labels.no)];
+            if (wanted === '') return { error: `"${String(resolvedValue)}" must be yes or no for "${field.label ?? term.field}".` };
             if (yesWords.includes(wanted) && !noWords.includes(wanted)) resolvedValue = 'yes';
             else if (noWords.includes(wanted) && !yesWords.includes(wanted)) resolvedValue = 'no';
             else return { error: `"${String(resolvedValue)}" must be yes or no for "${field.label ?? term.field}".` };

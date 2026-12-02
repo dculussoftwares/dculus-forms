@@ -161,6 +161,8 @@
     "pm": "PM"
   },
   "yesNoSettings": {
-    "noDefault": "இல்லை"
+    "noDefault": "இயல்புநிலை இல்லை",
+    "yes": "ஆம்",
+    "no": "இல்லை"
   }
 }

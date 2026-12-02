@@ -605,6 +605,21 @@ describe('new field types in quiz grading', () => {
     expect(gradeResponse(schema, baseSettings, { site: 'https://example.org' }).questions[0].correct).toBe(false);
   });
 
+  it('normalizes a URL against an exact-mode key too', async () => {
+    const { UrlField } = await import('@dculus/types');
+    const url = new UrlField('site', 'Website', '', '', '', '', new FillableFormFieldValidation(false));
+    (url as FormField & { grading?: FieldGrading }).grading = {
+      mode: 'exact',
+      pointValue: 5,
+      acceptedAnswers: ['example.com'],
+    };
+    const schema = schemaWith([url]);
+    expect(gradeResponse(schema, baseSettings, { site: 'https://example.com' }).questions[0].correct).toBe(true);
+    expect(gradeResponse(schema, baseSettings, { site: 'https://example.com/' }).questions[0].correct).toBe(true);
+    expect(gradeResponse(schema, baseSettings, { site: 'https://example.org' }).questions[0].correct).toBe(false);
+    expect(gradeResponse(schema, baseSettings, { site: '' }).questions[0].correct).toBe(false);
+  });
+
   it('records the Yes/No button labels for the respondent view, keeping the stored keys', async () => {
     const { YesNoField } = await import('@dculus/types');
     const yn = new YesNoField('agree', 'Agree?', '', '', '', '', new FillableFormFieldValidation(false), 'I agree', 'I disagree');

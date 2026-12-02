@@ -174,6 +174,7 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
           value={typeof value === 'string' ? value : ''}
           timeFormat={(field as { timeFormat?: '12h' | '24h' }).timeFormat}
           onChange={(next) => setAnswer(field.id, next || undefined)}
+          aria-label={t('editor.timeGroup')}
           labels={{
             hour: t('editor.timeHour'),
             minute: t('editor.timeMinute'),

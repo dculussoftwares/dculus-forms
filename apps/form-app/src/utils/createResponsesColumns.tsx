@@ -63,7 +63,6 @@ import {
   FormSchema,
   RatingField,
   resolveLabelForDisplay,
-  formatYesNoValue,
   formatStoredTime,
   YesNoField,
   TimeField,
@@ -71,6 +70,7 @@ import {
 import { formatFieldValue as formatFieldValueUtil } from '@dculus/utils';
 import { getPluginColumns, PluginInstance } from '../plugins/core/registry';
 import { planResponseFieldColumns } from './responseFieldColumns';
+import { formatLocalizedYesNo } from '../lib/yesNoLabels';
 import { TagsCell } from '../components/Responses/TagsCell';
 import { PdfGeneratorResultCell } from '../components/Responses/PdfGeneratorResultCell';
 import { ResponseFileLink } from '../components/Responses/files/ResponseFileLink';
@@ -448,7 +448,10 @@ const createFieldColumns = (
         let formattedValue = formatFieldValueUtil(value, field.type);
         // These two read the field's own settings (custom Yes/No labels, 12/24-hour display)
         if (field.type === FieldType.YES_NO_FIELD) {
-          formattedValue = formatYesNoValue(value, field as YesNoField);
+          formattedValue = formatLocalizedYesNo(value, field as YesNoField, {
+            yes: t('table.fieldResponses.yes'),
+            no: t('table.fieldResponses.no'),
+          });
         } else if (field.type === FieldType.TIME_FIELD) {
           formattedValue = formatStoredTime(value, (field as TimeField).timeFormat);
         }

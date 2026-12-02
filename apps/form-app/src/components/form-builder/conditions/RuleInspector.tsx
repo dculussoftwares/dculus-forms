@@ -507,10 +507,13 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
       case 'time':
         return (
           <TimeInput
+            // A new trigger field starts clean, not with the last field's half-entered minute
+            key={field.id}
             value={typeof term.value === 'string' ? term.value : ''}
             timeFormat={(field as { timeFormat?: '12h' | '24h' }).timeFormat}
             disabled={!canEdit}
             onChange={(next) => updateTerm(index, { value: next || undefined })}
+            aria-label={t('editor.timeGroup')}
             labels={timeLabels}
           />
         );

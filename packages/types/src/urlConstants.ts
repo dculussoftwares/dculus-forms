@@ -37,8 +37,10 @@ export const normalizeUrlValue = (input: unknown): string | null => {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
   const host = parsed.hostname;
   if (!host || parsed.username || parsed.password) return null;
-  // A real host has a dot (example.com, 192.168.0.1) or is localhost
-  if (host !== 'localhost' && !host.includes('.')) return null;
+  // The parser only yields a bracketed hostname for a valid IPv6 literal ([::1], [2001:db8::1])
+  const isIpv6 = host.startsWith('[') && host.endsWith(']');
+  // Otherwise a real host has a dot (example.com, 192.168.0.1) or is localhost
+  if (!isIpv6 && host !== 'localhost' && !host.includes('.')) return null;
   if (host.startsWith('.') || host.endsWith('.')) return null;
   return candidate;
 };

@@ -304,6 +304,18 @@ When(
 );
 
 Then(
+  'the viewer time field {string} should show the AM-PM control set to {string}',
+  async function (this: CustomWorld, fieldId: string, expected: string) {
+    // readTimeWidget reads both widget shapes, so this is what proves the 12-hour picker rendered
+    const selects = timeScope(this, fieldId).locator('select');
+    await expect(selects).toHaveCount(3, { timeout: 10_000 });
+    const period = selects.nth(2);
+    await expect(period).toBeVisible();
+    await expect(period.locator('option:checked')).toHaveText(expected);
+  }
+);
+
+Then(
   'the viewer time field {string} should read {string}',
   async function (this: CustomWorld, fieldId: string, expected: string) {
     const scope = timeScope(this, fieldId);

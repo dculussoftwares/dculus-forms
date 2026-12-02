@@ -1052,6 +1052,18 @@ describe('SQL_SAFE_CAST_PATTERNS (cast guards for respondent-controlled values)'
   });
 });
 
+describe('whitespace-only date values are no filter, as in the in-memory path', () => {
+  it.each(['__submittedAt', '__lastEditedAt', 'field-date'])('%s ignores a blank date for every single-value operator', (fieldId) => {
+    for (const operator of ['DATE_EQUALS', 'DATE_BEFORE', 'DATE_AFTER']) {
+      expect(buildRawSQLCondition({ fieldId, operator, value: '   ' }, 1)).toEqual({ sql: '', values: [] });
+    }
+  });
+
+  it('still builds a comparison for a real date', () => {
+    expect(buildRawSQLCondition({ fieldId: 'field-date', operator: 'DATE_BEFORE', value: '2026-06-01' }, 1).sql).not.toBe('');
+  });
+});
+
 describe('time field filters (SQL)', () => {
   it('TIME_BEFORE compares valid HH:mm text and binds the normalized value', () => {
     const r = buildRawSQLCondition({ fieldId: 'field-time', operator: 'TIME_BEFORE', value: '9:30' }, 3);

@@ -330,7 +330,7 @@ export function buildSubstitutionValues(
   responseData: Record<string, any>
 ): Record<string, string> {
   const fieldTypes: Record<string, FieldType> = {};
-  const fieldsById: Record<string, any> = {};
+  const fieldsById: Record<string, { yesLabel?: string; noLabel?: string }> = {};
   for (const page of deserializedSchema?.pages ?? []) {
     for (const field of page?.fields ?? []) {
       if (field?.id) {

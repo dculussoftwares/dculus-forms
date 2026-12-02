@@ -57,6 +57,29 @@ describe('schema cache', () => {
     expect(schema.pages).toHaveLength(1);
   });
 
+  it('keeps Yes/No button labels when reading the live Y.js schema', async () => {
+    vi.mocked(prisma.collaborativeDocument.findFirst).mockResolvedValueOnce({
+      state: new Uint8Array([0]) as any,
+    } as any);
+    const map = (data: Record<string, unknown>) => ({ get: (key: string) => data[key] });
+    const fields = [
+      map({ id: 'consent', type: 'yes_no_field', label: 'Consent', yesLabel: 'Agree', noLabel: 'Disagree' }),
+      map({ id: 'name', type: 'text_input_field', label: 'Name' }),
+    ];
+    const pages = [map({ id: 'p1', title: 'P1', fields: { toArray: () => fields } })];
+    const { Doc, applyUpdate } = await import('yjs');
+    // Drop any queued one-off applyUpdate behaviour an earlier test left unconsumed
+    vi.mocked(applyUpdate).mockReset();
+    vi.mocked(Doc).mockImplementationOnce(function () {
+      return { getMap: () => map({ pages: { toArray: () => pages } }) } as any;
+    });
+
+    const { getFormSchema } = await import('../aiChat.js');
+    const schema = await getFormSchema('form-yjs-yes-no');
+    expect(schema.pages[0].fields[0]).toMatchObject({ id: 'consent', yesLabel: 'Agree', noLabel: 'Disagree' });
+    expect(schema.pages[0].fields[1]).not.toHaveProperty('yesLabel');
+  });
+
   it('drops layout fields from the Prisma fallback so the AI snapshot never lists them', async () => {
     vi.mocked(prisma.collaborativeDocument.findFirst).mockResolvedValueOnce(null);
     vi.mocked(prisma.form.findUnique).mockResolvedValueOnce({

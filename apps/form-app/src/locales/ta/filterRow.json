@@ -114,7 +114,8 @@
     "minute": "நிமிடம்",
     "period": "AM அல்லது PM",
     "am": "AM",
-    "pm": "PM"
+    "pm": "PM",
+    "group": "நேரம்"
   },
   "chip": {
     "equals": "\"{{value}}\" க்குச் சமம்",
@@ -137,5 +138,9 @@
     "hasAll": "அனைத்தும்: {{values}}",
     "more": "{{values}} +{{count}} மேலும்",
     "filtered": "வடிகட்டப்பட்டது"
+  },
+  "yesNo": {
+    "yes": "ஆம்",
+    "no": "இல்லை"
   }
 }

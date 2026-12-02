@@ -56,6 +56,15 @@ describe('normalizeUrlValue', () => {
     expect(normalizeUrlValue('192.168.0.1')).toBe('https://192.168.0.1');
   });
 
+  it('accepts IPv6 literal hosts and still rejects malformed ones', () => {
+    expect(normalizeUrlValue('http://[::1]:8080/')).toBe('http://[::1]:8080/');
+    expect(normalizeUrlValue('[2001:db8::1]')).toBe('https://[2001:db8::1]');
+    expect(isStoredUrlValue('http://[::1]:8080/')).toBe(true);
+    expect(normalizeUrlValue('http://[::1')).toBeNull();
+    expect(normalizeUrlValue('http://[not-ipv6]/')).toBeNull();
+    expect(normalizeUrlValue('http://user:pw@[::1]/')).toBeNull();
+  });
+
   it('isStoredUrlValue only accepts already-normalized values', () => {
     expect(isStoredUrlValue('https://example.com')).toBe(true);
     expect(isStoredUrlValue('example.com')).toBe(false);

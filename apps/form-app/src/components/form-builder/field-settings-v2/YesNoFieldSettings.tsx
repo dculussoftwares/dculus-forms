@@ -1,13 +1,13 @@
 import React from 'react';
 import {
   YesNoField,
-  getYesNoLabels,
   type YesNoFieldFormData,
 } from '@dculus/types';
 import { Controller, useWatch, type FieldErrors } from 'react-hook-form';
 import { Settings } from 'lucide-react';
 import { Label, Checkbox, ToggleGroup, ToggleGroupItem } from '@dculus/ui';
 import { useFieldEditor, useTranslation } from '../../../hooks';
+import { localizedYesNoLabels } from '../../../lib/yesNoLabels';
 import {
   ValidationSummary,
   FieldSettingsHeader,
@@ -57,7 +57,10 @@ export const YesNoFieldSettings: React.FC<YesNoFieldSettingsProps> = ({
   const { enabled: isQuizModeEnabled } = useQuizMode();
   const watched = useWatch({ control }) as Partial<YesNoFieldFormData>;
 
-  const labels = getYesNoLabels({ yesLabel: watched?.yesLabel, noLabel: watched?.noLabel });
+  const labels = localizedYesNoLabels(
+    { yesLabel: watched?.yesLabel, noLabel: watched?.noLabel },
+    { yes: t('yesNoSettings.yes'), no: t('yesNoSettings.no') }
+  );
 
   if (!field) {
     return (

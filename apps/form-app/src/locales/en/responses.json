@@ -177,7 +177,9 @@
     "fieldResponses": {
       "noResponse": "No response",
       "deletedBadge": "deleted",
-      "unknownField": "Unknown field"
+      "unknownField": "Unknown field",
+      "yes": "Yes",
+      "no": "No"
     },
     "empty": {
       "noFields": "No fields found"

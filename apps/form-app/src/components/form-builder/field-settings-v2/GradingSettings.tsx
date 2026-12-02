@@ -8,7 +8,6 @@ import {
   type FieldFormData,
   type FieldGrading,
   type GradingMode,
-  getYesNoLabels,
 } from '@dculus/types';
 import {
   Label,
@@ -31,6 +30,7 @@ import {
 } from '@dculus/ui';
 import { cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { localizedYesNoLabels } from '../../../lib/yesNoLabels';
 import { ErrorMessage, useFieldSettingsConstants } from '../field-settings';
 
 // =============================================================================
@@ -715,7 +715,7 @@ export const GradingSettings: React.FC<GradingSettingsProps> = ({
   // never the (customizable) button label, so renaming a label never stales it.
   // ---------------------------------------------------------------------------
   const renderYesNo = () => {
-    const labels = getYesNoLabels(yesNoLabels);
+    const labels = localizedYesNoLabels(yesNoLabels, { yes: t('yesNo.yes'), no: t('yesNo.no') });
     return (
       <div className="space-y-1.5" data-testid="grading-yes-no">
         <Label className={constants.CSS_CLASSES.LABEL_STYLE}>

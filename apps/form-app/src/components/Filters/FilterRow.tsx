@@ -22,11 +22,11 @@ import {
   CheckboxField,
   TimeField,
   YesNoField,
-  getYesNoLabels,
 } from '@dculus/types';
 import type { RecallLabelSource } from '@dculus/types';
 import { FilterState } from './FilterPanel';
 import { useTranslation } from '../../hooks/useTranslation';
+import { localizedYesNoLabels } from '../../lib/yesNoLabels';
 import { MetaFilterField, MetaFieldKind } from './metaFilterFields';
 import { FilterFieldSelect, FilterableField, isMetaFilterField } from './FilterFieldSelect';
 import { AsyncValueCombobox } from './AsyncValueCombobox';
@@ -369,7 +369,11 @@ const renderFormFieldInput = (
         <TimeInput
           value={filter.value || ''}
           timeFormat={(field as TimeField).timeFormat}
-          onChange={(next) => handleValueChange(next)}
+          // A cleared time is no filter, so it must not stay active as a comparison with ''
+          onChange={(next) =>
+            onChange({ fieldId: filter.fieldId, operator: filter.operator, value: next, active: next.trim() !== '' })
+          }
+          aria-label={t('timeInput.group')}
           labels={{
             hour: t('timeInput.hour'),
             minute: t('timeInput.minute'),
@@ -381,7 +385,7 @@ const renderFormFieldInput = (
       );
 
     case FieldType.YES_NO_FIELD: {
-      const labels = getYesNoLabels(field as YesNoField);
+      const labels = localizedYesNoLabels(field as YesNoField, { yes: t('yesNo.yes'), no: t('yesNo.no') });
       return (
         <Select value={filter.value || ''} onValueChange={(value) => handleValueChange(value)}>
           <SelectTrigger className="h-9 min-w-[200px]">

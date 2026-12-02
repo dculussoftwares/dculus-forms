@@ -199,6 +199,13 @@ const gradeUrlText = (grading: FieldGrading, value: unknown): ModeOutcome =>
     urlForGrading(value)
   );
 
+// An 'exact' key on a URL field (only reachable by bypassing the builder) compares normalized too
+const gradeUrlExact = (grading: FieldGrading, value: unknown): ModeOutcome =>
+  gradeExact(
+    { ...grading, acceptedAnswers: grading.acceptedAnswers.map((a) => String(urlForGrading(a))) },
+    urlForGrading(value)
+  );
+
 const gradeByMode = (mode: GradingMode, grading: FieldGrading, value: unknown): ModeOutcome => {
   switch (mode) {
     case 'exact':
@@ -250,10 +257,14 @@ export function gradeResponse(
 
       const grading = field.grading;
       const value = data[field.id];
-      const isUrlText = field.type === FieldType.URL_FIELD && grading.mode === 'text' && !grading.text?.regex;
+      const isUrl = field.type === FieldType.URL_FIELD;
+      const isUrlText = isUrl && grading.mode === 'text' && !grading.text?.regex;
+      const isUrlExact = isUrl && grading.mode === 'exact';
       const { correct, points } = isUrlText
         ? gradeUrlText(grading, value)
-        : gradeByMode(grading.mode, grading, value);
+        : isUrlExact
+          ? gradeUrlExact(grading, value)
+          : gradeByMode(grading.mode, grading, value);
       // Yes/No is stored as 'yes' / 'no'; the respondent saw (and should read back) the button labels
       const yesNoDisplay =
         field.type === FieldType.YES_NO_FIELD

@@ -186,6 +186,7 @@ Feature: New field types, batch 1 — Website URL, Time and Yes/No
     Then I should see the form in the viewer
     When I set the viewer time field "nf-time" to "14:30"
     Then the viewer time field "nf-time" should read "14:30"
+    And the viewer time field "nf-time" should show the AM-PM control set to "PM"
     When I submit the new-fields form
     Then the new-fields form should be submitted
     And the stored response value of "nf-time" should be "14:30"

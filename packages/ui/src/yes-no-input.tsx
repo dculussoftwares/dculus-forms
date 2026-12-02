@@ -29,8 +29,11 @@ export interface YesNoInputProps {
  * Accessibility: a `radiogroup` with a roving tabindex. Arrow keys move and select,
  * Home/End jump, Backspace/Delete/Escape clear when clearing is allowed. The buttons
  * wrap on very narrow columns instead of overflowing.
+ *
+ * The forwarded ref points at the tab-stop button (the selected one, else the first), so
+ * a form library's `ref.focus()` lands on a focusable answer control.
  */
-export const YesNoInput = React.forwardRef<HTMLDivElement, YesNoInputProps>(
+export const YesNoInput = React.forwardRef<HTMLButtonElement, YesNoInputProps>(
   (
     {
       value,
@@ -69,11 +72,11 @@ export const YesNoInput = React.forwardRef<HTMLDivElement, YesNoInputProps>(
       switch (event.key) {
         case 'ArrowRight':
         case 'ArrowDown':
-          target = Math.min(items.length - 1, index + 1);
+          target = (index + 1) % items.length;
           break;
         case 'ArrowLeft':
         case 'ArrowUp':
-          target = Math.max(0, index - 1);
+          target = (index - 1 + items.length) % items.length;
           break;
         case 'Home':
           target = 0;
@@ -104,7 +107,6 @@ export const YesNoInput = React.forwardRef<HTMLDivElement, YesNoInputProps>(
 
     return (
       <div
-        ref={ref}
         id={id}
         role="radiogroup"
         aria-labelledby={ariaLabelledBy}
@@ -126,6 +128,9 @@ export const YesNoInput = React.forwardRef<HTMLDivElement, YesNoInputProps>(
               key={item.key}
               ref={(el) => {
                 itemRefs.current[index] = el;
+                if (item.key !== tabStop) return;
+                if (typeof ref === 'function') ref(el);
+                else if (ref) ref.current = el;
               }}
               type="button"
               role="radio"

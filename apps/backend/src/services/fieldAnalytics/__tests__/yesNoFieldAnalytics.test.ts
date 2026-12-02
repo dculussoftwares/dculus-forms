@@ -35,6 +35,18 @@ describe('fieldAnalytics/yesNoFieldAnalytics', () => {
     ]);
   });
 
+  it('keeps yes and no apart when both buttons share one label', () => {
+    const result = processYesNoFieldAnalytics(responses('yes', 'no', 'no'), 'f1', 'Q', 3, {
+      yesLabel: 'OK',
+      noLabel: 'OK',
+    });
+    expect(result.options.map((o) => [o.option, o.count])).toEqual([
+      ['OK', 2],
+      ['OK', 1],
+    ]);
+    expect(result.trend[0].options).toHaveLength(2);
+  });
+
   it('ignores blank answers and anything that is not a stored key', () => {
     const result = processYesNoFieldAnalytics(responses('', null, true, 'Yes', 'maybe', 'no'), 'f1', 'Q', 6);
     expect(result.totalResponses).toBe(1);

@@ -71,6 +71,9 @@ async function getFormSchemaFromYjs(formId: string): Promise<{ pages: any[] } | 
             placeholder: fieldMap.get('placeholder') ?? null,
             hint: fieldMap.get('hint') ?? null,
             options,
+            // Yes/No button labels let a condition name "Agree" instead of "yes"
+            ...(fieldMap.get('yesLabel') !== undefined && { yesLabel: fieldMap.get('yesLabel') }),
+            ...(fieldMap.get('noLabel') !== undefined && { noLabel: fieldMap.get('noLabel') }),
           };
         }) : [];
         return { id: pageMap.get('id'), title: pageMap.get('title'), fields };

@@ -214,7 +214,8 @@
     "timeMinute": "Minute",
     "timePeriod": "AM or PM",
     "timeAm": "AM",
-    "timePm": "PM"
+    "timePm": "PM",
+    "timeGroup": "Time"
   },
   "actions": {
     "showField": "Show field(s)",

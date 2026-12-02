@@ -17,7 +17,7 @@
  */
 
 import { normalizeTimeValue } from '@dculus/types';
-import { ResponseFilter } from './responseFilterService.js';
+import { ResponseFilter, isBlankDateTimeFilter } from './responseFilterService.js';
 
 const SAFE_FIELD_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 
@@ -251,13 +251,13 @@ function buildSubmittedAtCondition(filter: ResponseFilter, startIndex: number): 
   const col = '"submittedAt"';
   switch (filter.operator) {
     case 'DATE_EQUALS':
-      if (!filter.value) return { sql: '', values: [] };
+      if (isBlankDateTimeFilter(filter)) return { sql: '', values: [] };
       return { sql: `DATE(${col}) = DATE($${startIndex}::timestamptz)`, values: [filter.value] };
     case 'DATE_BEFORE':
-      if (!filter.value) return { sql: '', values: [] };
+      if (isBlankDateTimeFilter(filter)) return { sql: '', values: [] };
       return { sql: `${col} < $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_AFTER':
-      if (!filter.value) return { sql: '', values: [] };
+      if (isBlankDateTimeFilter(filter)) return { sql: '', values: [] };
       return { sql: `${col} > $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_BETWEEN': {
       if (!filter.dateRange) return { sql: '', values: [] };
@@ -461,13 +461,13 @@ function buildDateColumnCondition(col: string, filter: ResponseFilter, startInde
     case 'IS_NOT_EMPTY':
       return { sql: `${col} IS NOT NULL`, values: [] };
     case 'DATE_EQUALS':
-      if (!filter.value) return { sql: '', values: [] };
+      if (isBlankDateTimeFilter(filter)) return { sql: '', values: [] };
       return { sql: `DATE(${col}) = DATE($${startIndex}::timestamptz)`, values: [filter.value] };
     case 'DATE_BEFORE':
-      if (!filter.value) return { sql: '', values: [] };
+      if (isBlankDateTimeFilter(filter)) return { sql: '', values: [] };
       return { sql: `${col} < $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_AFTER':
-      if (!filter.value) return { sql: '', values: [] };
+      if (isBlankDateTimeFilter(filter)) return { sql: '', values: [] };
       return { sql: `${col} > $${startIndex}::timestamptz`, values: [filter.value] };
     case 'DATE_BETWEEN': {
       if (!filter.dateRange) return { sql: '', values: [] };
@@ -878,7 +878,7 @@ export function buildRawSQLCondition(
     // Stored as YYYY-MM-DD string; WHEN isEpoch is a legacy fallback for
     // epoch-ms numeric strings from before the ba4023b5 date-format migration.
     case 'DATE_EQUALS': {
-      if (!filter.value) return { sql: '', values: [] };
+      if (isBlankDateTimeFilter(filter)) return { sql: '', values: [] };
       return {
         sql: `(
           CASE
@@ -894,7 +894,7 @@ export function buildRawSQLCondition(
     }
 
     case 'DATE_BEFORE': {
-      if (!filter.value) return { sql: '', values: [] };
+      if (isBlankDateTimeFilter(filter)) return { sql: '', values: [] };
       return {
         sql: `(
           CASE
@@ -910,7 +910,7 @@ export function buildRawSQLCondition(
     }
 
     case 'DATE_AFTER': {
-      if (!filter.value) return { sql: '', values: [] };
+      if (isBlankDateTimeFilter(filter)) return { sql: '', values: [] };
       return {
         sql: `(
           CASE

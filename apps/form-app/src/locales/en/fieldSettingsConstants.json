@@ -161,6 +161,8 @@
     "pm": "PM"
   },
   "yesNoSettings": {
-    "noDefault": "None"
+    "noDefault": "None",
+    "yes": "Yes",
+    "no": "No"
   }
 }

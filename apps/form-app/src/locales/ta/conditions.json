@@ -214,7 +214,8 @@
     "timeMinute": "நிமிடம்",
     "timePeriod": "AM அல்லது PM",
     "timeAm": "AM",
-    "timePm": "PM"
+    "timePm": "PM",
+    "timeGroup": "நேரம்"
   },
   "actions": {
     "showField": "புலத்தை(களை)க் காட்டு",
