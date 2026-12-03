@@ -72,6 +72,48 @@ class AuthService {
     }
   }
 
+  /**
+   * Email a reset link. The link opens the backend's /reset-password/:token, which
+   * redirects back to `redirectTo?token=...` (the origin must be a trusted origin).
+   */
+  async requestPasswordReset(email: string, redirectTo: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const response = await fetch(`${this.baseUrl}/request-password-reset`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email, redirectTo }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        return { success: false, error: error.message };
+      }
+      return { success: true };
+    } catch (error) {
+      console.error('Password reset request error:', error);
+      return { success: false };
+    }
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<{ success: boolean; error?: string; code?: string }> {
+    try {
+      const response = await fetch(`${this.baseUrl}/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ token, newPassword }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        return { success: false, error: error.message, code: error.code };
+      }
+      return { success: true };
+    } catch (error) {
+      console.error('Password reset error:', error);
+      return { success: false };
+    }
+  }
+
   async signOut(): Promise<void> {
     try {
       await fetch(`${this.baseUrl}/sign-out`, {

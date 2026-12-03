@@ -33,3 +33,26 @@ export const buildAuthRateLimitRules = (appEnv: string | undefined = process.env
 });
 
 export const authRateLimitRules = buildAuthRateLimitRules();
+
+/** The admin app asks for reset links that land on this path (the form app uses /forgot-password). */
+export const ADMIN_RESET_CALLBACK_PATH = '/admin-reset-password';
+
+const ADMIN_APP_ROLES = new Set(['admin', 'superAdmin']);
+
+/**
+ * Whether a password-reset email may be sent for this reset URL. Reset links
+ * that return to the admin app go only to admin accounts; any other user who
+ * asks from the admin sign-in page gets the same "check your email" reply but
+ * no email. Unparseable URLs are refused.
+ */
+export const mayReceiveResetEmail = (resetUrl: string, role: string | null | undefined): boolean => {
+  let callbackPath: string;
+  try {
+    const callbackURL = new URL(resetUrl).searchParams.get('callbackURL') ?? '';
+    callbackPath = callbackURL ? new URL(callbackURL, 'http://placeholder').pathname : '';
+  } catch {
+    return false;
+  }
+  if (callbackPath.replace(/\/+$/, '') !== ADMIN_RESET_CALLBACK_PATH) return true;
+  return ADMIN_APP_ROLES.has(role ?? '');
+};

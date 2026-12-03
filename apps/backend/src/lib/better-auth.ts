@@ -4,7 +4,7 @@ import { createAuthMiddleware, getSessionFromCtx, isAPIError } from 'better-auth
 import { admin, bearer, emailOTP, haveIBeenPwned, magicLink, oneTimeToken, organization } from 'better-auth/plugins';
 import { prisma } from './prisma.js';
 import { authConfig, googleConfig, proxyConfig } from './env.js';
-import { authAdminRoles, authRateLimitRules } from './authAccess.js';
+import { authAdminRoles, authRateLimitRules, mayReceiveResetEmail } from './authAccess.js';
 import { logger } from '../lib/logger.js';
 import { audit } from './audit.js';
 import { trackServerEvent } from './productAnalytics.js';
@@ -53,6 +53,10 @@ export const auth = betterAuth({
     // A stolen session must not survive the owner resetting their password.
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }, _request) => {
+      if (!mayReceiveResetEmail(url, (user as { role?: string | null }).role)) {
+        logger.warn('Admin-app password reset requested for a non-admin account; email not sent', { userId: user.id });
+        return;
+      }
       await sendResetPasswordEmail({
         to: user.email,
         resetUrl: url,
