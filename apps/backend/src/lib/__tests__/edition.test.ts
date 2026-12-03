@@ -1,9 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getEdition, isBillingEnabled, isSelfHosted, parseEdition } from '../edition.js';
 
 describe('edition', () => {
+  // Independent of whatever DCULUS_EDITION the test process inherited.
+  beforeEach(() => {
+    vi.stubEnv('DCULUS_EDITION', '');
+  });
   afterEach(() => {
-    delete process.env.DCULUS_EDITION;
+    vi.unstubAllEnvs();
   });
 
   it('defaults to cloud when unset or empty, so existing deployments are unchanged', () => {
@@ -21,7 +25,7 @@ describe('edition', () => {
   });
 
   it('switches billing off for selfhosted', () => {
-    process.env.DCULUS_EDITION = 'selfhosted';
+    vi.stubEnv('DCULUS_EDITION', 'selfhosted');
     expect(isSelfHosted()).toBe(true);
     expect(isBillingEnabled()).toBe(false);
   });

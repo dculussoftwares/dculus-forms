@@ -32,11 +32,13 @@ const NONE_BLOCKED = { viewsExceeded: false, submissionsExceeded: false, emailsE
 describe('usage enforcement by edition', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Cloud unless a nested block says otherwise, whatever the process inherited.
+    vi.stubEnv('DCULUS_EDITION', '');
     repo.findByOrganizationPublic.mockResolvedValue(exhausted as never);
     repo.reserveSubmissionSlot.mockResolvedValue({ count: 1 } as never);
   });
   afterEach(() => {
-    delete process.env.DCULUS_EDITION;
+    vi.unstubAllEnvs();
   });
 
   describe('cloud (default)', () => {
@@ -55,7 +57,7 @@ describe('usage enforcement by edition', () => {
 
   describe('selfhosted', () => {
     beforeEach(() => {
-      process.env.DCULUS_EDITION = 'selfhosted';
+      vi.stubEnv('DCULUS_EDITION', 'selfhosted');
     });
 
     it('never reports a limit as exceeded and never asks Chargebee', async () => {

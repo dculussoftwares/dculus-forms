@@ -14,7 +14,8 @@ RUN apk add --no-cache curl unzip \
       && mkdir -p /tmp/$app /srv/$app \
       && unzip -q /tmp/$app.zip -d /tmp/$app \
       && cp -R /tmp/$app/dist/. /srv/$app/ \
-      && rm -rf /tmp/$app /tmp/$app.zip; \
+      && rm -rf /tmp/$app /tmp/$app.zip \
+      || exit 1; \
     done \
  && apk del curl unzip
 

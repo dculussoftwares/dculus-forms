@@ -26,6 +26,7 @@ import { healthRouter } from './routes/health.js';
 import { uploadRouter } from './routes/upload.js';
 import { chargebeeWebhookRouter } from './routes/chargebee-webhooks.js';
 import { getEdition, isBillingEnabled } from './lib/edition.js';
+import { ensureSingleOrganizationIndex } from './lib/selfHostedOrganization.js';
 import { pixabayRouter } from './routes/pixabay.js';
 import { pexelsRouter } from './routes/pexels.js';
 import { ogRouter } from './routes/og.js';
@@ -403,6 +404,7 @@ async function startServer() {
   logger.info('✅ Automation triggers initialized');
 
   logger.info(`🏷️  Edition: ${getEdition()}${isBillingEnabled() ? '' : ' (billing disabled)'}`);
+  await ensureSingleOrganizationIndex();
 
   // Initialize subscription system
   logger.info('💳 Initializing subscription system...');

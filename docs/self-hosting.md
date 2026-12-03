@@ -71,6 +71,10 @@ require sign-in never join the organization.
 | `backend` | API, authentication, real-time collaboration. Applies database migrations on start |
 | `web` | Caddy: serves the form builder and the public form viewer, proxies the API and files, handles HTTPS |
 
+The localhost trial publishes extra ports (3000, 3001, 4000, 9000) through
+`docker-compose.localhost.yml`, which `.env.example` enables with `COMPOSE_FILE`.
+Delete that line from `.env` when you switch to real domains.
+
 ## Upgrading
 
 Change `DCULUS_VERSION` in `.env`, then:

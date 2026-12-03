@@ -1,6 +1,8 @@
 import type { Prisma } from '#prisma-client';
-import { organizationRepository } from '../repositories/organizationRepository.js';
-import { memberRepository } from '../repositories/memberRepository.js';
+import { organizationRepository, createOrganizationRepository } from '../repositories/organizationRepository.js';
+import { memberRepository, createMemberRepository } from '../repositories/memberRepository.js';
+import { withPrisma } from '../repositories/baseRepository.js';
+import { prisma } from '../lib/prisma.js';
 import { formRepository } from '../repositories/formRepository.js';
 import { responseRepository } from '../repositories/responseRepository.js';
 import { systemRepository } from '../repositories/systemRepository.js';
@@ -54,6 +56,24 @@ export const findExistingMembership = <T extends Prisma.MemberFindFirstArgs>(
 export const createMembership = <T extends Prisma.MemberCreateArgs>(
   args: Prisma.SelectSubset<T, Prisma.MemberCreateArgs>
 ) => memberRepository.create(args);
+
+/**
+ * Creates an organization and its owner membership atomically, so a failed
+ * membership write never leaves an ownerless organization behind (on a
+ * self-hosted instance that organization would also block any further one).
+ */
+export const createOrganizationWithOwner = (params: {
+  organization: Prisma.OrganizationUncheckedCreateInput;
+  member: Omit<Prisma.MemberUncheckedCreateInput, 'organizationId'>;
+}) =>
+  prisma.$transaction(async (tx) => {
+    const context = withPrisma(tx as any);
+    const organization = await createOrganizationRepository(context).create({ data: params.organization });
+    await createMemberRepository(context).create({
+      data: { ...params.member, organizationId: organization.id },
+    });
+    return organization;
+  });
 
 /**
  * Platform-wide counts for the admin dashboard's top-line stats

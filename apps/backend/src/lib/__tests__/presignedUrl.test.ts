@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// The cloud case must not depend on an S3_PRESIGNED_URL_ORIGIN set in the environment.
+vi.mock('../env.js', () => ({ s3Config: { presignedUrlOrigin: undefined } }));
+
 import { toBrowserPresignedUrl } from '../presignedUrl.js';
 
 const signed =
@@ -6,7 +10,7 @@ const signed =
 
 describe('toBrowserPresignedUrl', () => {
   it('returns the URL untouched when no origin is configured (cloud)', () => {
-    expect(toBrowserPresignedUrl(signed, undefined)).toBe(signed);
+    expect(toBrowserPresignedUrl(signed)).toBe(signed);
   });
 
   it('swaps only the origin, keeping path and signature intact', () => {

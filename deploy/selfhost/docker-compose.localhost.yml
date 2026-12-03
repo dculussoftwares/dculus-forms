@@ -1,0 +1,10 @@
+# Localhost trial only: publishes the ports the http://localhost:* addresses in
+# .env.example use. Enabled by COMPOSE_FILE in .env; remove that line when you
+# switch to real domains.
+services:
+  web:
+    ports:
+      - "3000:3000"
+      - "3001:3001"
+      - "4000:4000"
+      - "9000:9000"

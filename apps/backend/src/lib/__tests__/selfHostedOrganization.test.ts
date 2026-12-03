@@ -6,6 +6,7 @@ vi.mock('../prisma.js', () => ({
     user: { findUnique: vi.fn() },
     member: { findFirst: vi.fn(), create: vi.fn() },
     invitation: { findFirst: vi.fn() },
+    $executeRawUnsafe: vi.fn(),
   },
 }));
 vi.mock('../logger.js', () => ({ logger: { info: vi.fn(), error: vi.fn() } }));
@@ -14,7 +15,9 @@ import { prisma } from '../prisma.js';
 import {
   autoJoinInstanceOrganization,
   emailDomain,
+  ensureSingleOrganizationIndex,
   getAutoJoinDomains,
+  isSingleOrganizationViolation,
   mayCreateOrganization,
 } from '../selfHostedOrganization.js';
 
@@ -23,6 +26,7 @@ const db = prisma as unknown as {
   user: { findUnique: ReturnType<typeof vi.fn> };
   member: { findFirst: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
   invitation: { findFirst: ReturnType<typeof vi.fn> };
+  $executeRawUnsafe: ReturnType<typeof vi.fn>;
 };
 
 beforeEach(() => {
@@ -32,11 +36,43 @@ beforeEach(() => {
   db.member.findFirst.mockResolvedValue(null);
   db.invitation.findFirst.mockResolvedValue(null);
   db.member.create.mockResolvedValue({});
+  db.$executeRawUnsafe.mockResolvedValue(0);
+  delete process.env.DCULUS_EDITION;
 });
 
 afterEach(() => {
   delete process.env.DCULUS_EDITION;
   delete process.env.SELF_HOSTED_AUTO_JOIN_DOMAINS;
+});
+
+describe('single-organization index', () => {
+  it('is never created in the cloud edition', async () => {
+    await ensureSingleOrganizationIndex();
+    expect(db.$executeRawUnsafe).not.toHaveBeenCalled();
+  });
+
+  it('is created (idempotently) on a self-hosted instance', async () => {
+    process.env.DCULUS_EDITION = 'selfhosted';
+    await ensureSingleOrganizationIndex();
+    expect(db.$executeRawUnsafe).toHaveBeenCalledWith(
+      expect.stringMatching(/CREATE UNIQUE INDEX IF NOT EXISTS "organization_selfhosted_single_instance" ON "organization" \(\(true\)\)/)
+    );
+  });
+
+  it('does not stop startup when the index cannot be built', async () => {
+    process.env.DCULUS_EDITION = 'selfhosted';
+    db.$executeRawUnsafe.mockRejectedValueOnce(new Error('could not create unique index'));
+    await expect(ensureSingleOrganizationIndex()).resolves.toBeUndefined();
+  });
+
+  it('recognises a violation of the index', () => {
+    const violation = Object.assign(
+      new Error('Unique constraint failed on the constraint: `organization_selfhosted_single_instance`'),
+      { code: 'P2002' }
+    );
+    expect(isSingleOrganizationViolation(violation)).toBe(true);
+    expect(isSingleOrganizationViolation(new Error('connection lost'))).toBe(false);
+  });
 });
 
 describe('helpers', () => {

@@ -12,7 +12,7 @@ import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { logger } from '../../lib/logger.js';
 import { provisionOrganizationSubscription } from '../../services/subscriptionProvisioning.js';
 import * as organizationService from '../../services/organizationService.js';
-import { mayCreateOrganization } from '../../lib/selfHostedOrganization.js';
+import { isSingleOrganizationViolation, mayCreateOrganization } from '../../lib/selfHostedOrganization.js';
 
 export const betterAuthResolvers = {
   User: {
@@ -114,28 +114,35 @@ export const betterAuthResolvers = {
       const organizationId = nanoid();
       const memberId = nanoid();
 
-      // Create organization first
-      const organization = await organizationService.createOrganizationRecord({
-        data: {
-          id: organizationId,
-          name,
-          slug: name
-            .toLowerCase()
-            .replace(/\s+/g, '-')
-            .replace(/[^a-z0-9-]/g, ''),
-          logo: null,
-        },
-      });
-
-      // Create membership separately
-      await organizationService.createMembership({
-        data: {
-          id: memberId,
-          organizationId: organization.id,
-          userId: context.auth.user!.id,
-          role: 'owner',
-        },
-      });
+      // Organization and owner membership are written together (never an ownerless org).
+      let organization: Awaited<ReturnType<typeof organizationService.createOrganizationWithOwner>>;
+      try {
+        organization = await organizationService.createOrganizationWithOwner({
+          organization: {
+            id: organizationId,
+            name,
+            slug: name
+              .toLowerCase()
+              .replace(/\s+/g, '-')
+              .replace(/[^a-z0-9-]/g, ''),
+            logo: null,
+          },
+          member: {
+            id: memberId,
+            userId: context.auth.user!.id,
+            role: 'owner',
+          },
+        });
+      } catch (error) {
+        // Self-hosted: a concurrent first sign-up won the single-organization index.
+        if (isSingleOrganizationViolation(error)) {
+          throw createGraphQLError(
+            'This instance already has an organization. Ask an administrator to invite you.',
+            GRAPHQL_ERROR_CODES.FORBIDDEN
+          );
+        }
+        throw error;
+      }
 
       // Auto-create free subscription for new organization
       try {

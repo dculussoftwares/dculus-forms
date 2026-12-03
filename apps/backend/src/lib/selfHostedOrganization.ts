@@ -40,6 +40,38 @@ export async function findInstanceOrganization(): Promise<{ id: string; name: st
   });
 }
 
+/**
+ * Name of the self-hosted-only unique index that allows at most one organization
+ * row. A unique index on a constant expression admits a single row, so two
+ * concurrent first sign-ups cannot both commit an organization, whichever
+ * creation path they use (better-auth's or the GraphQL mutation).
+ */
+export const SINGLE_ORGANIZATION_INDEX = 'organization_selfhosted_single_instance';
+
+/**
+ * Self-hosted: creates the single-organization index if it is missing. Created at
+ * startup rather than in a migration because the cloud database must never have
+ * it. If the database already holds several organizations (it should not), the
+ * index cannot be built: that is logged and the instance keeps running, with the
+ * application-level check still in place.
+ */
+export async function ensureSingleOrganizationIndex(): Promise<void> {
+  if (!isSelfHosted()) return;
+  try {
+    await prisma.$executeRawUnsafe(
+      `CREATE UNIQUE INDEX IF NOT EXISTS "${SINGLE_ORGANIZATION_INDEX}" ON "organization" ((true))`
+    );
+  } catch (error) {
+    logger.error('[SelfHosted] Could not create the single-organization index', { error });
+  }
+}
+
+/** True when an insert failed because of the single-organization index. */
+export function isSingleOrganizationViolation(error: unknown): boolean {
+  const text = error instanceof Error ? `${error.message} ${JSON.stringify((error as { meta?: unknown }).meta ?? '')}` : String(error);
+  return text.includes(SINGLE_ORGANIZATION_INDEX) || (isSelfHosted() && (error as { code?: string })?.code === 'P2002' && text.includes('organization'));
+}
+
 /** Cloud: always. Self-hosted: only while the instance has no organization yet. */
 export async function mayCreateOrganization(): Promise<boolean> {
   if (!isSelfHosted()) return true;
