@@ -313,6 +313,10 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
         tabIndex={-1}
         data-name={name}
         aria-label={ariaLabel}
+        // Validation focuses then blurs this wrapper to mark the field touched, so a failed submit shows the error
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onBlur?.();
+        }}
         className={cn(
           'min-w-0 space-y-2 outline-none',
           error && 'rounded-md ring-1 ring-[#ce5d55] ring-offset-2',

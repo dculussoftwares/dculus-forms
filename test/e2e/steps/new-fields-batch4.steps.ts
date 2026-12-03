@@ -297,6 +297,9 @@ async function pickMatrixCell(page: Page, row: string, column: string) {
 When(
   'I pick {string} for row {string} on the viewer matrix',
   async function (this: CustomWorld, column: string, row: string) {
+    // L1 forms open on a cover screen the respondent clicks through first
+    const getStarted = viewer(this).getByRole('button', { name: /get started/i });
+    if (await getStarted.isVisible({ timeout: 2_000 }).catch(() => false)) await getStarted.click();
     await pickMatrixCell(viewer(this), row, column);
     // Let the form state + condition evaluator re-render visibility
     await viewer(this).waitForTimeout(300);
