@@ -98,7 +98,8 @@ Feature: New field types, batch 4 — Signature and Matrix
     And I submit the new-fields form
     Then the new-fields form should be submitted
     And the stored matrix answer of "nf4-matrix" should map "r-service" to "c-excellent"
-    When I open the collaborative builder
+    # A published form hides the dashboard's Edit button, so enter the builder via the quick action
+    When I navigate to the form builder
     And I click the rail page "Signature and Matrix"
     And I open the settings of the builder field "nf4-matrix"
     And I set matrix row 1 to "Support quality"
