@@ -4,7 +4,7 @@ import { createAuthMiddleware, getSessionFromCtx, isAPIError } from 'better-auth
 import { admin, bearer, emailOTP, haveIBeenPwned, magicLink, oneTimeToken, organization } from 'better-auth/plugins';
 import { prisma } from './prisma.js';
 import { authConfig, googleConfig, proxyConfig } from './env.js';
-import { authAdminRoles, authRateLimitRules } from './authAccess.js';
+import { authAdminRoles, authRateLimitRules, mayReceiveResetEmail } from './authAccess.js';
 import { logger } from '../lib/logger.js';
 import { audit } from './audit.js';
 import { trackServerEvent } from './productAnalytics.js';
@@ -52,11 +52,20 @@ export const auth = betterAuth({
     requireEmailVerification: process.env.NODE_ENV !== 'test', // Skip verification in test environment
     // A stolen session must not survive the owner resetting their password.
     revokeSessionsOnPasswordReset: true,
+    // Never await delivery: the reply must take the same time whether the email
+    // is unknown, gated (non-admin on the admin app) or actually sent, or the
+    // response time would reveal which accounts exist and which are admins.
     sendResetPassword: async ({ user, url }, _request) => {
-      await sendResetPasswordEmail({
+      if (!mayReceiveResetEmail(url, (user as { role?: string | null }).role)) {
+        logger.warn('Admin-app password reset requested for a non-admin account; email not sent', { userId: user.id });
+        return;
+      }
+      void sendResetPasswordEmail({
         to: user.email,
         resetUrl: url,
         expiresInHours: 1,
+      }).catch((error) => {
+        logger.error('Failed to send password reset email', { userId: user.id, error });
       });
     },
   },

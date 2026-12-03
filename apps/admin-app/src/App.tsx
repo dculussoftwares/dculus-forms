@@ -1,8 +1,9 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router';
 import { useAuth } from './hooks/useAuth';
 import AdminLayout from './components/AdminLayout';
 import LoginPage from './pages/LoginPage';
+import { isResetLinkVisit } from './lib/passwordReset';
 import { LoadingSpinner } from '@dculus/ui';
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
@@ -51,7 +52,16 @@ class AdminErrorBoundary extends React.Component<
 }
 
 function App() {
-  const { isLoading, isAuthenticated, isAdmin } = useAuth();
+  const { isLoading, isAuthenticated, isAdmin, signOut } = useAuth();
+  // A reset link must show the reset form even to an admin who is already signed in.
+  const [inResetFlow, setInResetFlow] = useState(isResetLinkVisit);
+
+  const leaveResetFlow = async (passwordChanged: boolean) => {
+    // The reset revoked every session server-side; drop the local one before
+    // leaving, so a signed-in admin stays on the sign-in page with its notice.
+    if (passwordChanged) await signOut();
+    setInResetFlow(false);
+  };
 
   if (isLoading) {
     return (
@@ -61,8 +71,8 @@ function App() {
     );
   }
 
-  if (!isAuthenticated || !isAdmin) {
-    return <LoginPage />;
+  if (inResetFlow || !isAuthenticated || !isAdmin) {
+    return <LoginPage onLeaveReset={inResetFlow ? leaveResetFlow : undefined} />;
   }
 
   return (

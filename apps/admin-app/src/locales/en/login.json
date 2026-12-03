@@ -8,5 +8,33 @@
   "error": {
     "invalidCredentials": "Invalid email or password",
     "loginFailed": "Login failed. Please try again."
+  },
+  "forgotPasswordLink": "Forgot password?",
+  "passwordResetSuccess": "Password updated. Sign in with your new password.",
+  "resetLinkInvalid": "This reset link is invalid or has expired. Request a new one.",
+  "forgot": {
+    "title": "Reset your password",
+    "subtitle": "Enter your admin email and we'll send you a reset link.",
+    "send": "Send reset link",
+    "sending": "Sending...",
+    "sentTitle": "Check your email",
+    "sentDescription": "If an account exists for {{email}}, a reset link is on its way. It expires in 1 hour.",
+    "error": "Couldn't send the reset link. Please try again.",
+    "backToSignIn": "Back to sign in"
+  },
+  "reset": {
+    "title": "Set a new password",
+    "subtitle": "Choose a strong password you don't use anywhere else.",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm new password",
+    "submit": "Update password",
+    "submitting": "Updating...",
+    "errors": {
+      "length": "Password must be at least {{min}} characters.",
+      "mismatch": "Passwords don't match.",
+      "compromised": "This password has appeared in a data breach. Choose a different one.",
+      "invalidToken": "This reset link is invalid or has expired. Request a new one.",
+      "failed": "Couldn't update the password. Please try again."
+    }
   }
 }
