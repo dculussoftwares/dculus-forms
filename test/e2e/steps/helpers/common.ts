@@ -144,6 +144,11 @@ export async function openLastFieldSettings(world: CustomWorld): Promise<void> {
   await expect(settingsBtn).toBeVisible({ timeout: 5_000 });
   await settingsBtn.click({ force: true });
   const panel = world.page.getByTestId('field-settings-panel');
+  // Tall cards (slider, image choice) in the squeezed canvas can swallow the button click:
+  // fall back to selecting the field by clicking the card itself.
+  if (!(await panel.isVisible({ timeout: 3_000 }).catch(() => false))) {
+    await fieldCards.last().click({ position: { x: 10, y: 10 } });
+  }
   await expect(panel).toBeVisible({ timeout: 15_000 });
   await world.page.waitForSelector('#field-label', { timeout: 10_000 });
 }
