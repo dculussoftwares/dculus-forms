@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { z } from 'zod';
-import { FormResponse, FormSchema, FieldType, QuestionGradeResult, formatMatrixAnswer, formatYesNoValue, getMatrixRowAnswerLabel, normalizeMatrixConfig, resolveLabelForDisplay, type MatrixConfig } from '@dculus/types';
+import { FormResponse, FormSchema, FieldType, QuestionGradeResult, formatAddressValue, formatMatrixAnswer, formatRankingValue, formatYesNoValue, getMatrixRowAnswerLabel, normalizeMatrixConfig, resolveLabelForDisplay, type MatrixConfig } from '@dculus/types';
 import { hasResponseValue } from '@dculus/utils';
 import {
   getPluginTypesWithData,
@@ -156,8 +156,20 @@ const formatFieldValue = (
     return format === 'csv' ? escapeCsvCell(neutralizeFormula(cell)) : cell;
   }
 
+  // An address is an object of parts: one cell, the parts joined on one line in display order
+  if (fieldType === FieldType.ADDRESS_FIELD) {
+    const line = formatAddressValue(value);
+    return format === 'csv' ? escapeCsvCell(neutralizeFormula(line)) : line;
+  }
+
   // A matrix answer is an object (formatColumnCell writes its per-row columns); never "[object Object]"
   if (fieldType === FieldType.MATRIX_FIELD || (typeof value === 'object' && !Array.isArray(value))) return '';
+
+  // A ranking keeps its order: "A > B > C" in one cell
+  if (fieldType === FieldType.RANKING_FIELD && Array.isArray(value)) {
+    const ranking = formatRankingValue(value);
+    return format === 'csv' ? escapeCsvCell(neutralizeFormula(ranking)) : ranking;
+  }
 
   // Handle arrays (checkboxes, multi-select)
   if (Array.isArray(value)) {

@@ -24,7 +24,9 @@
     "unknown": "தெரியாத புலம்",
     "hidden_field": "மறைந்த புலம்",
     "signature_field": "கையொப்பம்",
-    "matrix_field": "மேட்ரிக்ஸ்"
+    "matrix_field": "மேட்ரிக்ஸ்",
+    "address_field": "முகவரி",
+    "ranking_field": "தரவரிசை"
   },
   "miniChart": {
     "noData": "வார்த்தை தரவு இல்லை",

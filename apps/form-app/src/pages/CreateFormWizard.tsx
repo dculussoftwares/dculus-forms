@@ -11,6 +11,7 @@ import {
 } from '@dculus/ui';
 import { cn, generateRandomString, trackEvent } from '@dculus/utils';
 import type { LayoutCode, GradeRelease, FormDesignTokens } from '@dculus/types';
+import { ADDRESS_PARTS, DEFAULT_ADDRESS_REQUIRED_PARTS } from '@dculus/types';
 import { DEFAULT_QUIZ_SETTINGS, buildAnswerKeyGrading } from '@dculus/types/quiz.js';
 import {
   LayoutTemplate,
@@ -152,6 +153,8 @@ const AI_TYPE_MAP: Record<string, string> = {
   slider: 'slider_field',
   signature: 'signature_field',
   matrix: 'matrix_field',
+  address: 'address_field',
+  ranking: 'ranking_field',
 };
 
 function buildFieldJson(f: AIField) {
@@ -217,6 +220,23 @@ function buildFieldJson(f: AIField) {
       id: base.id, type: fieldType, label: f.label, required: f.required,
       hint: '', prefix: '', defaultValue: '',
       ...(fieldType === 'time_field' ? { timeFormat: '12h' } : {}),
+    };
+  }
+  if (fieldType === 'address_field') {
+    // A widget with sub-parts, not a text box: no placeholder. Street, city and country are asked by default.
+    return {
+      id: base.id, type: fieldType, label: f.label, required: f.required,
+      hint: '', prefix: '', defaultValue: '',
+      shownParts: [...ADDRESS_PARTS], requiredParts: [...DEFAULT_ADDRESS_REQUIRED_PARTS],
+    };
+  }
+  if (fieldType === 'ranking_field') {
+    // The options to put in order; the wizard may omit them, so seed a few to rank
+    const options = f.options?.map(o => o.label).filter(label => label.trim() !== '') ?? [];
+    return {
+      id: base.id, type: fieldType, label: f.label, required: f.required,
+      hint: '', prefix: '', defaultValue: '',
+      options: options.length >= 2 ? options : ['Option 1', 'Option 2', 'Option 3'],
     };
   }
   if (fieldType === 'file_upload_field') {

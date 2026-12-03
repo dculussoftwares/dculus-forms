@@ -127,6 +127,18 @@ function createFieldSettingsModuleStub() {
         <div data-testid="field-settings-footer">Footer</div>
       </div>
     ),
+    AddressFieldSettings: ({ field }: any) => (
+      <div data-testid="address-field-settings">
+        <div data-testid="field-settings-header">{field?.label ?? 'No Field'}</div>
+        <div data-testid="field-settings-footer">Footer</div>
+      </div>
+    ),
+    RankingFieldSettings: ({ field }: any) => (
+      <div data-testid="ranking-field-settings">
+        <div data-testid="field-settings-header">{field?.label ?? 'No Field'}</div>
+        <div data-testid="field-settings-footer">Footer</div>
+      </div>
+    ),
     HiddenFieldSettings: ({ field }: any) => (
       <div data-testid="hidden-field-settings">
         <div data-testid="field-settings-header">{field?.label ?? 'No Field'}</div>
@@ -381,6 +393,8 @@ describe('FieldSettingsV2 Integration', () => {
       { type: FieldType.IMAGE_CHOICE_FIELD, name: 'ImageChoiceField' },
       { type: FieldType.SIGNATURE_FIELD, name: 'SignatureField' },
       { type: FieldType.MATRIX_FIELD, name: 'MatrixField' },
+      { type: FieldType.ADDRESS_FIELD, name: 'AddressField' },
+      { type: FieldType.RANKING_FIELD, name: 'RankingField' },
       { type: FieldType.HIDDEN_FIELD, name: 'HiddenField' },
       { type: FieldType.RICH_TEXT_FIELD, name: 'RichTextField' },
     ];

@@ -1375,3 +1375,75 @@ describe('resolveMatrixConditionLabels', () => {
     expect(resolveMatrixConditionLabels(config, 'Nope: Good')).toEqual({ row: null, column: null });
   });
 });
+
+describe('address and ranking fields', () => {
+  const schema = {
+    pages: [{
+      id: 'page-1', title: 'Details', fields: [
+        { id: 'addr', type: 'address_field', label: 'Home address' },
+        { id: 'rank', type: 'RANKING_FIELD', label: 'Priorities', options: ['Speed', 'Price'] },
+      ],
+    }],
+  };
+
+  it('lists them with their tokens, stored in either case', async () => {
+    const tools = makeFullTools(schema);
+    const result = await tools.listFields!.execute!({ pageId: undefined }, { messages: [], toolCallId: 'test' }) as any;
+    expect(result.pages[0]).toContain('addr|address|"Home address"');
+    expect(result.pages[0]).toContain('rank|ranking|"Priorities"');
+  });
+
+  it('adds an address with its parts and a ranking with its options', async () => {
+    const tools = makeFullTools(schema);
+    const address: any = await tools.addField.execute!({
+      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'address',
+      label: 'Delivery address', required: true, placeholder: null, options: null,
+      shownParts: ['line1', 'city'], requiredParts: ['city'], defaultCountry: 'India',
+    }, { messages: [], toolCallId: 'test' });
+    expect(address).toMatchObject({ type: 'ADD_FIELD', fieldType: 'address', shownParts: ['line1', 'city'], requiredParts: ['city'], defaultCountry: 'India' });
+
+    const ranking: any = await tools.addField.execute!({
+      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'ranking',
+      label: 'Rank these', required: false, placeholder: null, options: ['A', 'B', 'C'],
+    }, { messages: [], toolCallId: 'test' });
+    expect(ranking).toMatchObject({ type: 'ADD_FIELD', fieldType: 'ranking', options: ['A', 'B', 'C'] });
+  });
+
+  it('offers text rules for an address and choice rules for a ranking', async () => {
+    const tools = makeFullTools(schema);
+    const ok: any = await tools.upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Home address', operator: 'contains', value: 'Chennai' }],
+      actions: [{ type: 'setFieldVisibility', fields: ['Priorities'], defaultState: 'visible' }],
+      rationale: 'Test',
+    }, { messages: [], toolCallId: 'test' });
+    expect(ok).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { terms: [{ fieldId: 'addr', operator: 'contains', value: 'Chennai' }] } });
+
+    const bad: any = await tools.upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Home address', operator: 'greaterThan', value: '5' }],
+      actions: [{ type: 'setFieldVisibility', fields: ['Priorities'], defaultState: 'visible' }],
+      rationale: 'Test',
+    }, { messages: [], toolCallId: 'test' });
+    expect(bad).toEqual(expect.objectContaining({ error: expect.any(String) }));
+  });
+
+  it('canonicalizes the option a ranking rule compares against', async () => {
+    const tools = makeFullTools(schema);
+    const result: any = await tools.upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Priorities', operator: 'equals', value: ' speed ' }],
+      actions: [{ type: 'setFieldVisibility', fields: ['Home address'], defaultState: 'visible' }],
+      rationale: 'Test',
+    }, { messages: [], toolCallId: 'test' });
+    expect(result).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { terms: [{ fieldId: 'rank', operator: 'equals', value: 'Speed' }] } });
+
+    const wrong: any = await tools.upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Priorities', operator: 'equals', value: 'Support' }],
+      actions: [{ type: 'setFieldVisibility', fields: ['Home address'], defaultState: 'visible' }],
+      rationale: 'Test',
+    }, { messages: [], toolCallId: 'test' });
+    expect(wrong).toEqual(expect.objectContaining({ error: expect.stringContaining('is not one of the options') }));
+  });
+});

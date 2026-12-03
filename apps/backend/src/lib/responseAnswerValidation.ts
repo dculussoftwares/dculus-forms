@@ -3,7 +3,11 @@ import {
   FILE_UPLOAD_DEFAULT_MAX_FILES,
   HIDDEN_FIELD_MAX_LENGTH,
   deserializeFormSchema,
+  describeAddressIssue,
   evaluateConditions,
+  getAddressIssue,
+  isCompleteRanking,
+  isEmptyAddressValue,
   isLayoutField,
   isStoredTimeValue,
   isStoredUrlValue,
@@ -62,6 +66,8 @@ const ANSWERABLE_TYPES = new Set<string>([
   FieldType.IMAGE_CHOICE_FIELD,
   FieldType.SIGNATURE_FIELD,
   FieldType.MATRIX_FIELD,
+  FieldType.ADDRESS_FIELD,
+  FieldType.RANKING_FIELD,
   FieldType.HIDDEN_FIELD,
 ]);
 
@@ -159,6 +165,26 @@ const checkImageChoice = (field: AnswerField, value: unknown): void => {
   }
 };
 
+/**
+ * An address is stored exactly as sent: an object holding only the parts the field shows, each a
+ * string within its length cap, with every required part filled in (see getAddressIssue). The
+ * field's own settings are re-normalized, so a corrupt stored list can't loosen the rules.
+ */
+const checkAddress = (field: AnswerField, value: unknown, required: boolean, partial: boolean): void => {
+  const issue = getAddressIssue(value, { shownParts: field.shownParts, requiredParts: field.requiredParts }, required);
+  if (!issue) return;
+  // Work-in-progress data may leave required parts empty, but never malformed parts
+  if (partial && (issue.code === 'required' || issue.code === 'missingPart')) return;
+  return fail(field, describeAddressIssue(issue));
+};
+
+/** A ranking is the complete list of the field's options in rank order: no repeats, nothing missing, nothing extra. */
+const checkRanking = (field: AnswerField, value: unknown): void => {
+  if (!isCompleteRanking(value, field.options)) {
+    return fail(field, 'must rank every option exactly once');
+  }
+};
+
 const checkDate = (field: AnswerField, value: unknown): void => {
   if (typeof value !== 'string' || !CALENDAR_DATE_PATTERN.test(value)) return fail(field, 'must be a valid date');
   const date = parseCalendarDate(value);
@@ -244,8 +270,10 @@ const checkField = (
   required: boolean,
   { formId, partial = false }: ValidateAnswersOptions
 ): void => {
+  // An address with every part blank is an empty answer, like ''
+  const blankAddress = field.type === FieldType.ADDRESS_FIELD && isEmptyAddressValue(value);
   if (
-    isEmptyValue(value) &&
+    (isEmptyValue(value) || blankAddress) &&
     field.type !== FieldType.CHECKBOX_FIELD &&
     field.type !== FieldType.FILE_UPLOAD_FIELD &&
     field.type !== FieldType.SIGNATURE_FIELD &&
@@ -283,6 +311,10 @@ const checkField = (
       return checkTime(field, value);
     case FieldType.YES_NO_FIELD:
       return checkYesNo(field, value);
+    case FieldType.ADDRESS_FIELD:
+      return checkAddress(field, value, required, partial);
+    case FieldType.RANKING_FIELD:
+      return checkRanking(field, value);
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
       return checkChoice(field, value);

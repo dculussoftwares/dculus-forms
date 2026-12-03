@@ -24,7 +24,9 @@
     "hidden_field": "Hidden Field",
     "unknown": "Unknown Field",
     "signature_field": "Signature",
-    "matrix_field": "Matrix"
+    "matrix_field": "Matrix",
+    "address_field": "Address",
+    "ranking_field": "Ranking"
   },
   "miniChart": {
     "noData": "No word data",

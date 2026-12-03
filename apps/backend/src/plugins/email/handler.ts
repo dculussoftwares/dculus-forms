@@ -1,6 +1,6 @@
 import type { PluginHandler, PluginEvent, PluginContext } from '../core/types.js';
 import type { ValidatedEmailConfig, EmailDeliveryResult } from './types.js';
-import { deserializeFormSchema, FillableFormField, type FormSchema } from '@dculus/types';
+import { deserializeFormSchema, FillableFormField, formatAddressValue, type FormSchema } from '@dculus/types';
 import { substituteMentions, createFieldLabelsMap, parseEmailList, isEmailAddress } from '@dculus/utils';
 import type { EmailAttachment } from '../../services/emailService.js';
 import { resolveResponsePdfAttachment } from '../../services/pdfTemplateService.js';
@@ -45,7 +45,8 @@ function escapeHtml(value: string): string {
 function formatDigestCellValue(value: any): string {
   if (value === null || value === undefined) return '';
   if (Array.isArray(value)) return value.join(', ');
-  if (typeof value === 'object') return JSON.stringify(value);
+  // An address answer reads as one line; any other object keeps its JSON
+  if (typeof value === 'object') return formatAddressValue(value) || JSON.stringify(value);
   return String(value);
 }
 

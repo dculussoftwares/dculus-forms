@@ -104,3 +104,29 @@ describe('validation rules', () => {
     expect(problems).toMatch(/page id .* is used by both/);
   });
 });
+
+describe('address and ranking fields in templates', () => {
+  const base = catalog[0];
+  const withFields = (fields: unknown[]): any => ({
+    ...base,
+    formSchema: { ...base.formSchema, pages: [{ id: 'p', title: 'P', fields }] },
+  });
+
+  it('counts them as questions and checks their labels', () => {
+    const problems = validateDefinition(
+      withFields([
+        { id: 'a', type: 'address_field', label: '' },
+        { id: 'r', type: 'ranking_field', label: 'Rank these', options: ['A', 'B'] },
+      ])
+    ).join('\n');
+    expect(problems).not.toMatch(/has no questions/);
+    expect(problems).toMatch(/address_field on "P" has no label/);
+  });
+
+  it('wants options for a ranking', () => {
+    const problems = validateDefinition(
+      withFields([{ id: 'r', type: 'ranking_field', label: 'Rank these', options: [] }])
+    ).join('\n');
+    expect(problems).toMatch(/"Rank these" has no options/);
+  });
+});

@@ -49,6 +49,14 @@ export function getSmartFieldSuggestions(
       FieldType.TEXT_AREA_FIELD,
       FieldType.RADIO_FIELD,
     ];
+  } else if (!existingTypes.has(FieldType.ADDRESS_FIELD)) {
+    // Contact basics are covered: offer a mailing address, a preference ranking and the lighter answers
+    recommendedTypes = [
+      FieldType.ADDRESS_FIELD,
+      FieldType.RANKING_FIELD,
+      FieldType.RADIO_FIELD,
+      FieldType.TEXT_AREA_FIELD,
+    ];
   } else {
     // Email and phone are covered: offer the lighter answers (yes/no, a slider, picture cards, a web address)
     recommendedTypes = [

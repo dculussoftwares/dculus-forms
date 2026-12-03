@@ -1170,3 +1170,41 @@ describe('matrix field filters (SQL)', () => {
     expect(filled.sql).toContain(`'{}'::jsonb`);
   });
 });
+
+describe('address and ranking filters (SQL)', () => {
+  it('CONTAINS also searches the text parts of an address object, with LIKE wildcards escaped', () => {
+    const r = buildRawSQLCondition({ fieldId: 'field-addr', operator: 'CONTAINS', value: '50%_off' }, 2);
+    expect(r.sql).toContain(`jsonb_typeof(data->'field-addr') = 'object'`);
+    expect(r.sql).toContain('jsonb_each_text');
+    expect(r.sql).toContain('ILIKE $3');
+    expect(r.values[1]).toBe('%50\\%\\_off%');
+  });
+
+  it('NOT_CONTAINS keeps addresses with no matching part', () => {
+    const r = buildRawSQLCondition({ fieldId: 'field-addr', operator: 'NOT_CONTAINS', value: 'chen' }, 1);
+    expect(r.sql).toContain('NOT EXISTS');
+    expect(r.sql).toContain('NOT ILIKE');
+  });
+
+  it('IS_EMPTY and IS_NOT_EMPTY treat an address of blank parts as empty', () => {
+    const empty = buildRawSQLCondition({ fieldId: 'field-addr', operator: 'IS_EMPTY' }, 1);
+    expect(empty.sql).toContain(`jsonb_typeof(data->'field-addr') = 'object'`);
+    expect(empty.sql).toContain(`btrim(val) <> ''`);
+    const filled = buildRawSQLCondition({ fieldId: 'field-addr', operator: 'IS_NOT_EMPTY' }, 1);
+    expect(filled.sql).toContain(`NOT (jsonb_typeof(data->'field-addr') = 'object'`);
+  });
+
+  it('RANKED_FIRST compares element 0 of the stored array and binds the value', () => {
+    const r = buildRawSQLCondition({ fieldId: 'field-rank', operator: 'RANKED_FIRST', value: 'Speed' }, 4);
+    expect(r.sql).toContain(`jsonb_typeof(data->'field-rank') = 'array'`);
+    expect(r.sql).toContain(`->>0`);
+    expect(r.sql).toContain('LOWER($4)');
+    expect(r.values).toEqual(['Speed']);
+  });
+
+  it('adds no condition for a blank ranked-first value (same as the in-memory path)', () => {
+    for (const value of [undefined, '', '  ']) {
+      expect(buildRawSQLCondition({ fieldId: 'field-rank', operator: 'RANKED_FIRST', value }, 1).sql).toBe('');
+    }
+  });
+});

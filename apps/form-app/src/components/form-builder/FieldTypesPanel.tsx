@@ -25,6 +25,8 @@ import {
   ToggleLeft,
   SlidersHorizontal,
   Images,
+  MapPin,
+  ListOrdered,
   Star,
   PenTool,
   Table,
@@ -110,6 +112,14 @@ export const getFieldTypesConfig = (t: (key: string) => string): FieldTypeConfig
     category: 'input',
     testIdSlug: 'time',
   },
+  {
+    type: FieldType.ADDRESS_FIELD,
+    label: t('fieldTypes.address.label'),
+    description: t('fieldTypes.address.description'),
+    icon: <MapPin className="w-5 h-5" />,
+    category: 'input',
+    testIdSlug: 'address',
+  },
 
   // Choice Fields
   {
@@ -156,6 +166,14 @@ export const getFieldTypesConfig = (t: (key: string) => string): FieldTypeConfig
     icon: <SlidersHorizontal className="w-5 h-5" />,
     category: 'choice',
     testIdSlug: 'slider',
+  },
+  {
+    type: FieldType.RANKING_FIELD,
+    label: t('fieldTypes.ranking.label'),
+    description: t('fieldTypes.ranking.description'),
+    icon: <ListOrdered className="w-5 h-5" />,
+    category: 'choice',
+    testIdSlug: 'ranking',
   },
   {
     type: FieldType.RATING_FIELD,

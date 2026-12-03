@@ -296,3 +296,16 @@ describe('signature and matrix fields as condition triggers', () => {
     expect(getValueInputKind(FieldType.MATRIX_FIELD, 'isEmpty')).toBe('none');
   });
 });
+
+describe('address and ranking fields as condition triggers', () => {
+  it('address offers the text rules that suit one line of text, with a text value', () => {
+    expect(TRIGGER_OPERATORS[FieldType.ADDRESS_FIELD]).toEqual(['contains', 'notContains', 'isEmpty', 'isFilled']);
+    expect(getValueInputKind(FieldType.ADDRESS_FIELD, 'contains')).toBe('text');
+    expect(getValueInputKind(FieldType.ADDRESS_FIELD, 'isFilled')).toBe('none');
+  });
+
+  it('ranking compares the top choice, picked from its options', () => {
+    expect(TRIGGER_OPERATORS[FieldType.RANKING_FIELD]).toEqual(['equals', 'notEquals', 'isEmpty', 'isFilled']);
+    expect(getValueInputKind(FieldType.RANKING_FIELD, 'equals')).toBe('option');
+  });
+});

@@ -25,7 +25,8 @@
     "excludesSingle": "அடங்காது (ஒற்றை)",
     "containsAll": "அனைத்தையும் கொண்டுள்ளது",
     "matrixIs": "வரிசை இதுவாக உள்ளது",
-    "matrixIsNot": "வரிசை இதுவாக இல்லை"
+    "matrixIsNot": "வரிசை இதுவாக இல்லை",
+    "rankedFirst": "முதலிடத்தில் உள்ளது"
   },
   "conjunctions": {
     "and": "மற்றும்"
@@ -141,7 +142,8 @@
     "isNotIn": "{{values}} இல்லை",
     "hasAll": "அனைத்தும்: {{values}}",
     "more": "{{values}} +{{count}} மேலும்",
-    "filtered": "வடிகட்டப்பட்டது"
+    "filtered": "வடிகட்டப்பட்டது",
+    "rankedFirst": "முதலிடத்தில் \"{{value}}\""
   },
   "yesNo": {
     "yes": "ஆம்",

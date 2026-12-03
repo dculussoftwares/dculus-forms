@@ -153,3 +153,15 @@ describe('updateField clearing settings', () => {
     expect(fieldMap().get('type')).toBe(FieldType.NUMBER_FIELD);
   });
 });
+
+describe('convertFieldType to Address', () => {
+  test('seeds the shown and required parts and drops the placeholder', () => {
+    const t = seed(baseField({ type: FieldType.TEXT_INPUT_FIELD, placeholder: 'Type here' }));
+    t.store.getState().convertFieldType('page-1', 'f1', FieldType.ADDRESS_FIELD);
+    const converted = t.readAt(0);
+    expect(converted.type).toBe(FieldType.ADDRESS_FIELD);
+    expect(converted.shownParts).toEqual(['line1', 'line2', 'city', 'state', 'postalCode', 'country']);
+    expect(converted.requiredParts).toEqual(['line1', 'city', 'country']);
+    expect(converted.placeholder || '').toBe('');
+  });
+});

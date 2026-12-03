@@ -53,6 +53,12 @@ hand a class instance to something that persists. Cross the boundary through
   │   │                             (stored as a number on the step grid; empty until moved)
   │   ├── ImageChoiceField        + options[], optionImages[] (parallel), multiple
   │   │                             (stored as string[] of option names, one or several)
+  │   ├── AddressField            + shownParts, requiredParts, defaultCountry
+  │   │                             (stored as an object of text parts, the one
+  │   │                             object answer; no text default)
+  │   ├── RankingField            + options[]
+  │   │                             (stored as the options in rank order: a full
+  │   │                             ranking or [])
   │   └── HiddenField             + paramName (never shown, never required)
   │
   └── NonFillableFormField
@@ -287,7 +293,7 @@ None. No env vars, no flags — a pure library.
   are in the enum but aren't usable field types. Don't iterate the enum to build a
   field-type picker.
 - **`CLAUDE.md`'s hierarchy is out of date.** It predates `PhoneNumberField`,
-  `RatingField`, `GridField`, `HiddenField`, `UrlField`, `TimeField`, `YesNoField`, `SliderField` and `ImageChoiceField` and lists ten types; there are nineteen.
+  `RatingField`, `GridField`, `HiddenField`, `UrlField`, `TimeField`, `YesNoField`, `SliderField`, `ImageChoiceField`, `AddressField` and `RankingField` and lists ten types; there are twenty-one.
 - **Y.js stores plain data, not instances.** A class written into a `Y.Map` comes
   back as a plain object. This is the boundary people cross accidentally.
 - **`__type` and `type` can disagree** on hand-edited or partially-migrated data.

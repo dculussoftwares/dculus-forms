@@ -56,6 +56,8 @@ export const FIELD_TYPE_ICON_MAP: Record<FieldType, string> = {
   [FieldType.IMAGE_CHOICE_FIELD]: 'Images',
   [FieldType.SIGNATURE_FIELD]: 'PenTool',
   [FieldType.MATRIX_FIELD]: 'Table',
+  [FieldType.ADDRESS_FIELD]: 'MapPin',
+  [FieldType.RANKING_FIELD]: 'ListOrdered',
   [FieldType.RICH_TEXT_FIELD]: 'FileText',
   [FieldType.GRID_FIELD]: 'Columns',
   // Base types - fallback to generic icon
@@ -106,6 +108,8 @@ export const FIELD_TYPE_TRANSLATION_KEYS: Record<FieldType, string> = {
   [FieldType.IMAGE_CHOICE_FIELD]: 'fieldTypes.image_choice_field',
   [FieldType.SIGNATURE_FIELD]: 'fieldTypes.signature_field',
   [FieldType.MATRIX_FIELD]: 'fieldTypes.matrix_field',
+  [FieldType.ADDRESS_FIELD]: 'fieldTypes.address_field',
+  [FieldType.RANKING_FIELD]: 'fieldTypes.ranking_field',
   [FieldType.RICH_TEXT_FIELD]: 'fieldTypes.rich_text_field',
   [FieldType.GRID_FIELD]: 'fieldTypes.grid_field',
   // Base types
@@ -164,6 +168,8 @@ export const isFillableFieldType = (fieldType: string): boolean => {
     FieldType.IMAGE_CHOICE_FIELD,
     FieldType.SIGNATURE_FIELD,
     FieldType.MATRIX_FIELD,
+    FieldType.ADDRESS_FIELD,
+    FieldType.RANKING_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
   return fillableTypes.includes(fieldType as FieldType);
@@ -209,6 +215,7 @@ export const hasOptionsFieldType = (fieldType: string): boolean => {
     FieldType.RADIO_FIELD,
     FieldType.CHECKBOX_FIELD,
     FieldType.IMAGE_CHOICE_FIELD,
+    FieldType.RANKING_FIELD,
   ];
   return optionTypes.includes(fieldType as FieldType);
 };
@@ -237,6 +244,8 @@ export const getAllFillableFieldTypes = (): FieldType[] => {
     FieldType.IMAGE_CHOICE_FIELD,
     FieldType.SIGNATURE_FIELD,
     FieldType.MATRIX_FIELD,
+    FieldType.ADDRESS_FIELD,
+    FieldType.RANKING_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
 };
@@ -265,6 +274,8 @@ export const getAnalyticsEnabledFieldTypes = (): FieldType[] => {
     FieldType.IMAGE_CHOICE_FIELD,
     FieldType.SIGNATURE_FIELD,
     FieldType.MATRIX_FIELD,
+    FieldType.ADDRESS_FIELD,
+    FieldType.RANKING_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
 };

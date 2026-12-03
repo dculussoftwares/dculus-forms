@@ -204,6 +204,8 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
     },
     signature_field: { allowTyped: false, validation: validation('signature_field') },
     matrix_field: { rows: ['A', 'B'], columns: ['X', 'Y'], validation: validation('matrix_field') },
+    address_field: { shownParts: ['city', 'country'], requiredParts: ['city'], defaultCountry: 'India', validation: validation('address_field') },
+    ranking_field: { options: ['A', 'B', 'C'], validation: validation('ranking_field') },
     rich_text_field: { content: '<p>x</p>' },
   };
 
@@ -248,6 +250,27 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
       'yes_no_field', 'Agree', 'Disagree', 'no',
     ]);
     expect([fields[2].type, fields[2].defaultValue]).toEqual(['url_field', 'https://example.com']);
+  });
+
+  it('keeps the address parts, required parts and default country, and the ranking options', async () => {
+    await seed(
+      schemaOf([
+        { id: 'a', type: 'address_field', label: 'A', shownParts: ['line1', 'city', 'country'], requiredParts: ['city'], defaultCountry: 'India', validation: validation('address_field') },
+        { id: 'r', type: 'ranking_field', label: 'R', options: ['One', 'Two', 'Three'], validation: validation('ranking_field') },
+      ])
+    );
+
+    const fields = deserializeFormSchema(await getFormSchemaFromHocuspocus('form-grid')).pages[0].fields as unknown as Record<string, any>[];
+    expect([fields[0].type, fields[0].shownParts, fields[0].requiredParts, fields[0].defaultCountry]).toEqual([
+      'address_field', ['line1', 'city', 'country'], ['city'], 'India',
+    ]);
+    expect([fields[1].type, fields[1].options]).toEqual(['ranking_field', ['One', 'Two', 'Three']]);
+  });
+
+  it('writes no address keys when the address props are unset', async () => {
+    await seed(schemaOf([{ id: 'a', type: 'address_field', label: 'A', validation: validation('address_field') }]));
+    const [a] = docJson();
+    for (const key of ['shownParts', 'requiredParts', 'defaultCountry']) expect(key in a).toBe(false);
   });
 
   it('writes no extra keys for the new types when their props are unset', async () => {

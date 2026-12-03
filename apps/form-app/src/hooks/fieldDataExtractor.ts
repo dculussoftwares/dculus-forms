@@ -16,6 +16,8 @@ import {
   ImageChoiceField,
   SignatureField,
   MatrixField,
+  AddressField,
+  normalizeAddressConfig,
   HiddenField,
   RichTextFormField,
   TextFieldValidation,
@@ -40,6 +42,7 @@ import {
   ImageChoiceFieldData,
   SignatureFieldData,
   MatrixFieldData,
+  AddressFieldData,
   HiddenFieldData,
 } from './types';
 
@@ -220,6 +223,18 @@ export function extractImageChoiceData(field: FormField): ImageChoiceFieldData {
   return {
     optionImages: imageChoiceField.optionImages || [],
     multiple: imageChoiceField.multiple === true,
+  };
+}
+
+/**
+ * Extract the sub-part settings for address fields (repaired the same way the field class repairs them)
+ */
+export function extractAddressData(field: FormField): AddressFieldData {
+  const config = normalizeAddressConfig(field as AddressField);
+  return {
+    shownParts: config.shownParts,
+    requiredParts: config.requiredParts,
+    defaultCountry: config.defaultCountry || '',
   };
 }
 
@@ -451,6 +466,33 @@ const FIELD_DATA_EXTRACTORS: Partial<
       ...extractOptionData(field),
       ...extractImageChoiceData(field),
       ...extractGradingData(field),
+      validation: {
+        required: required,
+      },
+    };
+  },
+
+  [FieldType.ADDRESS_FIELD]: (field: FormField) => {
+    const baseData = extractBaseFieldData(field);
+    const { required, ...restBaseData } = baseData;
+    return {
+      ...restBaseData,
+      required,
+      ...extractAddressData(field),
+      validation: {
+        required: required,
+      },
+    };
+  },
+
+  // Options are a plain list of labels, like radio; no answer key (a ranking isn't gradable)
+  [FieldType.RANKING_FIELD]: (field: FormField) => {
+    const baseData = extractBaseFieldData(field);
+    const { required, ...restBaseData } = baseData;
+    return {
+      ...restBaseData,
+      required,
+      ...extractOptionData(field),
       validation: {
         required: required,
       },

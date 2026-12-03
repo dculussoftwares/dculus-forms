@@ -117,6 +117,8 @@ field: `id`, `type`, `label`, `hint`, `placeholder`, `prefix`, `defaultValue`,
 | `image_choice_field` | `options` (2-12 names), `optionImages` (one `https://` address per option, `""` for none), `multiple` | Picking from pictures (styles, products) | Stored as a list of option names; needs picture URLs that stay online, so use only for templates with hosted images |
 | `signature_field` | `allowTyped` | A drawn signature (consent, agreements) | Stored as one PNG file key; rarely right for a public template |
 | `matrix_field` | `rows`, `columns` (labels or `{id,label}`), `requireAllRows` | Likert grids, rating several items on one scale | Answer is `{rowId: columnId}`; 1–20 rows, 2–10 columns, unique labels |
+| `address_field` | `shownParts`, `requiredParts` (of `line1`, `line2`, `city`, `state`, `postalCode`, `country`), `defaultCountry` | A postal or delivery address | Stored as an object of text parts; a required part must also be shown; no placeholder or `defaultValue` |
+| `ranking_field` | `options` (2–20, all different) | Put these in order of preference | The answer is every option in rank order; not gradable; no placeholder |
 | `hidden_field` | `paramName`, `defaultValue` | A value from the form link (UTM tag, referral code) | Never shown or counted as a question; leave out of most templates |
 | `number_field` | `min`, `max`, `suffix` | Counts, ages, amounts | Always bound counts (party size 1–20) |
 | `date_field` | `minDate`, `maxDate` | Dates | ISO strings |

@@ -106,6 +106,8 @@ jest.mock('@dculus/types', () => {
     IMAGE_CHOICE_FIELD: 'image_choice_field',
     SIGNATURE_FIELD: 'signature_field',
     MATRIX_FIELD: 'matrix_field',
+    ADDRESS_FIELD: 'address_field',
+    RANKING_FIELD: 'ranking_field',
     RICH_TEXT_FIELD: 'rich_text_field',
     GRID_FIELD: 'grid_field',
   };
@@ -587,6 +589,78 @@ jest.mock('@dculus/types', () => {
     }
   }
 
+  class AddressField {
+    id: string;
+    label: string;
+    defaultValue: string;
+    prefix: string;
+    hint: string;
+    placeholder: string;
+    validation: FillableFormFieldValidation;
+    shownParts?: string[];
+    requiredParts?: string[];
+    defaultCountry?: string;
+    type: string;
+
+    constructor(
+      id: string,
+      label: string,
+      _defaultValue: string,
+      prefix: string,
+      hint: string,
+      placeholder: string,
+      validation: FillableFormFieldValidation,
+      shownParts?: unknown,
+      requiredParts?: unknown,
+      defaultCountry?: unknown
+    ) {
+      this.id = id;
+      this.label = label;
+      this.defaultValue = '';
+      this.prefix = prefix;
+      this.hint = hint;
+      this.placeholder = placeholder;
+      this.validation = validation;
+      const config = actualAddress.normalizeAddressConfig({ shownParts, requiredParts, defaultCountry });
+      this.shownParts = config.shownParts;
+      this.requiredParts = config.requiredParts;
+      if (config.defaultCountry) this.defaultCountry = config.defaultCountry;
+      this.type = FieldType.ADDRESS_FIELD;
+    }
+  }
+
+  class RankingField {
+    id: string;
+    label: string;
+    defaultValue: string;
+    prefix: string;
+    hint: string;
+    placeholder: string;
+    validation: FillableFormFieldValidation;
+    options: string[];
+    type: string;
+
+    constructor(
+      id: string,
+      label: string,
+      _defaultValue: string,
+      prefix: string,
+      hint: string,
+      validation: FillableFormFieldValidation,
+      options: string[] = []
+    ) {
+      this.id = id;
+      this.label = label;
+      this.defaultValue = '';
+      this.prefix = prefix;
+      this.hint = hint;
+      this.placeholder = '';
+      this.validation = validation;
+      this.options = Array.isArray(options) ? options.filter((option) => typeof option === 'string') : [];
+      this.type = FieldType.RANKING_FIELD;
+    }
+  }
+
   // Mock validation schema
   const textInputFieldValidationSchema = {
     safeParse: jest.fn((data: any) => {
@@ -691,6 +765,8 @@ jest.mock('@dculus/types', () => {
   const actualImageChoice = jest.requireActual('../../../packages/types/src/imageChoiceConstants');
   const actualSignature = jest.requireActual('../../../packages/types/src/signatureConstants');
   const actualMatrix = jest.requireActual('../../../packages/types/src/matrixConstants');
+  const actualAddress = jest.requireActual('../../../packages/types/src/addressConstants');
+  const actualRanking = jest.requireActual('../../../packages/types/src/rankingConstants');
   // Real answer-recall helpers (token parsing, readable labels): pure string functions
   const actualRecall = jest.requireActual('../../../packages/types/src/recall');
 
@@ -718,6 +794,8 @@ jest.mock('@dculus/types', () => {
     ...actualImageChoice,
     ...actualSignature,
     ...actualMatrix,
+    ...actualAddress,
+    ...actualRanking,
     ...actualRecall,
     FieldType,
     GridField,
@@ -735,6 +813,8 @@ jest.mock('@dculus/types', () => {
     ImageChoiceField,
     SignatureField,
     MatrixField,
+    AddressField,
+    RankingField,
     HiddenField,
     textInputFieldValidationSchema,
     getFieldValidationSchema: jest.fn(() => ({

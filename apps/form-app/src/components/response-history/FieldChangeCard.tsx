@@ -1,6 +1,6 @@
 import React from 'react';
 import { parseCalendarDate } from '@dculus/utils';
-import { ResponseFieldChange, ChangeType, formatStoredTime } from '@dculus/types';
+import { ResponseFieldChange, ChangeType, formatAddressValue, formatRankingValue, formatStoredTime } from '@dculus/types';
 import {
   Card,
   CardContent,
@@ -25,7 +25,9 @@ import {
   SlidersHorizontal,
   Images,
   PenTool,
-  Table
+  Table,
+  MapPin,
+  ListOrdered
 } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
 
@@ -95,6 +97,10 @@ export const FieldChangeCard: React.FC<FieldChangeCardProps> = ({
         return <PenTool className="h-4 w-4" />;
       case 'matrix_field':
         return <Table className="h-4 w-4" />;
+      case 'address_field':
+        return <MapPin className="h-4 w-4" />;
+      case 'ranking_field':
+        return <ListOrdered className="h-4 w-4" />;
       case 'rich_text_field':
         return <FileText className="h-4 w-4" />;
       default:
@@ -143,6 +149,11 @@ export const FieldChangeCard: React.FC<FieldChangeCardProps> = ({
         return String(value);
       case 'time_field':
         return formatStoredTime(value);
+      case 'address_field':
+        // An object of parts: one line, in display order
+        return formatAddressValue(value);
+      case 'ranking_field':
+        return formatRankingValue(value);
       case 'yes_no_field':
         // Custom button labels aren't known here; the stored answer is always yes or no
         return value === 'yes' ? t('fieldChangeCard.yes') : value === 'no' ? t('fieldChangeCard.no') : String(value);

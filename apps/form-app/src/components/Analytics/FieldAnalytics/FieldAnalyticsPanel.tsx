@@ -29,6 +29,8 @@ export const FIELD_ICON_THEME: Record<string, { bg: string; color: string }> = {
   yes_no_field:      { bg: '#f0ebff', color: '#7C3AAE' },
   signature_field:   { bg: '#e6f7f4', color: '#0E8C70' },
   matrix_field:      { bg: '#f0ebff', color: '#7C3AAE' },
+  address_field:     { bg: '#e6f7f4', color: '#0E8C70' },
+  ranking_field:     { bg: '#f0ebff', color: '#7C3AAE' },
   hidden_field:      { bg: '#f1f0f1', color: '#4c414e' },
 };
 

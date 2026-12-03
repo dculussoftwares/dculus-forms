@@ -10,6 +10,10 @@ import {
   RatingField,
   normalizeRatingConfig,
   normalizeUrlValue,
+  describeAddressIssue,
+  getAddressIssue,
+  isCompleteRanking,
+  RankingField,
   normalizeTimeConfig,
   isTimeInRange,
   isStoredTimeValue,
@@ -306,6 +310,32 @@ export const createFieldSchema = (field: FormField): z.ZodTypeAny => {
       if (!isRequired) return choiceSchema.optional();
       return choiceSchema.refine((val) => val.length > 0, {
         message: `Please select an option for ${label}`,
+      });
+    }
+
+    case FieldType.ADDRESS_FIELD: {
+      // Same rules as backend lib/responseAnswerValidation.ts (checkAddress), via the shared
+      // getAddressIssue: an object of text parts, every required part filled once any is.
+      const label = fillableField.label;
+      return z.any().superRefine((val, ctx) => {
+        const issue = getAddressIssue(val, field as any, isRequired);
+        if (issue) ctx.addIssue({ code: 'custom', message: `${label} ${describeAddressIssue(issue)}` });
+      });
+    }
+
+    case FieldType.RANKING_FIELD: {
+      // The options in rank order, a complete ranking (see isCompleteRanking). Same as backend checkRanking.
+      const label = fillableField.label;
+      const options = (field as RankingField).options;
+      return z.any().superRefine((val, ctx) => {
+        const blank = val === undefined || val === null || val === '' || (Array.isArray(val) && val.length === 0);
+        if (blank) {
+          if (isRequired) ctx.addIssue({ code: 'custom', message: `${label} is required` });
+          return;
+        }
+        if (!isCompleteRanking(val, options)) {
+          ctx.addIssue({ code: 'custom', message: `Please rank every option for ${label}` });
+        }
       });
     }
 
@@ -635,10 +665,15 @@ export const createPageDefaultValues = (
       case FieldType.IMAGE_CHOICE_FIELD:
       case FieldType.FILE_UPLOAD_FIELD:
       case FieldType.SIGNATURE_FIELD:
+      case FieldType.RANKING_FIELD:
         defaultValues[field.id] = [];
         break;
       case FieldType.MATRIX_FIELD:
         defaultValues[field.id] = {};
+        break;
+      case FieldType.ADDRESS_FIELD:
+        // The object answer starts empty; a default country is shown by the widget, not stored
+        defaultValues[field.id] = '';
         break;
       default:
         defaultValues[field.id] = '';

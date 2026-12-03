@@ -140,6 +140,8 @@ const TYPE_MAP: Record<string, string> = {
   image_choice_field: 'imageChoice', IMAGE_CHOICE_FIELD: 'imageChoice',
   signature_field: 'signature', SIGNATURE_FIELD: 'signature',
   matrix_field: 'matrix',    MATRIX_FIELD: 'matrix',
+  address_field: 'address',  ADDRESS_FIELD: 'address',
+  ranking_field: 'ranking',  RANKING_FIELD: 'ranking',
 };
 
 export function countFields(schema: { pages: any[] }): number {

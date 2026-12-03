@@ -21,7 +21,9 @@
     "slider": "Slider",
     "imageChoice": "Image choice",
     "signature": "Signature",
-    "matrix": "Matrix"
+    "matrix": "Matrix",
+    "address": "Address",
+    "ranking": "Ranking"
   },
   "header": {
     "settings": "Settings",

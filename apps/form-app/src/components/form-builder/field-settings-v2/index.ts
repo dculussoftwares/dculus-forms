@@ -13,6 +13,8 @@ export { SliderFieldSettings } from './SliderFieldSettings';
 export { ImageChoiceFieldSettings } from './ImageChoiceFieldSettings';
 export { SignatureFieldSettings } from './SignatureFieldSettings';
 export { MatrixFieldSettings } from './MatrixFieldSettings';
+export { AddressFieldSettings } from './AddressFieldSettings';
+export { RankingFieldSettings } from './RankingFieldSettings';
 export { HiddenFieldSettings } from './HiddenFieldSettings';
 export { GridSettings } from './GridSettings';
 

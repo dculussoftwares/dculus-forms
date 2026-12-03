@@ -292,6 +292,69 @@ describe('Field Analytics Resolvers', () => {
       expect(result.numberAnalytics).toBeNull();
     });
 
+    it('should return ranking analytics in its own shape', async () => {
+      const mockRankingAnalytics: fieldAnalyticsService.FieldAnalytics = {
+        fieldId: 'field-rank-1',
+        fieldType: FieldType.RANKING_FIELD,
+        fieldLabel: 'Priorities',
+        totalResponses: 4,
+        responseRate: 100,
+        lastUpdated: new Date('2024-01-01T12:00:00Z'),
+        positions: 2,
+        options: [
+          { option: 'Speed', averageRank: 1.25, firstPlaceCount: 3, firstPlacePercentage: 75, positionCounts: [3, 1] },
+          { option: 'Price', averageRank: 1.75, firstPlaceCount: 1, firstPlacePercentage: 25, positionCounts: [1, 3] },
+        ],
+        topOption: 'Speed',
+      };
+      vi.mocked(formSharingModule.checkFormAccess).mockResolvedValue({ hasAccess: true, permission: 'VIEWER' as any, form: mockForm as any });
+      vi.mocked(hocuspocusService.getFormSchemaFromHocuspocus).mockResolvedValue({
+        pages: [{ fields: [{ id: 'field-rank-1', type: FieldType.RANKING_FIELD, label: 'Priorities', options: ['Speed', 'Price'] }] }],
+      } as any);
+      vi.mocked(fieldAnalyticsService.getFieldAnalytics).mockResolvedValue(mockRankingAnalytics);
+
+      const result = await fieldAnalyticsResolvers.Query.fieldAnalytics(
+        {},
+        { formId: 'form-123', fieldId: 'field-rank-1' },
+        mockContext
+      );
+
+      expect(result.fieldType).toBe(FieldType.RANKING_FIELD);
+      expect(result.rankingAnalytics).toMatchObject({ positions: 2, topOption: 'Speed' });
+      expect(result.rankingAnalytics.options[0]).toMatchObject({ option: 'Speed', averageRank: 1.25, positionCounts: [3, 1] });
+      expect(result.selectionAnalytics).toBeNull();
+    });
+
+    it('should return an address in the selection shape', async () => {
+      const mockAddressAnalytics: fieldAnalyticsService.FieldAnalytics = {
+        fieldId: 'field-addr-1',
+        fieldType: FieldType.ADDRESS_FIELD,
+        fieldLabel: 'Home',
+        totalResponses: 2,
+        responseRate: 100,
+        lastUpdated: new Date('2024-01-01T12:00:00Z'),
+        options: [{ option: 'India', count: 2, percentage: 100 }],
+        trend: [],
+        topOption: 'India',
+        responseDistribution: 'concentrated',
+      } as any;
+      vi.mocked(formSharingModule.checkFormAccess).mockResolvedValue({ hasAccess: true, permission: 'VIEWER' as any, form: mockForm as any });
+      vi.mocked(hocuspocusService.getFormSchemaFromHocuspocus).mockResolvedValue({
+        pages: [{ fields: [{ id: 'field-addr-1', type: FieldType.ADDRESS_FIELD, label: 'Home' }] }],
+      } as any);
+      vi.mocked(fieldAnalyticsService.getFieldAnalytics).mockResolvedValue(mockAddressAnalytics);
+
+      const result = await fieldAnalyticsResolvers.Query.fieldAnalytics(
+        {},
+        { formId: 'form-123', fieldId: 'field-addr-1' },
+        mockContext
+      );
+
+      expect(result.fieldType).toBe(FieldType.ADDRESS_FIELD);
+      expect(result.selectionAnalytics).toMatchObject({ topOption: 'India' });
+      expect(result.rankingAnalytics).toBeNull();
+    });
+
     it('should return analytics for select field', async () => {
       const mockSelectAnalytics: fieldAnalyticsService.FieldAnalytics = {
         fieldId: 'field-select-1',

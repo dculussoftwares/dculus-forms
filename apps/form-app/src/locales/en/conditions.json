@@ -282,7 +282,9 @@
     "slider_field": "Slider",
     "image_choice_field": "Image choice",
     "signature_field": "Signature",
-    "matrix_field": "Matrix"
+    "matrix_field": "Matrix",
+    "address_field": "Address",
+    "ranking_field": "Ranking"
   },
   "yesNo": {
     "yes": "Yes",

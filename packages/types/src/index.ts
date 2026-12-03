@@ -902,6 +902,54 @@ import {
   formatYesNoValue,
 } from './yesNoConstants.js';
 import type { YesNoValue } from './yesNoConstants.js';
+import {
+  ADDRESS_PARTS,
+  ADDRESS_PART_MAX_LENGTH,
+  DEFAULT_ADDRESS_REQUIRED_PARTS,
+  isAddressPart,
+  isAddressObject,
+  isEmptyAddressValue,
+  normalizeAddressConfig,
+  normalizeAddressValue,
+  getAddressPartTexts,
+  getAddressIssue,
+  formatAddressValue,
+  describeAddressIssue,
+  ADDRESS_PART_NAMES,
+} from './addressConstants.js';
+import type { AddressPart, AddressValue, AddressConfig, AddressIssue } from './addressConstants.js';
+import {
+  RANKING_MIN_OPTIONS,
+  RANKING_MAX_OPTIONS,
+  normalizeRankingOptions,
+  isCompleteRanking,
+  normalizeRankingValue,
+  getRankedFirst,
+  formatRankingValue,
+} from './rankingConstants.js';
+export {
+  ADDRESS_PARTS,
+  ADDRESS_PART_MAX_LENGTH,
+  DEFAULT_ADDRESS_REQUIRED_PARTS,
+  isAddressPart,
+  isAddressObject,
+  isEmptyAddressValue,
+  normalizeAddressConfig,
+  normalizeAddressValue,
+  getAddressPartTexts,
+  getAddressIssue,
+  formatAddressValue,
+  describeAddressIssue,
+  ADDRESS_PART_NAMES,
+  RANKING_MIN_OPTIONS,
+  RANKING_MAX_OPTIONS,
+  normalizeRankingOptions,
+  isCompleteRanking,
+  normalizeRankingValue,
+  getRankedFirst,
+  formatRankingValue,
+};
+export type { AddressPart, AddressValue, AddressConfig, AddressIssue };
 export {
   normalizeUrlValue,
   isStoredUrlValue,
@@ -1252,6 +1300,61 @@ export class MatrixField extends FillableFormField {
   }
 }
 
+/**
+ * Address field: a structured answer with up to six sub-parts. The stored answer is an object
+ * holding only the shown parts that were filled in (see AddressValue), or '' when left blank.
+ * shownParts / requiredParts are plain lists stored as one value; both are repaired on load.
+ */
+export class AddressField extends FillableFormField {
+  declare shownParts?: AddressPart[];
+  declare requiredParts?: AddressPart[];
+  declare defaultCountry?: string;
+
+  constructor(
+    id: string,
+    label: string,
+    _defaultValue: string,
+    prefix: string,
+    hint: string,
+    placeholder: string,
+    validation: FillableFormFieldValidation,
+    shownParts?: unknown,
+    requiredParts?: unknown,
+    defaultCountry?: unknown
+  ) {
+    // The answer is an object, so there is no text default: the country default is its own setting
+    super(id, label, '', prefix, hint, placeholder, validation);
+    this.type = FieldType.ADDRESS_FIELD;
+    const config = normalizeAddressConfig({ shownParts, requiredParts, defaultCountry });
+    this.shownParts = config.shownParts;
+    this.requiredParts = config.requiredParts;
+    if (config.defaultCountry) this.defaultCountry = config.defaultCountry;
+  }
+}
+
+/**
+ * Ranking field: the respondent orders the options. The stored answer is the option labels in rank
+ * order (first = best), always a complete ranking of the field's options, or [] when left unranked.
+ */
+export class RankingField extends FillableFormField {
+  options: string[];
+
+  constructor(
+    id: string,
+    label: string,
+    _defaultValue: string,
+    prefix: string,
+    hint: string,
+    validation: FillableFormFieldValidation,
+    options: string[] = []
+  ) {
+    // Ranking has no placeholder and no default answer
+    super(id, label, '', prefix, hint, '', validation);
+    this.type = FieldType.RANKING_FIELD;
+    this.options = Array.isArray(options) ? options.filter((option) => typeof option === 'string') : [];
+  }
+}
+
 export enum FieldType {
   TEXT = 'text',
   TEXT_INPUT_FIELD = 'text_input_field',
@@ -1273,6 +1376,8 @@ export enum FieldType {
   IMAGE_CHOICE_FIELD = 'image_choice_field',
   SIGNATURE_FIELD = 'signature_field',
   MATRIX_FIELD = 'matrix_field',
+  ADDRESS_FIELD = 'address_field',
+  RANKING_FIELD = 'ranking_field',
   RICH_TEXT_FIELD = 'rich_text_field',
   GRID_FIELD = 'grid_field',
   FORM_FIELD = 'form_field',
@@ -1616,6 +1721,35 @@ const deserializeFieldByType = (data: any): FormField | null => {
         data.rows,
         data.columns,
         typeof data.requireAllRows === 'boolean' ? data.requireAllRows : undefined
+      ));
+    case FieldType.ADDRESS_FIELD:
+      return withGrading(new AddressField(
+        data.id,
+        data.label || '',
+        '',
+        data.prefix || '',
+        data.hint || '',
+        data.placeholder || '',
+        getValidation(
+          data,
+          FieldType.ADDRESS_FIELD
+        ) as FillableFormFieldValidation,
+        data.shownParts,
+        data.requiredParts,
+        data.defaultCountry
+      ));
+    case FieldType.RANKING_FIELD:
+      return withGrading(new RankingField(
+        data.id,
+        data.label || '',
+        '',
+        data.prefix || '',
+        data.hint || '',
+        getValidation(
+          data,
+          FieldType.RANKING_FIELD
+        ) as FillableFormFieldValidation,
+        Array.isArray(data.options) ? data.options : []
       ));
     case FieldType.RICH_TEXT_FIELD: {
       const richTextContent = data.content || '';

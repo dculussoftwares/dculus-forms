@@ -58,6 +58,14 @@ vi.mock('../signatureFieldAnalytics.js', () => ({
   processSignatureFieldAnalytics: vi.fn(),
 }));
 
+vi.mock('../addressFieldAnalytics.js', () => ({
+  processAddressFieldAnalytics: vi.fn(),
+}));
+
+vi.mock('../rankingFieldAnalytics.js', () => ({
+  processRankingFieldAnalytics: vi.fn(),
+}));
+
 vi.mock('../../responseFiles/responseFileCatalog.js', () => ({
   isResponseFileKeyForForm: vi.fn((key: unknown, formId: string) =>
     typeof key === 'string' && key.startsWith(`files/form-response/${formId}/`)
@@ -80,6 +88,8 @@ import { processTimeFieldAnalytics } from '../timeFieldAnalytics.js';
 import { processYesNoFieldAnalytics } from '../yesNoFieldAnalytics.js';
 import { processMatrixFieldAnalytics } from '../matrixFieldAnalytics.js';
 import { processSignatureFieldAnalytics } from '../signatureFieldAnalytics.js';
+import { processAddressFieldAnalytics } from '../addressFieldAnalytics.js';
+import { processRankingFieldAnalytics } from '../rankingFieldAnalytics.js';
 import { loadFileRecords } from '../../responseFiles/responseFileCatalog.js';
 import { getFieldAnalytics, getAllFieldsAnalytics } from '../index.js';
 
@@ -191,6 +201,24 @@ describe('getFieldAnalytics', () => {
 
     expect(processYesNoFieldAnalytics).toHaveBeenCalledWith(mockFieldResponses, 'f1', 'Consent', 1, yesNoConfig);
     expect(result.fieldType).toBe(FieldType.YES_NO_FIELD);
+  });
+
+  it('routes ADDRESS_FIELD to processAddressFieldAnalytics', async () => {
+    vi.mocked(processAddressFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.ADDRESS_FIELD } as any);
+
+    const result = await getFieldAnalytics('form-1', 'f1', FieldType.ADDRESS_FIELD, 'Home');
+
+    expect(processAddressFieldAnalytics).toHaveBeenCalledWith(mockFieldResponses, 'f1', 'Home', 1);
+    expect(result.fieldType).toBe(FieldType.ADDRESS_FIELD);
+  });
+
+  it('routes RANKING_FIELD to processRankingFieldAnalytics', async () => {
+    vi.mocked(processRankingFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.RANKING_FIELD } as any);
+
+    const result = await getFieldAnalytics('form-1', 'f1', FieldType.RANKING_FIELD, 'Priorities');
+
+    expect(processRankingFieldAnalytics).toHaveBeenCalledWith(mockFieldResponses, 'f1', 'Priorities', 1);
+    expect(result.fieldType).toBe(FieldType.RANKING_FIELD);
   });
 
   it('routes NUMBER_FIELD to processNumberFieldAnalytics', async () => {

@@ -53,6 +53,9 @@ const KIND: Record<string, MockFieldKind> = {
   image_choice_field: 'choice',
   signature_field: 'file',
   matrix_field: 'choice',
+  // A stack of address boxes reads as text; a ranking is drawn as its list of options
+  address_field: 'text',
+  ranking_field: 'choice',
 };
 
 /** Rough seconds per answer, for "about N min". */

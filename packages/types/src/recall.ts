@@ -124,6 +124,8 @@ const getRecallSourceTypes = (): Set<string> =>
     FieldType.YES_NO_FIELD,
     FieldType.SLIDER_FIELD,
     FieldType.IMAGE_CHOICE_FIELD,
+    FieldType.ADDRESS_FIELD,
+    FieldType.RANKING_FIELD,
     FieldType.HIDDEN_FIELD,
   ]));
 

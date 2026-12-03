@@ -97,6 +97,27 @@
       "typePlaceholder": "Your full name",
       "onFile": "Signature on file",
       "signed": "Signature captured"
+    },
+    "address": {
+      "line1": "Address line 1",
+      "line2": "Address line 2",
+      "city": "City",
+      "state": "State / Province / Region",
+      "postalCode": "Postal / ZIP code",
+      "country": "Country"
+    },
+    "ranking": {
+      "unranked": "Not ranked yet. Move an option or keep this order.",
+      "keepOrder": "Keep this order",
+      "clear": "Clear ranking",
+      "moveUp": "Move {option} up",
+      "moveDown": "Move {option} down",
+      "list": "Ranking",
+      "moved": "{option} moved to position {position} of {total}.",
+      "dragStart": "Picked up {option}, position {position} of {total}.",
+      "dropped": "{option} dropped at position {position} of {total}.",
+      "kept": "Ranking saved in the listed order.",
+      "cleared": "Ranking cleared."
     }
   },
   "glance": {

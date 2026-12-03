@@ -139,6 +139,25 @@ export interface RatingFieldAnalytics {
   nps: RatingNpsBreakdown | null;
 }
 
+/** Ranking field: how each option fared across all rankings (1 = first place). */
+export interface RankingFieldAnalytics {
+  totalResponses: number;
+  /** Number of positions (the longest ranking seen). */
+  positions: number;
+  /** Best (lowest average rank) first. */
+  options: Array<{
+    option: string;
+    /** Mean position, 1-based. */
+    averageRank: number;
+    firstPlaceCount: number;
+    firstPlacePercentage: number;
+    /** How many rankings put the option at position 1, 2, ... */
+    positionCounts: number[];
+  }>;
+  /** The option with the best average rank. */
+  topOption: string;
+}
+
 /** The Yes/No field's own button labels, so analytics reads the way the respondent saw it. */
 export interface YesNoFieldConfig {
   yesLabel?: string;
@@ -302,8 +321,10 @@ export type FieldAnalytics = FieldAnalyticsBase &
           | FieldType.RADIO_FIELD
           | FieldType.TIME_FIELD
           | FieldType.YES_NO_FIELD
-          | FieldType.SIGNATURE_FIELD;
+          | FieldType.SIGNATURE_FIELD
+          | FieldType.ADDRESS_FIELD;
       } & SelectionFieldAnalytics)
+    | ({ fieldType: FieldType.RANKING_FIELD } & RankingFieldAnalytics)
     | ({ fieldType: FieldType.CHECKBOX_FIELD | FieldType.IMAGE_CHOICE_FIELD } & CheckboxFieldAnalytics)
     | ({ fieldType: FieldType.DATE_FIELD } & DateFieldAnalytics)
     | ({ fieldType: FieldType.EMAIL_FIELD } & EmailFieldAnalytics)

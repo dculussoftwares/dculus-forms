@@ -1,5 +1,7 @@
 import { useCallback } from 'react';
 import {
+  ADDRESS_PARTS,
+  DEFAULT_ADDRESS_REQUIRED_PARTS,
   DEFAULT_MATRIX_COLUMN_LABELS,
   DEFAULT_MATRIX_ROW_LABELS,
   FieldType,
@@ -138,6 +140,30 @@ export const useFieldCreation = () => {
         options: ['Option 1', 'Option 2'],
         optionImages: ['', ''],
         multiple: false,
+      };
+    }
+
+    // Address and Ranking are widgets, not text boxes: no placeholder. A new address asks for a street, city
+    // and country (every part shown); a new ranking starts with three options to put in order.
+    if (fieldType.type === FieldType.ADDRESS_FIELD) {
+      return {
+        label: fieldType.label,
+        required: false,
+        hint: '',
+        prefix: '',
+        defaultValue: '',
+        shownParts: [...ADDRESS_PARTS],
+        requiredParts: [...DEFAULT_ADDRESS_REQUIRED_PARTS],
+      };
+    }
+    if (fieldType.type === FieldType.RANKING_FIELD) {
+      return {
+        label: fieldType.label,
+        required: false,
+        hint: '',
+        prefix: '',
+        defaultValue: '',
+        options: ['Option 1', 'Option 2', 'Option 3'],
       };
     }
 

@@ -301,6 +301,12 @@ export type { SignatureInputProps, SignatureInputLabels } from "./signature-inpu
 export { MatrixInput } from "./matrix-input"
 export type { MatrixInputProps } from "./matrix-input"
 
+// Address and Ranking inputs
+export { AddressInput } from "./address-input"
+export type { AddressInputProps, AddressInputLabels } from "./address-input"
+export { RankingInput } from "./ranking-input"
+export type { RankingInputProps, RankingInputLabels } from "./ranking-input"
+
 // Renderers
 export { LayoutRenderer } from "./renderers/LayoutRenderer"
 export {

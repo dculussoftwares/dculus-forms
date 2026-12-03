@@ -224,6 +224,27 @@ export const FieldCard: React.FC<{
     onFile: t('fieldCard.signature.onFile'),
     signed: t('fieldCard.signature.signed'),
   };
+  const addressLabels = {
+    line1: t('fieldCard.address.line1'),
+    line2: t('fieldCard.address.line2'),
+    city: t('fieldCard.address.city'),
+    state: t('fieldCard.address.state'),
+    postalCode: t('fieldCard.address.postalCode'),
+    country: t('fieldCard.address.country'),
+  };
+  const rankingLabels = {
+    unranked: t('fieldCard.ranking.unranked'),
+    keepOrder: t('fieldCard.ranking.keepOrder'),
+    clear: t('fieldCard.ranking.clear'),
+    moveUp: t('fieldCard.ranking.moveUp'),
+    moveDown: t('fieldCard.ranking.moveDown'),
+    list: t('fieldCard.ranking.list'),
+    moved: t('fieldCard.ranking.moved'),
+    dragStart: t('fieldCard.ranking.dragStart'),
+    dropped: t('fieldCard.ranking.dropped'),
+    kept: t('fieldCard.ranking.kept'),
+    cleared: t('fieldCard.ranking.cleared'),
+  };
   const { t: tQuiz } = useTranslation('quizGrading');
   const { t: tDesign } = useTranslation('designDrawer');
   const { t: tRecall } = useTranslation('answerRecall');
@@ -566,6 +587,8 @@ export const FieldCard: React.FC<{
                     displayText={recall.readable}
                     richTextMentionFields={recall.options}
                     signatureLabels={signatureLabels}
+                    addressLabels={addressLabels}
+                    rankingLabels={rankingLabels}
                   />
                 </div>
                 </CanvasStylePopover>

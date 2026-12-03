@@ -11,6 +11,9 @@ import {
   ImageChoiceField,
   SignatureField,
   MatrixField,
+  AddressField,
+  RankingField,
+  normalizeAddressConfig,
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
   getPrefillParamName,
 } from '@dculus/types';
@@ -39,8 +42,12 @@ import {
   ImageChoiceInput,
   SignatureInput,
   MatrixInput,
+  AddressInput,
+  RankingInput,
 } from './index';
 import type { SignatureInputLabels } from './signature-input';
+import type { AddressInputLabels } from './address-input';
+import type { RankingInputLabels } from './ranking-input';
 import {
   checkboxTokenClass,
   inputTokenClass,
@@ -65,6 +72,10 @@ interface FieldPreviewProps {
   richTextMentionFields?: { fieldId: string; label: string }[];
   /** Translated text for a signature field's pad; English defaults when omitted. */
   signatureLabels?: Partial<SignatureInputLabels>;
+  /** Translated text for an address field's boxes; English defaults when omitted. */
+  addressLabels?: Partial<AddressInputLabels>;
+  /** Translated text for a ranking field's controls; English defaults when omitted. */
+  rankingLabels?: Partial<RankingInputLabels>;
 }
 
 const getDefaultLabel = (type: FieldType): string => {
@@ -105,6 +116,10 @@ const getDefaultLabel = (type: FieldType): string => {
       return 'Signature';
     case FieldType.MATRIX_FIELD:
       return 'Matrix';
+    case FieldType.ADDRESS_FIELD:
+      return 'Address';
+    case FieldType.RANKING_FIELD:
+      return 'Ranking';
     case FieldType.HIDDEN_FIELD:
       return 'Hidden Field';
     case FieldType.RICH_TEXT_FIELD:
@@ -125,6 +140,8 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
   displayText,
   richTextMentionFields,
   signatureLabels,
+  addressLabels,
+  rankingLabels,
 }) => {
   const theme = useFormTheme();
   // Memoize field data extraction to make it reactive to field changes
@@ -413,6 +430,34 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
             id={inputId}
             rows={matrixField.rows}
             columns={matrixField.columns}
+            aria-label={fieldData.label}
+            disabled={disabled}
+          />
+        );
+      }
+
+      case FieldType.ADDRESS_FIELD: {
+        const config = normalizeAddressConfig(field as AddressField);
+        return (
+          <AddressInput
+            id={inputId}
+            shownParts={config.shownParts}
+            requiredParts={config.requiredParts}
+            defaultCountry={config.defaultCountry}
+            labels={addressLabels}
+            aria-label={fieldData.label}
+            disabled={disabled}
+          />
+        );
+      }
+
+      case FieldType.RANKING_FIELD: {
+        const rankingField = field as RankingField;
+        return (
+          <RankingInput
+            id={inputId}
+            options={rankingField.options}
+            labels={rankingLabels}
             aria-label={fieldData.label}
             disabled={disabled}
           />

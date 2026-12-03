@@ -137,6 +137,49 @@ describe('applyAIOp — ADD_FIELD', () => {
     expect(['r1', 'r2']).not.toContain(updates.rows[2].id);
   });
 
+  it('creates an address with every part shown unless the AI narrows it, and no placeholder', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'address', label: 'Home', required: false, placeholder: 'x', options: null }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.ADDRESS_FIELD, expect.objectContaining({
+      placeholder: '',
+      shownParts: ['line1', 'line2', 'city', 'state', 'postalCode', 'country'],
+      requiredParts: ['line1', 'city', 'country'],
+    }));
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'address', label: 'Ship to', required: false, placeholder: null, options: null, shownParts: ['city', 'country'], requiredParts: ['country'], defaultCountry: 'India' }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.ADDRESS_FIELD, expect.objectContaining({
+      shownParts: ['city', 'country'], requiredParts: ['country'], defaultCountry: 'India',
+    }));
+  });
+
+  it('creates a ranking with its options and no placeholder', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'ranking', label: 'Priorities', required: false, placeholder: 'x', options: ['Speed', 'Price'] }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.RANKING_FIELD, expect.objectContaining({
+      placeholder: '', options: ['Speed', 'Price'],
+    }));
+  });
+
+  it('copies an address with its settings and a ranking with its options', () => {
+    const store = makeStore({
+      pages: [
+        {
+          id: 'page-1',
+          fields: [
+            { id: 'addr', type: 'address_field', label: 'Home', shownParts: ['city'], requiredParts: ['city'], defaultCountry: 'India' },
+            { id: 'rank', type: 'ranking_field', label: 'Order', options: ['A', 'B'] },
+          ],
+        },
+        { id: 'page-2', fields: [] },
+      ],
+    });
+    applyAIOp({ type: 'RELOCATE_FIELD', fieldId: 'addr', targetPageId: 'page-2', insertAfterFieldId: null, mode: 'copy' }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-2', FieldType.ADDRESS_FIELD, expect.objectContaining({
+      shownParts: ['city'], requiredParts: ['city'], defaultCountry: 'India',
+    }));
+    applyAIOp({ type: 'RELOCATE_FIELD', fieldId: 'rank', targetPageId: 'page-2', insertAfterFieldId: null, mode: 'copy' }, store as any);
+    expect(store.addField).toHaveBeenCalledWith('page-2', FieldType.RANKING_FIELD, expect.objectContaining({ options: ['A', 'B'] }));
+  });
+
   it('maps the url token to a URL field', () => {
     const store = makeStore();
     applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'url', label: 'Site', required: false, placeholder: null, options: null }, store as any);

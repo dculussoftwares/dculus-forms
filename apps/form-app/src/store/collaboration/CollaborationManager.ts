@@ -2,6 +2,7 @@ import { HocuspocusProvider } from '@hocuspocus/provider';
 import { getWebSocketUrl } from '../../lib/config';
 import { getBearerToken } from '../../lib/auth-client';
 import {
+  type AddressPart,
   ConditionalRule,
   deserializeFormField,
   FieldGrading,
@@ -10,6 +11,7 @@ import {
   FormLayout,
   FormPage,
   normalizeRatingConfig,
+  normalizeAddressConfig,
   normalizeTimeConfig,
   normalizeSliderConfig,
   normalizeImageChoiceOptions,
@@ -73,6 +75,9 @@ export type FieldData = {
   requireAllRows?: boolean;
   /** Signature fields only: also offer typing a name. */
   allowTyped?: boolean;
+  /** Address fields only: the shown / required sub-parts (plain lists) and the pre-filled country. */
+  shownParts?: AddressPart[];
+  requiredParts?: AddressPart[];
   deleted?: boolean;
   grading?: FieldGrading;
   /** Grid layout pointers; present only on fields that live in a grid. */
@@ -258,6 +263,22 @@ export const extractFieldData = (fieldMap: Y.Map<any>): FieldData => {
     result.options = choice.options;
     result.optionImages = choice.optionImages;
     result.multiple = normalizeImageChoiceMultiple(fieldMap.get('multiple'));
+  }
+
+  if (fieldType === FieldType.ADDRESS_FIELD) {
+    // Stored as plain lists; repaired on read so a stale or hand-edited document never feeds the UI a bad part list
+    const rawParts = (key: string) => {
+      const value = fieldMap.get(key);
+      return value instanceof Y.Array ? value.toArray() : value;
+    };
+    const address = normalizeAddressConfig({
+      shownParts: rawParts('shownParts'),
+      requiredParts: rawParts('requiredParts'),
+      defaultCountry: fieldMap.get('defaultCountry'),
+    });
+    result.shownParts = address.shownParts;
+    result.requiredParts = address.requiredParts;
+    result.defaultCountry = address.defaultCountry;
   }
 
   if (fieldType === FieldType.HIDDEN_FIELD) {

@@ -34,6 +34,8 @@ import { processTimeFieldAnalytics } from './timeFieldAnalytics.js';
 import { processYesNoFieldAnalytics } from './yesNoFieldAnalytics.js';
 import { processMatrixFieldAnalytics } from './matrixFieldAnalytics.js';
 import { processSignatureFieldAnalytics } from './signatureFieldAnalytics.js';
+import { processAddressFieldAnalytics } from './addressFieldAnalytics.js';
+import { processRankingFieldAnalytics } from './rankingFieldAnalytics.js';
 import {
   isResponseFileKeyForForm,
   loadFileRecords,
@@ -138,6 +140,26 @@ export const getFieldAnalytics = async (
         fieldLabel,
         totalFormResponses,
         yesNoConfig
+      ) as FieldAnalytics;
+      break;
+
+    // An address is counted by its most useful place part (selection shape); a ranking reports
+    // each option's average rank.
+    case FieldType.ADDRESS_FIELD:
+      result = processAddressFieldAnalytics(
+        fieldResponses,
+        fieldId,
+        fieldLabel,
+        totalFormResponses
+      ) as FieldAnalytics;
+      break;
+
+    case FieldType.RANKING_FIELD:
+      result = processRankingFieldAnalytics(
+        fieldResponses,
+        fieldId,
+        fieldLabel,
+        totalFormResponses
       ) as FieldAnalytics;
       break;
 

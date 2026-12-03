@@ -209,7 +209,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     const allData = store.getAllResponses();
     const finalVisibility = evaluateConditions(formSchema?.conditions, allData, { pages });
     const strippedData = stripHiddenResponses(allData, finalVisibility);
-    // A URL answer is stored as a complete web address, whichever callback receives it
+    // URL and address answers are stored normalized, whichever callback receives them
     const { byPage: normalizedData, flat: formattedData } = normalizeUrlAnswers(pages, strippedData);
 
     if (contextMode === RendererMode.EDIT && onResponseUpdate && responseId) {

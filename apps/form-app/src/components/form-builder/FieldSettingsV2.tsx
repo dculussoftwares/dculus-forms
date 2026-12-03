@@ -21,6 +21,8 @@ import {
   ImageChoiceField,
   SignatureField,
   MatrixField,
+  AddressField,
+  RankingField,
   HiddenField,
   GridField,
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
@@ -52,6 +54,8 @@ import {
   ImageChoiceFieldSettings,
   SignatureFieldSettings,
   MatrixFieldSettings,
+  AddressFieldSettings,
+  RankingFieldSettings,
   HiddenFieldSettings,
   GridSettings,
 } from './field-settings-v2';
@@ -554,6 +558,38 @@ export const FieldSettingsV2: React.FC<FieldSettingsV2Props> = ({
         >
           <YesNoFieldSettings
             field={field as YesNoField}
+            isConnected={isConnected}
+            isReadOnly={isReadOnly}
+            onUpdate={updateHandler}
+          />
+        </FieldSettingsWrapper>
+      );
+
+    case FieldType.ADDRESS_FIELD:
+      return (
+        <FieldSettingsWrapper
+          onDelete={deleteHandler}
+          isConnected={isConnected}
+          deleteButtonLabel={t('deleteField.button')}
+        >
+          <AddressFieldSettings
+            field={field as AddressField}
+            isConnected={isConnected}
+            isReadOnly={isReadOnly}
+            onUpdate={updateHandler}
+          />
+        </FieldSettingsWrapper>
+      );
+
+    case FieldType.RANKING_FIELD:
+      return (
+        <FieldSettingsWrapper
+          onDelete={deleteHandler}
+          isConnected={isConnected}
+          deleteButtonLabel={t('deleteField.button')}
+        >
+          <RankingFieldSettings
+            field={field as RankingField}
             isConnected={isConnected}
             isReadOnly={isReadOnly}
             onUpdate={updateHandler}

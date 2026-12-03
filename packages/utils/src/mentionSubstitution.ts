@@ -4,7 +4,9 @@
  */
 import {
   FieldType,
+  formatAddressValue,
   formatMatrixAnswer,
+  formatRankingValue,
   normalizeMatrixConfig,
   resolveLabelForDisplay,
 } from '@dculus/types';
@@ -15,9 +17,12 @@ type MentionSchema = { pages?: Array<{ fields?: any[] } | null | undefined> } | 
  * The text a mention shows for one answer. Matrix answers are `{ rowId: columnId }` objects and a
  * signature answer is a private storage key, so neither can be printed raw: a matrix reads
  * "Row: Column; ..." and a signature reads "Signed" (the same wording the display formatters use).
+ * An address reads as one joined line and a ranking as "A > B > C".
  */
 function mentionValueToString(value: unknown, field: any): string {
   if (field?.type === FieldType.MATRIX_FIELD) return formatMatrixAnswer(normalizeMatrixConfig(field), value);
+  if (field?.type === FieldType.ADDRESS_FIELD) return formatAddressValue(value);
+  if (field?.type === FieldType.RANKING_FIELD) return formatRankingValue(value);
   if (field?.type === FieldType.SIGNATURE_FIELD) {
     return Array.isArray(value) ? (value.length === 0 ? '' : 'Signed') : value ? 'Signed' : '';
   }
@@ -157,9 +162,14 @@ export function substitutePlaceholdersPlainText(
     const responseValue = responses[fieldId];
 
     if (responseValue !== undefined && responseValue !== null && responseValue !== '') {
-      return Array.isArray(responseValue)
+      // An object answer is an address (one joined line); any other object has no plain-text form,
+      // so it falls through to the label instead of printing "[object Object]".
+      const text = Array.isArray(responseValue)
         ? responseValue.join(', ')
-        : String(responseValue);
+        : typeof responseValue === 'object'
+          ? formatAddressValue(responseValue)
+          : String(responseValue);
+      if (text !== '') return text;
     }
 
     // Fallback: show field label if available, otherwise the field ID, in brackets

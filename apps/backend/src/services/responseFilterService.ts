@@ -26,6 +26,17 @@ export interface FilterOperatorInput {
  * @param filterLogic - Logic to combine filters: 'AND' (all must pass) or 'OR' (any can pass)
  * @returns Filtered array of responses that match filter criteria
  */
+/** An address answer is an object of text parts (the only object answer). */
+const isPartsObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The non-blank, trimmed text parts of an address answer. */
+const partTexts = (value: Record<string, unknown>): string[] =>
+  Object.values(value)
+    .filter((part): part is string => typeof part === 'string')
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+
 const isValueEmpty = (value: unknown): boolean => {
   if (value === null || value === undefined) {
     return true;
@@ -36,11 +47,14 @@ const isValueEmpty = (value: unknown): boolean => {
   if (Array.isArray(value)) {
     return value.length === 0;
   }
-  // An unanswered matrix is stored as {}
   // Plain objects only: a Date (lastEditedAt) or other instance has no own keys but is a value
   if (typeof value === 'object') {
     const proto = Object.getPrototypeOf(value);
-    return (proto === Object.prototype || proto === null) && Object.keys(value as object).length === 0;
+    if (proto !== Object.prototype && proto !== null) return false;
+    // An unanswered matrix is stored as {}
+    if (Object.keys(value as object).length === 0) return true;
+    // An address answer: an object whose text parts are all blank
+    return isPartsObject(value) && partTexts(value).length === 0;
   }
   return false;
 };
@@ -86,6 +100,8 @@ const SINGLE_VALUE_DATE_TIME_OPERATORS = new Set([
   'TIME_AFTER',
   'MATRIX_IS',
   'MATRIX_IS_NOT',
+  // Ranking "ranked first is ...": also a one-value comparison
+  'RANKED_FIRST',
 ]);
 
 export const isBlankDateTimeFilter = (filter: ResponseFilter): boolean =>
@@ -285,6 +301,10 @@ export function evaluateFilterOperator(
           if (Array.isArray(fieldValue)) {
             return fieldValue.some(v => String(v).toLowerCase() === input.value!.toLowerCase());
           }
+          // Address: any one part contains the text (mirrors the DB path's per-part ILIKE)
+          if (isPartsObject(fieldValue)) {
+            return partTexts(fieldValue).some(part => part.toLowerCase().includes(input.value!.toLowerCase()));
+          }
           return !!fieldValue && String(fieldValue).toLowerCase().includes(input.value.toLowerCase());
 
         case 'NOT_CONTAINS':
@@ -293,6 +313,9 @@ export function evaluateFilterOperator(
           // Array fields: exact element match (mirrors DB path)
           if (Array.isArray(fieldValue)) {
             return !fieldValue.some(v => String(v).toLowerCase() === input.value!.toLowerCase());
+          }
+          if (isPartsObject(fieldValue)) {
+            return !partTexts(fieldValue).some(part => part.toLowerCase().includes(input.value!.toLowerCase()));
           }
           return !fieldValue || !String(fieldValue).toLowerCase().includes(input.value.toLowerCase());
 
@@ -398,6 +421,14 @@ export function evaluateFilterOperator(
           if (!wanted || !isStoredTimeValue(fieldValue)) return false;
           return operator === 'TIME_BEFORE' ? fieldValue < wanted : fieldValue > wanted;
         }
+
+        // Ranking: the stored answer is the options in rank order, so "ranked first" is element 0
+        case 'RANKED_FIRST':
+          return (
+            Array.isArray(fieldValue) &&
+            typeof fieldValue[0] === 'string' &&
+            fieldValue[0].toLowerCase() === String(input.value ?? '').toLowerCase()
+          );
 
         case 'DATE_BETWEEN': {
           if (!input.dateRange) return false;
