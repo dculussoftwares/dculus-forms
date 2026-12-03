@@ -4,7 +4,8 @@
 services:
   web:
     ports:
-      - "3000:3000"
-      - "3001:3001"
-      - "4000:4000"
-      - "9000:9000"
+      # Loopback only: the trial is reachable from this machine, not the network.
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3001:3001"
+      - "127.0.0.1:4000:4000"
+      - "127.0.0.1:9000:9000"

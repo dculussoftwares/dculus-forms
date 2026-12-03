@@ -51,9 +51,8 @@ export const SINGLE_ORGANIZATION_INDEX = 'organization_selfhosted_single_instanc
 /**
  * Self-hosted: creates the single-organization index if it is missing. Created at
  * startup rather than in a migration because the cloud database must never have
- * it. If the database already holds several organizations (it should not), the
- * index cannot be built: that is logged and the instance keeps running, with the
- * application-level check still in place.
+ * it. If it cannot be created (for example the database already holds several
+ * organizations) startup fails: the instance must not run without the guard.
  */
 export async function ensureSingleOrganizationIndex(): Promise<void> {
   if (!isSelfHosted()) return;
@@ -62,7 +61,11 @@ export async function ensureSingleOrganizationIndex(): Promise<void> {
       `CREATE UNIQUE INDEX IF NOT EXISTS "${SINGLE_ORGANIZATION_INDEX}" ON "organization" ((true))`
     );
   } catch (error) {
-    logger.error('[SelfHosted] Could not create the single-organization index', { error });
+    logger.error(
+      '[SelfHosted] Could not create the single-organization index. A self-hosted instance allows one organization; check that the database holds at most one.',
+      { error }
+    );
+    throw error;
   }
 }
 

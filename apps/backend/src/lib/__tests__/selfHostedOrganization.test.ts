@@ -59,10 +59,10 @@ describe('single-organization index', () => {
     );
   });
 
-  it('does not stop startup when the index cannot be built', async () => {
+  it('stops startup when the index cannot be built', async () => {
     process.env.DCULUS_EDITION = 'selfhosted';
     db.$executeRawUnsafe.mockRejectedValueOnce(new Error('could not create unique index'));
-    await expect(ensureSingleOrganizationIndex()).resolves.toBeUndefined();
+    await expect(ensureSingleOrganizationIndex()).rejects.toThrow('could not create unique index');
   });
 
   it('recognises a violation of the index', () => {
