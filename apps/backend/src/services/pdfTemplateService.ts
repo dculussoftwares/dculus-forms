@@ -652,9 +652,19 @@ export function coerceAiSampleData(
           if (isYesNoValue(answer)) data[field.id] = answer;
           break;
         }
-        case FieldType.ADDRESS_FIELD:
-          // The AI answers in plain text and the parts can't be told apart reliably: keep the sample
+        case FieldType.ADDRESS_FIELD: {
+          // The AI answers in plain text: a line with one piece per shown part is split across them in
+          // order; anything else goes whole into the first shown part
+          const { shownParts } = normalizeAddressConfig(field);
+          const pieces = value.split(',').map((piece) => piece.trim()).filter(Boolean);
+          const address: Record<string, string> =
+            pieces.length === shownParts.length
+              ? Object.fromEntries(shownParts.map((part, i) => [part, pieces[i]]))
+              : { [shownParts[0]]: value.trim() };
+          const normalized = normalizeAddressValue(address, shownParts);
+          if (normalized !== '') data[field.id] = normalized;
           break;
+        }
         case FieldType.RANKING_FIELD: {
           // Fake rows bypass answer validation: only a complete ranking written "A > B > C" is accepted
           const ranking = value.split('>').map((part) => part.trim());

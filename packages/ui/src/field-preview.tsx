@@ -46,6 +46,8 @@ import {
   RankingInput,
 } from './index';
 import type { SignatureInputLabels } from './signature-input';
+import type { AddressInputLabels } from './address-input';
+import type { RankingInputLabels } from './ranking-input';
 import {
   checkboxTokenClass,
   inputTokenClass,
@@ -70,6 +72,10 @@ interface FieldPreviewProps {
   richTextMentionFields?: { fieldId: string; label: string }[];
   /** Translated text for a signature field's pad; English defaults when omitted. */
   signatureLabels?: Partial<SignatureInputLabels>;
+  /** Translated text for an address field's boxes; English defaults when omitted. */
+  addressLabels?: Partial<AddressInputLabels>;
+  /** Translated text for a ranking field's controls; English defaults when omitted. */
+  rankingLabels?: Partial<RankingInputLabels>;
 }
 
 const getDefaultLabel = (type: FieldType): string => {
@@ -134,6 +140,8 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
   displayText,
   richTextMentionFields,
   signatureLabels,
+  addressLabels,
+  rankingLabels,
 }) => {
   const theme = useFormTheme();
   // Memoize field data extraction to make it reactive to field changes
@@ -436,6 +444,7 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
             shownParts={config.shownParts}
             requiredParts={config.requiredParts}
             defaultCountry={config.defaultCountry}
+            labels={addressLabels}
             aria-label={fieldData.label}
             disabled={disabled}
           />
@@ -448,6 +457,7 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
           <RankingInput
             id={inputId}
             options={rankingField.options}
+            labels={rankingLabels}
             aria-label={fieldData.label}
             disabled={disabled}
           />

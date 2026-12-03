@@ -5,6 +5,7 @@
 import {
   FieldType,
   formatAddressValue,
+  formatRankingValue,
   formatRecallToken,
   formatStoredTime,
   formatYesNoValue,
@@ -75,6 +76,9 @@ export const formatRecallValue = (
     case FieldType.ADDRESS_FIELD:
       // One line, in display order (street, city, ..., country)
       return formatAddressValue(value);
+    case FieldType.RANKING_FIELD:
+      // The order the respondent chose: "A > B > C"
+      return formatRankingValue(value);
     case FieldType.NUMBER_FIELD:
     case FieldType.SLIDER_FIELD:
     case FieldType.RATING_FIELD: {

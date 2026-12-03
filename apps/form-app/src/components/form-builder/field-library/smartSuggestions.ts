@@ -41,14 +41,6 @@ export function getSmartFieldSuggestions(
       FieldType.SELECT_FIELD,
       FieldType.DATE_FIELD,
     ];
-  } else if (!existingTypes.has(FieldType.ADDRESS_FIELD)) {
-    // Contact basics are covered: offer a mailing address, a preference ranking and the lighter answers
-    recommendedTypes = [
-      FieldType.ADDRESS_FIELD,
-      FieldType.RANKING_FIELD,
-      FieldType.RADIO_FIELD,
-      FieldType.TEXT_AREA_FIELD,
-    ];
   } else if (currentFields.length >= 3 && !existingTypes.has(FieldType.MATRIX_FIELD) && !existingTypes.has(FieldType.SIGNATURE_FIELD)) {
     // A longer form often wants a rating grid or a signed declaration
     recommendedTypes = [
@@ -56,6 +48,14 @@ export function getSmartFieldSuggestions(
       FieldType.SIGNATURE_FIELD,
       FieldType.TEXT_AREA_FIELD,
       FieldType.RADIO_FIELD,
+    ];
+  } else if (!existingTypes.has(FieldType.ADDRESS_FIELD)) {
+    // Contact basics are covered: offer a mailing address, a preference ranking and the lighter answers
+    recommendedTypes = [
+      FieldType.ADDRESS_FIELD,
+      FieldType.RANKING_FIELD,
+      FieldType.RADIO_FIELD,
+      FieldType.TEXT_AREA_FIELD,
     ];
   } else {
     // Email and phone are covered: offer the lighter answers (yes/no, a slider, picture cards, a web address)

@@ -76,4 +76,20 @@ describe('getSmartFieldSuggestions: address and ranking', () => {
     const types = getSmartFieldSuggestions(fields, configs, false).map((s) => s.type);
     expect(types).not.toContain(FieldType.ADDRESS_FIELD);
   });
+
+  it('still offers the matrix and signature on a longer form before the address', () => {
+    const fields = [
+      { id: 'e', type: FieldType.EMAIL_FIELD },
+      { id: 'p', type: FieldType.PHONE_NUMBER_FIELD },
+      { id: 't', type: FieldType.TEXT_INPUT_FIELD },
+    ] as FormField[];
+    const withMatrix: FieldTypeConfig[] = [
+      ...configs,
+      { type: FieldType.MATRIX_FIELD, label: 'Matrix', description: '', icon: null, category: 'choice' },
+      { type: FieldType.SIGNATURE_FIELD, label: 'Signature', description: '', icon: null, category: 'input' },
+    ];
+    const types = getSmartFieldSuggestions(fields, withMatrix, false).map((s) => s.type);
+    expect(types).toContain(FieldType.MATRIX_FIELD);
+    expect(types).toContain(FieldType.SIGNATURE_FIELD);
+  });
 });

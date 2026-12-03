@@ -35,6 +35,7 @@ describe('formatRecallValue', () => {
     expect(formatRecallValue({ type: FieldType.PHONE_NUMBER_FIELD }, '+14155552671')).toBe('+1 415 555 2671');
     expect(formatRecallValue({ type: FieldType.RATING_FIELD }, 4)).toBe('4');
     expect(formatRecallValue({ type: FieldType.NUMBER_FIELD }, 0)).toBe('0');
+    expect(formatRecallValue({ type: FieldType.RANKING_FIELD }, ['B', 'A', 'C'])).toBe('B > A > C');
   });
 
   it('never quotes a file upload', () => {

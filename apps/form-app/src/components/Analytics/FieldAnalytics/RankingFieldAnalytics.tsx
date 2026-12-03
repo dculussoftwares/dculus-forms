@@ -15,6 +15,8 @@ interface RankingFieldAnalyticsProps {
   data: RankingFieldAnalyticsData;
   fieldLabel: string;
   totalResponses: number;
+  /** Responses that ranked this field (the server count). */
+  answeredResponses?: number;
   loading?: boolean;
 }
 
@@ -23,6 +25,7 @@ export const RankingFieldAnalytics: React.FC<RankingFieldAnalyticsProps> = ({
   data,
   fieldLabel: _fieldLabel,
   totalResponses,
+  answeredResponses,
   loading,
 }) => {
   const { t } = useTranslation('rankingFieldAnalytics');
@@ -50,7 +53,8 @@ export const RankingFieldAnalytics: React.FC<RankingFieldAnalyticsProps> = ({
   }
 
   // Every ranking places each option once, so any option's position counts add up to the answers
-  const answered = data.options[0].positionCounts.reduce((sum, count) => sum + count, 0);
+  const answered =
+    answeredResponses ?? data.options[0].positionCounts.reduce((sum, count) => sum + count, 0);
 
   return (
     <div className="space-y-6">

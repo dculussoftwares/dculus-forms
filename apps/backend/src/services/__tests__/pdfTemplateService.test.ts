@@ -964,6 +964,17 @@ describe('address and ranking fields in PDF output', () => {
     );
   });
 
+  it('uses the AI address line: split across the shown parts, or whole in the first one', () => {
+    expect(coerceAiSampleData(schema, { a: '12 Gandhi Rd, Madurai, India' }).a).toEqual({
+      line1: '12 Gandhi Rd',
+      city: 'Madurai',
+      country: 'India',
+    });
+    expect(coerceAiSampleData(schema, { a: '12 Gandhi Rd, Madurai' }).a).toEqual({
+      line1: '12 Gandhi Rd, Madurai',
+    });
+  });
+
   it('substitutes the formatted answers', () => {
     const values = buildSubstitutionValues(schema, {
       a: { line1: '1 Main St', city: 'Chennai' },
@@ -978,9 +989,9 @@ describe('address and ranking fields in PDF output', () => {
     expect(data.r).toEqual(['Speed', 'Price', 'Support']);
   });
 
-  it('keeps the sample for an address and accepts an AI ranking only when it is complete', () => {
+  it('accepts an AI ranking only when it is complete', () => {
     const good = coerceAiSampleData(schema, { a: 'somewhere', r: 'Support > Price > Speed' });
-    expect(Object.keys(good.a as object).sort()).toEqual(['city', 'country', 'line1']);
+    expect(good.a).toEqual({ line1: 'somewhere' });
     expect(good.r).toEqual(['Support', 'Price', 'Speed']);
 
     const bad = coerceAiSampleData(schema, { r: 'Support > Price' });

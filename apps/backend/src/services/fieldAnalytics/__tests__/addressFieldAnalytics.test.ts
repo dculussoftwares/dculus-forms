@@ -42,11 +42,30 @@ describe('fieldAnalytics/addressFieldAnalytics', () => {
   });
 
   it('is safe with blank answers, non-objects and no answers at all', () => {
-    const result = processAddressFieldAnalytics(responses('', null, 'text', ['x'], { line1: '1 Main St' }), 'f1', 'Home', 5);
+    const result = processAddressFieldAnalytics(responses('', null, 'text', ['x'], { line1: ' ' }), 'f1', 'Home', 5);
     expect(result.options).toEqual([]);
+    expect(result.totalResponses).toBe(0);
 
     const empty = processAddressFieldAnalytics([], 'f1', 'Home', 0);
     expect(empty.totalResponses).toBe(0);
     expect(empty.options).toEqual([]);
+  });
+
+  it('counts answered addresses missing the grouping part under Unknown', () => {
+    const result = processAddressFieldAnalytics(
+      responses({ city: 'Chennai' }, { country: 'India' }, { line1: '1 Main St' }, { line1: '' }),
+      'f1',
+      'Home',
+      4
+    );
+    expect(result.totalResponses).toBe(3);
+    expect(result.responseRate).toBe(75);
+    expect(result.options.map((o) => [o.option, o.count])).toEqual([
+      ['Unknown', 2],
+      ['India', 1],
+    ]);
+
+    const streetOnly = processAddressFieldAnalytics(responses({ line1: '1 Main St' }), 'f1', 'Home', 1);
+    expect(streetOnly.totalResponses).toBe(1);
   });
 });

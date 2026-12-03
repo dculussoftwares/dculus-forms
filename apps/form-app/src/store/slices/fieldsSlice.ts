@@ -15,6 +15,8 @@ import {
   FieldGrading,
   FormField,
   FormPage,
+  ADDRESS_PARTS,
+  DEFAULT_ADDRESS_REQUIRED_PARTS,
   isGradableFieldType,
   normalizeMatrixConfig,
   sanitizeGridColumnWidths,
@@ -479,6 +481,14 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
       // A grid child stays in its column when its type changes
       if (oldData.gridId !== undefined) carriedData.gridId = oldData.gridId;
       if (oldData.gridColumn !== undefined) carriedData.gridColumn = oldData.gridColumn;
+
+      // An address is a widget, not a text box: it starts like a new one (every part shown, a street, city
+      // and country required) and has no placeholder to carry over
+      if (newType === FieldType.ADDRESS_FIELD) {
+        delete carriedData.placeholder;
+        carriedData.shownParts = [...ADDRESS_PARTS];
+        carriedData.requiredParts = [...DEFAULT_ADDRESS_REQUIRED_PARTS];
+      }
 
       // Carry options when converting between choice types (dropdown ↔ radio ↔ checkbox).
       if (isChoice(oldType) && isChoice(newType) && Array.isArray(oldData.options) && oldData.options.length > 0) {

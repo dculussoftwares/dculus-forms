@@ -96,11 +96,15 @@ export const AddressInput = React.forwardRef<HTMLInputElement, AddressInputProps
     const baseId = React.useId();
     const empty = isEmptyAddressValue(value);
 
+    // Set once the respondent has emptied the country box, so the default does not come back
+    const [countryCleared, setCountryCleared] = React.useState(false);
+
     // While nothing has been entered the country box shows the field's default country
     const display = (part: AddressPart): string =>
-      part === 'country' && empty && defaultCountry ? defaultCountry : readPart(value, part);
+      part === 'country' && empty && defaultCountry && !countryCleared ? defaultCountry : readPart(value, part);
 
     const emit = (part: AddressPart, next: string) => {
+      if (part === 'country') setCountryCleared(next === '');
       const result: AddressValue = {};
       for (const shown of parts) {
         const current = shown === part ? next : display(shown);
