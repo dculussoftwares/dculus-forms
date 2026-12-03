@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { FieldType } from '@dculus/types';
 import { substitutePlaceholdersPlainText } from '@dculus/utils';
 import {
@@ -22,6 +22,13 @@ import {
   validatePdfTemplate,
   PDF_TEMPLATE_LIMITS,
 } from '../pdfTemplateService.js';
+
+// Real download unless a test queues a buffer (signature embedding reads the private bucket).
+vi.mock('../fileUploadService.js', async (importActual) => {
+  const actual = await importActual<typeof import('../fileUploadService.js')>();
+  return { ...actual, downloadFileBuffer: vi.fn(actual.downloadFileBuffer) };
+});
+import { downloadFileBuffer } from '../fileUploadService.js';
 
 const BLANK_A4 = { width: 210, height: 297, padding: [10, 10, 10, 10] as [number, number, number, number] };
 
@@ -913,5 +920,24 @@ describe('signature and matrix fields in PDFs', () => {
     expect(await resolveBoundSignatureImages(template, schema, { s1: ['../../etc/passwd.png'] })).toEqual({});
     expect(await resolveBoundSignatureImages(template, schema, { s1: ['files/form-response/f/../x.png'] })).toEqual({});
     expect(await resolveBoundSignatureImages({ basePdf: BLANK_A4, schemas: [[]] } as any, schema, { s1: [SAMPLE_SIGNATURE_KEY] })).toEqual({});
+  });
+
+  it('embeds a stored signature only when it is a real PNG within the size limit', async () => {
+    const template: any = {
+      basePdf: BLANK_A4,
+      schemas: [[{ name: 'sig', type: 'image', dculusFieldId: 's1', content: '', position: { x: 0, y: 0 }, width: 50, height: 20 }]],
+    };
+    const key = 'files/form-response/f1/1-abc-signature.png';
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
+    const mocked = vi.mocked(downloadFileBuffer);
+
+    mocked.mockResolvedValueOnce(png);
+    expect((await resolveBoundSignatureImages(template, schema, { s1: [key] })).s1).toMatch(/^data:image\/png;base64,/);
+
+    mocked.mockResolvedValueOnce(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+    expect(await resolveBoundSignatureImages(template, schema, { s1: [key] })).toEqual({});
+
+    mocked.mockResolvedValueOnce(Buffer.concat([png, Buffer.alloc(1024 * 1024 + 1)]));
+    expect(await resolveBoundSignatureImages(template, schema, { s1: [key] })).toEqual({});
   });
 });

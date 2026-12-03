@@ -90,23 +90,43 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
  * AI rows/columns arrive as plain labels. Reuse the id of the item with the same label, then of
  * the item at the same position, so an edit that renames or re-adds a row keeps its answers.
  */
-const relabelMatrixItems = (existing: unknown, labels: unknown, prefix: 'r' | 'c'): Array<{ id: string; label: string }> => {
+export const relabelMatrixItems = (existing: unknown, labels: unknown, prefix: 'r' | 'c'): Array<{ id: string; label: string }> => {
   const current = Array.isArray(existing)
     ? existing.filter((item): item is { id: string; label: string } => !!item && typeof (item as any).id === 'string')
     : [];
-  const used = new Set<string>();
   const clean = (Array.isArray(labels) ? labels : [])
     .map((item) => (typeof item === 'string' ? item : (item as { label?: unknown } | null)?.label))
-    .filter((label): label is string => typeof label === 'string' && label.trim() !== '');
+    .filter((label): label is string => typeof label === 'string' && label.trim() !== '')
+    .map((label) => label.trim());
+  const used = new Set<string>();
+  const assigned: Array<string | undefined> = clean.map(() => undefined);
+  // Pass 1: a label that already exists keeps its own id, so a later label cannot take it positionally.
+  clean.forEach((label, index) => {
+    const wanted = label.toLowerCase();
+    const match = current.find((item) => !used.has(item.id) && item.label.trim().toLowerCase() === wanted);
+    if (match) {
+      assigned[index] = match.id;
+      used.add(match.id);
+    }
+  });
+  // Pass 2: a renamed row takes the id at its position, but only if that id is still unclaimed.
+  clean.forEach((_, index) => {
+    if (assigned[index]) return;
+    const byIndex = current[index];
+    if (byIndex && !used.has(byIndex.id)) {
+      assigned[index] = byIndex.id;
+      used.add(byIndex.id);
+    }
+  });
+  // Pass 3: genuinely new items get fresh ids.
   return clean.map((label, index) => {
-    const wanted = label.trim().toLowerCase();
-    const byLabel = current.find((item) => !used.has(item.id) && item.label.trim().toLowerCase() === wanted);
-    const byIndex = current[index] && !used.has(current[index].id) ? current[index] : undefined;
-    const reused = byLabel ?? byIndex;
-    let id = reused?.id;
-    while (!id || used.has(id)) id = createMatrixItemId(prefix);
-    used.add(id);
-    return { id, label: label.trim() };
+    let id = assigned[index];
+    if (!id) {
+      do id = createMatrixItemId(prefix);
+      while (used.has(id));
+      used.add(id);
+    }
+    return { id, label };
   });
 };
 

@@ -298,7 +298,7 @@ async function sendPerResponseDigestEmails(
         continue;
       }
 
-      const emailBody = substituteMentions(config.message, responseData, fieldLabels);
+      const emailBody = substituteMentions(config.message, responseData, fieldLabels, formSchema);
 
       await context.sendEmail({ to: recipient, subject: config.subject, html: emailBody });
       emitEmailSent(event.organizationId, event.formId, 'plugin');
@@ -452,7 +452,7 @@ export const emailHandler: PluginHandler = async (plugin, event, context) => {
       const fieldLabels = createFieldLabelsMap(formSchema);
 
       // Substitute mentions with actual response values
-      emailBody = substituteMentions(config.message, response.data, fieldLabels);
+      emailBody = substituteMentions(config.message, response.data, fieldLabels, formSchema);
 
       context.logger.info('Mentions substituted in email', {
         originalLength: config.message.length,

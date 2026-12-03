@@ -1,7 +1,7 @@
 // apps/backend/src/lib/__tests__/aiFormEditTools.test.ts
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { FieldType } from '@dculus/types';
-import { createFormEditTools } from '../aiFormEditTools.js';
+import { createFormEditTools, resolveMatrixConditionLabels } from '../aiFormEditTools.js';
 import { prisma } from '../prisma.js';
 
 vi.mock('../prisma.js', () => ({
@@ -1327,11 +1327,51 @@ describe('signature and matrix in the AI editor', () => {
     );
   });
 
+  it('proposes converting a field to signature or matrix', async () => {
+    for (const newFieldType of ['signature', 'matrix'] as const) {
+      const result = await makeFullTools(schema).proposeFieldTypeChange.execute!(
+        { fieldId: 'note', newFieldType }, { messages: [], toolCallId: 't' });
+      expect(result).toMatchObject({ type: 'PROPOSE_FIELD_TYPE_CHANGE', newFieldType });
+    }
+  });
+
   it('addField carries matrix rows and columns', async () => {
     const result = await makeFullTools(schema).addField.execute!({
       pageId: 'page-1', fieldType: 'matrix', label: 'Rate', rows: ['A', 'B'], columns: ['Bad', 'Good'],
     }, { messages: [], toolCallId: 't' });
     expect(result).toMatchObject({ type: 'ADD_FIELD', fieldType: 'matrix' });
     expect(JSON.stringify(result)).toContain('Bad');
+  });
+});
+
+describe('resolveMatrixConditionLabels', () => {
+  const config = {
+    rows: [
+      { id: 'r1', label: 'Q1: Service' },
+      { id: 'r2', label: 'Q1' },
+      { id: 'r3', label: 'விலை' },
+      { id: 'r4', label: 'சேவை' },
+    ],
+    columns: [
+      { id: 'c1', label: 'Good' },
+      { id: 'c2', label: 'நல்லது' },
+      { id: 'c3', label: 'மோசம்' },
+    ],
+  };
+
+  it('handles row labels that contain a colon (longest prefix first)', () => {
+    const { row, column } = resolveMatrixConditionLabels(config, 'Q1: Service: Good');
+    expect([row?.id, column?.id]).toEqual(['r1', 'c1']);
+    const short = resolveMatrixConditionLabels(config, 'Q1: Good');
+    expect([short.row?.id, short.column?.id]).toEqual(['r2', 'c1']);
+  });
+
+  it('keeps distinct non-Latin labels apart instead of picking the first', () => {
+    const { row, column } = resolveMatrixConditionLabels(config, 'சேவை: மோசம்');
+    expect([row?.id, column?.id]).toEqual(['r4', 'c3']);
+  });
+
+  it('returns nulls for an unknown label', () => {
+    expect(resolveMatrixConditionLabels(config, 'Nope: Good')).toEqual({ row: null, column: null });
   });
 });

@@ -37,8 +37,10 @@ const isValueEmpty = (value: unknown): boolean => {
     return value.length === 0;
   }
   // An unanswered matrix is stored as {}
+  // Plain objects only: a Date (lastEditedAt) or other instance has no own keys but is a value
   if (typeof value === 'object') {
-    return Object.keys(value as object).length === 0;
+    const proto = Object.getPrototypeOf(value);
+    return (proto === Object.prototype || proto === null) && Object.keys(value as object).length === 0;
   }
   return false;
 };

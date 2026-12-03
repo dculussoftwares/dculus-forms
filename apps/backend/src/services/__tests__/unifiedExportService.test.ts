@@ -603,6 +603,16 @@ describe('Unified Export Service', () => {
       expect(lines[2]).toMatch(/Poor,/);
     });
 
+    it('never prints [object Object] for a matrix answer without per-row columns', async () => {
+      const result = await generateExportFile({
+        formTitle: 'T',
+        responses: [{ id: 'a', data: { m1: { r1: 'c2' } }, submittedAt: 1704067200000, metadata: {} }] as any,
+        formSchema: schemaWith([{ ...matrixField, rows: [] }]),
+        format: 'csv',
+      });
+      expect(result.buffer.toString('utf-8')).not.toContain('[object Object]');
+    });
+
     it('names the signature file instead of the raw storage key', async () => {
       const result = await generateExportFile({
         formTitle: 'T',

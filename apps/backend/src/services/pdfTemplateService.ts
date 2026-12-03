@@ -39,9 +39,11 @@ import {
   normalizeTimeValue,
   normalizeUrlValue,
   resolveLabelForDisplay,
+  SIGNATURE_MAX_FILE_BYTES,
 } from '@dculus/types';
 import { substitutePlaceholdersPlainText, createFieldLabelsMap } from '@dculus/utils';
 import { downloadFileBuffer } from './fileUploadService.js';
+import { detectFileType } from '../lib/fileSignature.js';
 import { pdfTemplateRepository, createPdfTemplateRepository } from '../repositories/index.js';
 import { withPrisma } from '../repositories/baseRepository.js';
 import { logger } from '../lib/logger.js';
@@ -306,6 +308,11 @@ export async function resolveBoundSignatureImages(
       } else if (isStoredSignatureKey(key)) {
         try {
           const buffer = await downloadFileBuffer(key);
+          // The key suffix is client-chosen: only embed real, small PNGs
+          if (buffer.length > SIGNATURE_MAX_FILE_BYTES || detectFileType(buffer)?.mimeType !== 'image/png') {
+            logger.warn(`PDF: skipped signature image ${key}: not a PNG within the size limit`);
+            continue;
+          }
           images[field.id] = `data:image/png;base64,${buffer.toString('base64')}`;
         } catch (error) {
           logger.warn(`PDF: could not load signature image ${key}:`, error);

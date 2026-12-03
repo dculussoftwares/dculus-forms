@@ -11,7 +11,7 @@ jest.mock('../config', () => ({ getApiBaseUrl: () => 'http://localhost:4000' }))
 // fetch is called fire-and-forget on real mutations; stub it.
 (global as any).fetch = jest.fn(() => Promise.resolve({ ok: true }));
 
-import { applyAIOp } from '../applyAIOp';
+import { applyAIOp, relabelMatrixItems } from '../applyAIOp';
 
 function makeStore(overrides = {}) {
   return {
@@ -605,5 +605,30 @@ describe('applyAIOp — review fixes for slider and image choice', () => {
     applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['sl'], updates: { sliderMax: 90 } }, store as any);
     expect(store.updateField).toHaveBeenCalledTimes(1);
     warn.mockRestore();
+  });
+});
+
+describe('relabelMatrixItems', () => {
+  const existing = [
+    { id: 'r1', label: 'Service' },
+    { id: 'r2', label: 'Price' },
+  ];
+
+  it('does not let a new label steal the id of a retained label', () => {
+    const next = relabelMatrixItems(existing, ['Speed', 'Service'], 'r');
+    expect(next.find((r) => r.label === 'Service')?.id).toBe('r1');
+    // Its own position's id is claimed, so it gets a fresh id rather than another row's
+    expect(['r1', 'r2']).not.toContain(next.find((r) => r.label === 'Speed')?.id);
+  });
+
+  it('keeps ids across a pure reorder and a positional rename', () => {
+    expect(relabelMatrixItems(existing, ['Price', 'Service'], 'r').map((r) => r.id)).toEqual(['r2', 'r1']);
+    expect(relabelMatrixItems(existing, ['Service', 'Cost'], 'r').map((r) => r.id)).toEqual(['r1', 'r2']);
+  });
+
+  it('mints distinct fresh ids for extra items', () => {
+    const ids = relabelMatrixItems(existing, ['Service', 'Price', 'A', 'B'], 'r').map((r) => r.id);
+    expect(new Set(ids).size).toBe(4);
+    expect(ids.slice(0, 2)).toEqual(['r1', 'r2']);
   });
 });

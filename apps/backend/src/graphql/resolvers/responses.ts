@@ -697,12 +697,14 @@ export const responsesResolvers = {
       try {
         let fieldLabels: Record<string, string> = {};
         let template = DEFAULT_THANK_YOU_CONTENT;
+        let thankYouSchema: ReturnType<typeof deserializeFormSchema> | undefined;
 
         const rawSchema =
           (await getFormSchemaFromHocuspocus(input.formId)) ?? formWithSettings?.formSchema;
 
         if (rawSchema) {
           const deserializedSchema = deserializeFormSchema(rawSchema);
+          thankYouSchema = deserializedSchema;
           fieldLabels = createFieldLabelsMap(deserializedSchema);
           template =
             deserializedSchema.layout?.thankYouContent || DEFAULT_THANK_YOU_CONTENT;
@@ -711,7 +713,8 @@ export const responsesResolvers = {
         thankYouMessage = substituteMentions(
           template,
           input.data, // User responses as field_id: value pairs
-          fieldLabels // Field labels for fallback display
+          fieldLabels, // Field labels for fallback display
+          thankYouSchema // Field types, so a matrix or signature answer reads as text
         );
       } catch (error) {
         // If substitution fails, log error but continue with original message

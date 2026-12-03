@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { z } from 'zod';
-import { FormResponse, FormSchema, FieldType, QuestionGradeResult, formatYesNoValue, getMatrixRowAnswerLabel, normalizeMatrixConfig, resolveLabelForDisplay, type MatrixConfig } from '@dculus/types';
+import { FormResponse, FormSchema, FieldType, QuestionGradeResult, formatMatrixAnswer, formatYesNoValue, getMatrixRowAnswerLabel, normalizeMatrixConfig, resolveLabelForDisplay, type MatrixConfig } from '@dculus/types';
 import { hasResponseValue } from '@dculus/utils';
 import {
   getPluginTypesWithData,
@@ -156,6 +156,9 @@ const formatFieldValue = (
     return format === 'csv' ? escapeCsvCell(neutralizeFormula(cell)) : cell;
   }
 
+  // A matrix answer is an object (formatColumnCell writes its per-row columns); never "[object Object]"
+  if (fieldType === FieldType.MATRIX_FIELD || (typeof value === 'object' && !Array.isArray(value))) return '';
+
   // Handle arrays (checkboxes, multi-select)
   if (Array.isArray(value)) {
     return format === 'csv'
@@ -245,6 +248,11 @@ const formatColumnCell = (
   if (config && column.matrixRowId) {
     const label = getMatrixRowAnswerLabel(config, value, column.matrixRowId);
     return format === 'csv' ? escapeCsvCell(neutralizeFormula(label)) : label;
+  }
+  if (config) {
+    // A matrix with no rows has no per-row columns: one cell of "Row: Column; ..."
+    const text = formatMatrixAnswer(config, value);
+    return format === 'csv' ? escapeCsvCell(neutralizeFormula(text)) : text;
   }
   return formatFieldValue(value, fieldTypes.get(column.fieldId), format, yesNoLabels.get(column.fieldId));
 };

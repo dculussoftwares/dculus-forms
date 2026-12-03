@@ -84,6 +84,8 @@ export const FieldAnalyticsPanel: React.FC<FieldAnalyticsPanelProps> = ({
       data,
       fieldLabel: field.fieldLabel,
       totalResponses: totalFormResponses,
+      // Responses that answered this field (a matrix counts a response once if any row is answered)
+      answeredResponses: field.totalResponses,
       loading,
     };
 

@@ -152,6 +152,18 @@ export const getTermIssue = (
   return typeof term.value === 'string' && term.value.trim() !== '' ? null : 'enterValue';
 };
 
+/**
+ * Splits a matrix condition value into its row/column picks, tolerating the
+ * half-filled `rowId:` / `:columnId` drafts the editor keeps between the two
+ * picks. Missing sides are ''.
+ */
+export const parsePartialMatrixPair = (value: unknown): { rowId: string; columnId: string } => {
+  if (typeof value !== 'string') return { rowId: '', columnId: '' };
+  const index = value.indexOf(':');
+  if (index < 0) return { rowId: '', columnId: '' };
+  return { rowId: value.slice(0, index), columnId: value.slice(index + 1) };
+};
+
 export const getActionIssue = (
   action: EditorAction,
   ctx: Pick<DraftIssueContext, 'existingFieldIds' | 'existingPageIds'>

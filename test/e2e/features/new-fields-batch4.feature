@@ -12,8 +12,9 @@ Feature: New field types, batch 4 — Signature and Matrix
     the builder condition pickers (condition-term-matrix-row-<i> / -column-<i>) are not driven here.
   - Builder scenarios use the L1 layout and click the rail page, like @nf-builder.
   - Scenarios tagged @nf4-upload submit a signature, which uploads a PNG to the private R2 bucket
-    through the FormResponse flow. Exclude them where no bucket is configured:
-    `--tags "@new-fields-batch4 and not @nf4-upload"`.
+    through the FormResponse flow. They are also tagged @skip-ci, which `pnpm test:e2e` excludes
+    (CI's S3 endpoint is an unreachable localhost:9000). Run them where a bucket is configured:
+    `--tags "@new-fields-batch4 and @nf4-upload"`.
   - Reuses steps from new-fields-batch1 (palette/settings/reorder/JSON assertions, submit, Excel
     export) and the @filter / downstream-responses steps.
   - Requires the English locale.

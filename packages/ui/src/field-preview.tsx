@@ -40,6 +40,7 @@ import {
   SignatureInput,
   MatrixInput,
 } from './index';
+import type { SignatureInputLabels } from './signature-input';
 import {
   checkboxTokenClass,
   inputTokenClass,
@@ -62,6 +63,8 @@ interface FieldPreviewProps {
   displayText?: (text: string) => string;
   /** Earlier fields an editable rich-text block can quote with "@". */
   richTextMentionFields?: { fieldId: string; label: string }[];
+  /** Translated text for a signature field's pad; English defaults when omitted. */
+  signatureLabels?: Partial<SignatureInputLabels>;
 }
 
 const getDefaultLabel = (type: FieldType): string => {
@@ -121,6 +124,7 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
   richTextPlaceholder,
   displayText,
   richTextMentionFields,
+  signatureLabels,
 }) => {
   const theme = useFormTheme();
   // Memoize field data extraction to make it reactive to field changes
@@ -396,6 +400,7 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
             id={inputId}
             allowTyped={signatureField.allowTyped}
             aria-label={fieldData.label}
+            labels={signatureLabels}
             disabled={disabled}
           />
         );

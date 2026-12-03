@@ -210,6 +210,20 @@ export const FieldCard: React.FC<{
 
   // Logic cross-reference chip — see issue #168
   const { t } = useTranslation('pageBuilderTab');
+  // The signature pad's own text, translated (only the signature field reads it)
+  const signatureLabels = {
+    draw: t('fieldCard.signature.draw'),
+    type: t('fieldCard.signature.type'),
+    clear: t('fieldCard.signature.clear'),
+    undo: t('fieldCard.signature.undo'),
+    replace: t('fieldCard.signature.replace'),
+    drawArea: t('fieldCard.signature.drawArea'),
+    drawHint: t('fieldCard.signature.drawHint'),
+    typeLabel: t('fieldCard.signature.typeLabel'),
+    typePlaceholder: t('fieldCard.signature.typePlaceholder'),
+    onFile: t('fieldCard.signature.onFile'),
+    signed: t('fieldCard.signature.signed'),
+  };
   const { t: tQuiz } = useTranslation('quizGrading');
   const { t: tDesign } = useTranslation('designDrawer');
   const { t: tRecall } = useTranslation('answerRecall');
@@ -551,6 +565,7 @@ export const FieldCard: React.FC<{
                     richTextPlaceholder={t('fieldCard.richTextPlaceholder', { defaultValue: 'Type rich text content here...' })}
                     displayText={recall.readable}
                     richTextMentionFields={recall.options}
+                    signatureLabels={signatureLabels}
                   />
                 </div>
                 </CanvasStylePopover>

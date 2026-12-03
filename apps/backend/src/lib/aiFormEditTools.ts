@@ -24,7 +24,7 @@ import { prisma } from './prisma.js';
 import { assertOutboundUrlAllowed, UnsafeUrlError } from './urlGuard.js';
 
 // Field type tokens the AI uses (kept in sync with addField's fieldType enum).
-const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice'] as const;
+const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice', 'signature', 'matrix'] as const;
 
 // Normalize a stored field type (e.g. 'text_input_field' / 'TEXT_INPUT_FIELD') to the short token.
 const STORED_TYPE_TO_TOKEN: Record<string, string> = {
@@ -99,6 +99,47 @@ const normalizeLabel = (value: string): string => value.toLowerCase().replace(/[
 // stay distinct instead of collapsing to an empty string the way normalizeLabel does.
 const normalizeUnicodeLabel = (value: string): string =>
   value.normalize('NFC').toLocaleLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+
+type MatrixItem = { id: string; label: string };
+
+/** The one item whose label equals `text`: exact (case-insensitive) first, then Unicode-normalised; null when none or ambiguous. */
+const findUniqueMatrixItem = (items: MatrixItem[], text: string): MatrixItem | null => {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  const exact = items.filter((item) => item.label.trim().toLocaleLowerCase() === trimmed.toLocaleLowerCase());
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) return null;
+  const wanted = normalizeUnicodeLabel(trimmed);
+  if (wanted === '') return null;
+  const loose = items.filter((item) => normalizeUnicodeLabel(item.label) === wanted);
+  return loose.length === 1 ? loose[0] : null;
+};
+
+/**
+ * Parses "<row label>: <column label>". Row labels may themselves contain ':', so each row is
+ * tried as a `label + ':'` prefix, longest first.
+ */
+export const resolveMatrixConditionLabels = (
+  config: { rows: MatrixItem[]; columns: MatrixItem[] },
+  text: string
+): { row: MatrixItem | null; column: MatrixItem | null } => {
+  const candidates = [...config.rows].sort((a, b) => b.label.length - a.label.length);
+  for (const row of candidates) {
+    const prefix = `${row.label.trim()}:`;
+    if (!text.trim().toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase())) continue;
+    const column = findUniqueMatrixItem(config.columns, text.trim().slice(prefix.length));
+    const unique = findUniqueMatrixItem(config.rows, row.label);
+    if (column && unique?.id === row.id) return { row, column };
+  }
+  // Fallback for loosely-written rows (case, punctuation, other scripts): split at each ':'.
+  const trimmed = text;
+  for (let at = trimmed.indexOf(':'); at >= 0; at = trimmed.indexOf(':', at + 1)) {
+    const row = findUniqueMatrixItem(config.rows, trimmed.slice(0, at));
+    const column = findUniqueMatrixItem(config.columns, trimmed.slice(at + 1));
+    if (row && column) return { row, column };
+  }
+  return { row: null, column: null };
+};
 
 /** Fisher–Yates shuffle into a new array — used to scramble quiz option order. */
 const shuffledCopy = <T>(items: readonly T[]): T[] => {
@@ -718,9 +759,7 @@ export function createFormEditTools(
           } else if (resolvedValue !== undefined && fieldTypeToken === 'matrix_field') {
             // "row X is Y": the model writes "<row label>: <column label>"; the stored rule is `rowId:columnId`
             const config = normalizeMatrixConfig(field);
-            const [rowText, ...rest] = String(resolvedValue).split(':');
-            const row = config.rows.find((r) => normalizeLabel(r.label) === normalizeLabel(rowText ?? ''));
-            const column = config.columns.find((c) => normalizeLabel(c.label) === normalizeLabel(rest.join(':')));
+            const { row, column } = resolveMatrixConditionLabels(config, String(resolvedValue));
             if (!row || !column) {
               return { error: `Use "<row>: <column>" for "${field.label ?? term.field}". Rows: ${config.rows.map((r) => r.label).join(', ')}. Columns: ${config.columns.map((c) => c.label).join(', ')}.` };
             }

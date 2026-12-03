@@ -1114,6 +1114,16 @@ describe('Response Filter Service', () => {
       ).toHaveLength(1);
     });
 
+    it('treats a Date lastEditedAt as filled, not as an empty object', () => {
+      const responses = [responseWithContext({ lastEditedAt: new Date('2026-02-01T00:00:00Z') as any })];
+      expect(
+        applyResponseFilters(responses, [{ fieldId: '__lastEditedAt', operator: 'IS_NOT_EMPTY' }])
+      ).toHaveLength(1);
+      expect(
+        applyResponseFilters(responses, [{ fieldId: '__lastEditedAt', operator: 'IS_EMPTY' }])
+      ).toHaveLength(0);
+    });
+
     it('__completenessPercent reads response.completenessPercent', () => {
       const responses = [responseWithContext({ completenessPercent: 75 })];
       expect(

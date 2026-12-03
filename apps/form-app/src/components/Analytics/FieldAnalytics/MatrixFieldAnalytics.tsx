@@ -14,6 +14,8 @@ interface MatrixFieldAnalyticsProps {
   data: MatrixFieldAnalyticsData;
   fieldLabel: string;
   totalResponses: number;
+  /** Responses that answered at least one row, from the server */
+  answeredResponses?: number;
   loading?: boolean;
 }
 
@@ -28,6 +30,7 @@ export const MatrixFieldAnalytics: React.FC<MatrixFieldAnalyticsProps> = ({
   data,
   fieldLabel: _fieldLabel,
   totalResponses,
+  answeredResponses,
   loading,
 }) => {
   const { t } = useTranslation('matrixFieldAnalytics');
@@ -47,7 +50,8 @@ export const MatrixFieldAnalytics: React.FC<MatrixFieldAnalyticsProps> = ({
     );
   }
 
-  const respondents = rows.reduce((max, row) => Math.max(max, row.answered), 0);
+  // A response that answered any row counts once; never the busiest single row
+  const respondents = answeredResponses ?? rows.reduce((max, row) => Math.max(max, row.answered), 0);
 
   return (
     <div className="space-y-6" data-testid="matrix-analytics">

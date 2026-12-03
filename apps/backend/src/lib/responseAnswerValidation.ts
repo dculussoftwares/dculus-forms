@@ -206,8 +206,9 @@ const checkFiles = (field: AnswerField, value: unknown, formId: string, required
 
 /**
  * A signature is exactly one stored PNG key for this form: the same upload flow and key check as
- * a file field, but a single file whose key ends in .png (uploads are re-extensioned from the
- * detected content type, so the suffix can't be spoofed by a filename).
+ * a file field, but a single file whose key ends in .png. The suffix is only a shape check: the
+ * upload step refuses a `.png` name whose bytes aren't a PNG, and consumers that embed the image
+ * (PDF) re-verify the bytes before use.
  */
 const checkSignature = (field: AnswerField, value: unknown, formId: string, required: boolean, partial: boolean): void => {
   if (!Array.isArray(value)) return fail(field, 'a signature is required');
