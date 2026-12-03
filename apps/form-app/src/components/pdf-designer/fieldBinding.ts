@@ -49,6 +49,8 @@ const MAX_WIDTH_MM = 120;
 const CHAR_WIDTH_MM = 2.4;
 const FIELD_FONT_SIZE = 12;
 const FIELD_HEIGHT_MM = 10;
+const SIGNATURE_WIDTH_MM = 50;
+const SIGNATURE_HEIGHT_MM = 20;
 
 export function displayLabel(label: string, untitledFallback: string): string {
   const trimmed = (label ?? '').trim();
@@ -96,6 +98,18 @@ export function buildBoundFieldSchema(params: {
 }): Record<string, any> {
   const { field, position, existingNames, untitledLabel } = params;
   const label = displayLabel(field.label, untitledLabel);
+  // A signature is an image: bind an image element (the backend fills it with the signature PNG)
+  if (field.type === 'signature_field') {
+    return {
+      name: uniqueSchemaName(field.label, existingNames),
+      type: 'image',
+      content: '',
+      [DCULUS_FIELD_ID_KEY]: field.id,
+      position,
+      width: SIGNATURE_WIDTH_MM,
+      height: SIGNATURE_HEIGHT_MM,
+    };
+  }
   return {
     name: uniqueSchemaName(field.label, existingNames),
     type: 'text',
@@ -168,6 +182,8 @@ export function prepareTemplateSchemas(
         const field = fieldsById.get(boundId);
         if (!field) {
           missingFieldIds.add(boundId);
+        } else if (schema.type === 'image') {
+          // A bound signature image has no label text to keep in sync
         } else {
           const label = displayLabel(field.label, untitledLabel);
           if (schema.content !== label) {

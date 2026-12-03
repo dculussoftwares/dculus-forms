@@ -6,6 +6,7 @@ import {
   DatePicker,
   Input,
   TimeInput,
+  MatrixInput,
   Select,
   SelectContent,
   SelectItem,
@@ -20,6 +21,7 @@ import {
   evaluateConditions,
   isSliderValueValid,
   normalizeSliderConfig,
+  normalizeMatrixConfig,
 } from '@dculus/types';
 import { formatCalendarDate, parseCalendarDate, cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
@@ -111,7 +113,9 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
     // rules are written against several values at once — a single-value Select
     // cannot express that, so checkboxes get toggles.
     if (field.type === FieldType.CHECKBOX_FIELD || field.type === FieldType.IMAGE_CHOICE_FIELD) {
-      const selected = Array.isArray(value) ? (value as string[]) : [];
+      // Show what evaluation uses: a single-pick image choice counts only its first answer
+      const shown = simulatedAnswer(field as { type: string; multiple?: boolean }, value);
+      const selected = Array.isArray(shown) ? (shown as string[]) : [];
       return (
         <div className="space-y-1 rounded-lg bg-[var(--tf-faint)] p-2 dark:bg-gray-800/40">
           {options.length === 0 && (
@@ -191,6 +195,21 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
             am: t('editor.timeAm'),
             pm: t('editor.timePm'),
           }}
+        />
+      );
+    }
+
+    if (field.type === FieldType.MATRIX_FIELD) {
+      const matrix = normalizeMatrixConfig(field as { rows?: unknown; columns?: unknown });
+      return (
+        <MatrixInput
+          rows={matrix.rows}
+          columns={matrix.columns}
+          value={value}
+          allowClear
+          clearLabel={t('simulator.matrixClear')}
+          aria-label={(field as { label?: string }).label ?? ''}
+          onChange={(next) => setAnswer(field.id, Object.keys(next).length > 0 ? next : undefined)}
         />
       );
     }

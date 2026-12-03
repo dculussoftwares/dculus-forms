@@ -100,7 +100,8 @@
     "hiddenFields": "{{count}} புலம்(கள்) மறைக்கப்பட்டுள்ளன",
     "hiddenPages": "{{count}} பக்கம்(கள்) மறைக்கப்பட்டுள்ளன",
     "requiredFields": "{{count}} புலம்(கள்) கட்டாயம்",
-    "unrequiredFields": "{{count}} புலம்(கள்) இனி கட்டாயமில்லை"
+    "unrequiredFields": "{{count}} புலம்(கள்) இனி கட்டாயமில்லை",
+    "matrixClear": "பதில்களை அழிக்கவும்"
   },
   "deleteDialog": {
     "title": "இந்த நிபந்தனையை நீக்கவா?",
@@ -215,7 +216,9 @@
     "timePeriod": "AM அல்லது PM",
     "timeAm": "AM",
     "timePm": "PM",
-    "timeGroup": "நேரம்"
+    "timeGroup": "நேரம்",
+    "matrixRow": "வரிசையைத் தேர்ந்தெடுக்கவும்",
+    "matrixColumn": "நெடுவரிசையைத் தேர்ந்தெடுக்கவும்"
   },
   "actions": {
     "showField": "புலத்தை(களை)க் காட்டு",
@@ -277,7 +280,9 @@
     "time_field": "நேரம்",
     "yes_no_field": "ஆம் / இல்லை",
     "slider_field": "ஸ்லைடர்",
-    "image_choice_field": "படத் தேர்வு"
+    "image_choice_field": "படத் தேர்வு",
+    "signature_field": "கையொப்பம்",
+    "matrix_field": "மேட்ரிக்ஸ்"
   },
   "yesNo": {
     "yes": "ஆம்",

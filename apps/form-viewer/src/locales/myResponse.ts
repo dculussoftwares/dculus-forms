@@ -22,5 +22,6 @@ export const myResponseLabels = {
   noAnswer: 'No answer',
   yes: 'Yes',
   no: 'No',
+  signed: 'Signed',
   submitting: 'Saving your changes...',
 };

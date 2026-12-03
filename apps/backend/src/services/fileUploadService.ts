@@ -12,6 +12,7 @@ import { s3Config } from '../lib/env.js';
 import { constructCdnUrl } from '../utils/cdn.js';
 import { logger } from '../lib/logger.js';
 import { contentDisposition } from '../lib/contentDisposition.js';
+import { SIGNATURE_FILE_NAME, SIGNATURE_MAX_FILE_BYTES } from '@dculus/types';
 import { detectFileType, mimeTypesMatch } from '../lib/fileSignature.js';
 
 export interface UploadFileResult {
@@ -306,6 +307,18 @@ export async function uploadFile(
       }
       storedMimetype = detected.mimeType;
       forcedExtension = detected.extension;
+    } else {
+      // A signature answer is accepted by its `.png` key suffix, so a respondent file may only
+      // carry that suffix when its bytes really are a PNG. The signature pad always names its
+      // upload SIGNATURE_FILE_NAME, which also gets the small signature size cap.
+      if (path.extname(filename).toLowerCase() === '.png' && detectFileType(buffer)?.mimeType !== 'image/png') {
+        throw new Error('File content does not match its declared type');
+      }
+      if (filename === SIGNATURE_FILE_NAME && buffer.length > SIGNATURE_MAX_FILE_BYTES) {
+        throw new Error(
+          `File size ${buffer.length} bytes exceeds maximum allowed size of ${SIGNATURE_MAX_FILE_BYTES} bytes`
+        );
+      }
     }
 
     const s3Key = generateS3Key(filename, type, formId, ownerId, forcedExtension);

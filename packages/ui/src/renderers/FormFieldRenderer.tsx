@@ -23,6 +23,8 @@ import {
   YesNoField,
   SliderField,
   ImageChoiceField,
+  SignatureField,
+  MatrixField,
   hasRecallTokens,
   isLayoutField,
 } from '@dculus/types';
@@ -55,6 +57,8 @@ import {
   YesNoInput,
   SliderInput,
   ImageChoiceInput,
+  SignatureInput,
+  MatrixInput,
 } from '../index';
 
 /* ── Types ── */
@@ -675,6 +679,56 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                   />
                   {hasError && <ErrorMessage message={fieldState.error!.message!} />}
                 </>
+              );
+            }
+
+            /* ─── Signature ─── */
+            case FieldType.SIGNATURE_FIELD: {
+              const sf = field as SignatureField;
+              return (
+                <div>
+                  <SignatureInput
+                    id={field.id}
+                    name={cf.name}
+                    ref={cf.ref}
+                    value={cf.value}
+                    onChange={cf.onChange}
+                    onBlur={cf.onBlur}
+                    allowTyped={sf.allowTyped}
+                    disabled={!isInteractive}
+                    error={hasError}
+                    aria-label={fillableField?.label}
+                  />
+                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                </div>
+              );
+            }
+
+            /* ─── Matrix / Likert ─── */
+            case FieldType.MATRIX_FIELD: {
+              const mf = field as MatrixField;
+              return (
+                <div>
+                  <MatrixInput
+                    id={field.id}
+                    name={cf.name}
+                    ref={cf.ref}
+                    rows={mf.rows}
+                    columns={mf.columns}
+                    value={cf.value}
+                    onChange={(next) => {
+                      cf.onChange(next);
+                      // Picking a radio is a complete interaction, mark touched so validation shows
+                      cf.onBlur();
+                    }}
+                    onBlur={cf.onBlur}
+                    allowClear={!isRequired}
+                    disabled={!isInteractive}
+                    error={hasError}
+                    aria-label={fillableField?.label}
+                  />
+                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                </div>
               );
             }
 

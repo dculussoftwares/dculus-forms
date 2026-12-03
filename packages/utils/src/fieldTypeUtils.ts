@@ -54,6 +54,8 @@ export const FIELD_TYPE_ICON_MAP: Record<FieldType, string> = {
   [FieldType.YES_NO_FIELD]: 'ToggleLeft',
   [FieldType.SLIDER_FIELD]: 'SlidersHorizontal',
   [FieldType.IMAGE_CHOICE_FIELD]: 'Images',
+  [FieldType.SIGNATURE_FIELD]: 'PenTool',
+  [FieldType.MATRIX_FIELD]: 'Table',
   [FieldType.RICH_TEXT_FIELD]: 'FileText',
   [FieldType.GRID_FIELD]: 'Columns',
   // Base types - fallback to generic icon
@@ -102,6 +104,8 @@ export const FIELD_TYPE_TRANSLATION_KEYS: Record<FieldType, string> = {
   [FieldType.YES_NO_FIELD]: 'fieldTypes.yes_no_field',
   [FieldType.SLIDER_FIELD]: 'fieldTypes.slider_field',
   [FieldType.IMAGE_CHOICE_FIELD]: 'fieldTypes.image_choice_field',
+  [FieldType.SIGNATURE_FIELD]: 'fieldTypes.signature_field',
+  [FieldType.MATRIX_FIELD]: 'fieldTypes.matrix_field',
   [FieldType.RICH_TEXT_FIELD]: 'fieldTypes.rich_text_field',
   [FieldType.GRID_FIELD]: 'fieldTypes.grid_field',
   // Base types
@@ -158,6 +162,8 @@ export const isFillableFieldType = (fieldType: string): boolean => {
     FieldType.YES_NO_FIELD,
     FieldType.SLIDER_FIELD,
     FieldType.IMAGE_CHOICE_FIELD,
+    FieldType.SIGNATURE_FIELD,
+    FieldType.MATRIX_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
   return fillableTypes.includes(fieldType as FieldType);
@@ -229,6 +235,8 @@ export const getAllFillableFieldTypes = (): FieldType[] => {
     FieldType.YES_NO_FIELD,
     FieldType.SLIDER_FIELD,
     FieldType.IMAGE_CHOICE_FIELD,
+    FieldType.SIGNATURE_FIELD,
+    FieldType.MATRIX_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
 };
@@ -255,6 +263,8 @@ export const getAnalyticsEnabledFieldTypes = (): FieldType[] => {
     FieldType.YES_NO_FIELD,
     FieldType.SLIDER_FIELD,
     FieldType.IMAGE_CHOICE_FIELD,
+    FieldType.SIGNATURE_FIELD,
+    FieldType.MATRIX_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
 };

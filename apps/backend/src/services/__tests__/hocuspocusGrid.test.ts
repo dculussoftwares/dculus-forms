@@ -202,6 +202,8 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
       multiple: true,
       validation: validation('image_choice_field'),
     },
+    signature_field: { allowTyped: false, validation: validation('signature_field') },
+    matrix_field: { rows: ['A', 'B'], columns: ['X', 'Y'], validation: validation('matrix_field') },
     rich_text_field: { content: '<p>x</p>' },
   };
 
@@ -363,5 +365,51 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
     expect(field.hint).toBe('Booked for {{name}}');
     expect(field.placeholder).toBe('e.g. {{name}}');
     expect(reconstructed.pages[0].title).toBe('Welcome back {{name}}');
+  });
+});
+
+describe('signature and matrix fields through Hocuspocus', () => {
+  const matrixField = {
+    id: 'm',
+    type: 'matrix_field',
+    label: 'Rate',
+    rows: [{ id: 'rService', label: 'Service' }, { id: 'rPrice', label: 'Price' }],
+    columns: [{ id: 'cLow', label: 'Poor' }, { id: 'cHigh', label: 'Great' }],
+    requireAllRows: false,
+    validation: validation('matrix_field', true),
+  };
+  const signatureField = {
+    id: 's',
+    type: 'signature_field',
+    label: 'Sign',
+    allowTyped: false,
+    validation: validation('signature_field', true),
+  };
+
+  it('keeps matrix rows, columns (with ids) and requireAllRows, and the signature flag, for the public viewer and validator', async () => {
+    await seed(schemaOf([matrixField, signatureField]));
+
+    const fields = deserializeFormSchema(await getFormSchemaFromHocuspocus('form-grid')).pages[0].fields as unknown as Record<string, any>[];
+    expect(fields[0].type).toBe('matrix_field');
+    expect(fields[0].rows).toEqual(matrixField.rows);
+    expect(fields[0].columns).toEqual(matrixField.columns);
+    expect(fields[0].requireAllRows).toBe(false);
+    expect(fields[1].type).toBe('signature_field');
+    expect(fields[1].allowTyped).toBe(false);
+  });
+
+  it('stores rows and columns as one plain array each (never a Y.Array) and gives plain labels their ids', async () => {
+    await seed(schemaOf([{ ...matrixField, rows: ['A', 'B'], columns: ['X', 'Y', 'Z'] }]));
+    const [stored] = docJson();
+    expect(Array.isArray(stored.rows)).toBe(true);
+    expect(stored.rows.map((r: any) => r.label)).toEqual(['A', 'B']);
+    expect(new Set(stored.rows.map((r: any) => r.id)).size).toBe(2);
+    expect(stored.columns.map((c: any) => c.label)).toEqual(['X', 'Y', 'Z']);
+  });
+
+  it('writes no extra keys when the props are unset', async () => {
+    await seed(schemaOf([{ id: 's', type: 'signature_field', label: 'S', validation: validation('signature_field') }]));
+    const [s] = docJson();
+    expect('allowTyped' in s).toBe(false);
   });
 });

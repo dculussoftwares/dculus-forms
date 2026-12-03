@@ -27,6 +27,8 @@ export const FIELD_ICON_THEME: Record<string, { bg: string; color: string }> = {
   url_field:         { bg: '#e8f0fe', color: '#2563EB' },
   time_field:        { bg: '#fdecea', color: '#E85D4A' },
   yes_no_field:      { bg: '#f0ebff', color: '#7C3AAE' },
+  signature_field:   { bg: '#e6f7f4', color: '#0E8C70' },
+  matrix_field:      { bg: '#f0ebff', color: '#7C3AAE' },
   hidden_field:      { bg: '#f1f0f1', color: '#4c414e' },
 };
 
@@ -82,6 +84,8 @@ export const FieldAnalyticsPanel: React.FC<FieldAnalyticsPanelProps> = ({
       data,
       fieldLabel: field.fieldLabel,
       totalResponses: totalFormResponses,
+      // Responses that answered this field (a matrix counts a response once if any row is answered)
+      answeredResponses: field.totalResponses,
       loading,
     };
 

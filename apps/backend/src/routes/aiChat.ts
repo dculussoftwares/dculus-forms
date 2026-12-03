@@ -138,6 +138,8 @@ const TYPE_MAP: Record<string, string> = {
   yes_no_field: 'yesNo',     YES_NO_FIELD: 'yesNo',
   slider_field: 'slider',    SLIDER_FIELD: 'slider',
   image_choice_field: 'imageChoice', IMAGE_CHOICE_FIELD: 'imageChoice',
+  signature_field: 'signature', SIGNATURE_FIELD: 'signature',
+  matrix_field: 'matrix',    MATRIX_FIELD: 'matrix',
 };
 
 export function countFields(schema: { pages: any[] }): number {

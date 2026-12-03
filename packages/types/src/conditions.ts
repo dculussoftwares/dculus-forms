@@ -10,6 +10,7 @@
 import { z } from 'zod';
 import { FieldType, type FormPage } from './index.js';
 import { getGridChildren, isLayoutField } from './grid.js';
+import { parseMatrixPair } from './matrixConstants.js';
 
 export type ConditionOperator =
   | 'equals'
@@ -354,6 +355,31 @@ const evaluateFileTerm = (operator: ConditionOperator, raw: unknown): boolean =>
   return false;
 };
 
+// Matrix: "row X is Y". The rule value is `rowId:columnId`; the stored answer is `{ rowId: columnId }`.
+// A row with no answer is "not Y", and a malformed rule value never matches.
+const evaluateMatrixTerm = (
+  operator: ConditionOperator,
+  value: ConditionTerm['value'],
+  raw: unknown
+): boolean => {
+  const answer =
+    raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const answered = Object.values(answer).some((v) => typeof v === 'string' && v !== '');
+  if (operator === 'isEmpty') return !answered;
+  if (operator === 'isFilled') return answered;
+  const pair = parseMatrixPair(value);
+  if (!pair) return false;
+  const picked = answer[pair.rowId];
+  switch (operator) {
+    case 'equals':
+      return picked === pair.columnId;
+    case 'notEquals':
+      return picked !== pair.columnId;
+    default:
+      return false;
+  }
+};
+
 const evaluateTerm = (
   term: ConditionTerm,
   fieldType: FieldType,
@@ -385,7 +411,10 @@ const evaluateTerm = (
     case FieldType.IMAGE_CHOICE_FIELD:
       return evaluateCheckboxTerm(term.operator, term.value, raw);
     case FieldType.FILE_UPLOAD_FIELD:
+    case FieldType.SIGNATURE_FIELD:
       return evaluateFileTerm(term.operator, raw);
+    case FieldType.MATRIX_FIELD:
+      return evaluateMatrixTerm(term.operator, term.value, raw);
     default:
       // RichText and unknown types are never valid triggers
       return false;

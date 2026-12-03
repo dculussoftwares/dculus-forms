@@ -41,6 +41,14 @@ export function getSmartFieldSuggestions(
       FieldType.SELECT_FIELD,
       FieldType.DATE_FIELD,
     ];
+  } else if (currentFields.length >= 3 && !existingTypes.has(FieldType.MATRIX_FIELD) && !existingTypes.has(FieldType.SIGNATURE_FIELD)) {
+    // A longer form often wants a rating grid or a signed declaration
+    recommendedTypes = [
+      FieldType.MATRIX_FIELD,
+      FieldType.SIGNATURE_FIELD,
+      FieldType.TEXT_AREA_FIELD,
+      FieldType.RADIO_FIELD,
+    ];
   } else {
     // Email and phone are covered: offer the lighter answers (yes/no, a slider, picture cards, a web address)
     recommendedTypes = [

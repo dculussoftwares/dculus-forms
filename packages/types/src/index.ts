@@ -1134,6 +1134,124 @@ export class ImageChoiceField extends FillableFormField {
   }
 }
 
+import {
+  SIGNATURE_MIME_TYPE,
+  SIGNATURE_MAX_FILES,
+  SIGNATURE_MAX_FILE_BYTES,
+  SIGNATURE_MAX_FILE_SIZE_MB,
+  SIGNATURE_TYPED_NAME_MAX_LENGTH,
+  SIGNATURE_FILE_NAME,
+  normalizeSignatureConfig,
+  isSignatureFileKey,
+  isSignatureAnswerKeys,
+} from './signatureConstants.js';
+import {
+  MATRIX_MAX_ROWS,
+  MATRIX_MAX_COLUMNS,
+  MATRIX_MIN_ROWS,
+  MATRIX_MIN_COLUMNS,
+  MATRIX_LABEL_MAX_LENGTH,
+  MATRIX_ID_PATTERN,
+  DEFAULT_MATRIX_COLUMN_LABELS,
+  DEFAULT_MATRIX_ROW_LABELS,
+  createMatrixItemId,
+  normalizeMatrixItems,
+  normalizeMatrixConfig,
+  isMatrixAnswerShape,
+  isMatrixAnswerEmpty,
+  sanitizeMatrixAnswer,
+  validateMatrixAnswer,
+  encodeMatrixPair,
+  parseMatrixPair,
+  getMatrixAnswerEntries,
+  formatMatrixAnswer,
+  getMatrixRowAnswerLabel,
+} from './matrixConstants.js';
+import type { MatrixItem, MatrixAnswer, MatrixConfig, MatrixAnswerEntry } from './matrixConstants.js';
+export {
+  SIGNATURE_MIME_TYPE,
+  SIGNATURE_MAX_FILES,
+  SIGNATURE_MAX_FILE_BYTES,
+  SIGNATURE_MAX_FILE_SIZE_MB,
+  SIGNATURE_TYPED_NAME_MAX_LENGTH,
+  SIGNATURE_FILE_NAME,
+  normalizeSignatureConfig,
+  isSignatureFileKey,
+  isSignatureAnswerKeys,
+  MATRIX_MAX_ROWS,
+  MATRIX_MAX_COLUMNS,
+  MATRIX_MIN_ROWS,
+  MATRIX_MIN_COLUMNS,
+  MATRIX_LABEL_MAX_LENGTH,
+  MATRIX_ID_PATTERN,
+  DEFAULT_MATRIX_COLUMN_LABELS,
+  DEFAULT_MATRIX_ROW_LABELS,
+  createMatrixItemId,
+  normalizeMatrixItems,
+  normalizeMatrixConfig,
+  isMatrixAnswerShape,
+  isMatrixAnswerEmpty,
+  sanitizeMatrixAnswer,
+  validateMatrixAnswer,
+  encodeMatrixPair,
+  parseMatrixPair,
+  getMatrixAnswerEntries,
+  formatMatrixAnswer,
+  getMatrixRowAnswerLabel,
+};
+export type { MatrixItem, MatrixAnswer, MatrixConfig, MatrixAnswerEntry };
+
+/**
+ * Signature field. The answer has the same shape as a one-file upload (File[] while filling,
+ * string[] of private-bucket keys once submitted), always a single PNG. See signatureConstants.
+ */
+export class SignatureField extends FillableFormField {
+  /** Offer a typed-name signature next to drawing; the typed name is rasterized to the same PNG. */
+  allowTyped: boolean;
+
+  constructor(
+    id: string,
+    label: string,
+    prefix: string,
+    hint: string,
+    validation: FillableFormFieldValidation,
+    allowTyped?: boolean
+  ) {
+    super(id, label, '', prefix, hint, '', validation);
+    this.type = FieldType.SIGNATURE_FIELD;
+    this.allowTyped = normalizeSignatureConfig({ allowTyped }).allowTyped;
+  }
+}
+
+/**
+ * Matrix / Likert field: statements (rows) answered on a shared scale (columns), one choice per row.
+ * The answer is `{ [rowId]: columnId }` keyed by stable ids (see matrixConstants). Bad stored
+ * config is repaired by normalizeMatrixConfig, never thrown, so a preview can't blank.
+ */
+export class MatrixField extends FillableFormField {
+  rows: MatrixItem[];
+  columns: MatrixItem[];
+  requireAllRows: boolean;
+
+  constructor(
+    id: string,
+    label: string,
+    prefix: string,
+    hint: string,
+    validation: FillableFormFieldValidation,
+    rows?: unknown,
+    columns?: unknown,
+    requireAllRows?: boolean
+  ) {
+    super(id, label, '', prefix, hint, '', validation);
+    this.type = FieldType.MATRIX_FIELD;
+    const config = normalizeMatrixConfig({ rows, columns, requireAllRows });
+    this.rows = config.rows;
+    this.columns = config.columns;
+    this.requireAllRows = config.requireAllRows;
+  }
+}
+
 export enum FieldType {
   TEXT = 'text',
   TEXT_INPUT_FIELD = 'text_input_field',
@@ -1153,6 +1271,8 @@ export enum FieldType {
   YES_NO_FIELD = 'yes_no_field',
   SLIDER_FIELD = 'slider_field',
   IMAGE_CHOICE_FIELD = 'image_choice_field',
+  SIGNATURE_FIELD = 'signature_field',
+  MATRIX_FIELD = 'matrix_field',
   RICH_TEXT_FIELD = 'rich_text_field',
   GRID_FIELD = 'grid_field',
   FORM_FIELD = 'form_field',
@@ -1470,6 +1590,32 @@ const deserializeFieldByType = (data: any): FormField | null => {
         data.options,
         data.optionImages,
         data.multiple
+      ));
+    case FieldType.SIGNATURE_FIELD:
+      return withGrading(new SignatureField(
+        data.id,
+        data.label || '',
+        data.prefix || '',
+        data.hint || '',
+        getValidation(
+          data,
+          FieldType.SIGNATURE_FIELD
+        ) as FillableFormFieldValidation,
+        typeof data.allowTyped === 'boolean' ? data.allowTyped : undefined
+      ));
+    case FieldType.MATRIX_FIELD:
+      return withGrading(new MatrixField(
+        data.id,
+        data.label || '',
+        data.prefix || '',
+        data.hint || '',
+        getValidation(
+          data,
+          FieldType.MATRIX_FIELD
+        ) as FillableFormFieldValidation,
+        data.rows,
+        data.columns,
+        typeof data.requireAllRows === 'boolean' ? data.requireAllRows : undefined
       ));
     case FieldType.RICH_TEXT_FIELD: {
       const richTextContent = data.content || '';

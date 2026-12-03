@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { FieldType } from '@dculus/types';
 import { substitutePlaceholdersPlainText } from '@dculus/utils';
 import {
@@ -12,6 +12,8 @@ import {
   generatePdfForResponse,
   getPdfFonts,
   resolveAssetPath,
+  resolveBoundSignatureImages,
+  SAMPLE_SIGNATURE_KEY,
   resolveFontPath,
   resolveResponsePdfAttachment,
   resolveTamilFontPath,
@@ -20,6 +22,13 @@ import {
   validatePdfTemplate,
   PDF_TEMPLATE_LIMITS,
 } from '../pdfTemplateService.js';
+
+// Real download unless a test queues a buffer (signature embedding reads the private bucket).
+vi.mock('../fileUploadService.js', async (importActual) => {
+  const actual = await importActual<typeof import('../fileUploadService.js')>();
+  return { ...actual, downloadFileBuffer: vi.fn(actual.downloadFileBuffer) };
+});
+import { downloadFileBuffer } from '../fileUploadService.js';
 
 const BLANK_A4 = { width: 210, height: 297, padding: [10, 10, 10, 10] as [number, number, number, number] };
 
@@ -855,5 +864,80 @@ describe('slider and image choice fields in PDF output', () => {
     // A single-pick field keeps one answer
     expect(bad.i).toEqual(['Cat']);
     expect(bad.m).toEqual(['Cat']);
+  });
+});
+
+describe('signature and matrix fields in PDFs', () => {
+  const matrix = {
+    id: 'm1',
+    type: FieldType.MATRIX_FIELD,
+    label: 'Rate',
+    rows: [{ id: 'r1', label: 'Service' }, { id: 'r2', label: 'Price' }],
+    columns: [{ id: 'c1', label: 'Poor' }, { id: 'c2', label: 'Great' }],
+  };
+  const signature = { id: 's1', type: FieldType.SIGNATURE_FIELD, label: 'Sign' };
+  const schema = { pages: [{ fields: [matrix, signature] }] };
+
+  it('formats a matrix answer as "Row: Column" and a signature as Signed (text bindings cannot hold an image)', () => {
+    expect(formatResponseValueForPdf({ r1: 'c2', r2: 'c1' }, FieldType.MATRIX_FIELD, matrix)).toBe('Service: Great; Price: Poor');
+    expect(formatResponseValueForPdf({}, FieldType.MATRIX_FIELD, matrix)).toBe('');
+    expect(formatResponseValueForPdf(['files/form-response/f/1-uuid-signature.png'], FieldType.SIGNATURE_FIELD)).toBe('Signed');
+    expect(formatResponseValueForPdf([], FieldType.SIGNATURE_FIELD)).toBe('');
+  });
+
+  it('builds sample answers that match the field config', () => {
+    const data = buildSampleResponseData(schema);
+    expect(data.s1).toEqual([SAMPLE_SIGNATURE_KEY]);
+    expect(Object.keys(data.m1).sort()).toEqual(['r1', 'r2']);
+    expect(['c1', 'c2']).toContain(data.m1.r1);
+  });
+
+  it('does not offer either type to the AI sample-data prompt, and ignores AI values for them', () => {
+    expect(buildAiFieldEntries(schema)).toEqual([]);
+    const coerced = coerceAiSampleData(schema, { m1: 'garbage', s1: 'Alice' });
+    // The AI text is ignored: both keep their valid sample answers
+    expect(coerced.m1).toEqual(buildSampleResponseData(schema).m1);
+    expect(coerced.s1).toEqual([SAMPLE_SIGNATURE_KEY]);
+  });
+
+  it('fills an image element bound to a signature from the resolved images, blank when unsigned', () => {
+    const template: any = {
+      basePdf: BLANK_A4,
+      schemas: [[{ name: 'sig', type: 'image', dculusFieldId: 's1', content: '', position: { x: 0, y: 0 }, width: 50, height: 20 }]],
+    };
+    expect(buildTemplateInputs(template, {}, {}, { s1: 'data:image/png;base64,AAAA' }).sig).toBe('data:image/png;base64,AAAA');
+    expect(buildTemplateInputs(template, {}, {}, {}).sig).toBe('');
+  });
+
+  it('resolves the sample signature to an embedded image and skips unsigned or malformed keys without downloading', async () => {
+    const template: any = {
+      basePdf: BLANK_A4,
+      schemas: [[{ name: 'sig', type: 'image', dculusFieldId: 's1', content: '', position: { x: 0, y: 0 }, width: 50, height: 20 }]],
+    };
+    const sample = await resolveBoundSignatureImages(template, schema, { s1: [SAMPLE_SIGNATURE_KEY] });
+    expect(sample.s1).toMatch(/^data:image\/png;base64,/);
+    expect(await resolveBoundSignatureImages(template, schema, {})).toEqual({});
+    expect(await resolveBoundSignatureImages(template, schema, { s1: ['../../etc/passwd.png'] })).toEqual({});
+    expect(await resolveBoundSignatureImages(template, schema, { s1: ['files/form-response/f/../x.png'] })).toEqual({});
+    expect(await resolveBoundSignatureImages({ basePdf: BLANK_A4, schemas: [[]] } as any, schema, { s1: [SAMPLE_SIGNATURE_KEY] })).toEqual({});
+  });
+
+  it('embeds a stored signature only when it is a real PNG within the size limit', async () => {
+    const template: any = {
+      basePdf: BLANK_A4,
+      schemas: [[{ name: 'sig', type: 'image', dculusFieldId: 's1', content: '', position: { x: 0, y: 0 }, width: 50, height: 20 }]],
+    };
+    const key = 'files/form-response/f1/1-abc-signature.png';
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
+    const mocked = vi.mocked(downloadFileBuffer);
+
+    mocked.mockResolvedValueOnce(png);
+    expect((await resolveBoundSignatureImages(template, schema, { s1: [key] })).s1).toMatch(/^data:image\/png;base64,/);
+
+    mocked.mockResolvedValueOnce(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+    expect(await resolveBoundSignatureImages(template, schema, { s1: [key] })).toEqual({});
+
+    mocked.mockResolvedValueOnce(Buffer.concat([png, Buffer.alloc(1024 * 1024 + 1)]));
+    expect(await resolveBoundSignatureImages(template, schema, { s1: [key] })).toEqual({});
   });
 });

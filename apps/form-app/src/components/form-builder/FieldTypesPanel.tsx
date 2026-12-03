@@ -26,6 +26,8 @@ import {
   SlidersHorizontal,
   Images,
   Star,
+  PenTool,
+  Table,
   EyeOff,
   Square,
   Columns2,
@@ -162,6 +164,14 @@ export const getFieldTypesConfig = (t: (key: string) => string): FieldTypeConfig
     icon: <Star className="w-5 h-5" />,
     category: 'choice',
   },
+  {
+    type: FieldType.MATRIX_FIELD,
+    label: t('fieldTypes.matrix.label'),
+    description: t('fieldTypes.matrix.description'),
+    icon: <Table className="w-5 h-5" />,
+    category: 'choice',
+    testIdSlug: 'matrix',
+  },
 
   // Content Fields
   {
@@ -187,6 +197,14 @@ export const getFieldTypesConfig = (t: (key: string) => string): FieldTypeConfig
     icon: <EyeOff className="w-5 h-5" />,
     category: 'advanced',
     testIdSlug: 'hidden-field',
+  },
+  {
+    type: FieldType.SIGNATURE_FIELD,
+    label: t('fieldTypes.signature.label'),
+    description: t('fieldTypes.signature.description'),
+    icon: <PenTool className="w-5 h-5" />,
+    category: 'advanced',
+    testIdSlug: 'signature',
   },
 ];
 

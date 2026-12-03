@@ -579,6 +579,55 @@ describe('Unified Export Service', () => {
     });
   });
 
+  describe('matrix and signature columns', () => {
+    const schemaWith = (fields: any[]): FormSchema => ({ ...mockFormSchema, pages: [{ ...mockFormSchema.pages[0], fields }] });
+    const matrixField = {
+      id: 'm1', type: FieldType.MATRIX_FIELD, label: 'Rate', validation: { required: false, type: FieldType.MATRIX_FIELD },
+      rows: [{ id: 'r1', label: 'Service' }, { id: 'r2', label: 'Price' }],
+      columns: [{ id: 'c1', label: 'Poor' }, { id: 'c2', label: 'Great' }],
+    };
+
+    it('writes one CSV column per matrix row holding the chosen column label', async () => {
+      const result = await generateExportFile({
+        formTitle: 'T',
+        responses: [
+          { id: 'a', data: { m1: { r1: 'c2', r2: 'c1' } }, submittedAt: 1704067200000, metadata: {} },
+          { id: 'b', data: { m1: { r1: 'c1' } }, submittedAt: 1704067200000, metadata: {} },
+        ] as any,
+        formSchema: schemaWith([matrixField]),
+        format: 'csv',
+      });
+      const lines = result.buffer.toString('utf-8').trim().split('\n');
+      expect(lines[0]).toContain('Rate - Service,Rate - Price');
+      expect(lines[1]).toContain('Great,Poor');
+      expect(lines[2]).toMatch(/Poor,/);
+    });
+
+    it('never prints [object Object] for a matrix answer without per-row columns', async () => {
+      const result = await generateExportFile({
+        formTitle: 'T',
+        responses: [{ id: 'a', data: { m1: { r1: 'c2' } }, submittedAt: 1704067200000, metadata: {} }] as any,
+        formSchema: schemaWith([{ ...matrixField, rows: [] }]),
+        format: 'csv',
+      });
+      expect(result.buffer.toString('utf-8')).not.toContain('[object Object]');
+    });
+
+    it('names the signature file instead of the raw storage key', async () => {
+      const result = await generateExportFile({
+        formTitle: 'T',
+        responses: [
+          { id: 'a', data: { s1: ['files/form-response/f/1712345678901-11111111-1111-1111-1111-111111111111-signature.png'] }, submittedAt: 1704067200000, metadata: {} },
+        ] as any,
+        formSchema: schemaWith([{ id: 's1', type: FieldType.SIGNATURE_FIELD, label: 'Sign', validation: { required: false, type: FieldType.SIGNATURE_FIELD } }]),
+        format: 'csv',
+      });
+      const csv = result.buffer.toString('utf-8');
+      expect(csv).toContain('signature.png');
+      expect(csv).not.toContain('files/form-response/');
+    });
+  });
+
   describe('generateExcelFilename', () => {
     it('should generate filename with form title', () => {
       const filename = generateExcelFilename('Contact Form');

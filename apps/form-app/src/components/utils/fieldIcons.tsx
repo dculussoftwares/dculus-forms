@@ -15,6 +15,8 @@ import {
   ToggleLeft,
   SlidersHorizontal,
   Images,
+  PenTool,
+  Table,
 } from 'lucide-react';
 import { FieldType } from '@dculus/types';
 
@@ -44,6 +46,12 @@ export const getFieldIcon = (fieldType: FieldType): React.ReactNode => {
 
     case FieldType.IMAGE_CHOICE_FIELD:
       return <Images className="h-4 w-4" />;
+
+    case FieldType.SIGNATURE_FIELD:
+      return <PenTool className="h-4 w-4" />;
+
+    case FieldType.MATRIX_FIELD:
+      return <Table className="h-4 w-4" />;
 
     case FieldType.RATING_FIELD:
       return <Star className="h-4 w-4" />;

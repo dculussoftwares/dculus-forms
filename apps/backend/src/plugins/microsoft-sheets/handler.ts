@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { formatMatrixAnswer, normalizeMatrixConfig } from '@dculus/types';
 import { deserializeFormSchema } from '@dculus/types';
 import type { PluginHandler } from '../core/types.js';
 import type {
@@ -362,6 +363,18 @@ const resolveFieldValue = (field: any, rawValue: any): string => {
   if (fieldType.includes('file')) {
     if (Array.isArray(rawValue)) return rawValue.join(', ');
     return String(rawValue);
+  }
+
+  // Signature: the stored image's file name (the image itself is in the response files export)
+  if (fieldType === 'signature_field') {
+    return Array.isArray(rawValue)
+      ? rawValue.map((key: any) => String(key).split('/').pop() || String(key)).join(', ')
+      : '';
+  }
+
+  // Matrix: "Row: Column; Row: Column" with the field's current labels (never "[object Object]")
+  if (fieldType === 'matrix_field') {
+    return formatMatrixAnswer(normalizeMatrixConfig(field), rawValue);
   }
 
   return String(rawValue);

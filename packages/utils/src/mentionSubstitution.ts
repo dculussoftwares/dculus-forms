@@ -2,7 +2,42 @@
  * Utility functions for substituting field ID mentions with actual user response values
  * in rich text content (typically for thank you messages)
  */
-import { resolveLabelForDisplay } from '@dculus/types';
+import {
+  FieldType,
+  formatMatrixAnswer,
+  normalizeMatrixConfig,
+  resolveLabelForDisplay,
+} from '@dculus/types';
+
+type MentionSchema = { pages?: Array<{ fields?: any[] } | null | undefined> } | null | undefined;
+
+/**
+ * The text a mention shows for one answer. Matrix answers are `{ rowId: columnId }` objects and a
+ * signature answer is a private storage key, so neither can be printed raw: a matrix reads
+ * "Row: Column; ..." and a signature reads "Signed" (the same wording the display formatters use).
+ */
+function mentionValueToString(value: unknown, field: any): string {
+  if (field?.type === FieldType.MATRIX_FIELD) return formatMatrixAnswer(normalizeMatrixConfig(field), value);
+  if (field?.type === FieldType.SIGNATURE_FIELD) {
+    return Array.isArray(value) ? (value.length === 0 ? '' : 'Signed') : value ? 'Signed' : '';
+  }
+  if (field?.type === FieldType.FILE_UPLOAD_FIELD && Array.isArray(value)) {
+    return value.length === 0 ? '' : `${value.length} file${value.length > 1 ? 's' : ''} uploaded`;
+  }
+  // No schema to say otherwise: never print "[object Object]"
+  if (value && typeof value === 'object' && !Array.isArray(value)) return '';
+  return String(value);
+}
+
+function indexFields(schema: MentionSchema): Map<string, any> {
+  const fields = new Map<string, any>();
+  for (const page of schema?.pages ?? []) {
+    for (const field of page?.fields ?? []) {
+      if (field?.id) fields.set(field.id, field);
+    }
+  }
+  return fields;
+}
 
 /**
  * Substitutes field ID mentions in HTML content with actual user response values
@@ -29,11 +64,16 @@ import { resolveLabelForDisplay } from '@dculus/types';
 export function substituteMentions(
   html: string,
   responses: Record<string, any>,
-  fieldLabels?: Record<string, string>
+  fieldLabels?: Record<string, string>,
+  formSchema?: MentionSchema
 ): string {
   if (!html) return html;
+  const fieldsById = indexFields(formSchema);
 
   let result = html;
+
+  const fallbackFor = (fieldId: string): string =>
+    escapeHtml(fieldLabels && fieldLabels[fieldId] ? `[${fieldLabels[fieldId]}]` : `[${fieldId}]`);
 
   // First, handle simple placeholder substitution {{field-id}}
   // Use non-greedy quantifier with limit to prevent ReDoS
@@ -43,8 +83,8 @@ export function substituteMentions(
 
     if (responseValue !== undefined && responseValue !== null && responseValue !== '') {
       // Convert response value to string and escape HTML special characters
-      const valueStr = String(responseValue);
-      return escapeHtml(valueStr);
+      const valueStr = mentionValueToString(responseValue, fieldsById.get(fieldId));
+      return valueStr === '' ? fallbackFor(fieldId) : escapeHtml(valueStr);
     }
 
     // Fallback: try to show field label if available
@@ -74,9 +114,8 @@ export function substituteMentions(
 
     if (responseValue !== undefined && responseValue !== null && responseValue !== '') {
       // Convert response value to string and escape HTML special characters
-      const valueStr = String(responseValue);
-      const escapedValue = escapeHtml(valueStr);
-      return escapedValue;
+      const valueStr = mentionValueToString(responseValue, fieldsById.get(fieldId));
+      return valueStr === '' ? fallbackFor(fieldId) : escapeHtml(valueStr);
     }
 
     // Fallback: try to show field label if available

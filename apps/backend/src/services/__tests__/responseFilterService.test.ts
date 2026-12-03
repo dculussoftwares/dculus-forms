@@ -1114,6 +1114,16 @@ describe('Response Filter Service', () => {
       ).toHaveLength(1);
     });
 
+    it('treats a Date lastEditedAt as filled, not as an empty object', () => {
+      const responses = [responseWithContext({ lastEditedAt: new Date('2026-02-01T00:00:00Z') as any })];
+      expect(
+        applyResponseFilters(responses, [{ fieldId: '__lastEditedAt', operator: 'IS_NOT_EMPTY' }])
+      ).toHaveLength(1);
+      expect(
+        applyResponseFilters(responses, [{ fieldId: '__lastEditedAt', operator: 'IS_EMPTY' }])
+      ).toHaveLength(0);
+    });
+
     it('__completenessPercent reads response.completenessPercent', () => {
       const responses = [responseWithContext({ completenessPercent: 75 })];
       expect(
@@ -1214,5 +1224,35 @@ describe('new field types: filter behaviour shared with the SQL path', () => {
     expect(ids([{ fieldId: 'url', operator: 'CONTAINS', value: 'my_site' }])).toEqual(['yes']);
     expect(ids([{ fieldId: 'url', operator: 'CONTAINS', value: '%20' }])).toEqual(['yes']);
     expect(ids([{ fieldId: 'url', operator: 'STARTS_WITH', value: 'https://my_' }])).toEqual(['yes']);
+  });
+});
+
+describe('matrix field filters (in memory)', () => {
+  const rows = [
+    { id: 'a', responseData: { m: { r1: 'c1', r2: 'c2' } } },
+    { id: 'b', responseData: { m: { r1: 'c2' } } },
+    { id: 'empty', responseData: { m: {} } },
+    { id: 'missing', responseData: {} },
+  ];
+  const ids = (filters: ResponseFilter[]) => applyResponseFilters(rows, filters).map((r) => r.id);
+
+  it('MATRIX_IS matches the picked column of the picked row only', () => {
+    expect(ids([{ fieldId: 'm', operator: 'MATRIX_IS', value: 'r1:c1' }])).toEqual(['a']);
+    expect(ids([{ fieldId: 'm', operator: 'MATRIX_IS', value: 'r1:c2' }])).toEqual(['b']);
+    expect(ids([{ fieldId: 'm', operator: 'MATRIX_IS', value: 'r2:c2' }])).toEqual(['a']);
+  });
+
+  it('MATRIX_IS_NOT includes rows that left that row unanswered', () => {
+    expect(ids([{ fieldId: 'm', operator: 'MATRIX_IS_NOT', value: 'r1:c1' }])).toEqual(['b', 'empty', 'missing']);
+  });
+
+  it('an unanswered matrix ({}) is empty, an answered one is not', () => {
+    expect(ids([{ fieldId: 'm', operator: 'IS_EMPTY' }])).toEqual(['empty', 'missing']);
+    expect(ids([{ fieldId: 'm', operator: 'IS_NOT_EMPTY' }])).toEqual(['a', 'b']);
+  });
+
+  it('a filled-in value that is not a row/column pair matches nothing; a blank one is no filter', () => {
+    expect(ids([{ fieldId: 'm', operator: 'MATRIX_IS', value: 'garbage' }])).toEqual([]);
+    expect(ids([{ fieldId: 'm', operator: 'MATRIX_IS', value: '' }])).toEqual(rows.map((r) => r.id));
   });
 });

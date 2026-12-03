@@ -71,6 +71,24 @@ describe('File Upload Service', () => {
       };
     };
 
+    it('rejects a FormResponse file named .png whose bytes are not a PNG', async () => {
+      mockSend.mockResolvedValue({});
+      const fake = createMockFile('photo.png', 'application/octet-stream', 64);
+      await expect(uploadFile({ file: fake, type: 'FormResponse', formId: 'f1' })).rejects.toThrow(
+        /does not match its declared type/
+      );
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it('accepts a real PNG for FormResponse and caps signature.png at the signature size limit', async () => {
+      mockSend.mockResolvedValue({});
+      const ok = await uploadFile({ file: createMockFile('signature.png', 'image/png', 2048), type: 'FormResponse', formId: 'f1' });
+      expect(ok.key).toMatch(/\.png$/);
+      await expect(
+        uploadFile({ file: createMockFile('signature.png', 'image/png', 1024 * 1024 + 1), type: 'FormResponse', formId: 'f1' })
+      ).rejects.toThrow(/exceeds maximum allowed size/);
+    });
+
     it('should upload file successfully', async () => {
       mockSend.mockResolvedValue({});
       const mockFile = createMockFile('test-image.jpg', 'image/jpeg', 1024);

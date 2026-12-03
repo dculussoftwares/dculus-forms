@@ -24,6 +24,14 @@ import {
   IMAGE_CHOICE_MIN_OPTIONS,
   normalizeOptionImageUrl,
 } from './imageChoiceConstants.js';
+import {
+  MATRIX_ID_PATTERN,
+  MATRIX_LABEL_MAX_LENGTH,
+  MATRIX_MAX_COLUMNS,
+  MATRIX_MAX_ROWS,
+  MATRIX_MIN_COLUMNS,
+  MATRIX_MIN_ROWS,
+} from './matrixConstants.js';
 import { MAX_GRID_COLUMNS, MIN_GRID_COLUMN_PERCENT } from './gridConstants.js';
 
 // Mirrors MAX_REGEX_PATTERN_LENGTH in apps/backend/src/services/quiz/gradingEngine.ts —
@@ -946,6 +954,73 @@ export const imageChoiceFieldValidationSchema = baseFieldValidationSchema
     path: ['grading', 'acceptedAnswers'],
   });
 
+// Signature field: no default value or placeholder (a signature can't be pre-filled); the typed-name option is a toggle
+export const signatureFieldValidationSchema = z.object({
+  label: z
+    .string()
+    .min(1, 'fieldSettingsConstants:errorMessages.labelRequired')
+    .max(200, 'fieldSettingsConstants:errorMessages.labelTooLong'),
+  hint: z
+    .string()
+    .max(500, 'fieldSettingsConstants:errorMessages.hintTooLong')
+    .optional(),
+  prefix: z
+    .string()
+    .max(10, 'fieldSettingsConstants:errorMessages.prefixTooLong')
+    .optional(),
+  required: z.boolean().default(false),
+  allowTyped: z.boolean().default(true),
+});
+
+const matrixItemSchema = (maxCount: number, minCount: number, tooFew: string, tooMany: string) =>
+  z
+    .array(
+      z.object({
+        id: z.string().regex(MATRIX_ID_PATTERN),
+        label: z
+          .string()
+          .trim()
+          .min(1, 'fieldSettingsConstants:errorMessages.matrixLabelRequired')
+          .max(MATRIX_LABEL_MAX_LENGTH, 'fieldSettingsConstants:errorMessages.matrixLabelTooLong'),
+      })
+    )
+    .min(minCount, tooFew)
+    .max(maxCount, tooMany)
+    .refine(
+      (items) => new Set(items.map((item) => item.label.trim().toLowerCase())).size === items.length,
+      { message: 'fieldSettingsConstants:errorMessages.matrixLabelsDuplicate' }
+    );
+
+// Matrix field: rows and columns are { id, label } items; duplicate labels are rejected so the grid stays unambiguous
+export const matrixFieldValidationSchema = z.object({
+  label: z
+    .string()
+    .min(1, 'fieldSettingsConstants:errorMessages.labelRequired')
+    .max(200, 'fieldSettingsConstants:errorMessages.labelTooLong'),
+  hint: z
+    .string()
+    .max(500, 'fieldSettingsConstants:errorMessages.hintTooLong')
+    .optional(),
+  prefix: z
+    .string()
+    .max(10, 'fieldSettingsConstants:errorMessages.prefixTooLong')
+    .optional(),
+  required: z.boolean().default(false),
+  requireAllRows: z.boolean().default(true),
+  rows: matrixItemSchema(
+    MATRIX_MAX_ROWS,
+    MATRIX_MIN_ROWS,
+    'fieldSettingsConstants:errorMessages.matrixRowsMin',
+    'fieldSettingsConstants:errorMessages.matrixRowsMax'
+  ),
+  columns: matrixItemSchema(
+    MATRIX_MAX_COLUMNS,
+    MATRIX_MIN_COLUMNS,
+    'fieldSettingsConstants:errorMessages.matrixColumnsMin',
+    'fieldSettingsConstants:errorMessages.matrixColumnsMax'
+  ),
+});
+
 // Rich text field validation schema
 export const richTextFieldValidationSchema = z.object({
   content: z
@@ -1003,6 +1078,10 @@ export function getFieldValidationSchema(fieldType: FieldType) {
       return sliderFieldValidationSchema;
     case FieldType.IMAGE_CHOICE_FIELD:
       return imageChoiceFieldValidationSchema;
+    case FieldType.SIGNATURE_FIELD:
+      return signatureFieldValidationSchema;
+    case FieldType.MATRIX_FIELD:
+      return matrixFieldValidationSchema;
     case FieldType.RICH_TEXT_FIELD:
       return richTextFieldValidationSchema;
     case FieldType.GRID_FIELD:
@@ -1041,6 +1120,8 @@ export type TimeFieldFormData = z.infer<typeof timeFieldValidationSchema>;
 export type YesNoFieldFormData = z.infer<typeof yesNoFieldValidationSchema>;
 export type SliderFieldFormData = z.infer<typeof sliderFieldValidationSchema>;
 export type ImageChoiceFieldFormData = z.infer<typeof imageChoiceFieldValidationSchema>;
+export type SignatureFieldFormData = z.infer<typeof signatureFieldValidationSchema>;
+export type MatrixFieldFormData = z.infer<typeof matrixFieldValidationSchema>;
 export type RichTextFieldFormData = z.infer<
   typeof richTextFieldValidationSchema
 >;
@@ -1064,6 +1145,8 @@ export type FieldFormData =
   | YesNoFieldFormData
   | SliderFieldFormData
   | ImageChoiceFieldFormData
+  | SignatureFieldFormData
+  | MatrixFieldFormData
   | FileUploadFieldFormData
   | RichTextFieldFormData
   | GridFieldFormData;

@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { z } from 'zod';
-import { FormResponse, FormSchema, FieldType, QuestionGradeResult, formatYesNoValue, resolveLabelForDisplay } from '@dculus/types';
+import { FormResponse, FormSchema, FieldType, QuestionGradeResult, formatMatrixAnswer, formatYesNoValue, getMatrixRowAnswerLabel, normalizeMatrixConfig, resolveLabelForDisplay, type MatrixConfig } from '@dculus/types';
 import { hasResponseValue } from '@dculus/utils';
 import {
   getPluginTypesWithData,
@@ -95,6 +95,43 @@ const buildYesNoLabelMap = (formSchema: FormSchema): Map<string, { yesLabel?: st
   return labels;
 };
 
+// A matrix answer is `{ rowId: columnId }`; the export gets one column per row holding the chosen column's label
+const buildMatrixConfigMap = (formSchema: FormSchema): Map<string, MatrixConfig> => {
+  const configs = new Map<string, MatrixConfig>();
+  for (const page of formSchema.pages) {
+    for (const field of page.fields) {
+      if (field.type === FieldType.MATRIX_FIELD && !configs.has(field.id)) {
+        configs.set(field.id, normalizeMatrixConfig(field as { rows?: unknown; columns?: unknown }));
+      }
+    }
+  }
+  return configs;
+};
+
+interface ExportFieldColumn {
+  fieldId: string;
+  header: string;
+  /** Set for a matrix row's column. */
+  matrixRowId?: string;
+}
+
+const buildFieldColumns = (
+  orderedFieldIds: string[],
+  fieldInfo: Record<string, string>,
+  matrixConfigs: Map<string, MatrixConfig>
+): ExportFieldColumn[] =>
+  orderedFieldIds.flatMap((fieldId): ExportFieldColumn[] => {
+    const config = matrixConfigs.get(fieldId);
+    if (!config || config.rows.length === 0) return [{ fieldId, header: fieldInfo[fieldId] }];
+    return config.rows.map((row) => ({ fieldId, header: `${fieldInfo[fieldId]} - ${row.label}`, matrixRowId: row.id }));
+  });
+
+// A signature is a stored image key: the cell names the file (the image itself is in the files ZIP export)
+const formatSignatureCell = (value: unknown): string =>
+  Array.isArray(value)
+    ? value.map((key) => String(key).split('/').pop() || String(key)).join('; ')
+    : '';
+
 const buildFieldTypeMap = (formSchema: FormSchema): Map<string, FieldType> => {
   const types = new Map<string, FieldType>();
   for (const page of formSchema.pages) {
@@ -113,6 +150,14 @@ const formatFieldValue = (
   yesNoLabels?: { yesLabel?: string; noLabel?: string }
 ): string => {
   if (value === null || value === undefined) return '';
+
+  if (fieldType === FieldType.SIGNATURE_FIELD) {
+    const cell = formatSignatureCell(value);
+    return format === 'csv' ? escapeCsvCell(neutralizeFormula(cell)) : cell;
+  }
+
+  // A matrix answer is an object (formatColumnCell writes its per-row columns); never "[object Object]"
+  if (fieldType === FieldType.MATRIX_FIELD || (typeof value === 'object' && !Array.isArray(value))) return '';
 
   // Handle arrays (checkboxes, multi-select)
   if (Array.isArray(value)) {
@@ -188,6 +233,28 @@ const formatFieldValue = (
   }
 
   return stringValue;
+};
+
+// One cell of a field column; a matrix row's column shows the chosen scale label
+const formatColumnCell = (
+  column: ExportFieldColumn,
+  value: unknown,
+  fieldTypes: Map<string, FieldType>,
+  yesNoLabels: Map<string, { yesLabel?: string; noLabel?: string }>,
+  matrixConfigs: Map<string, MatrixConfig>,
+  format: ExportFormat
+): string => {
+  const config = matrixConfigs.get(column.fieldId);
+  if (config && column.matrixRowId) {
+    const label = getMatrixRowAnswerLabel(config, value, column.matrixRowId);
+    return format === 'csv' ? escapeCsvCell(neutralizeFormula(label)) : label;
+  }
+  if (config) {
+    // A matrix with no rows has no per-row columns: one cell of "Row: Column; ..."
+    const text = formatMatrixAnswer(config, value);
+    return format === 'csv' ? escapeCsvCell(neutralizeFormula(text)) : text;
+  }
+  return formatFieldValue(value, fieldTypes.get(column.fieldId), format, yesNoLabels.get(column.fieldId));
 };
 
 // Quotes a CSV cell per RFC 4180 without altering its content.
@@ -591,6 +658,8 @@ const generateCsvContent = (data: UnifiedExportData): string => {
   );
   const fieldTypes = buildFieldTypeMap(formSchema);
   const yesNoLabels = buildYesNoLabelMap(formSchema);
+  const matrixConfigs = buildMatrixConfigMap(formSchema);
+  const fieldColumns = buildFieldColumns(orderedFieldIds, fieldInfo, matrixConfigs);
 
   const quizPlan = buildQuizExportPlan(formSchema, responses, data);
 
@@ -622,8 +691,8 @@ const generateCsvContent = (data: UnifiedExportData): string => {
   });
 
   // Add form field columns
-  orderedFieldIds.forEach((fieldId) => {
-    headers.push(escapeCsvFieldName(fieldInfo[fieldId]));
+  fieldColumns.forEach((column) => {
+    headers.push(escapeCsvFieldName(column.header));
   });
 
   // P1-11: Accumulate rows in an array and join once at the end.
@@ -683,12 +752,8 @@ const generateCsvContent = (data: UnifiedExportData): string => {
     });
 
     // Add form field data in consistent order
-    orderedFieldIds.forEach((fieldId) => {
-      const value = response.data[fieldId];
-
-      const fieldType = fieldTypes.get(fieldId);
-
-      row.push(formatFieldValue(value, fieldType, 'csv', yesNoLabels.get(fieldId)));
+    fieldColumns.forEach((column) => {
+      row.push(formatColumnCell(column, response.data[column.fieldId], fieldTypes, yesNoLabels, matrixConfigs, 'csv'));
     });
 
     rows.push(row.join(','));
@@ -723,6 +788,8 @@ const generateExcelContent = async (
   );
   const fieldTypes = buildFieldTypeMap(formSchema);
   const yesNoLabels = buildYesNoLabelMap(formSchema);
+  const matrixConfigs = buildMatrixConfigMap(formSchema);
+  const fieldColumns = buildFieldColumns(orderedFieldIds, fieldInfo, matrixConfigs);
 
   const quizPlan = buildQuizExportPlan(formSchema, responses, data);
 
@@ -757,8 +824,8 @@ const generateExcelContent = async (
   });
 
   // Add form field columns
-  orderedFieldIds.forEach((fieldId) => {
-    headers.push(fieldInfo[fieldId]);
+  fieldColumns.forEach((column) => {
+    headers.push(column.header);
   });
 
   // Add header row with styling
@@ -817,12 +884,8 @@ const generateExcelContent = async (
     });
 
     // Add form field data in consistent order
-    orderedFieldIds.forEach((fieldId) => {
-      const value = response.data[fieldId];
-
-      const fieldType = fieldTypes.get(fieldId);
-
-      rowData.push(formatFieldValue(value, fieldType, 'excel', yesNoLabels.get(fieldId)) || '');
+    fieldColumns.forEach((column) => {
+      rowData.push(formatColumnCell(column, response.data[column.fieldId], fieldTypes, yesNoLabels, matrixConfigs, 'excel') || '');
     });
 
     worksheet.addRow(rowData);

@@ -10,7 +10,13 @@ import { formRepository } from '../../repositories/index.js';
 import { getFormSchemaFromHocuspocus } from '../hocuspocus.js';
 
 // Import types
-import { FieldAnalytics, FileUploadFieldConfig, RatingFieldConfig, YesNoFieldConfig } from './types.js';
+import {
+  FieldAnalytics,
+  FileUploadFieldConfig,
+  MatrixFieldConfig,
+  RatingFieldConfig,
+  YesNoFieldConfig,
+} from './types.js';
 
 // Import base utilities
 import { getFormResponses, extractFieldValues } from './base.js';
@@ -26,6 +32,8 @@ import { processEmailFieldAnalytics } from './emailFieldAnalytics.js';
 import { processFileUploadFieldAnalytics } from './fileUploadFieldAnalytics.js';
 import { processTimeFieldAnalytics } from './timeFieldAnalytics.js';
 import { processYesNoFieldAnalytics } from './yesNoFieldAnalytics.js';
+import { processMatrixFieldAnalytics } from './matrixFieldAnalytics.js';
+import { processSignatureFieldAnalytics } from './signatureFieldAnalytics.js';
 import {
   isResponseFileKeyForForm,
   loadFileRecords,
@@ -41,7 +49,8 @@ export const getFieldAnalytics = async (
   fieldLabel: string,
   fileUploadConfig?: FileUploadFieldConfig,
   ratingConfig?: RatingFieldConfig,
-  yesNoConfig?: YesNoFieldConfig
+  yesNoConfig?: YesNoFieldConfig,
+  matrixConfig?: MatrixFieldConfig
 ): Promise<FieldAnalytics> => {
   // Get all form responses
   const responses = await getFormResponses(formId);
@@ -133,6 +142,25 @@ export const getFieldAnalytics = async (
       break;
 
     // Image choice stores option labels as an array, exactly like a checkbox
+    case FieldType.SIGNATURE_FIELD:
+      result = processSignatureFieldAnalytics(
+        fieldResponses,
+        fieldId,
+        fieldLabel,
+        totalFormResponses
+      ) as FieldAnalytics;
+      break;
+
+    case FieldType.MATRIX_FIELD:
+      result = processMatrixFieldAnalytics(
+        fieldResponses,
+        fieldId,
+        fieldLabel,
+        totalFormResponses,
+        matrixConfig
+      ) as FieldAnalytics;
+      break;
+
     case FieldType.CHECKBOX_FIELD:
     case FieldType.IMAGE_CHOICE_FIELD:
       result = {
@@ -239,6 +267,7 @@ export const getAllFieldsAnalytics = async (
     fileUploadConfig?: FileUploadFieldConfig;
     ratingConfig?: RatingFieldConfig;
     yesNoConfig?: YesNoFieldConfig;
+    matrixConfig?: MatrixFieldConfig;
   }> = [];
 
   if (formSchema.pages) {
@@ -278,6 +307,9 @@ export const getAllFieldsAnalytics = async (
                   noLabel: field.noLabel,
                 },
               }),
+              ...(field.type === FieldType.MATRIX_FIELD && {
+                matrixConfig: { rows: field.rows, columns: field.columns },
+              }),
             });
           }
         });
@@ -293,7 +325,9 @@ export const getAllFieldsAnalytics = async (
     const batch = allFields.slice(i, i + batchSize);
     const batchResults = await Promise.all(
       batch.map((field) =>
-        field.yesNoConfig
+        field.matrixConfig
+          ? getFieldAnalytics(formId, field.id, field.type, field.label, undefined, undefined, undefined, field.matrixConfig)
+          : field.yesNoConfig
           ? getFieldAnalytics(formId, field.id, field.type, field.label, undefined, undefined, field.yesNoConfig)
           : field.fileUploadConfig
           ? getFieldAnalytics(formId, field.id, field.type, field.label, field.fileUploadConfig)

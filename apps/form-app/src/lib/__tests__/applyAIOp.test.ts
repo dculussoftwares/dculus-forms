@@ -11,7 +11,7 @@ jest.mock('../config', () => ({ getApiBaseUrl: () => 'http://localhost:4000' }))
 // fetch is called fire-and-forget on real mutations; stub it.
 (global as any).fetch = jest.fn(() => Promise.resolve({ ok: true }));
 
-import { applyAIOp } from '../applyAIOp';
+import { applyAIOp, relabelMatrixItems } from '../applyAIOp';
 
 function makeStore(overrides = {}) {
   return {
@@ -108,6 +108,33 @@ describe('applyAIOp — ADD_FIELD', () => {
     expect(store.addField).toHaveBeenCalledWith('page-1', FieldType.YES_NO_FIELD, expect.objectContaining({
       placeholder: '', yesLabel: 'Agreed', noLabel: 'Declined',
     }));
+  });
+
+  it('creates a matrix with default scale and a signature without a placeholder', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'matrix', label: 'Rate us', required: true, placeholder: 'x', options: null, rows: ['Service', 'Price'] }, store as any);
+    const [, type, data] = (store.addField as jest.Mock).mock.calls.at(-1)!;
+    expect(type).toBe(FieldType.MATRIX_FIELD);
+    expect(data.placeholder).toBe('');
+    expect(data.rows.map((r: any) => r.label)).toEqual(['Service', 'Price']);
+    expect(data.columns).toHaveLength(5);
+    expect(data.requireAllRows).toBe(true);
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'signature', label: 'Sign here', required: true, placeholder: 'x', options: null }, store as any);
+    expect(store.addField).toHaveBeenLastCalledWith('page-1', FieldType.SIGNATURE_FIELD, expect.objectContaining({ placeholder: '', allowTyped: true }));
+  });
+
+  it('keeps matrix row ids when an AI update renames or reorders rows', () => {
+    const store = makeStore();
+    (store.pages as any[])[0].fields = [{
+      id: 'm1', type: FieldType.MATRIX_FIELD, label: 'Rate',
+      rows: [{ id: 'r1', label: 'Service' }, { id: 'r2', label: 'Price' }],
+      columns: [{ id: 'c1', label: 'Poor' }, { id: 'c2', label: 'Good' }],
+    }];
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['m1'], updates: { rows: ['Price', 'Service', 'Speed'] } }, store as any);
+    const updates = (store.updateField as jest.Mock).mock.calls.at(-1)![2];
+    expect(updates.rows.slice(0, 2)).toEqual([{ id: 'r2', label: 'Price' }, { id: 'r1', label: 'Service' }]);
+    expect(updates.rows[2].label).toBe('Speed');
+    expect(['r1', 'r2']).not.toContain(updates.rows[2].id);
   });
 
   it('maps the url token to a URL field', () => {
@@ -578,5 +605,43 @@ describe('applyAIOp — review fixes for slider and image choice', () => {
     applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['sl'], updates: { sliderMax: 90 } }, store as any);
     expect(store.updateField).toHaveBeenCalledTimes(1);
     warn.mockRestore();
+  });
+});
+
+describe('relabelMatrixItems', () => {
+  const existing = [
+    { id: 'r1', label: 'Service' },
+    { id: 'r2', label: 'Price' },
+  ];
+
+  it('does not let a new label steal the id of a retained label', () => {
+    const next = relabelMatrixItems(existing, ['Speed', 'Service'], 'r');
+    expect(next.find((r) => r.label === 'Service')?.id).toBe('r1');
+    // Its own position's id is claimed, so it gets a fresh id rather than another row's
+    expect(['r1', 'r2']).not.toContain(next.find((r) => r.label === 'Speed')?.id);
+  });
+
+  it('keeps ids across a pure reorder and a positional rename', () => {
+    expect(relabelMatrixItems(existing, ['Price', 'Service'], 'r').map((r) => r.id)).toEqual(['r2', 'r1']);
+    expect(relabelMatrixItems(existing, ['Service', 'Cost'], 'r').map((r) => r.id)).toEqual(['r1', 'r2']);
+  });
+
+  it('mints distinct fresh ids for extra items', () => {
+    const ids = relabelMatrixItems(existing, ['Service', 'Price', 'A', 'B'], 'r').map((r) => r.id);
+    expect(new Set(ids).size).toBe(4);
+    expect(ids.slice(0, 2)).toEqual(['r1', 'r2']);
+  });
+});
+
+describe('UPDATE_FIELDS on a matrix', () => {
+  it('ignores an empty rows or columns list instead of saving an unanswerable matrix', () => {
+    const updateField = jest.fn();
+    const store = {
+      pages: [{ id: 'p1', fields: [{ id: 'm1', type: FieldType.MATRIX_FIELD, label: 'Rate',
+        rows: [{ id: 'r1', label: 'A' }], columns: [{ id: 'c1', label: 'x' }, { id: 'c2', label: 'y' }] }] }],
+      updateField, setAIHighlightedFieldId: jest.fn(),
+    };
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['m1'], updates: { rows: [], columns: ['only'], label: 'New' } } as any, store as any);
+    expect(updateField).toHaveBeenCalledWith('p1', 'm1', { label: 'New' });
   });
 });

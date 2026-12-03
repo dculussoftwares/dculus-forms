@@ -14,6 +14,9 @@ import {
   normalizeSliderConfig,
   normalizeImageChoiceOptions,
   normalizeImageChoiceMultiple,
+  normalizeMatrixConfig,
+  normalizeSignatureConfig,
+  type MatrixItem,
   sanitizeConditions,
   sanitizeDesignTokens,
   sanitizeFieldGrading,
@@ -64,6 +67,12 @@ export type FieldData = {
   /** Image choice fields only: one image address per option (parallel to `options`), and the pick mode. */
   optionImages?: string[];
   multiple?: boolean;
+  /** Matrix fields only: rows and columns with stable ids, stored as one plain array each. */
+  rows?: MatrixItem[];
+  columns?: MatrixItem[];
+  requireAllRows?: boolean;
+  /** Signature fields only: also offer typing a name. */
+  allowTyped?: boolean;
   deleted?: boolean;
   grading?: FieldGrading;
   /** Grid layout pointers; present only on fields that live in a grid. */
@@ -72,6 +81,10 @@ export type FieldData = {
   /** Grid fields only. */
   columnWidths?: number[];
 };
+
+// A plain array as stored, or the plain contents of a Y.Array from an older or foreign writer
+const toPlain = (value: any): unknown =>
+  value && typeof value.toArray === 'function' ? value.toArray() : value;
 
 // Converts a nested Y.Map (e.g. `grading.text`/`grading.numeric`/`grading.set`) into a
 // plain object, leaving primitives untouched. Only used for grading's small,
@@ -199,6 +212,22 @@ export const extractFieldData = (fieldMap: Y.Map<any>): FieldData => {
     result.timeFormat = time.timeFormat;
     result.minTime = time.minTime;
     result.maxTime = time.maxTime;
+  }
+
+  if (fieldType === FieldType.MATRIX_FIELD) {
+    // Plain arrays under non-toArray keys; normalized on read so a stale document never feeds the UI bad ids
+    const matrix = normalizeMatrixConfig({
+      rows: toPlain(fieldMap.get('rows')),
+      columns: toPlain(fieldMap.get('columns')),
+      requireAllRows: fieldMap.get('requireAllRows'),
+    });
+    result.rows = matrix.rows;
+    result.columns = matrix.columns;
+    result.requireAllRows = matrix.requireAllRows;
+  }
+
+  if (fieldType === FieldType.SIGNATURE_FIELD) {
+    result.allowTyped = normalizeSignatureConfig({ allowTyped: fieldMap.get('allowTyped') }).allowTyped;
   }
 
   if (fieldType === FieldType.YES_NO_FIELD) {

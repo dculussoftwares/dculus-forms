@@ -6,7 +6,9 @@ import {
   emptyAction,
   emptyTerm,
   getDraftIssues,
+  getTermIssue,
   initialDraftFor,
+  parsePartialMatrixPair,
   planCommit,
   reconcileWithLive,
   ruleSignature,
@@ -373,5 +375,23 @@ describe('deriveSaveStatus', () => {
     expect(
       deriveSaveStatus({ ...base, isConnected: false, isComplete: false, showErrors: true })
     ).toBe('offline');
+  });
+});
+
+describe('matrix "row X is Y" half-filled values', () => {
+  const fields = new Map([['f-matrix', { type: FieldType.MATRIX_FIELD }]]);
+  const term = (value?: string) => ({ fieldId: 'f-matrix', operator: 'equals' as const, value });
+
+  it('keeps a half pick readable on either side', () => {
+    expect(parsePartialMatrixPair('r1:')).toEqual({ rowId: 'r1', columnId: '' });
+    expect(parsePartialMatrixPair(':c2')).toEqual({ rowId: '', columnId: 'c2' });
+    expect(parsePartialMatrixPair('r1:c2')).toEqual({ rowId: 'r1', columnId: 'c2' });
+    expect(parsePartialMatrixPair(undefined)).toEqual({ rowId: '', columnId: '' });
+  });
+
+  it('still reports incomplete until both are chosen', () => {
+    expect(getTermIssue(term('r1:'), fields)).toBe('enterValue');
+    expect(getTermIssue(term(':c2'), fields)).toBe('enterValue');
+    expect(getTermIssue(term('r1:c2'), fields)).toBeNull();
   });
 });

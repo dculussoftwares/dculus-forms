@@ -8,7 +8,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@dculus/ui';
-import { FillableFormField, FormResponse, FieldType, resolveLabelForDisplay, formatStoredTime, YesNoField, TimeField } from '@dculus/types';
+import { FillableFormField, FormResponse, FieldType, resolveLabelForDisplay, formatStoredTime, YesNoField, TimeField, MatrixField, formatMatrixAnswer, normalizeMatrixConfig } from '@dculus/types';
 import { formatLocalizedYesNo, type YesNoLabelDefaults } from '../../lib/yesNoLabels';
 import type { FormSchema } from '@dculus/types';
 import { formatFieldValue } from '@dculus/utils';
@@ -54,7 +54,8 @@ const FieldValueDisplay: React.FC<{
     return <span className="text-xs italic text-muted-foreground">{noResponseLabel}</span>;
   }
 
-  if (field.type === FieldType.FILE_UPLOAD_FIELD) {
+  // A drawn signature is a stored PNG, opened like any uploaded file
+  if (field.type === FieldType.FILE_UPLOAD_FIELD || field.type === FieldType.SIGNATURE_FIELD) {
     const keys: string[] = Array.isArray(value) ? value : [String(value)];
     return (
       <div className="flex flex-col gap-1">
@@ -62,6 +63,21 @@ const FieldValueDisplay: React.FC<{
           <ResponseFileLink key={idx} fileKey={key} />
         ))}
       </div>
+    );
+  }
+
+  // One line per row: "Statement: Agree"
+  if (field.type === FieldType.MATRIX_FIELD) {
+    const lines = formatMatrixAnswer(normalizeMatrixConfig(field as MatrixField), value, '\n').split('\n').filter(Boolean);
+    if (lines.length === 0) {
+      return <span className="text-xs italic text-muted-foreground">{noResponseLabel}</span>;
+    }
+    return (
+      <ul className="flex flex-col gap-1 text-sm">
+        {lines.map((line, idx) => (
+          <li key={idx}>{line}</li>
+        ))}
+      </ul>
     );
   }
 
@@ -137,7 +153,7 @@ export const ResponseDetailPanel: React.FC<ResponseDetailPanelProps> = ({
   };
 
   const fileCount = fillableFields
-    .filter((field) => field.type === FieldType.FILE_UPLOAD_FIELD)
+    .filter((field) => field.type === FieldType.FILE_UPLOAD_FIELD || field.type === FieldType.SIGNATURE_FIELD)
     .reduce((count, field) => {
       const value = (response.data as Record<string, unknown>)?.[field.id];
       return count + (Array.isArray(value) ? value.length : value ? 1 : 0);

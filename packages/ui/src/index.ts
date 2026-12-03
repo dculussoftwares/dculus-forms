@@ -295,6 +295,12 @@ export type { SliderInputProps, SliderInputLabels } from "./slider-input"
 export { ImageChoiceInput } from "./image-choice-input"
 export type { ImageChoiceInputProps } from "./image-choice-input"
 
+// Signature pad and Matrix / Likert grid
+export { SignatureInput, DEFAULT_SIGNATURE_LABELS } from "./signature-input"
+export type { SignatureInputProps, SignatureInputLabels } from "./signature-input"
+export { MatrixInput } from "./matrix-input"
+export type { MatrixInputProps } from "./matrix-input"
+
 // Renderers
 export { LayoutRenderer } from "./renderers/LayoutRenderer"
 export {

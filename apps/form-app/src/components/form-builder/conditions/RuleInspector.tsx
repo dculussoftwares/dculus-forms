@@ -19,6 +19,7 @@ import {
   ConditionalRule,
   FormPage,
   resolveLabelForDisplay,
+  normalizeMatrixConfig,
 } from '@dculus/types';
 import { parseCalendarDate, formatCalendarDate, cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
@@ -44,6 +45,7 @@ import {
   emptyTerm,
   getDraftIssues,
   initialDraftFor,
+  parsePartialMatrixPair,
   preservedActions,
   reconcileWithLive,
   ruleSignature,
@@ -517,6 +519,54 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
             labels={timeLabels}
           />
         );
+      case 'matrixCell': {
+        // "Row X is Y": two pickers, stored as one `rowId:columnId` value
+        const matrix = normalizeMatrixConfig(field as { rows?: unknown; columns?: unknown });
+        // A half-picked value (`rowId:` / `:columnId`) is kept so the first pick
+        // survives until the second; getTermIssue still flags it as incomplete.
+        const pair = parsePartialMatrixPair(term.value);
+        const setPair = (next: { rowId?: string; columnId?: string }) => {
+          const rowId = next.rowId ?? pair.rowId;
+          const columnId = next.columnId ?? pair.columnId;
+          updateTerm(index, { value: `${rowId}:${columnId}` });
+        };
+        return (
+          <div className="flex flex-col gap-2" data-testid={`condition-term-value-${index}`}>
+            <Select
+              value={pair.rowId}
+              disabled={!canEdit}
+              onValueChange={(rowId) => setPair({ rowId })}
+            >
+              <SelectTrigger className="h-10 text-sm" data-testid={`condition-term-matrix-row-${index}`}>
+                <SelectValue placeholder={t('editor.matrixRow')} />
+              </SelectTrigger>
+              <SelectContent>
+                {matrix.rows.map((row) => (
+                  <SelectItem key={row.id} value={row.id}>
+                    {row.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={pair.columnId}
+              disabled={!canEdit}
+              onValueChange={(columnId) => setPair({ columnId })}
+            >
+              <SelectTrigger className="h-10 text-sm" data-testid={`condition-term-matrix-column-${index}`}>
+                <SelectValue placeholder={t('editor.matrixColumn')} />
+              </SelectTrigger>
+              <SelectContent>
+                {matrix.columns.map((column) => (
+                  <SelectItem key={column.id} value={column.id}>
+                    {column.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        );
+      }
       case 'yesNo': {
         const labels = localizedYesNoLabels(field as { yesLabel?: string; noLabel?: string }, { yes: t('yesNo.yes'), no: t('yesNo.no') });
         return (

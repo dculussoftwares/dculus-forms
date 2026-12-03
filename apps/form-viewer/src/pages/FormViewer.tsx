@@ -8,6 +8,8 @@ import {
   extractEmailFields,
   FieldType,
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
+  SIGNATURE_MAX_FILE_SIZE_MB,
+  SIGNATURE_MIME_TYPE,
   isFileTypeAllowed,
   isOneResponsePerRespondent,
   isBotProtectionEnabled,
@@ -67,6 +69,9 @@ function validateFiles(
           maxMb: Math.min(f.maxFileSizeMb ?? FILE_UPLOAD_MAX_FILE_SIZE_MB, FILE_UPLOAD_MAX_FILE_SIZE_MB),
           mimeTypes: f.allowedMimeTypes ?? [],
         };
+      } else if (field.type === FieldType.SIGNATURE_FIELD) {
+        // The drawn signature is always a small PNG
+        fieldLimits[field.id] = { maxMb: SIGNATURE_MAX_FILE_SIZE_MB, mimeTypes: [SIGNATURE_MIME_TYPE] };
       }
     }
   }
@@ -409,7 +414,11 @@ const FormViewer: React.FC<FormViewerProps> = ({
   const hasFileFields = useMemo(
     () =>
       !!formSchema?.pages.some((page) =>
-        page.fields.some((field) => !field.deleted && field.type === FieldType.FILE_UPLOAD_FIELD)
+        page.fields.some(
+          (field) =>
+            !field.deleted &&
+            (field.type === FieldType.FILE_UPLOAD_FIELD || field.type === FieldType.SIGNATURE_FIELD)
+        )
       ),
     [formSchema]
   );

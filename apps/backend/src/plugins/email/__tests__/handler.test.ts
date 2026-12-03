@@ -194,7 +194,8 @@ describe('Email Handler', () => {
       expect(substituteMentions).toHaveBeenCalledWith(
         '<p>Name: @name</p><p>Email: @email</p>',
         { name: 'Jane Smith', email: 'jane@example.com' },
-        { name: 'Full Name', email: 'Email' }
+        { name: 'Full Name', email: 'Email' },
+        expect.objectContaining({ pages: expect.any(Array) })
       );
 
       expect(mockContext.sendEmail).toHaveBeenCalledWith({
@@ -959,7 +960,8 @@ describe('Email Handler', () => {
       expect(substituteMentions).toHaveBeenCalledWith(
         '<p>@field1 @field2</p>',
         { field1: 'Value 1', field2: 'Value 2' },
-        { field1: 'First Field', field2: 'Second Field' }
+        { field1: 'First Field', field2: 'Second Field' },
+        expect.objectContaining({ pages: expect.any(Array) })
       );
     });
 
@@ -987,7 +989,8 @@ describe('Email Handler', () => {
       expect(substituteMentions).toHaveBeenCalledWith(
         '<p>No mentions here</p>',
         {},
-        {}
+        {},
+        expect.objectContaining({ pages: expect.any(Array) })
       );
     });
   });
@@ -1394,7 +1397,8 @@ describe('Email Handler', () => {
       expect(substituteMentions).toHaveBeenCalledWith(
         '<p>@name submitted @email with score @score</p>',
         { name: 'John', email: 'john@test.com', score: '95' },
-        { name: 'Name', email: 'Email', score: 'Score' }
+        { name: 'Name', email: 'Email', score: 'Score' },
+        expect.objectContaining({ pages: expect.any(Array) })
       );
     });
   });

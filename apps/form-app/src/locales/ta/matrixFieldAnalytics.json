@@ -1,0 +1,20 @@
+{
+  "emptyState": {
+    "title": "மேட்ரிக்ஸ் தரவு இல்லை",
+    "subtitle": "இந்த மேட்ரிக்ஸ் புலத்திற்கு இன்னும் பதில்கள் வரவில்லை."
+  },
+  "stats": {
+    "responses": "பதில்கள்",
+    "ofFormResponses": "{{count}} படிவ பதில்களில்",
+    "answers": "பதில்கள் (வரிசை வாரியாக)",
+    "acrossRows": "{{count}} வரிசைகளில்"
+  },
+  "rows": {
+    "title": "வரிசை வாரியான பதில்கள்",
+    "legend": "அளவுகோல் புள்ளிகள்",
+    "answered": "{{count}} பதிலளிக்கப்பட்டது",
+    "average": "சராசரி நிலை {{value}}",
+    "barLabel": "{{row}}: {{summary}}",
+    "entry": "{{label}}: {{count}} ({{percentage}}%)"
+  }
+}

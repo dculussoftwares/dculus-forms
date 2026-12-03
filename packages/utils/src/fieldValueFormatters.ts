@@ -255,6 +255,17 @@ export const formatFieldValue = (
     case FieldType.SLIDER_FIELD:
       return formatSliderValue(value) || String(value);
 
+    case FieldType.SIGNATURE_FIELD:
+      // The answer is a stored key (the image itself is shown by the response viewer, PDF and file exports)
+      return Array.isArray(value) ? (value.length === 0 ? '' : 'Signed') : String(value);
+
+    case FieldType.MATRIX_FIELD:
+      // This formatter only knows the type, so it can't name rows/columns; field-aware surfaces use
+      // formatMatrixAnswer(config, value) from @dculus/types. Never show "[object Object]".
+      return value && typeof value === 'object' && !Array.isArray(value)
+        ? `${Object.keys(value).length} answered`
+        : '';
+
     case FieldType.FILE_UPLOAD_FIELD:
       // Display the number of files uploaded (values are R2 file keys)
       if (Array.isArray(value)) {
@@ -400,8 +411,12 @@ export const parseFormattedValue = (
         .filter(Boolean);
 
     case FieldType.FILE_UPLOAD_FIELD:
+    case FieldType.SIGNATURE_FIELD:
       // File upload values are stored as arrays of R2 keys, not parsed from display strings
       return [];
+
+    case FieldType.MATRIX_FIELD:
+      return {};
 
     case FieldType.DATE_FIELD:
       // Parse date string back to Date object
@@ -440,4 +455,6 @@ export const hasResponseValue = (value: unknown): boolean =>
   value !== null &&
   value !== undefined &&
   value !== '' &&
-  !(Array.isArray(value) && value.length === 0);
+  !(Array.isArray(value) && value.length === 0) &&
+  // an empty object (an unanswered matrix) is no answer either
+  !(typeof value === 'object' && !Array.isArray(value) && Object.keys(value as object).length === 0);

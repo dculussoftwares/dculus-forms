@@ -50,6 +50,14 @@ vi.mock('../yesNoFieldAnalytics.js', () => ({
   processYesNoFieldAnalytics: vi.fn(),
 }));
 
+vi.mock('../matrixFieldAnalytics.js', () => ({
+  processMatrixFieldAnalytics: vi.fn(),
+}));
+
+vi.mock('../signatureFieldAnalytics.js', () => ({
+  processSignatureFieldAnalytics: vi.fn(),
+}));
+
 vi.mock('../../responseFiles/responseFileCatalog.js', () => ({
   isResponseFileKeyForForm: vi.fn((key: unknown, formId: string) =>
     typeof key === 'string' && key.startsWith(`files/form-response/${formId}/`)
@@ -70,6 +78,8 @@ import { processDateFieldAnalytics } from '../dateFieldAnalytics.js';
 import { processEmailFieldAnalytics } from '../emailFieldAnalytics.js';
 import { processTimeFieldAnalytics } from '../timeFieldAnalytics.js';
 import { processYesNoFieldAnalytics } from '../yesNoFieldAnalytics.js';
+import { processMatrixFieldAnalytics } from '../matrixFieldAnalytics.js';
+import { processSignatureFieldAnalytics } from '../signatureFieldAnalytics.js';
 import { loadFileRecords } from '../../responseFiles/responseFileCatalog.js';
 import { getFieldAnalytics, getAllFieldsAnalytics } from '../index.js';
 
@@ -152,6 +162,25 @@ describe('getFieldAnalytics', () => {
 
     expect(processTimeFieldAnalytics).toHaveBeenCalledWith(mockFieldResponses, 'f1', 'Pick up', 1);
     expect(result.fieldType).toBe(FieldType.TIME_FIELD);
+  });
+
+  it('routes SIGNATURE_FIELD to processSignatureFieldAnalytics', async () => {
+    vi.mocked(processSignatureFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.SIGNATURE_FIELD } as any);
+
+    const result = await getFieldAnalytics('form-1', 'f1', FieldType.SIGNATURE_FIELD, 'Sign');
+
+    expect(processSignatureFieldAnalytics).toHaveBeenCalledWith(mockFieldResponses, 'f1', 'Sign', 1);
+    expect(result.fieldType).toBe(FieldType.SIGNATURE_FIELD);
+  });
+
+  it('routes MATRIX_FIELD to processMatrixFieldAnalytics with its rows and columns', async () => {
+    vi.mocked(processMatrixFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.MATRIX_FIELD } as any);
+    const matrixConfig = { rows: [{ id: 'r1', label: 'A' }], columns: [{ id: 'c1', label: 'X' }, { id: 'c2', label: 'Y' }] };
+
+    const result = await getFieldAnalytics('form-1', 'f1', FieldType.MATRIX_FIELD, 'Rate', undefined, undefined, undefined, matrixConfig);
+
+    expect(processMatrixFieldAnalytics).toHaveBeenCalledWith(mockFieldResponses, 'f1', 'Rate', 1, matrixConfig);
+    expect(result.fieldType).toBe(FieldType.MATRIX_FIELD);
   });
 
   it('routes YES_NO_FIELD to processYesNoFieldAnalytics with the field labels', async () => {

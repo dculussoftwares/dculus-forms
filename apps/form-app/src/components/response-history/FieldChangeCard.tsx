@@ -23,7 +23,9 @@ import {
   Clock,
   ToggleLeft,
   SlidersHorizontal,
-  Images
+  Images,
+  PenTool,
+  Table
 } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
 
@@ -89,6 +91,10 @@ export const FieldChangeCard: React.FC<FieldChangeCardProps> = ({
         return <Images className="h-4 w-4" />;
       case 'yes_no_field':
         return <ToggleLeft className="h-4 w-4" />;
+      case 'signature_field':
+        return <PenTool className="h-4 w-4" />;
+      case 'matrix_field':
+        return <Table className="h-4 w-4" />;
       case 'rich_text_field':
         return <FileText className="h-4 w-4" />;
       default:

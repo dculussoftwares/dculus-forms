@@ -161,6 +161,12 @@ describe('extractFieldData', () => {
       { type: FieldType.YES_NO_FIELD, yesLabel: 'Agreed' },
       { type: FieldType.SLIDER_FIELD, minValue: 10, maxValue: 50, step: 5 },
       { type: FieldType.IMAGE_CHOICE_FIELD, options: ['a', 'b'], optionImages: ['', ''], multiple: true },
+      { type: FieldType.SIGNATURE_FIELD, allowTyped: false },
+      {
+        type: FieldType.MATRIX_FIELD,
+        rows: [{ id: 'r1', label: 'Service' }],
+        columns: [{ id: 'c1', label: 'Poor' }, { id: 'c2', label: 'Good' }],
+      },
       { type: FieldType.RICH_TEXT_FIELD, content: '<p>x</p>' },
     ];
     for (const overrides of types) {

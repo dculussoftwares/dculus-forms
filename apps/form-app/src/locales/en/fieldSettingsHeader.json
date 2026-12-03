@@ -19,7 +19,9 @@
     "time": "Time",
     "yesNo": "Yes / No",
     "slider": "Slider",
-    "imageChoice": "Image choice"
+    "imageChoice": "Image choice",
+    "signature": "Signature",
+    "matrix": "Matrix"
   },
   "header": {
     "settings": "Settings",

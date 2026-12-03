@@ -32,14 +32,18 @@ import {
   normalizeImageChoiceMultiple,
   normalizeSliderConfig,
   snapSliderValue,
+  formatMatrixAnswer,
+  normalizeMatrixConfig,
   normalizeRatingConfig,
   normalizeTimeConfig,
   normalizeTimeValue,
   normalizeUrlValue,
   resolveLabelForDisplay,
+  SIGNATURE_MAX_FILE_BYTES,
 } from '@dculus/types';
 import { substitutePlaceholdersPlainText, createFieldLabelsMap } from '@dculus/utils';
 import { downloadFileBuffer } from './fileUploadService.js';
+import { detectFileType } from '../lib/fileSignature.js';
 import { pdfTemplateRepository, createPdfTemplateRepository } from '../repositories/index.js';
 import { withPrisma } from '../repositories/baseRepository.js';
 import { logger } from '../lib/logger.js';
@@ -270,6 +274,55 @@ export function validatePdfTemplate(template: any, hasUploadedPdf: boolean): voi
   checkTemplate(candidate); // throws on invalid template
 }
 
+/** Stand-in signature for sample and AI previews (a real one lives in the private bucket). */
+export const SAMPLE_SIGNATURE_KEY = 'sample/signature.png';
+const SAMPLE_SIGNATURE_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAABQCAAAAAACIqegAAABsUlEQVR42u3aWZLDIAwE0D6E7n9VpvIzlXFYWiCWIc2nyxF6FraBGOnLGgQWWGCBBRZYYIEFFlhggQUWWGCBBRY4oNmrfQvY3tv9YHu2u8GWaTeDH8Y1Ymz3Vo9cBM7iFohxkvf3+H3gcinvBNfqOFmM07yzxTjOGyMuvtZxnnf4wVWdy2AP1+YtJhrTNwQB2Dcod96A+D2XXGKI5JK1MzJuyK37PIJgLvE4Mjp05PQtAPwBbJk9E8cucLGDEHDWViP7JsodYio+cldhfDJcXBeYr4Nw71+wxUS38mD35h/ufYAtKLq5H2fDYraDLjCRfsTujfuWZ05GR3wy//G9KudDnToV/vjLdlS9JUhzwLZw23xCCeCNv9JLil0pwRl/rZfqzpcSfFd0sXdCCdDxfl2/fg4sATy/3+Btid0pwRF/i7cu9qcEPv4mb2ouONMYOO36T8Av7kkJbJx93tgSgOvAdnpDSwBmeWCbvVlcZ0po79/s52aGWHdOoNezKZ0gttEhh4nL2TniwZxAdZGOaCFD7n99iRcw5PTpocACCyywwAILLLDAAgsssMACC3xf+wEvwdjIfyL4QQAAAABJRU5ErkJggg==';
+
+const isStoredSignatureKey = (key: unknown): key is string =>
+  typeof key === 'string' && key.startsWith('files/form-response/') && !key.includes('..') && /\.png$/i.test(key);
+
+/**
+ * Signature images for image elements bound to a signature field (dculusFieldId on an `image`
+ * element): fieldId -> PNG data URL, downloaded from the private bucket. A missing, malformed or
+ * unreadable image is skipped so the PDF still renders, with that element left blank.
+ */
+export async function resolveBoundSignatureImages(
+  template: Template,
+  deserializedSchema: any,
+  responseData: Record<string, any>
+): Promise<Record<string, string>> {
+  const wanted = new Set<string>();
+  for (const page of (template.schemas ?? []) as any[][]) {
+    for (const schema of page ?? []) {
+      if (schema?.type === 'image' && typeof schema.dculusFieldId === 'string') wanted.add(schema.dculusFieldId);
+    }
+  }
+  const images: Record<string, string> = {};
+  if (wanted.size === 0) return images;
+  for (const page of deserializedSchema?.pages ?? []) {
+    for (const field of page?.fields ?? []) {
+      if (!field?.id || field.type !== FieldType.SIGNATURE_FIELD || !wanted.has(field.id)) continue;
+      const key = Array.isArray(responseData?.[field.id]) ? responseData[field.id][0] : undefined;
+      if (key === SAMPLE_SIGNATURE_KEY) {
+        images[field.id] = SAMPLE_SIGNATURE_DATA_URL;
+      } else if (isStoredSignatureKey(key)) {
+        try {
+          const buffer = await downloadFileBuffer(key);
+          // The key suffix is client-chosen: only embed real, small PNGs
+          if (buffer.length > SIGNATURE_MAX_FILE_BYTES || detectFileType(buffer)?.mimeType !== 'image/png') {
+            logger.warn(`PDF: skipped signature image ${key}: not a PNG within the size limit`);
+            continue;
+          }
+          images[field.id] = `data:image/png;base64,${buffer.toString('base64')}`;
+        } catch (error) {
+          logger.warn(`PDF: could not load signature image ${key}:`, error);
+        }
+      }
+    }
+  }
+  return images;
+}
+
 /**
  * Format a single response value for PDF text substitution.
  * Mirrors the formatting rules of unifiedExportService (dates, file
@@ -278,9 +331,17 @@ export function validatePdfTemplate(template: any, hasUploadedPdf: boolean): voi
 export function formatResponseValueForPdf(
   value: any,
   fieldType?: FieldType,
-  field?: { yesLabel?: string; noLabel?: string }
+  field?: { yesLabel?: string; noLabel?: string; rows?: unknown; columns?: unknown }
 ): string {
   if (value === null || value === undefined || value === '') return '';
+
+  if (fieldType === FieldType.SIGNATURE_FIELD) {
+    // Text bindings can't hold an image; bind an image element to show the signature itself
+    return Array.isArray(value) && value.length > 0 ? 'Signed' : '';
+  }
+  if (fieldType === FieldType.MATRIX_FIELD) {
+    return formatMatrixAnswer(normalizeMatrixConfig(field), value);
+  }
 
   if (fieldType === FieldType.FILE_UPLOAD_FIELD && Array.isArray(value)) {
     // Values are arrays of R2 keys — show filenames only
@@ -424,6 +485,15 @@ export function buildSampleResponseData(deserializedSchema: any): Record<string,
         case FieldType.FILE_UPLOAD_FIELD:
           data[field.id] = ['sample/sample-document.pdf'];
           break;
+        case FieldType.SIGNATURE_FIELD:
+          data[field.id] = [SAMPLE_SIGNATURE_KEY];
+          break;
+        case FieldType.MATRIX_FIELD: {
+          // The first scale point for every row: a valid answer for the field's own ids
+          const { rows, columns } = normalizeMatrixConfig(field);
+          data[field.id] = columns.length > 0 ? Object.fromEntries(rows.map((row) => [row.id, columns[0].id])) : {};
+          break;
+        }
         case FieldType.TEXT_AREA_FIELD:
           data[field.id] =
             'This is a sample long answer that shows how a multi-line response will appear in the generated PDF.';
@@ -446,7 +516,15 @@ export function buildAiFieldEntries(
   const entries: { id: string; type: string; label: string; options?: string[]; range?: string }[] = [];
   for (const page of deserializedSchema?.pages ?? []) {
     for (const field of page?.fields ?? []) {
-      if (!field?.id || field.type === FieldType.RICH_TEXT_FIELD || isLayoutField(field)) continue;
+      if (
+        !field?.id ||
+        field.type === FieldType.RICH_TEXT_FIELD ||
+        field.type === FieldType.SIGNATURE_FIELD ||
+        field.type === FieldType.MATRIX_FIELD ||
+        isLayoutField(field)
+      ) {
+        continue;
+      }
       const options = Array.isArray(field.options) ? field.options : undefined;
       entries.push({
         id: field.id,
@@ -488,6 +566,8 @@ export function coerceAiSampleData(
       switch (field.type) {
         case FieldType.RICH_TEXT_FIELD:
         case FieldType.FILE_UPLOAD_FIELD:
+        case FieldType.SIGNATURE_FIELD:
+        case FieldType.MATRIX_FIELD:
           break;
         case FieldType.NUMBER_FIELD: {
           // Number('') === 0, so an entirely non-numeric answer must be
@@ -595,7 +675,8 @@ export async function hydrateTemplate(
 export function buildTemplateInputs(
   template: Template,
   substitutionValues: Record<string, string>,
-  fieldLabels: Record<string, string>
+  fieldLabels: Record<string, string>,
+  imageValues: Record<string, string> = {}
 ): Record<string, string> {
   const inputs: Record<string, string> = {};
   for (const page of (template.schemas ?? []) as any[][]) {
@@ -607,6 +688,12 @@ export function buildTemplateInputs(
 
       if (boundFieldId && schema.type === 'text') {
         inputs[schema.name] = substitutionValues[boundFieldId] ?? '';
+        continue;
+      }
+
+      // An image element bound to a signature field shows the signature (blank when unsigned)
+      if (boundFieldId && schema.type === 'image') {
+        inputs[schema.name] = imageValues[boundFieldId] ?? '';
         continue;
       }
 
@@ -658,7 +745,8 @@ export async function renderPdfForResponse(
 ): Promise<Buffer> {
   const substitutionValues = buildSubstitutionValues(deserializedSchema, responseData);
   const fieldLabels = createFieldLabelsMap(deserializedSchema);
-  const inputs = buildTemplateInputs(template, substitutionValues, fieldLabels);
+  const imageValues = await resolveBoundSignatureImages(template, deserializedSchema, responseData);
+  const inputs = buildTemplateInputs(template, substitutionValues, fieldLabels, imageValues);
 
   try {
     const pdf = await generate({

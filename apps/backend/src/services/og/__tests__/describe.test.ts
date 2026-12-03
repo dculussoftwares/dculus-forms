@@ -104,3 +104,25 @@ describe('yes/no fields on share images', () => {
     expect(s.fields[1].options).toEqual(['Count me in', 'No']);
   });
 });
+
+describe('signature and matrix fields on share images', () => {
+  it('draws a signature as a file-style box and a matrix as its scale points', () => {
+    const s = describeSchema(
+      schema([
+        { id: 'a', type: 'signature_field', label: 'Sign here' },
+        {
+          id: 'b',
+          type: 'matrix_field',
+          label: 'Rate us',
+          rows: [{ id: 'r1', label: 'Service' }],
+          columns: [{ id: 'c1', label: 'Poor' }, { id: 'c2', label: 'Great' }],
+        },
+        { id: 'c', type: 'matrix_field', label: 'Broken', columns: 'nope' },
+      ])
+    );
+    expect(s.fields[0]).toMatchObject({ kind: 'file' });
+    expect(s.fields[1]).toMatchObject({ kind: 'choice', options: ['Poor', 'Great'] });
+    expect(s.fields[2].options).toEqual([]);
+    expect(s.questionCount).toBe(3);
+  });
+});

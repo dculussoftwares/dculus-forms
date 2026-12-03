@@ -100,7 +100,8 @@
     "hiddenFields": "{{count}} field(s) hidden",
     "hiddenPages": "{{count}} page(s) hidden",
     "requiredFields": "{{count}} field(s) required",
-    "unrequiredFields": "{{count}} field(s) no longer required"
+    "unrequiredFields": "{{count}} field(s) no longer required",
+    "matrixClear": "Clear answers"
   },
   "deleteDialog": {
     "title": "Delete this condition?",
@@ -215,7 +216,9 @@
     "timePeriod": "AM or PM",
     "timeAm": "AM",
     "timePm": "PM",
-    "timeGroup": "Time"
+    "timeGroup": "Time",
+    "matrixRow": "Pick a row",
+    "matrixColumn": "Pick a column"
   },
   "actions": {
     "showField": "Show field(s)",
@@ -277,7 +280,9 @@
     "time_field": "Time",
     "yes_no_field": "Yes / No",
     "slider_field": "Slider",
-    "image_choice_field": "Image choice"
+    "image_choice_field": "Image choice",
+    "signature_field": "Signature",
+    "matrix_field": "Matrix"
   },
   "yesNo": {
     "yes": "Yes",

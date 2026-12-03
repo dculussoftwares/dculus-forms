@@ -223,6 +223,19 @@ export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ fiel
         }
         break;
 
+      case 'matrix_field':
+        // One bar per row: how many answered it
+        if (field.matrixAnalytics?.rows && field.matrixAnalytics.rows.length > 0) {
+          return {
+            type: 'bar' as const,
+            data: field.matrixAnalytics.rows.slice(0, 5).map(row => ({
+              name: row.label.length > 10 ? `${row.label.substring(0, 10)}...` : row.label,
+              value: row.answered
+            }))
+          };
+        }
+        break;
+
       case 'rating_field':
         if (field.ratingAnalytics?.distribution && field.ratingAnalytics.distribution.length > 0) {
           return {

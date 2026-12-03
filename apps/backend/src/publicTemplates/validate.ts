@@ -24,6 +24,8 @@ const FILLABLE = new Set([
   'yes_no_field',
   'slider_field',
   'image_choice_field',
+  'signature_field',
+  'matrix_field',
   'date_field',
   'select_field',
   'radio_field',

@@ -1,7 +1,7 @@
 // apps/backend/src/lib/__tests__/aiFormEditTools.test.ts
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { FieldType } from '@dculus/types';
-import { createFormEditTools } from '../aiFormEditTools.js';
+import { createFormEditTools, resolveMatrixConditionLabels } from '../aiFormEditTools.js';
 import { prisma } from '../prisma.js';
 
 vi.mock('../prisma.js', () => ({
@@ -1275,5 +1275,103 @@ describe('slider range and single-pick answer keys', () => {
     expect(single.correctAnswers).toHaveLength(1);
     const multi: any = await makeFullTools().addField.execute!({ ...args, multiple: true }, ctx);
     expect(multi.correctAnswers).toHaveLength(2);
+  });
+});
+
+describe('signature and matrix in the AI editor', () => {
+  const schema = {
+    pages: [{
+      id: 'page-1', title: 'Details', fields: [
+        {
+          id: 'm1', type: 'matrix_field', label: 'Satisfaction',
+          rows: [{ id: 'r1', label: 'Service' }, { id: 'r2', label: 'Price' }],
+          columns: [{ id: 'c1', label: 'Poor' }, { id: 'c2', label: 'Great' }],
+        },
+        { id: 'sig', type: 'signature_field', label: 'Sign here' },
+        { id: 'note', type: 'TEXT_INPUT_FIELD', label: 'Note' },
+      ],
+    }],
+  };
+  const run = (term: Record<string, unknown>) =>
+    makeFullTools(schema).upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [term],
+      actions: [{ type: 'setFieldVisibility', fields: ['Note'], defaultState: 'hidden' }],
+      rationale: 'Test',
+    }, { messages: [], toolCallId: 'test' });
+
+  it('lists both types with their tokens', async () => {
+    const result = await makeFullTools(schema).listFields.execute!({}, { messages: [], toolCallId: 't' });
+    const text = JSON.stringify(result);
+    expect(text).toContain('matrix');
+    expect(text).toContain('signature');
+  });
+
+  it('turns "<row>: <column>" into the stored rowId:columnId pair', async () => {
+    const result = await run({ field: 'Satisfaction', operator: 'equals', value: 'service: great' });
+    expect(result).toMatchObject({
+      type: 'PROPOSE_CONDITION_RULE',
+      rule: { terms: [{ fieldId: 'm1', operator: 'equals', value: 'r1:c2' }] },
+    });
+  });
+
+  it('rejects an unknown row or column and lists the choices', async () => {
+    const result = await run({ field: 'Satisfaction', operator: 'equals', value: 'Speed: Great' });
+    expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining('Rows: Service, Price') }));
+  });
+
+  it('allows only isEmpty/isFilled for a signature', async () => {
+    expect(await run({ field: 'Sign here', operator: 'isFilled' })).toMatchObject({ type: 'PROPOSE_CONDITION_RULE' });
+    expect(await run({ field: 'Sign here', operator: 'equals', value: 'x' })).toEqual(
+      expect.objectContaining({ error: expect.any(String) })
+    );
+  });
+
+  it('proposes converting a field to signature or matrix', async () => {
+    for (const newFieldType of ['signature', 'matrix'] as const) {
+      const result = await makeFullTools(schema).proposeFieldTypeChange.execute!(
+        { fieldId: 'note', newFieldType }, { messages: [], toolCallId: 't' });
+      expect(result).toMatchObject({ type: 'PROPOSE_FIELD_TYPE_CHANGE', newFieldType });
+    }
+  });
+
+  it('addField carries matrix rows and columns', async () => {
+    const result = await makeFullTools(schema).addField.execute!({
+      pageId: 'page-1', fieldType: 'matrix', label: 'Rate', rows: ['A', 'B'], columns: ['Bad', 'Good'],
+    }, { messages: [], toolCallId: 't' });
+    expect(result).toMatchObject({ type: 'ADD_FIELD', fieldType: 'matrix' });
+    expect(JSON.stringify(result)).toContain('Bad');
+  });
+});
+
+describe('resolveMatrixConditionLabels', () => {
+  const config = {
+    rows: [
+      { id: 'r1', label: 'Q1: Service' },
+      { id: 'r2', label: 'Q1' },
+      { id: 'r3', label: 'விலை' },
+      { id: 'r4', label: 'சேவை' },
+    ],
+    columns: [
+      { id: 'c1', label: 'Good' },
+      { id: 'c2', label: 'நல்லது' },
+      { id: 'c3', label: 'மோசம்' },
+    ],
+  };
+
+  it('handles row labels that contain a colon (longest prefix first)', () => {
+    const { row, column } = resolveMatrixConditionLabels(config, 'Q1: Service: Good');
+    expect([row?.id, column?.id]).toEqual(['r1', 'c1']);
+    const short = resolveMatrixConditionLabels(config, 'Q1: Good');
+    expect([short.row?.id, short.column?.id]).toEqual(['r2', 'c1']);
+  });
+
+  it('keeps distinct non-Latin labels apart instead of picking the first', () => {
+    const { row, column } = resolveMatrixConditionLabels(config, 'சேவை: மோசம்');
+    expect([row?.id, column?.id]).toEqual(['r4', 'c3']);
+  });
+
+  it('returns nulls for an unknown label', () => {
+    expect(resolveMatrixConditionLabels(config, 'Nope: Good')).toEqual({ row: null, column: null });
   });
 });

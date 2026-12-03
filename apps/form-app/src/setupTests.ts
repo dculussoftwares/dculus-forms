@@ -104,6 +104,8 @@ jest.mock('@dculus/types', () => {
     YES_NO_FIELD: 'yes_no_field',
     SLIDER_FIELD: 'slider_field',
     IMAGE_CHOICE_FIELD: 'image_choice_field',
+    SIGNATURE_FIELD: 'signature_field',
+    MATRIX_FIELD: 'matrix_field',
     RICH_TEXT_FIELD: 'rich_text_field',
     GRID_FIELD: 'grid_field',
   };
@@ -392,6 +394,71 @@ jest.mock('@dculus/types', () => {
     }
   }
 
+  class SignatureField {
+    id: string;
+    label: string;
+    defaultValue = '';
+    prefix: string;
+    hint: string;
+    placeholder = '';
+    validation: FillableFormFieldValidation;
+    allowTyped: boolean;
+    type: string;
+
+    constructor(
+      id: string,
+      label: string,
+      prefix: string,
+      hint: string,
+      validation: FillableFormFieldValidation,
+      allowTyped?: boolean
+    ) {
+      this.id = id;
+      this.label = label;
+      this.prefix = prefix;
+      this.hint = hint;
+      this.validation = validation;
+      this.allowTyped = actualSignature.normalizeSignatureConfig({ allowTyped }).allowTyped;
+      this.type = FieldType.SIGNATURE_FIELD;
+    }
+  }
+
+  class MatrixField {
+    id: string;
+    label: string;
+    defaultValue = '';
+    prefix: string;
+    hint: string;
+    placeholder = '';
+    validation: FillableFormFieldValidation;
+    rows: Array<{ id: string; label: string }>;
+    columns: Array<{ id: string; label: string }>;
+    requireAllRows: boolean;
+    type: string;
+
+    constructor(
+      id: string,
+      label: string,
+      prefix: string,
+      hint: string,
+      validation: FillableFormFieldValidation,
+      rows?: unknown,
+      columns?: unknown,
+      requireAllRows?: boolean
+    ) {
+      this.id = id;
+      this.label = label;
+      this.prefix = prefix;
+      this.hint = hint;
+      this.validation = validation;
+      const config = actualMatrix.normalizeMatrixConfig({ rows, columns, requireAllRows });
+      this.rows = config.rows;
+      this.columns = config.columns;
+      this.requireAllRows = config.requireAllRows;
+      this.type = FieldType.MATRIX_FIELD;
+    }
+  }
+
   class YesNoField {
     id: string;
     label: string;
@@ -622,6 +689,8 @@ jest.mock('@dculus/types', () => {
   // Real slider / image choice rules (leaf modules): the mock classes below use them
   const actualSlider = jest.requireActual('../../../packages/types/src/sliderConstants');
   const actualImageChoice = jest.requireActual('../../../packages/types/src/imageChoiceConstants');
+  const actualSignature = jest.requireActual('../../../packages/types/src/signatureConstants');
+  const actualMatrix = jest.requireActual('../../../packages/types/src/matrixConstants');
   // Real answer-recall helpers (token parsing, readable labels): pure string functions
   const actualRecall = jest.requireActual('../../../packages/types/src/recall');
 
@@ -647,6 +716,8 @@ jest.mock('@dculus/types', () => {
     ...actualYesNo,
     ...actualSlider,
     ...actualImageChoice,
+    ...actualSignature,
+    ...actualMatrix,
     ...actualRecall,
     FieldType,
     GridField,
@@ -662,6 +733,8 @@ jest.mock('@dculus/types', () => {
     YesNoField,
     SliderField,
     ImageChoiceField,
+    SignatureField,
+    MatrixField,
     HiddenField,
     textInputFieldValidationSchema,
     getFieldValidationSchema: jest.fn(() => ({

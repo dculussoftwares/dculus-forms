@@ -1,5 +1,5 @@
 import { generateId } from '@dculus/utils';
-import { FieldType, isLayoutField } from '@dculus/types';
+import { FieldType, isLayoutField, normalizeMatrixConfig } from '@dculus/types';
 import { Prisma } from '#prisma-client';
 import { responseRepository, tagRepository } from '../repositories/index.js';
 import { generateAiFakeResponses } from './aiService.js';
@@ -38,7 +38,11 @@ function buildFakeResponseFieldEntries(
       if (
         isLayoutField(field) ||
         field.type === FieldType.RICH_TEXT_FIELD ||
-        field.type === FieldType.FILE_UPLOAD_FIELD
+        field.type === FieldType.FILE_UPLOAD_FIELD ||
+        // A signature can't be invented; a matrix is filled deterministically below (the model
+        // would have to answer with row/column ids it can't see)
+        field.type === FieldType.SIGNATURE_FIELD ||
+        field.type === FieldType.MATRIX_FIELD
       ) {
         continue;
       }
@@ -59,6 +63,16 @@ function hasFileUploadField(deserializedSchema: any): boolean {
   return (deserializedSchema?.pages ?? []).some((page: any) =>
     (page?.fields ?? []).some((field: any) => field?.type === FieldType.FILE_UPLOAD_FIELD)
   );
+}
+
+function buildFakeMatrixAnswer(field: unknown): Record<string, string> {
+  const { rows, columns } = normalizeMatrixConfig(field as { rows?: unknown; columns?: unknown });
+  const answer: Record<string, string> = {};
+  if (columns.length === 0) return answer;
+  for (const row of rows) {
+    answer[row.id] = columns[Math.floor(Math.random() * columns.length)].id;
+  }
+  return answer;
 }
 
 export interface GenerateFakeResponsesResult {
@@ -103,6 +117,15 @@ export async function generateFakeResponsesForForm(
           if (field?.id && field.type === FieldType.FILE_UPLOAD_FIELD) {
             data[field.id] = [syntheticFileKey];
           }
+        }
+      }
+    }
+
+    // Matrix answers are a random column per row, always valid against the field's own ids
+    for (const page of deserializedSchema?.pages ?? []) {
+      for (const field of page?.fields ?? []) {
+        if (field?.id && field.type === FieldType.MATRIX_FIELD && !field.deleted) {
+          data[field.id] = buildFakeMatrixAnswer(field);
         }
       }
     }

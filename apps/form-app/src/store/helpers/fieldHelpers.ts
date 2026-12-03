@@ -26,6 +26,11 @@ import {
   YesNoField,
   SliderField,
   ImageChoiceField,
+  SignatureField,
+  MatrixField,
+  normalizeMatrixConfig,
+  DEFAULT_MATRIX_COLUMN_LABELS,
+  DEFAULT_MATRIX_ROW_LABELS,
   HiddenField,
   FillableFormFieldValidation,
   TextFieldValidation,
@@ -62,6 +67,8 @@ export const FIELD_CONFIGS: Partial<
   [FieldType.YES_NO_FIELD]: { label: 'Yes / No' },
   [FieldType.SLIDER_FIELD]: { label: 'Slider' },
   [FieldType.IMAGE_CHOICE_FIELD]: { label: 'Image choice' },
+  [FieldType.SIGNATURE_FIELD]: { label: 'Signature' },
+  [FieldType.MATRIX_FIELD]: { label: 'Matrix' },
   [FieldType.HIDDEN_FIELD]: { label: 'Hidden Field' },
   // NOTE: RICH_TEXT_FIELD omitted intentionally - it's non-fillable and shouldn't have a label
 };
@@ -398,6 +405,27 @@ const createFormFieldInstance = (
         fieldData.maxTime,
         fieldData.timeFormat
       );
+    case FieldType.SIGNATURE_FIELD:
+      return new SignatureField(
+        fieldId,
+        label,
+        prefix,
+        hint,
+        new FillableFormFieldValidation(fieldData.required || false),
+        fieldData.allowTyped
+      );
+    case FieldType.MATRIX_FIELD:
+      return new MatrixField(
+        fieldId,
+        label,
+        prefix,
+        hint,
+        new FillableFormFieldValidation(fieldData.required || false),
+        // A matrix created without a config (e.g. converted from another type) starts with the default scale
+        fieldData.rows ?? DEFAULT_MATRIX_ROW_LABELS,
+        fieldData.columns ?? DEFAULT_MATRIX_COLUMN_LABELS,
+        fieldData.requireAllRows
+      );
     case FieldType.YES_NO_FIELD:
       return new YesNoField(
         fieldId,
@@ -607,6 +635,10 @@ export const createYJSFieldMap = (fieldData: FieldData): Y.Map<any> => {
       const mimeArray = new Y.Array();
       value.forEach((mime: string) => mimeArray.push([mime]));
       fieldMap.set('allowedMimeTypes', mimeArray);
+    } else if ((key === 'rows' || key === 'columns') && Array.isArray(value) && fieldData.type === FieldType.MATRIX_FIELD) {
+      // Plain array (whole-array last-write-wins), never a Y.Array: ids stay stable across concurrent edits
+      const config = normalizeMatrixConfig({ [key]: value });
+      fieldMap.set(key, key === 'rows' ? config.rows : config.columns);
     } else if (key === 'grading' && value) {
       fieldMap.set('grading', createGradingYMap(value as FieldGrading));
     } else if (key === 'columnWidths' && value) {
@@ -737,6 +769,16 @@ export const serializeFieldToYMap = (field: FormField): Y.Map<any> => {
           minTime: (fillableField as TimeField).minTime,
           maxTime: (fillableField as TimeField).maxTime,
           timeFormat: (fillableField as TimeField).timeFormat,
+        }
+      : {}),
+    ...(field.type === FieldType.SIGNATURE_FIELD
+      ? { allowTyped: (fillableField as SignatureField).allowTyped }
+      : {}),
+    ...(field.type === FieldType.MATRIX_FIELD
+      ? {
+          rows: (fillableField as MatrixField).rows,
+          columns: (fillableField as MatrixField).columns,
+          requireAllRows: (fillableField as MatrixField).requireAllRows,
         }
       : {}),
     ...(field.type === FieldType.YES_NO_FIELD

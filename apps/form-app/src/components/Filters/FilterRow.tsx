@@ -22,6 +22,7 @@ import {
   CheckboxField,
   TimeField,
   YesNoField,
+  normalizeMatrixConfig,
 } from '@dculus/types';
 import type { RecallLabelSource } from '@dculus/types';
 import { FilterState } from './FilterPanel';
@@ -143,6 +144,16 @@ const getFormFieldOperatorOptions = (
         ...baseOptions,
       ];
 
+    // "Row X is Y": pick one row and one column
+    case FieldType.MATRIX_FIELD:
+      return [
+        { value: 'MATRIX_IS', label: t('operators.matrixIs') },
+        { value: 'MATRIX_IS_NOT', label: t('operators.matrixIsNot') },
+        ...baseOptions,
+      ];
+
+    // A drawn signature is a stored file: only whether it is there
+    case FieldType.SIGNATURE_FIELD:
     case FieldType.FILE_UPLOAD_FIELD:
       return baseOptions;
 
@@ -387,6 +398,51 @@ const renderFormFieldInput = (
           }}
         />
       );
+
+    case FieldType.MATRIX_FIELD: {
+      const matrix = normalizeMatrixConfig(field as { rows?: unknown; columns?: unknown });
+      // The value is `rowId:columnId`. While only one side is picked it is kept as `rowId:` or
+      // `:columnId`, so the first pick is not lost (such a half-filled value matches nothing yet).
+      const raw = typeof filter.value === 'string' ? filter.value : '';
+      const sep = raw.indexOf(':');
+      const pair = {
+        rowId: sep >= 0 ? raw.slice(0, sep) : '',
+        columnId: sep >= 0 ? raw.slice(sep + 1) : '',
+      };
+      const setPair = (next: { rowId?: string; columnId?: string }) => {
+        const rowId = next.rowId ?? pair.rowId;
+        const columnId = next.columnId ?? pair.columnId;
+        handleValueChange(rowId || columnId ? `${rowId}:${columnId}` : '');
+      };
+      return (
+        <div className="flex flex-wrap gap-2" data-testid="matrix-filter-input">
+          <Select value={pair.rowId} onValueChange={(rowId) => setPair({ rowId })}>
+            <SelectTrigger className="h-9 min-w-[160px]" data-testid="matrix-filter-row">
+              <SelectValue placeholder={t('placeholders.matrixRow')} />
+            </SelectTrigger>
+            <SelectContent>
+              {matrix.rows.map((row) => (
+                <SelectItem key={row.id} value={row.id}>
+                  {row.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={pair.columnId} onValueChange={(columnId) => setPair({ columnId })}>
+            <SelectTrigger className="h-9 min-w-[160px]" data-testid="matrix-filter-column">
+              <SelectValue placeholder={t('placeholders.matrixColumn')} />
+            </SelectTrigger>
+            <SelectContent>
+              {matrix.columns.map((column) => (
+                <SelectItem key={column.id} value={column.id}>
+                  {column.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      );
+    }
 
     case FieldType.YES_NO_FIELD: {
       const labels = localizedYesNoLabels(field as YesNoField, { yes: t('yesNo.yes'), no: t('yesNo.no') });

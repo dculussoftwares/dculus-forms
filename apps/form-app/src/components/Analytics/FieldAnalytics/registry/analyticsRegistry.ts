@@ -24,10 +24,14 @@ import {
   ToggleLeft,
   SlidersHorizontal,
   Images,
+  PenTool,
+  Table,
 } from 'lucide-react';
 import { TextFieldAnalytics } from '../TextFieldAnalytics';
 import { NumberFieldAnalytics } from '../NumberFieldAnalytics';
 import { RatingFieldAnalytics } from '../RatingFieldAnalytics';
+import { MatrixFieldAnalytics } from '../MatrixFieldAnalytics';
+import { SignatureFieldAnalytics } from '../SignatureFieldAnalytics';
 import { SelectionFieldAnalytics } from '../SelectionFieldAnalytics';
 import { CheckboxFieldAnalytics } from '../CheckboxFieldAnalytics';
 import { DateFieldAnalytics } from '../DateFieldAnalytics';
@@ -129,6 +133,17 @@ export const analyticsRegistry: AnalyticsRegistry = {
     component: SelectionFieldAnalytics,
     dataKey: 'selectionAnalytics',
     icon: ToggleLeft,
+  },
+  [FieldType.SIGNATURE_FIELD]: {
+    // Signed vs not signed, in the selection shape
+    component: SignatureFieldAnalytics,
+    dataKey: 'selectionAnalytics',
+    icon: PenTool,
+  },
+  [FieldType.MATRIX_FIELD]: {
+    component: MatrixFieldAnalytics,
+    dataKey: 'matrixAnalytics',
+    icon: Table,
   },
   [FieldType.HIDDEN_FIELD]: {
     // Link values (campaign tags, referrers) are plain strings, like text answers

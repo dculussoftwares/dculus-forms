@@ -8,6 +8,10 @@ import {
   isStoredTimeValue,
   isStoredUrlValue,
   isTimeInRange,
+  isSignatureAnswerKeys,
+  MATRIX_MAX_ROWS,
+  normalizeMatrixConfig,
+  validateMatrixAnswer,
   isYesNoValue,
   isSliderValueValid,
   isImageChoiceAnswer,
@@ -56,6 +60,8 @@ const ANSWERABLE_TYPES = new Set<string>([
   FieldType.YES_NO_FIELD,
   FieldType.SLIDER_FIELD,
   FieldType.IMAGE_CHOICE_FIELD,
+  FieldType.SIGNATURE_FIELD,
+  FieldType.MATRIX_FIELD,
   FieldType.HIDDEN_FIELD,
 ]);
 
@@ -198,6 +204,34 @@ const checkFiles = (field: AnswerField, value: unknown, formId: string, required
   if (value.some((key) => !isResponseFileKeyForForm(key, formId))) return fail(field, 'contains an invalid file reference');
 };
 
+/**
+ * A signature is exactly one stored PNG key for this form: the same upload flow and key check as
+ * a file field, but a single file whose key ends in .png. The suffix is only a shape check: the
+ * upload step refuses a `.png` name whose bytes aren't a PNG, and consumers that embed the image
+ * (PDF) re-verify the bytes before use.
+ */
+const checkSignature = (field: AnswerField, value: unknown, formId: string, required: boolean, partial: boolean): void => {
+  if (!Array.isArray(value)) return fail(field, 'a signature is required');
+  if (value.length === 0) {
+    if (required && !partial) fail(field, 'please sign this field');
+    return;
+  }
+  if (!isSignatureAnswerKeys(value)) return fail(field, 'must be a single signature image');
+  if (!isResponseFileKeyForForm(value[0], formId)) return fail(field, 'contains an invalid file reference');
+};
+
+/**
+ * A matrix answer is `{ rowId: columnId }`. Rows and columns are the field's own stable ids, and
+ * the rules (known ids, one choice per row, required rows) are the shared validateMatrixAnswer.
+ */
+const checkMatrix = (field: AnswerField, value: unknown, required: boolean, partial: boolean): void => {
+  if (value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > MATRIX_MAX_ROWS) {
+    return fail(field, 'contains a row that is not available');
+  }
+  const problem = validateMatrixAnswer(normalizeMatrixConfig(field as { rows?: unknown; columns?: unknown }), value, { required, partial });
+  if (problem) fail(field, problem);
+};
+
 /** A hidden field's value comes from the form link, so only its shape and length are checked. */
 const checkHidden = (field: AnswerField, value: unknown): void => {
   if (typeof value !== 'string') return fail(field, 'a text value is required');
@@ -210,7 +244,13 @@ const checkField = (
   required: boolean,
   { formId, partial = false }: ValidateAnswersOptions
 ): void => {
-  if (isEmptyValue(value) && field.type !== FieldType.CHECKBOX_FIELD && field.type !== FieldType.FILE_UPLOAD_FIELD) {
+  if (
+    isEmptyValue(value) &&
+    field.type !== FieldType.CHECKBOX_FIELD &&
+    field.type !== FieldType.FILE_UPLOAD_FIELD &&
+    field.type !== FieldType.SIGNATURE_FIELD &&
+    field.type !== FieldType.MATRIX_FIELD
+  ) {
     if (required && !partial) fail(field, 'this field is required');
     return;
   }
@@ -250,6 +290,10 @@ const checkField = (
       return checkCheckbox(field, isEmptyValue(value) ? [] : value, required, partial);
     case FieldType.FILE_UPLOAD_FIELD:
       return checkFiles(field, isEmptyValue(value) ? [] : value, formId, required, partial);
+    case FieldType.SIGNATURE_FIELD:
+      return checkSignature(field, isEmptyValue(value) ? [] : value, formId, required, partial);
+    case FieldType.MATRIX_FIELD:
+      return checkMatrix(field, isEmptyValue(value) ? {} : value, required, partial);
     case FieldType.HIDDEN_FIELD:
       return checkHidden(field, value);
   }

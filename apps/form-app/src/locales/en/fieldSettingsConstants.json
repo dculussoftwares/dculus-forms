@@ -54,7 +54,14 @@
     "minImageChoiceOptions": "Add at least 2 options",
     "maxImageChoiceOptions": "You can add at most 12 options",
     "invalidImageUrl": "Use an image uploaded here, or a web address starting with http:// or https://",
-    "singlePickKeyTooLong": "Only one option can be the correct answer when guests pick a single option"
+    "singlePickKeyTooLong": "Only one option can be the correct answer when guests pick a single option",
+    "matrixLabelRequired": "Every row and column needs a label",
+    "matrixLabelTooLong": "A row or column label is too long",
+    "matrixLabelsDuplicate": "Labels must be different from each other",
+    "matrixRowsMin": "Add at least one row",
+    "matrixRowsMax": "A matrix can have at most 20 rows",
+    "matrixColumnsMin": "Add at least two columns",
+    "matrixColumnsMax": "A matrix can have at most 10 columns"
   },
   "placeholders": {
     "fieldLabel": "Field label",
@@ -80,7 +87,9 @@
     "yesNoNoLabel": "No",
     "sliderDefaultValue": "No starting value",
     "sliderLowLabel": "e.g. Not at all",
-    "sliderHighLabel": "e.g. Completely"
+    "sliderHighLabel": "e.g. Completely",
+    "matrixRow": "Statement {{number}}",
+    "matrixColumn": "Scale point {{number}}"
   },
   "sectionTitles": {
     "basicSettings": "Basic Settings",
@@ -96,7 +105,9 @@
     "hiddenSettings": "Link value",
     "timeSettings": "Time Settings",
     "yesNoSettings": "Yes / No Settings",
-    "sliderSettings": "Slider Settings"
+    "sliderSettings": "Slider Settings",
+    "signatureSettings": "Signature Settings",
+    "matrixSettings": "Matrix Settings"
   },
   "labels": {
     "label": "Label",
@@ -136,7 +147,11 @@
     "sliderLowLabel": "Left end label",
     "sliderHighLabel": "Right end label",
     "sliderShowValue": "Show the chosen number",
-    "imageChoiceMultiple": "Allow picking several options"
+    "imageChoiceMultiple": "Allow picking several options",
+    "signatureAllowTyped": "Also let people type their name",
+    "matrixRows": "Rows (statements)",
+    "matrixColumns": "Columns (scale points)",
+    "matrixRequireAllRows": "Every row must be answered"
   },
   "buttons": {
     "add": "Add",
@@ -212,5 +227,17 @@
         "message": "Use a PNG, JPEG, WebP or GIF image and try again."
       }
     }
+  },
+  "signatureSettings": {
+    "allowTypedHelp": "People draw their signature with a mouse, finger or pen. Typing a name is an accessible alternative."
+  },
+  "matrixSettings": {
+    "addRow": "Add row",
+    "addColumn": "Add column",
+    "matrixRowAria": "Row {{number}} label",
+    "matrixColumnAria": "Column {{number}} label",
+    "removeRowAria": "Remove row {{number}}",
+    "removeColumnAria": "Remove column {{number}}",
+    "requireAllRowsHelp": "Applies when the field is required. Turn off to accept at least one answered row."
   }
 }

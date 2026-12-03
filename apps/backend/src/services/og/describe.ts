@@ -51,6 +51,8 @@ const KIND: Record<string, MockFieldKind> = {
   yes_no_field: 'choice',
   slider_field: 'text',
   image_choice_field: 'choice',
+  signature_field: 'file',
+  matrix_field: 'choice',
 };
 
 /** Rough seconds per answer, for "about N min". */
@@ -111,7 +113,12 @@ export const describeSchema = (schema: any): SchemaSummary => {
         label,
         // Yes/No has no options array: draw its two buttons (custom labels, else Yes / No)
         options:
-          f.type === 'yes_no_field'
+          f.type === 'matrix_field'
+            ? // A matrix is drawn as its scale points
+              (Array.isArray(f.columns) ? f.columns : [])
+                .map((c: unknown) => (typeof c === 'string' ? c : (c as { label?: unknown } | null)?.label))
+                .filter((label: unknown): label is string => typeof label === 'string' && label.trim() !== '')
+            : f.type === 'yes_no_field'
             ? [
                 typeof f.yesLabel === 'string' && f.yesLabel.trim() ? f.yesLabel.trim() : 'Yes',
                 typeof f.noLabel === 'string' && f.noLabel.trim() ? f.noLabel.trim() : 'No',

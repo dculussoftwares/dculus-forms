@@ -26,6 +26,8 @@ const SINGLE_VALUE_DATE_TIME_OPERATORS = new Set<string>([
   'DATE_AFTER',
   'TIME_BEFORE',
   'TIME_AFTER',
+  'MATRIX_IS',
+  'MATRIX_IS_NOT',
 ]);
 
 // Maps a ServerDataTable column id to the `sortBy` value getResponsesByFormId

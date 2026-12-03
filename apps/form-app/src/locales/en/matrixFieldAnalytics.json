@@ -1,0 +1,20 @@
+{
+  "emptyState": {
+    "title": "No matrix data available",
+    "subtitle": "This matrix field hasn't received any answers yet."
+  },
+  "stats": {
+    "responses": "Responses",
+    "ofFormResponses": "of {{count}} form responses",
+    "answers": "Answers",
+    "acrossRows": "across {{count}} rows"
+  },
+  "rows": {
+    "title": "Answers by row",
+    "legend": "Scale points",
+    "answered": "{{count}} answered",
+    "average": "average position {{value}}",
+    "barLabel": "{{row}}: {{summary}}",
+    "entry": "{{label}}: {{count}} ({{percentage}}%)"
+  }
+}

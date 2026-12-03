@@ -1138,3 +1138,35 @@ describe('NOT_EQUALS on a field with no answer', () => {
     expect(r.values).toEqual(['yes']);
   });
 });
+
+describe('matrix field filters (SQL)', () => {
+  it('MATRIX_IS binds row and column as parameters and reads the object key', () => {
+    const r = buildRawSQLCondition({ fieldId: 'field-m', operator: 'MATRIX_IS', value: 'r1:c2' }, 4);
+    expect(r.sql).toContain(`data->'field-m'`);
+    expect(r.sql).toContain('$4::text');
+    expect(r.sql).toContain('$5::text');
+    expect(r.sql).not.toContain('r1');
+    expect(r.sql).not.toContain('c2');
+    expect(r.values).toEqual(['r1', 'c2']);
+  });
+
+  it('MATRIX_IS_NOT also matches an unanswered or missing matrix', () => {
+    const r = buildRawSQLCondition({ fieldId: 'field-m', operator: 'MATRIX_IS_NOT', value: 'r1:c2' }, 1);
+    expect(r.sql).toContain('IS DISTINCT FROM');
+    expect(r.values).toEqual(['r1', 'c2']);
+  });
+
+  it('adds no condition for a blank value and matches nothing for a malformed one (as in memory)', () => {
+    expect(buildRawSQLCondition({ fieldId: 'field-m', operator: 'MATRIX_IS', value: '  ' }, 1).sql).toBe('');
+    const bad = buildRawSQLCondition({ fieldId: 'field-m', operator: 'MATRIX_IS', value: "x';DROP TABLE y;--" }, 1);
+    expect(bad.sql).toBe('FALSE');
+    expect(bad.values).toEqual([]);
+  });
+
+  it('IS_EMPTY / IS_NOT_EMPTY treat {} as unanswered', () => {
+    const empty = buildRawSQLCondition({ fieldId: 'field-m', operator: 'IS_EMPTY' }, 1);
+    const filled = buildRawSQLCondition({ fieldId: 'field-m', operator: 'IS_NOT_EMPTY' }, 1);
+    expect(empty.sql).toContain(`'{}'::jsonb`);
+    expect(filled.sql).toContain(`'{}'::jsonb`);
+  });
+});

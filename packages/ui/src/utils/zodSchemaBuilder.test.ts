@@ -11,6 +11,8 @@ import {
   YesNoField,
   SliderField,
   ImageChoiceField,
+  SignatureField,
+  MatrixField,
   DateField,
   SelectField,
   CheckboxField,
@@ -447,5 +449,89 @@ describe('image choice field validation', () => {
 
   it('starts as an empty list', () => {
     expect(createPageDefaultValues(choicePage(false))).toEqual({ i: [] });
+  });
+});
+
+describe('signature field validation', () => {
+  const sigPage = (req: boolean): FormPage => ({
+    id: 'p',
+    title: 'P',
+    order: 0,
+    fields: [new SignatureField('s', 'Signed', '', '', new FillableFormFieldValidation(req))],
+  });
+  const ok = (p: FormPage, value: unknown) => validatePageData(p, { s: value }).isValid;
+  const png = () => new File([new Uint8Array([1, 2, 3])], 'signature.png', { type: 'image/png' });
+
+  it('accepts one PNG file or one stored png key', () => {
+    expect(ok(sigPage(true), [png()])).toBe(true);
+    expect(ok(sigPage(true), ['forms/f1/responses/1-abc-signature.png'])).toBe(true);
+  });
+
+  it('rejects other files, several entries and wrong shapes', () => {
+    const jpeg = new File([new Uint8Array([1])], 'x.jpg', { type: 'image/jpeg' });
+    expect(ok(sigPage(false), [jpeg])).toBe(false);
+    expect(ok(sigPage(false), [png(), png()])).toBe(false);
+    expect(ok(sigPage(false), ['forms/f1/doc.pdf'])).toBe(false);
+    expect(ok(sigPage(false), 'signed')).toBe(false);
+  });
+
+  it('enforces required and lets an optional field stay empty', () => {
+    expect(ok(sigPage(true), [])).toBe(false);
+    expect(ok(sigPage(false), [])).toBe(true);
+    expect(ok(sigPage(false), undefined)).toBe(true);
+  });
+
+  it('seeds an empty list', () => {
+    expect(createPageDefaultValues(sigPage(false))).toEqual({ s: [] });
+  });
+});
+
+describe('matrix field validation', () => {
+  const rows = [
+    { id: 'r1', label: 'Service' },
+    { id: 'r2', label: 'Price' },
+  ];
+  const columns = [
+    { id: 'c1', label: 'Bad' },
+    { id: 'c2', label: 'Good' },
+  ];
+  const matrixPage = (req: boolean, requireAllRows = true): FormPage => ({
+    id: 'p',
+    title: 'P',
+    order: 0,
+    fields: [new MatrixField('m', 'Rate us', '', '', new FillableFormFieldValidation(req), rows, columns, requireAllRows)],
+  });
+  const ok = (p: FormPage, value: unknown) => validatePageData(p, { m: value }).isValid;
+
+  it('accepts known row and column ids', () => {
+    expect(ok(matrixPage(true), { r1: 'c1', r2: 'c2' })).toBe(true);
+  });
+
+  it('rejects unknown rows, unknown columns and non-object answers', () => {
+    expect(ok(matrixPage(false), { r9: 'c1' })).toBe(false);
+    expect(ok(matrixPage(false), { r1: 'c9' })).toBe(false);
+    expect(ok(matrixPage(false), { r1: 3 })).toBe(false);
+    expect(ok(matrixPage(false), ['c1'])).toBe(false);
+    expect(ok(matrixPage(false), 'Good')).toBe(false);
+  });
+
+  it('required means every row, unless requireAllRows is off (then one row is enough)', () => {
+    expect(ok(matrixPage(true), { r1: 'c1' })).toBe(false);
+    expect(ok(matrixPage(true), {})).toBe(false);
+    expect(ok(matrixPage(true, false), { r1: 'c1' })).toBe(true);
+    expect(ok(matrixPage(true, false), {})).toBe(false);
+  });
+
+  it('lets an optional matrix stay empty or partly answered', () => {
+    expect(ok(matrixPage(false), {})).toBe(true);
+    expect(ok(matrixPage(false), '')).toBe(true);
+    expect(ok(matrixPage(false), undefined)).toBe(true);
+    expect(ok(matrixPage(false), { r1: 'c2' })).toBe(true);
+  });
+
+  it('names the unanswered row in the message and seeds an empty object', () => {
+    const result = validatePageData(matrixPage(true), { m: { r1: 'c1' } });
+    expect(result.errors[0].message).toContain('Price');
+    expect(createPageDefaultValues(matrixPage(false))).toEqual({ m: {} });
   });
 });

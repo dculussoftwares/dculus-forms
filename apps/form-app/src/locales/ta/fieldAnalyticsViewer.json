@@ -22,7 +22,9 @@
     "slider_field": "ஸ்லைடர்",
     "image_choice_field": "படத் தேர்வு",
     "unknown": "தெரியாத புலம்",
-    "hidden_field": "மறைந்த புலம்"
+    "hidden_field": "மறைந்த புலம்",
+    "signature_field": "கையொப்பம்",
+    "matrix_field": "மேட்ரிக்ஸ்"
   },
   "miniChart": {
     "noData": "வார்த்தை தரவு இல்லை",
@@ -116,7 +118,8 @@
     "checkboxAnalytics": "தேர்வுப்பெட்டி பகுப்பாய்வு தரவு இல்லை",
     "dateAnalytics": "தேதி பகுப்பாய்வு தரவு இல்லை",
     "emailAnalytics": "மின்னஞ்சல் பகுப்பாய்வு தரவு இல்லை",
-    "ratingAnalytics": "மதிப்பீட்டுப் பகுப்பாய்வு தரவு இல்லை"
+    "ratingAnalytics": "மதிப்பீட்டுப் பகுப்பாய்வு தரவு இல்லை",
+    "matrixAnalytics": "மேட்ரிக்ஸ் பகுப்பாய்வு தரவு இல்லை"
   },
   "fieldHeader": {
     "responsesCount": "{{count}} பதில்கள்",

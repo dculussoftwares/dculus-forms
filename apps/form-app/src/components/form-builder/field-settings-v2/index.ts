@@ -11,6 +11,8 @@ export { TimeFieldSettings } from './TimeFieldSettings';
 export { YesNoFieldSettings } from './YesNoFieldSettings';
 export { SliderFieldSettings } from './SliderFieldSettings';
 export { ImageChoiceFieldSettings } from './ImageChoiceFieldSettings';
+export { SignatureFieldSettings } from './SignatureFieldSettings';
+export { MatrixFieldSettings } from './MatrixFieldSettings';
 export { HiddenFieldSettings } from './HiddenFieldSettings';
 export { GridSettings } from './GridSettings';
 

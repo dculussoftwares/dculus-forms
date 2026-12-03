@@ -184,3 +184,38 @@ describe('buildPageResponses: slider and image choice fields', () => {
     expect(pruneDraftData({ lvl: 0, pick: [] })).toEqual({ lvl: 0 });
   });
 });
+
+describe('signature and matrix answers', () => {
+  const sm = {
+    pages: [
+      {
+        id: 'p1',
+        fields: [
+          { id: 'sig', type: FieldType.SIGNATURE_FIELD },
+          {
+            id: 'mx',
+            type: FieldType.MATRIX_FIELD,
+            rows: [{ id: 'r1', label: 'A' }, { id: 'r2', label: 'B' }],
+            columns: [{ id: 'c1', label: 'Low' }, { id: 'c2', label: 'High' }],
+          },
+        ],
+      },
+    ],
+  } as unknown as FormSchema;
+  const key = 'files/form-response/f1/1712345678901-11111111-1111-1111-1111-111111111111-signature.png';
+
+  it('saves a matrix answer in a draft but skips an empty one', () => {
+    expect(pruneDraftData({ mx: { r1: 'c1' } })).toEqual({ mx: { r1: 'c1' } });
+    expect(pruneDraftData({ mx: {} })).toEqual({});
+  });
+
+  it('restores only rows and columns that still exist', () => {
+    const restored = buildPageResponses(sm, { mx: { r1: 'c2', r2: 'gone', r9: 'c1' } });
+    expect(restored).toEqual({ p1: { mx: { r1: 'c2' } } });
+  });
+
+  it('restores a stored signature key only for a submitted response', () => {
+    expect(buildPageResponses(sm, { sig: [key] })).toEqual({});
+    expect(buildPageResponses(sm, { sig: [key] }, { keepFiles: true })).toEqual({ p1: { sig: [key] } });
+  });
+});

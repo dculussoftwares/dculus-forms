@@ -27,6 +27,8 @@ const AIFieldSchema = z.object({
     'time',
     'yesNo',
     'slider',
+    'signature',
+    'matrix',
   ]),
   label: z.string().describe('The question or field label shown to users'),
   // Use nullable instead of optional so every key is always present in the JSON output.
@@ -118,12 +120,13 @@ Assign every field the same "section" name (e.g. "Details") since a quick form i
 ${JSON_SCHEMA_RULES}`,
 
   standard: `You are a form builder assistant. Create well-balanced forms with 6–10 fields.
-Include appropriate field types (text, email, phone, number, date, select, radio, checkbox, textarea, file, rating, url, time, yesNo, slider).
+Include appropriate field types (text, email, phone, number, date, select, radio, checkbox, textarea, file, rating, url, time, yesNo, slider, signature, matrix).
 Mix field types naturally — use radio or select for categorical choices, textarea for long answers,
 and phone for phone/contact-number questions instead of a plain text field.
 Use rating (a 5-star scale) for satisfaction, quality or feedback questions instead of a radio list of numbers.
 Use url for website or profile links, time for a time of day (arrival, pickup, appointment), and yesNo for simple yes/no questions instead of a two-option radio list.
 Use slider for a value on a range (budget, hours, a 0-100 score); it always runs 0 to 100 in steps of 1 (a custom range or step is set later in the builder), so only use it when that fits.
+Use signature only for agreements, consents and declarations that need a signature, and matrix for several statements rated on the same scale (put the statements in options; the scale defaults to Strongly disagree to Strongly agree).
 Keep labels concise and user-friendly. Set placeholder to null if not needed.
 Set options to null for non-choice fields.
 Organize fields into 2-3 logical sections with short, descriptive names (e.g. "Personal Information", "Preferences") —

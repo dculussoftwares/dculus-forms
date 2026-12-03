@@ -84,7 +84,20 @@
     "cancel": "Cancel",
     "keyboardSaveHint": "Enter ↵ to save · Shift+Enter for new line · Esc to cancel",
     "requiredFieldTooltip": "Required field",
-    "richTextPlaceholder": "Type rich text content here..."
+    "richTextPlaceholder": "Type rich text content here...",
+    "signature": {
+      "draw": "Draw",
+      "type": "Type",
+      "clear": "Clear",
+      "undo": "Undo",
+      "replace": "Replace signature",
+      "drawArea": "Signature drawing area. Draw with a mouse, finger or pen, or use the Type tab to type your name instead.",
+      "drawHint": "Sign here",
+      "typeLabel": "Type your full name",
+      "typePlaceholder": "Your full name",
+      "onFile": "Signature on file",
+      "signed": "Signature captured"
+    }
   },
   "glance": {
     "title": "Your form at a glance",

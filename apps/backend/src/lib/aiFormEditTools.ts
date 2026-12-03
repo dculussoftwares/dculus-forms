@@ -7,7 +7,9 @@ const DESIGN_FONT_IDS = [
 ] as const;
 import {
   conditionalRuleSchema,
+  encodeMatrixPair,
   getYesNoLabels,
+  normalizeMatrixConfig,
   isLayoutField,
   isReservedPrefillParam,
   SLIDER_BOUND_LIMIT,
@@ -22,7 +24,7 @@ import { prisma } from './prisma.js';
 import { assertOutboundUrlAllowed, UnsafeUrlError } from './urlGuard.js';
 
 // Field type tokens the AI uses (kept in sync with addField's fieldType enum).
-const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice'] as const;
+const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice', 'signature', 'matrix'] as const;
 
 // Normalize a stored field type (e.g. 'text_input_field' / 'TEXT_INPUT_FIELD') to the short token.
 const STORED_TYPE_TO_TOKEN: Record<string, string> = {
@@ -43,6 +45,8 @@ const STORED_TYPE_TO_TOKEN: Record<string, string> = {
   yes_no_field: 'yesNo',     YES_NO_FIELD: 'yesNo',
   slider_field: 'slider',    SLIDER_FIELD: 'slider',
   image_choice_field: 'imageChoice', IMAGE_CHOICE_FIELD: 'imageChoice',
+  signature_field: 'signature', SIGNATURE_FIELD: 'signature',
+  matrix_field: 'matrix',    MATRIX_FIELD: 'matrix',
 };
 
 function findFieldInSchema(
@@ -82,6 +86,9 @@ const CONDITION_OPERATORS_BY_TYPE: Record<string, readonly ConditionOperator[]> 
   yes_no_field: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
   slider_field: ['equals', 'notEquals', 'lessThan', 'greaterThan', 'isEmpty', 'isFilled'],
   image_choice_field: ['contains', 'notContains', 'isEmpty', 'isFilled'],
+  signature_field: ['isEmpty', 'isFilled'],
+  // "row X is Y": the value names a row and a column (see upsertConditionRule)
+  matrix_field: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
 };
 
 /** Normalise a stored field type string to lowercase for map lookups (e.g. 'TEXT_INPUT_FIELD' → 'text_input_field'). */
@@ -92,6 +99,47 @@ const normalizeLabel = (value: string): string => value.toLowerCase().replace(/[
 // stay distinct instead of collapsing to an empty string the way normalizeLabel does.
 const normalizeUnicodeLabel = (value: string): string =>
   value.normalize('NFC').toLocaleLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+
+type MatrixItem = { id: string; label: string };
+
+/** The one item whose label equals `text`: exact (case-insensitive) first, then Unicode-normalised; null when none or ambiguous. */
+const findUniqueMatrixItem = (items: MatrixItem[], text: string): MatrixItem | null => {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  const exact = items.filter((item) => item.label.trim().toLocaleLowerCase() === trimmed.toLocaleLowerCase());
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) return null;
+  const wanted = normalizeUnicodeLabel(trimmed);
+  if (wanted === '') return null;
+  const loose = items.filter((item) => normalizeUnicodeLabel(item.label) === wanted);
+  return loose.length === 1 ? loose[0] : null;
+};
+
+/**
+ * Parses "<row label>: <column label>". Row labels may themselves contain ':', so each row is
+ * tried as a `label + ':'` prefix, longest first.
+ */
+export const resolveMatrixConditionLabels = (
+  config: { rows: MatrixItem[]; columns: MatrixItem[] },
+  text: string
+): { row: MatrixItem | null; column: MatrixItem | null } => {
+  const candidates = [...config.rows].sort((a, b) => b.label.length - a.label.length);
+  for (const row of candidates) {
+    const prefix = `${row.label.trim()}:`;
+    if (!text.trim().toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase())) continue;
+    const column = findUniqueMatrixItem(config.columns, text.trim().slice(prefix.length));
+    const unique = findUniqueMatrixItem(config.rows, row.label);
+    if (column && unique?.id === row.id) return { row, column };
+  }
+  // Fallback for loosely-written rows (case, punctuation, other scripts): split at each ':'.
+  const trimmed = text;
+  for (let at = trimmed.indexOf(':'); at >= 0; at = trimmed.indexOf(':', at + 1)) {
+    const row = findUniqueMatrixItem(config.rows, trimmed.slice(0, at));
+    const column = findUniqueMatrixItem(config.columns, trimmed.slice(at + 1));
+    if (row && column) return { row, column };
+  }
+  return { row: null, column: null };
+};
 
 /** Fisher–Yates shuffle into a new array — used to scramble quiz option order. */
 const shuffledCopy = <T>(items: readonly T[]): T[] => {
@@ -158,6 +206,11 @@ const updatesSchema = z.object({
   showValue: z.boolean().optional().describe('SLIDER ONLY: show the chosen number above the track'),
   // Image choice only: pictures are added by people in the builder; the AI can only set the mode
   multiple: z.boolean().optional().describe('IMAGE CHOICE ONLY: true lets respondents pick several options'),
+  // Matrix fields only: statements and scale points, as labels (existing ones keep their answers)
+  rows: z.array(z.string().max(120)).min(1).max(20).optional().describe('MATRIX ONLY: row statements'),
+  columns: z.array(z.string().max(120)).min(2).max(10).optional().describe('MATRIX ONLY: scale points, e.g. Strongly disagree..Strongly agree'),
+  requireAllRows: z.boolean().optional().describe('MATRIX ONLY: when required, every row must be answered'),
+  allowTyped: z.boolean().optional().describe('SIGNATURE ONLY: also offer typing a name'),
   // Hidden fields only: the URL parameter that fills the field
   paramName: z
     .string()
@@ -228,6 +281,8 @@ export function createFormEditTools(
           yes_no_field: 'yesNo',     YES_NO_FIELD: 'yesNo',
           slider_field: 'slider',    SLIDER_FIELD: 'slider',
           image_choice_field: 'imageChoice', IMAGE_CHOICE_FIELD: 'imageChoice',
+          signature_field: 'signature', SIGNATURE_FIELD: 'signature',
+          matrix_field: 'matrix',    MATRIX_FIELD: 'matrix',
         };
 
         return {
@@ -279,7 +334,7 @@ export function createFormEditTools(
       inputSchema: z.object({
         pageId: z.string().describe('ID of the page to add the field to'),
         insertAfterFieldId: z.string().nullable().describe('Insert after this field ID; null to append'),
-        fieldType: z.enum(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice']),
+        fieldType: z.enum(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice', 'signature', 'matrix']),
         label: z.string().describe('The question/label shown to users'),
         required: z.boolean(),
         placeholder: z.string().nullable(),
@@ -312,6 +367,10 @@ export function createFormEditTools(
         sliderMax: z.number().nullable().optional().describe('SLIDER ONLY: highest value, above sliderMin (default 100)'),
         sliderStep: z.number().positive().nullable().optional().describe('SLIDER ONLY: step between values (default 1)'),
         multiple: z.boolean().nullable().optional().describe('IMAGE CHOICE ONLY: true lets respondents pick several options (default one)'),
+        rows: z.array(z.string().max(120)).min(1).max(20).nullable().optional().describe('MATRIX ONLY: row statements, e.g. ["Service", "Price"]'),
+        columns: z.array(z.string().max(120)).min(2).max(10).nullable().optional().describe('MATRIX ONLY: scale points, e.g. ["Poor", "Fair", "Good", "Excellent"]. Default is a 5-point agreement scale.'),
+        requireAllRows: z.boolean().nullable().optional().describe('MATRIX ONLY: when required, every row must be answered (default true)'),
+        allowTyped: z.boolean().nullable().optional().describe('SIGNATURE ONLY: also let respondents type their name (default true)'),
         paramName: z
           .string()
           .regex(/^[A-Za-z0-9_.-]{1,64}$/)
@@ -697,6 +756,14 @@ export function createFormEditTools(
             if (yesWords.includes(wanted) && !noWords.includes(wanted)) resolvedValue = 'yes';
             else if (noWords.includes(wanted) && !yesWords.includes(wanted)) resolvedValue = 'no';
             else return { error: `"${String(resolvedValue)}" must be yes or no for "${field.label ?? term.field}".` };
+          } else if (resolvedValue !== undefined && fieldTypeToken === 'matrix_field') {
+            // "row X is Y": the model writes "<row label>: <column label>"; the stored rule is `rowId:columnId`
+            const config = normalizeMatrixConfig(field);
+            const { row, column } = resolveMatrixConditionLabels(config, String(resolvedValue));
+            if (!row || !column) {
+              return { error: `Use "<row>: <column>" for "${field.label ?? term.field}". Rows: ${config.rows.map((r) => r.label).join(', ')}. Columns: ${config.columns.map((c) => c.label).join(', ')}.` };
+            }
+            resolvedValue = encodeMatrixPair(row.id, column.id);
           } else if (resolvedValue !== undefined && fieldTypeToken === 'date_field') {
             // Stored dates are plain 'YYYY-MM-DD' strings compared lexicographically
             // (conditions.ts evaluateDateTerm) — any other format never matches.

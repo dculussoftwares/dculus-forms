@@ -21,6 +21,11 @@ import {
   isImageChoiceAnswer,
   normalizeImageChoiceOptions,
   normalizeImageChoiceMultiple,
+  MatrixField,
+  normalizeMatrixConfig,
+  validateMatrixAnswer,
+  SIGNATURE_MIME_TYPE,
+  SIGNATURE_MAX_FILE_BYTES,
   DateField,
   CheckboxField,
   FileUploadField,
@@ -521,6 +526,40 @@ export const createFieldSchema = (field: FormField): z.ZodTypeAny => {
       return schema;
     }
 
+    case FieldType.SIGNATURE_FIELD: {
+      // File[] while filling (one PNG), or string[] of stored keys when a response is edited.
+      // Mirrors backend checkSignature: at most one entry; required means one is present.
+      const label = fillableField.label;
+      const isPng = (item: unknown): boolean =>
+        typeof item === 'string'
+          ? /\.png$/i.test(item)
+          : typeof File !== 'undefined' &&
+            item instanceof File &&
+            item.type === SIGNATURE_MIME_TYPE &&
+            item.size <= SIGNATURE_MAX_FILE_BYTES;
+      let schema: z.ZodTypeAny = z
+        .array(z.any())
+        .max(1, `${label} allows a single signature`)
+        .refine((items) => items.every(isPng), { message: `${label} must be a drawn or typed signature` });
+      if (isRequired) {
+        schema = (schema as z.ZodArray<z.ZodTypeAny>).refine((items) => items.length >= 1, {
+          message: `Please sign for ${label}`,
+        });
+        return schema;
+      }
+      return schema.optional();
+    }
+
+    case FieldType.MATRIX_FIELD: {
+      // Stored answer is { rowId: columnId }. Same shared rule set as backend checkMatrix.
+      const config = normalizeMatrixConfig(field as MatrixField);
+      const label = fillableField.label;
+      return z.any().superRefine((val, ctx) => {
+        const problem = validateMatrixAnswer(config, val, { required: isRequired });
+        if (problem) ctx.addIssue({ code: 'custom', message: `${label}: ${problem}` });
+      });
+    }
+
     default:
       return z.any().optional();
   }
@@ -595,7 +634,11 @@ export const createPageDefaultValues = (
       case FieldType.CHECKBOX_FIELD:
       case FieldType.IMAGE_CHOICE_FIELD:
       case FieldType.FILE_UPLOAD_FIELD:
+      case FieldType.SIGNATURE_FIELD:
         defaultValues[field.id] = [];
+        break;
+      case FieldType.MATRIX_FIELD:
+        defaultValues[field.id] = {};
         break;
       default:
         defaultValues[field.id] = '';

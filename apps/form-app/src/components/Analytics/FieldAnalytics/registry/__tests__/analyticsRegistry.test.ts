@@ -16,6 +16,8 @@ import {
 import { TextFieldAnalytics } from '../../TextFieldAnalytics';
 import { NumberFieldAnalytics } from '../../NumberFieldAnalytics';
 import { RatingFieldAnalytics } from '../../RatingFieldAnalytics';
+import { MatrixFieldAnalytics } from '../../MatrixFieldAnalytics';
+import { SignatureFieldAnalytics } from '../../SignatureFieldAnalytics';
 import { SelectionFieldAnalytics } from '../../SelectionFieldAnalytics';
 import { CheckboxFieldAnalytics } from '../../CheckboxFieldAnalytics';
 import { DateFieldAnalytics } from '../../DateFieldAnalytics';
@@ -39,6 +41,8 @@ import {
   ToggleLeft,
   SlidersHorizontal,
   Images,
+  PenTool,
+  Table,
 } from 'lucide-react';
 
 describe('analyticsRegistry', () => {
@@ -144,6 +148,18 @@ describe('analyticsRegistry', () => {
       component: SelectionFieldAnalytics,
       dataKey: 'selectionAnalytics',
       icon: ToggleLeft,
+    },
+    {
+      fieldType: FieldType.SIGNATURE_FIELD,
+      component: SignatureFieldAnalytics,
+      dataKey: 'selectionAnalytics',
+      icon: PenTool,
+    },
+    {
+      fieldType: FieldType.MATRIX_FIELD,
+      component: MatrixFieldAnalytics,
+      dataKey: 'matrixAnalytics',
+      icon: Table,
     },
   ] as const;
 

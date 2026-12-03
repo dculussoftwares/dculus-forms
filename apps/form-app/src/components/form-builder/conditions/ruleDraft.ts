@@ -10,7 +10,7 @@ import type {
   ConditionalRule,
   FieldType,
 } from '@dculus/types';
-import { TIME_VALUE_PATTERN, isYesNoValue } from '@dculus/types';
+import { TIME_VALUE_PATTERN, isYesNoValue, parseMatrixPair } from '@dculus/types';
 import { TRIGGER_OPERATORS, getValueInputKind } from './conditionFieldConfig';
 
 export type EditorActionType =
@@ -148,7 +148,20 @@ export const getTermIssue = (
     return typeof term.value === 'string' && TIME_VALUE_PATTERN.test(term.value) ? null : 'enterValue';
   }
   if (kind === 'yesNo') return isYesNoValue(term.value) ? null : 'enterValue';
+  if (kind === 'matrixCell') return parseMatrixPair(term.value) ? null : 'enterValue';
   return typeof term.value === 'string' && term.value.trim() !== '' ? null : 'enterValue';
+};
+
+/**
+ * Splits a matrix condition value into its row/column picks, tolerating the
+ * half-filled `rowId:` / `:columnId` drafts the editor keeps between the two
+ * picks. Missing sides are ''.
+ */
+export const parsePartialMatrixPair = (value: unknown): { rowId: string; columnId: string } => {
+  if (typeof value !== 'string') return { rowId: '', columnId: '' };
+  const index = value.indexOf(':');
+  if (index < 0) return { rowId: '', columnId: '' };
+  return { rowId: value.slice(0, index), columnId: value.slice(index + 1) };
 };
 
 export const getActionIssue = (
