@@ -12,7 +12,11 @@ import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { logger } from '../../lib/logger.js';
 import { provisionOrganizationSubscription } from '../../services/subscriptionProvisioning.js';
 import * as organizationService from '../../services/organizationService.js';
-import { isSingleOrganizationViolation, mayCreateOrganization } from '../../lib/selfHostedOrganization.js';
+import {
+  isSingleOrganizationViolation,
+  mayCreateOrganization,
+  withOrganizationCreationLock,
+} from '../../lib/selfHostedOrganization.js';
 
 export const betterAuthResolvers = {
   User: {
@@ -104,20 +108,21 @@ export const betterAuthResolvers = {
         throw createGraphQLError('User can only belong to one organization. You are already a member of an organization.', GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
       }
 
-      if (!(await mayCreateOrganization())) {
-        throw createGraphQLError(
-          'This instance already has an organization. Ask an administrator to invite you.',
-          GRAPHQL_ERROR_CODES.FORBIDDEN
-        );
-      }
-
       const organizationId = nanoid();
       const memberId = nanoid();
 
       // Organization and owner membership are written together (never an ownerless org).
+      // Self-hosted: the check and the insert run under the creation lock.
       let organization: Awaited<ReturnType<typeof organizationService.createOrganizationWithOwner>>;
       try {
-        organization = await organizationService.createOrganizationWithOwner({
+        organization = await withOrganizationCreationLock(async () => {
+          if (!(await mayCreateOrganization())) {
+            throw createGraphQLError(
+              'This instance already has an organization. Ask an administrator to invite you.',
+              GRAPHQL_ERROR_CODES.FORBIDDEN
+            );
+          }
+          return organizationService.createOrganizationWithOwner({
           organization: {
             id: organizationId,
             name,
@@ -132,6 +137,7 @@ export const betterAuthResolvers = {
             userId: context.auth.user!.id,
             role: 'owner',
           },
+          });
         });
       } catch (error) {
         // Self-hosted: a concurrent first sign-up won the single-organization index.

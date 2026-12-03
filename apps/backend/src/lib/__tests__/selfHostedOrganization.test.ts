@@ -19,7 +19,10 @@ import {
   getAutoJoinDomains,
   isSingleOrganizationViolation,
   mayCreateOrganization,
+  organizationCreationLockMiddleware,
+  withOrganizationCreationLock,
 } from '../selfHostedOrganization.js';
+import { EventEmitter } from 'node:events';
 
 const db = prisma as unknown as {
   organization: { count: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn> };
@@ -158,5 +161,69 @@ describe('autoJoinInstanceOrganization', () => {
   it('does nothing before the organization exists', async () => {
     db.organization.findFirst.mockResolvedValue(null);
     await expect(autoJoinInstanceOrganization('u1')).resolves.toBeNull();
+  });
+});
+
+describe('organization creation lock', () => {
+  const deferred = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+
+  it('runs self-hosted creations one at a time, even after a failure', async () => {
+    process.env.DCULUS_EDITION = 'selfhosted';
+    const order: string[] = [];
+    const gate = deferred();
+    const first = withOrganizationCreationLock(async () => {
+      order.push('first:start');
+      await gate.promise;
+      order.push('first:end');
+      throw new Error('first failed');
+    });
+    const second = withOrganizationCreationLock(async () => {
+      order.push('second');
+      return 'ok';
+    });
+    await Promise.resolve();
+    expect(order).toEqual(['first:start']);
+    gate.resolve();
+    await expect(first).rejects.toThrow('first failed');
+    await expect(second).resolves.toBe('ok');
+    expect(order).toEqual(['first:start', 'first:end', 'second']);
+  });
+
+  it('does not serialise anything in the cloud edition', async () => {
+    const gate = deferred();
+    const order: string[] = [];
+    const first = withOrganizationCreationLock(async () => {
+      await gate.promise;
+      order.push('first');
+    });
+    await withOrganizationCreationLock(async () => {
+      order.push('second');
+    });
+    gate.resolve();
+    await first;
+    expect(order).toEqual(['second', 'first']);
+  });
+
+  it('holds the lock for an auth request until its response finishes', async () => {
+    process.env.DCULUS_EDITION = 'selfhosted';
+    const res = new EventEmitter();
+    const next = vi.fn();
+    organizationCreationLockMiddleware({}, res, next);
+    await Promise.resolve();
+    expect(next).toHaveBeenCalledTimes(1);
+
+    let ran = false;
+    const after = withOrganizationCreationLock(async () => {
+      ran = true;
+    });
+    await Promise.resolve();
+    expect(ran).toBe(false);
+    res.emit('finish');
+    await after;
+    expect(ran).toBe(true);
   });
 });
