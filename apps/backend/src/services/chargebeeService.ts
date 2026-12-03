@@ -679,7 +679,7 @@ export const cancelChargebeeSubscription = async (
   endOfTerm: boolean = true
 ): Promise<void> => {
   try {
-    await chargebee.subscription.cancel(subscriptionId, {
+    await chargebee.subscription.cancelForItems(subscriptionId, {
       end_of_term: endOfTerm,
     } as any);
 

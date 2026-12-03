@@ -484,28 +484,28 @@ describe('Chargebee Service', () => {
 
   describe('cancelChargebeeSubscription', () => {
     it('should cancel subscription at end of term by default', async () => {
-      mockChargebee.subscription.cancel.mockResolvedValue({});
+      mockChargebee.subscription.cancelForItems.mockResolvedValue({});
 
       await cancelChargebeeSubscription('sub_123');
 
-      expect(mockChargebee.subscription.cancel).toHaveBeenCalledWith('sub_123', {
+      expect(mockChargebee.subscription.cancelForItems).toHaveBeenCalledWith('sub_123', {
         end_of_term: true,
       });
     });
 
     it('should cancel subscription immediately when specified', async () => {
-      mockChargebee.subscription.cancel.mockResolvedValue({});
+      mockChargebee.subscription.cancelForItems.mockResolvedValue({});
 
       await cancelChargebeeSubscription('sub_123', false);
 
-      expect(mockChargebee.subscription.cancel).toHaveBeenCalledWith('sub_123', {
+      expect(mockChargebee.subscription.cancelForItems).toHaveBeenCalledWith('sub_123', {
         end_of_term: false,
       });
     });
 
     it('should handle cancellation errors', async () => {
       const loggerError = vi.spyOn(logger, 'error').mockImplementation(() => {});
-      mockChargebee.subscription.cancel.mockRejectedValue(new Error('Cancel failed'));
+      mockChargebee.subscription.cancelForItems.mockRejectedValue(new Error('Cancel failed'));
 
       await expect(cancelChargebeeSubscription('sub_123')).rejects.toThrow(
         'Failed to cancel subscription: Cancel failed'
