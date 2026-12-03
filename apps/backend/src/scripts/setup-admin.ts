@@ -73,13 +73,12 @@ async function setupSuperAdmin() {
           },
         });
 
-        logger.info('Auth result:', result);
-
         if ((result as any).data?.user || result.user) {
-          // Update the user role to superAdmin
+          // Promote to superAdmin; mark the email verified so sign-in isn't
+          // blocked by requireEmailVerification (sign-up leaves it false)
           await prisma.user.update({
             where: { email: adminEmail },
-            data: { role: 'superAdmin' },
+            data: { role: 'superAdmin', emailVerified: true },
           });
           
           logger.info(`✅ Super admin user created successfully!`);
@@ -125,10 +124,8 @@ async function setupSuperAdmin() {
     }
 
     logger.info('\n🎉 Super admin setup completed!');
-    logger.info('You can now sign in to the admin dashboard with:');
-    logger.info(`   Email: ${adminEmail}`);
-    logger.info(`   Password: ${adminPassword}`);
-    logger.info(`   Admin Dashboard: http://localhost:3002`);
+    // Never log the password: this runs in production containers too
+    logger.info(`You can now sign in to the admin dashboard as ${adminEmail} with ADMIN_PASSWORD`);
 
   } catch (error) {
     logger.error('❌ Error setting up super admin:', error);
