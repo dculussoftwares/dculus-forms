@@ -22,8 +22,11 @@ export default function LoginPage({ onLeaveReset }: LoginPageProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [resetParams] = useState(readResetParams);
-  const [view, setView] = useState<View>(resetParams.token ? 'reset' : 'signIn');
-  const [error, setError] = useState(resetParams.error ? t('resetLinkInvalid') : '');
+  // A valid link opens the new-password form; an expired or used one opens the
+  // request form with an explanation, so a fresh link is one click away.
+  const [view, setView] = useState<View>(resetParams.token ? 'reset' : resetParams.error ? 'forgot' : 'signIn');
+  const [error, setError] = useState('');
+  const [linkError, setLinkError] = useState(resetParams.error && !resetParams.token ? t('resetLinkInvalid') : '');
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
@@ -33,6 +36,7 @@ export default function LoginPage({ onLeaveReset }: LoginPageProps) {
   const handleResetDone = (success: boolean) => {
     setView('signIn');
     setError('');
+    setLinkError('');
     setNotice(success ? t('passwordResetSuccess') : '');
     void onLeaveReset?.(success);
   };
@@ -65,7 +69,13 @@ export default function LoginPage({ onLeaveReset }: LoginPageProps) {
       {/* Right white panel */}
       <div className="flex-1 flex items-center justify-center px-8 bg-white">
         <div className="w-full max-w-sm">
-          {view === 'forgot' && <ForgotPasswordForm initialEmail={email} onBack={() => setView('signIn')} />}
+          {view === 'forgot' && (
+            <ForgotPasswordForm
+              initialEmail={email}
+              initialError={linkError}
+              onBack={() => handleResetDone(false)}
+            />
+          )}
           {view === 'reset' && <ResetPasswordForm token={resetParams.token} onDone={handleResetDone} />}
           {view === 'signIn' && (<>
           <div className="mb-8">

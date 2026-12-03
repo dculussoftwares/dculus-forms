@@ -31,21 +31,26 @@ function SubmitButton({ loading, label, loadingLabel }: { loading: boolean; labe
 }
 
 /** Step 1: ask for the email and send a reset link. */
-export function ForgotPasswordForm({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
+export function ForgotPasswordForm({ initialEmail, initialError = '', onBack }: {
+  initialEmail: string;
+  initialError?: string;
+  onBack: () => void;
+}) {
   const { t } = useTranslation('login');
   const [email, setEmail] = useState(initialEmail);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [sent, setSent] = useState(false);
+  const [error, setError] = useState(initialError);
+  const [sentTo, setSentTo] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError('');
     const redirectTo = `${window.location.origin}${ADMIN_RESET_PATH}`;
-    const result = await authService.requestPasswordReset(email.trim(), redirectTo);
+    const submitted = email.trim();
+    const result = await authService.requestPasswordReset(submitted, redirectTo);
     setIsLoading(false);
-    if (result.success) setSent(true);
+    if (result.success) setSentTo(submitted);
     else setError(t('forgot.error'));
   };
 
@@ -55,18 +60,18 @@ export function ForgotPasswordForm({ initialEmail, onBack }: { initialEmail: str
         <h1 className="text-2xl font-semibold mb-1.5 text-primary">{t('forgot.title')}</h1>
         <p className="text-sm text-muted-foreground">{t('forgot.subtitle')}</p>
       </div>
-      {sent ? (
+      {sentTo ? (
         <div className="p-5 rounded-xl text-center border border-green-200 bg-green-50">
           <CheckCircle className="w-8 h-8 mx-auto mb-3 text-green-600" />
           <p className="text-sm font-medium mb-1 text-primary">{t('forgot.sentTitle')}</p>
-          <p className="text-xs text-muted-foreground">{t('forgot.sentDescription', { values: { email: email.trim() } })}</p>
+          <p className="text-xs text-muted-foreground">{t('forgot.sentDescription', { values: { email: sentTo } })}</p>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && <ErrorBox message={error} />}
           <div>
             <Label htmlFor="reset-email" className="text-xs font-medium block mb-1.5 text-foreground">{t('email')}</Label>
-            <Input id="reset-email" type="email" autoComplete="email" required value={email}
+            <Input id="reset-email" type="email" autoComplete="email" required value={email} disabled={isLoading}
               onChange={(e) => setEmail(e.target.value)} placeholder={t('email')} />
           </div>
           <SubmitButton loading={isLoading} label={t('forgot.send')} loadingLabel={t('forgot.sending')} />

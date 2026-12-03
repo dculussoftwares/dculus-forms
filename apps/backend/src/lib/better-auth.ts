@@ -52,15 +52,20 @@ export const auth = betterAuth({
     requireEmailVerification: process.env.NODE_ENV !== 'test', // Skip verification in test environment
     // A stolen session must not survive the owner resetting their password.
     revokeSessionsOnPasswordReset: true,
+    // Never await delivery: the reply must take the same time whether the email
+    // is unknown, gated (non-admin on the admin app) or actually sent, or the
+    // response time would reveal which accounts exist and which are admins.
     sendResetPassword: async ({ user, url }, _request) => {
       if (!mayReceiveResetEmail(url, (user as { role?: string | null }).role)) {
         logger.warn('Admin-app password reset requested for a non-admin account; email not sent', { userId: user.id });
         return;
       }
-      await sendResetPasswordEmail({
+      void sendResetPasswordEmail({
         to: user.email,
         resetUrl: url,
         expiresInHours: 1,
+      }).catch((error) => {
+        logger.error('Failed to send password reset email', { userId: user.id, error });
       });
     },
   },
