@@ -22,6 +22,7 @@ import {
   AdminPlansQueryData,
 } from '../../graphql/plans';
 import { CARD_STYLE, roleBadgeStyle } from '../../lib/cardTokens';
+import { RecentFormsCard } from '../../components/RecentFormsCard';
 
 const CHARGEBEE_SITE = (import.meta as { env?: Record<string, string> }).env?.VITE_CHARGEBEE_SITE ?? '';
 
@@ -381,6 +382,8 @@ export const OrganizationDetailPage = () => {
               </div>
             )}
           </div>
+
+          <RecentFormsCard organizationId={org.id} />
         </div>
       )}
 

@@ -1973,8 +1973,8 @@ export const typeDefs = gql`
     adminOrganizations(limit: Int, offset: Int, search: String): AdminOrganizationsResult!
     adminOrganization(id: ID!): AdminOrganization!
     adminStats: AdminStats!
-    # Most recently created forms across all organizations (default 10, max 50).
-    adminRecentForms(limit: Int): [AdminRecentForm!]!
+    # Most recently created forms, platform-wide or for one organization (default 10, max 50).
+    adminRecentForms(limit: Int, organizationId: ID): [AdminRecentForm!]!
     adminUsers(page: Int, limit: Int, search: String): AdminUsersResponse!
     adminUserById(id: String!): AdminUserDetail!
     adminUserDeletionCheck(userId: String!): AdminUserDeletionCheck!

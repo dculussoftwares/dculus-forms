@@ -424,12 +424,12 @@ export const adminResolvers = {
       }
     },
 
-    adminRecentForms: async (_: any, args: { limit?: number | null }, context: { auth: BetterAuthContext }) => {
+    adminRecentForms: async (_: any, args: { limit?: number | null; organizationId?: string | null }, context: { auth: BetterAuthContext }) => {
       requireAdminRole(context);
 
       const limit = Math.min(Math.max(Math.floor(args.limit ?? 10), 1), 50);
       try {
-        const forms = await organizationService.getRecentForms(limit);
+        const forms = await organizationService.getRecentForms(limit, args.organizationId ?? undefined);
         return forms.map((f: any) => ({
           id: f.id,
           title: f.title,

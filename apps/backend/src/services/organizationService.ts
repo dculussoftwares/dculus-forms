@@ -71,12 +71,12 @@ export const getPlatformCounts = async () => {
 };
 
 /**
- * Most recently created (non-deleted) forms across the whole platform, for
- * the admin dashboard. Includes the owning org and creator for context.
+ * Most recently created (non-deleted) forms, across the whole platform or for
+ * one organization, for the admin app. Includes the owning org and creator.
  */
-export const getRecentForms = (limit: number) =>
+export const getRecentForms = (limit: number, organizationId?: string) =>
   formRepository.findMany({
-    where: { deletedAt: null },
+    where: organizationId ? { deletedAt: null, organizationId } : { deletedAt: null },
     orderBy: { createdAt: 'desc' },
     take: limit,
     select: {

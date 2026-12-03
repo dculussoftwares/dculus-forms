@@ -313,6 +313,15 @@ describe('Admin Resolvers', () => {
       expect(prisma.form.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ take: 1 }));
     });
 
+    it('filters by organization when organizationId is given', async () => {
+      vi.mocked(prisma.form.findMany).mockResolvedValue([]);
+      await adminResolvers.Query.adminRecentForms({}, { organizationId: 'org-1' }, mockAdminContext);
+      expect(prisma.form.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+        where: { deletedAt: null, organizationId: 'org-1' },
+        take: 10,
+      }));
+    });
+
     it('rejects non-admin users', async () => {
       await expect(
         adminResolvers.Query.adminRecentForms({}, {}, mockUserContext)

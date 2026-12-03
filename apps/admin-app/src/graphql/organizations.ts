@@ -83,8 +83,8 @@ export const ADMIN_STATS_QUERY : TypedDocumentNode<any, any> = gql`
 `;
 
 export const ADMIN_RECENT_FORMS_QUERY : TypedDocumentNode<any, any> = gql`
-  query AdminRecentForms($limit: Int) {
-    adminRecentForms(limit: $limit) {
+  query AdminRecentForms($limit: Int, $organizationId: ID) {
+    adminRecentForms(limit: $limit, organizationId: $organizationId) {
       id
       title
       shortUrl
