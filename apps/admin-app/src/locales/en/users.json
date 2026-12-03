@@ -32,9 +32,7 @@
     "description": "This permanently deletes the account and cannot be undone.",
     "effects": {
       "account": "The account, its sessions and its personal details are removed; responses it submitted are kept but anonymized.",
-      "soloOrganizations": "Organizations where this user is the only member are deleted, and their Chargebee subscription is cancelled immediately. The billing record (invoices, billing contact) stays in Chargebee for accounting.",
-      "blockedByForms": "Not possible while the user still owns forms: transfer or delete them first.",
-      "blockedByOwnership": "Not possible while the user is the only owner of an organization with other members: make another member an owner first."
+      "soloOrganizations": "Organizations where this user is the only member are deleted, and their Chargebee subscription is cancelled immediately. The billing record (invoices, billing contact) stays in Chargebee for accounting."
     },
     "confirmLabel": "Type {{email}} to confirm",
     "cancel": "Cancel",
@@ -42,6 +40,13 @@
     "deleting": "Deleting...",
     "failed": "Couldn't delete the user. Please try again.",
     "successTitle": "User deleted",
-    "successDescription": "{{email}} was permanently deleted."
+    "successDescription": "{{email}} was permanently deleted.",
+    "checking": "Checking what this deletion affects...",
+    "checkFailed": "Couldn't check whether this user can be deleted.",
+    "forceTitle": "Force delete removes everything in the way:",
+    "forceForms": "{{count}} form(s), with all their responses, files and settings, are permanently deleted.",
+    "forceOrganizations": "These organizations are deleted with all their members' access, and their Chargebee subscription is cancelled immediately: {{names}}",
+    "forceConfirm": "Force delete",
+    "forceFailed": "Couldn't remove the forms and organizations blocking this deletion."
   }
 }

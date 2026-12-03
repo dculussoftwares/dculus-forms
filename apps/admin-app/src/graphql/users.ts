@@ -82,3 +82,32 @@ export interface AdminUsersQueryData {
 export interface AdminUserByIdQueryData {
   adminUserById: AdminUserDetail;
 }
+
+export interface AdminUserDeletionCheckData {
+  adminUserDeletionCheck: {
+    ownedFormCount: number;
+    refusal: string | null;
+    forceDeletedFormCount: number;
+    forceDeletedOrganizations: string[];
+  };
+}
+
+export const ADMIN_USER_DELETION_CHECK_QUERY: TypedDocumentNode<AdminUserDeletionCheckData, { userId: string }> = gql`
+  query AdminUserDeletionCheck($userId: String!) {
+    adminUserDeletionCheck(userId: $userId) {
+      ownedFormCount
+      refusal
+      forceDeletedFormCount
+      forceDeletedOrganizations
+    }
+  }
+`;
+
+export const ADMIN_CLEAR_USER_DELETION_BLOCKERS_MUTATION: TypedDocumentNode<any, { userId: string }> = gql`
+  mutation AdminClearUserDeletionBlockers($userId: String!) {
+    adminClearUserDeletionBlockers(userId: $userId) {
+      formCount
+      organizationCount
+    }
+  }
+`;

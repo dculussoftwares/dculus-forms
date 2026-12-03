@@ -2,10 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../prisma.js', () => ({
   prisma: {
-    form: { count: vi.fn() },
+    form: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     member: { findMany: vi.fn() },
-    subscription: { findUnique: vi.fn() },
+    subscription: { findUnique: vi.fn(), findMany: vi.fn() },
     organization: { deleteMany: vi.fn() },
+    collaborativeDocument: { deleteMany: vi.fn() },
+    $transaction: vi.fn(),
   },
 }));
 vi.mock('../../services/chargebeeService.js', () => ({
@@ -19,6 +21,8 @@ import * as Sentry from '@sentry/node';
 import {
   assertUserCanBeDeleted,
   assertUserOwnsNoForms,
+  checkUserDeletion,
+  clearUserDeletionBlockers,
   deleteSoloOrganizations,
   planUserOrganizationCleanup,
 } from '../userDeletionGuard.js';
@@ -150,5 +154,96 @@ describe('deleteSoloOrganizations', () => {
     vi.mocked(prisma.organization.deleteMany).mockResolvedValue({ count: 1 });
     await deleteSoloOrganizations(['solo']);
     expect(cancelSubscriptionImmediately).not.toHaveBeenCalled();
+  });
+});
+
+describe('checkUserDeletion', () => {
+  beforeEach(() => {
+    vi.mocked(prisma.member.findMany).mockReset();
+    vi.mocked(prisma.form.count).mockReset();
+  });
+
+  it('reports the refusal and what a force delete would remove', async () => {
+    // assertUserCanBeDeleted: owns forms -> refused before memberships are read.
+    vi.mocked(prisma.form.count).mockResolvedValueOnce(12);
+    vi.mocked(prisma.member.findMany)
+      .mockResolvedValueOnce([membership('team', 'owner', 'Team'), membership('shared', 'member', 'Shared')] as any)
+      .mockResolvedValueOnce([{ role: 'member' }] as any) // team: only owner
+      .mockResolvedValueOnce([{ role: 'owner' }] as any); // shared: has an owner
+    vi.mocked(prisma.form.count).mockResolvedValueOnce(12).mockResolvedValueOnce(20);
+
+    await expect(checkUserDeletion('u1')).resolves.toEqual({
+      ownedFormCount: 12,
+      refusal: 'This user still owns 12 forms. Transfer or delete the forms before deleting the user.',
+      forceDeletedFormCount: 20,
+      forceDeletedOrganizations: ['Team'],
+    });
+    expect(prisma.form.count).toHaveBeenLastCalledWith({
+      where: { OR: [{ createdById: 'u1' }, { organizationId: { in: ['team'] } }] },
+    });
+  });
+
+  it('has no refusal when the user can be deleted as is', async () => {
+    vi.mocked(prisma.form.count).mockResolvedValue(0);
+    vi.mocked(prisma.member.findMany).mockResolvedValue([]);
+    const check = await checkUserDeletion('u1');
+    expect(check.refusal).toBeNull();
+    expect(check.forceDeletedOrganizations).toEqual([]);
+  });
+});
+
+describe('clearUserDeletionBlockers', () => {
+  beforeEach(() => {
+    vi.mocked(prisma.member.findMany).mockReset();
+    vi.mocked(prisma.form.findMany).mockReset();
+    vi.mocked(prisma.subscription.findMany).mockReset();
+    vi.mocked(prisma.$transaction).mockReset().mockResolvedValue([] as any);
+    vi.mocked(cancelSubscriptionImmediately).mockReset();
+    vi.mocked(Sentry.captureException).mockReset();
+  });
+
+  it('deletes owned forms and solely owned organizations, then cancels their subscriptions', async () => {
+    vi.mocked(prisma.member.findMany)
+      .mockResolvedValueOnce([membership('team', 'owner'), membership('solo', 'owner')] as any)
+      .mockResolvedValueOnce([{ role: 'member' }] as any)
+      .mockResolvedValueOnce([]);
+    vi.mocked(prisma.form.findMany).mockResolvedValue([{ id: 'f1' }, { id: 'f2' }] as any);
+    vi.mocked(prisma.subscription.findMany).mockResolvedValue([
+      { organizationId: 'team', chargebeeSubscriptionId: 'sub_team' },
+    ] as any);
+
+    await expect(clearUserDeletionBlockers('u1')).resolves.toEqual({ formCount: 2, organizationCount: 2 });
+    expect(prisma.collaborativeDocument.deleteMany).toHaveBeenCalledWith({
+      where: { documentName: { in: ['form:f1', 'form:f2'] } },
+    });
+    expect(prisma.form.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['f1', 'f2'] } } });
+    expect(prisma.organization.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['team', 'solo'] } } });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(cancelSubscriptionImmediately).toHaveBeenCalledWith('sub_team');
+  });
+
+  it('keeps organizations that have another owner', async () => {
+    vi.mocked(prisma.member.findMany)
+      .mockResolvedValueOnce([membership('shared', 'owner')] as any)
+      .mockResolvedValueOnce([{ role: 'owner' }] as any);
+    vi.mocked(prisma.form.findMany).mockResolvedValue([] as any);
+
+    await expect(clearUserDeletionBlockers('u1')).resolves.toEqual({ formCount: 0, organizationCount: 0 });
+    expect(prisma.organization.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [] } } });
+    expect(prisma.subscription.findMany).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed Chargebee cancellation instead of throwing', async () => {
+    vi.mocked(prisma.member.findMany)
+      .mockResolvedValueOnce([membership('solo', 'owner')] as any)
+      .mockResolvedValueOnce([]);
+    vi.mocked(prisma.form.findMany).mockResolvedValue([] as any);
+    vi.mocked(prisma.subscription.findMany).mockResolvedValue([
+      { organizationId: 'solo', chargebeeSubscriptionId: 'sub_solo' },
+    ] as any);
+    vi.mocked(cancelSubscriptionImmediately).mockRejectedValue(new Error('chargebee down'));
+
+    await expect(clearUserDeletionBlockers('u1')).resolves.toEqual({ formCount: 0, organizationCount: 1 });
+    expect(Sentry.captureException).toHaveBeenCalled();
   });
 });

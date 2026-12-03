@@ -911,6 +911,18 @@ export const typeDefs = gql`
     totalPages: Int!
   }
 
+  type AdminUserDeletionCheck {
+    ownedFormCount: Int!
+    refusal: String
+    forceDeletedFormCount: Int!
+    forceDeletedOrganizations: [String!]!
+  }
+
+  type AdminClearUserDeletionBlockersResult {
+    formCount: Int!
+    organizationCount: Int!
+  }
+
   type AdminUserDetail {
     id: ID!
     name: String!
@@ -1949,6 +1961,7 @@ export const typeDefs = gql`
     adminStats: AdminStats!
     adminUsers(page: Int, limit: Int, search: String): AdminUsersResponse!
     adminUserById(id: String!): AdminUserDetail!
+    adminUserDeletionCheck(userId: String!): AdminUserDeletionCheck!
     adminOrganizationById(id: String!): AdminOrganizationDetail!
     adminSystemHealth: [SystemHealthItem!]!
     adminPlans: [AdminPlan!]!
@@ -2349,6 +2362,7 @@ export const typeDefs = gql`
     adminResetUsage(orgId: ID!): Boolean!
     adminCancelSubscription(orgId: ID!): Boolean!
     adminReactivateSubscription(orgId: ID!): Boolean!
+    adminClearUserDeletionBlockers(userId: String!): AdminClearUserDeletionBlockersResult!
   }
 
   # AI Types

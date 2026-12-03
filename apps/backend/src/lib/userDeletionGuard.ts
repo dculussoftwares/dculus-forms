@@ -66,6 +66,136 @@ export async function planUserOrganizationCleanup(userId: string): Promise<strin
   return soloOrganizationIds;
 }
 
+const refusalMessage = (error: unknown): string =>
+  (error as { body?: { message?: string } })?.body?.message ||
+  (error instanceof Error ? error.message : String(error));
+
+/**
+ * Organizations a force delete removes with the user: those the user is the only
+ * member of, and those the user is the only owner of (other members included).
+ */
+async function organizationsDeletedByForce(userId: string): Promise<{ id: string; name: string }[]> {
+  const memberships = await prisma.member.findMany({
+    where: { userId },
+    select: { organizationId: true, role: true, organization: { select: { name: true } } },
+  });
+  const result: { id: string; name: string }[] = [];
+  for (const membership of memberships) {
+    const others = await prisma.member.findMany({
+      where: { organizationId: membership.organizationId, userId: { not: userId } },
+      select: { role: true },
+    });
+    const soloMember = others.length === 0;
+    const onlyOwner = membership.role.includes('owner') && !others.some((other) => other.role.includes('owner'));
+    if (soloMember || onlyOwner) {
+      result.push({ id: membership.organizationId, name: membership.organization.name });
+    }
+  }
+  return result;
+}
+
+/** Forms a force delete removes: the user's own, and every form in the organizations above. */
+const formsDeletedByForceWhere = (userId: string, organizationIds: string[]) => ({
+  OR: [
+    { createdById: userId },
+    ...(organizationIds.length ? [{ organizationId: { in: organizationIds } }] : []),
+  ],
+});
+
+export interface UserDeletionCheck {
+  /** Forms the user created (soft-deleted ones included). */
+  ownedFormCount: number;
+  /** Why a plain deletion is refused right now; null when it would go through. */
+  refusal: string | null;
+  /** Forms a force delete would permanently delete (with their responses). */
+  forceDeletedFormCount: number;
+  /** Organizations a force delete would delete (Chargebee subscription cancelled). */
+  forceDeletedOrganizations: string[];
+}
+
+/** What deleting the user would run into, without changing anything (admin dialog). */
+export async function checkUserDeletion(userId: string): Promise<UserDeletionCheck> {
+  let refusal: string | null = null;
+  try {
+    await assertUserCanBeDeleted(userId);
+  } catch (error) {
+    refusal = refusalMessage(error);
+  }
+  const organizations = await organizationsDeletedByForce(userId);
+  const [ownedFormCount, forceDeletedFormCount] = await Promise.all([
+    prisma.form.count({ where: { createdById: userId } }),
+    prisma.form.count({ where: formsDeletedByForceWhere(userId, organizations.map((org) => org.id)) }),
+  ]);
+  return {
+    ownedFormCount,
+    refusal,
+    forceDeletedFormCount,
+    forceDeletedOrganizations: organizations.map((org) => org.name),
+  };
+}
+
+/**
+ * Force delete, step one: removes everything that blocks deleting the user.
+ * Permanently deletes the forms the user created and the organizations the user is
+ * the only member or only owner of (with all their forms, responses and members'
+ * memberships), cancelling each such organization's Chargebee subscription. The user
+ * itself is deleted afterwards through /admin/remove-user, which re-runs every check
+ * and now passes.
+ */
+export async function clearUserDeletionBlockers(
+  userId: string
+): Promise<{ formCount: number; organizationCount: number }> {
+  const organizations = await organizationsDeletedByForce(userId);
+  const organizationIds = organizations.map((org) => org.id);
+  const forms = await prisma.form.findMany({
+    where: formsDeletedByForceWhere(userId, organizationIds),
+    select: { id: true },
+  });
+  const formIds = forms.map((form) => form.id);
+  const subscriptions = organizationIds.length
+    ? await prisma.subscription.findMany({
+        where: { organizationId: { in: organizationIds }, chargebeeSubscriptionId: { not: null } },
+        select: { organizationId: true, chargebeeSubscriptionId: true },
+      })
+    : [];
+
+  // Every relation to Form and Organization is ON DELETE CASCADE; the Y.js
+  // document is keyed by name only, so it is removed explicitly.
+  await prisma.$transaction([
+    prisma.collaborativeDocument.deleteMany({
+      where: { documentName: { in: formIds.map((id) => `form:${id}`) } },
+    }),
+    prisma.form.deleteMany({ where: { id: { in: formIds } } }),
+    prisma.organization.deleteMany({ where: { id: { in: organizationIds } } }),
+  ]);
+  logger.info('Force delete: removed what blocked a user deletion', {
+    userId,
+    formCount: formIds.length,
+    organizationIds,
+  });
+
+  // Loaded lazily so the auth module does not pull the billing service into every importer.
+  if (subscriptions.length) {
+    const { cancelSubscriptionImmediately } = await import('../services/chargebeeService.js');
+    for (const { organizationId, chargebeeSubscriptionId } of subscriptions) {
+      try {
+        await cancelSubscriptionImmediately(chargebeeSubscriptionId!);
+      } catch (error) {
+        // The organization is already gone: cancel by hand in Chargebee (customer org_<id>).
+        logger.error('Force delete: cancelling the Chargebee subscription failed; cancel it by hand', {
+          organizationId,
+          chargebeeSubscriptionId,
+          error,
+        });
+        Sentry.captureException(error, {
+          extra: { organizationId, chargebeeSubscriptionId, step: 'force-delete-organization' },
+        });
+      }
+    }
+  }
+  return { formCount: formIds.length, organizationCount: organizationIds.length };
+}
+
 /**
  * Runs after the user row is deleted. Deletes the organizations the user was the
  * only member of, but only if they are still empty (no members, no forms): the
