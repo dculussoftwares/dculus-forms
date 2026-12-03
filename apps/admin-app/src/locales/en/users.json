@@ -23,5 +23,25 @@
     "userRole": "Role",
     "joinedAt": "Joined At",
     "lastActive": "Last Active"
+  },
+  "deleteUser": {
+    "dangerZone": "Danger zone",
+    "cardDescription": "Permanently delete this account. This cannot be undone.",
+    "button": "Delete user",
+    "title": "Delete {{name}}?",
+    "description": "This permanently deletes the account and cannot be undone.",
+    "effects": {
+      "account": "The account, its sessions and its personal details are removed; responses it submitted are kept but anonymized.",
+      "soloOrganizations": "Organizations where this user is the only member are deleted, and their Chargebee subscription is cancelled immediately. The billing record (invoices, billing contact) stays in Chargebee for accounting.",
+      "blockedByForms": "Not possible while the user still owns forms: transfer or delete them first.",
+      "blockedByOwnership": "Not possible while the user is the only owner of an organization with other members: make another member an owner first."
+    },
+    "confirmLabel": "Type {{email}} to confirm",
+    "cancel": "Cancel",
+    "confirm": "Delete permanently",
+    "deleting": "Deleting...",
+    "failed": "Couldn't delete the user. Please try again.",
+    "successTitle": "User deleted",
+    "successDescription": "{{email}} was permanently deleted."
   }
 }

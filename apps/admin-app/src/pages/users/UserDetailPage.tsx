@@ -4,10 +4,13 @@ import { Button, LoadingSpinner } from '@dculus/ui';
 import { ArrowLeft, Mail, CheckCircle2, XCircle, Building2, Calendar, Fingerprint } from 'lucide-react';
 import { ADMIN_USER_BY_ID_QUERY, AdminUserByIdQueryData } from '../../graphql/users';
 import { CARD_STYLE, roleBadgeStyle } from '../../lib/cardTokens';
+import { useAuth } from '../../hooks/useAuth';
+import { DeleteUserCard } from '../../components/DeleteUserCard';
 
 export const UserDetailPage = () => {
   const { userId } = useParams<{ userId: string }>();
   const navigate = useNavigate();
+  const { isSuperAdmin, user: currentUser } = useAuth();
 
   const { data, loading, error } = useQuery<AdminUserByIdQueryData>(
     ADMIN_USER_BY_ID_QUERY,
@@ -193,6 +196,9 @@ export const UserDetailPage = () => {
           </div>
         )}
       </div>
+
+      {/* Only superAdmins may delete users (the backend enforces it too), and never themselves. */}
+      {isSuperAdmin && currentUser?.id !== user.id && <DeleteUserCard user={user} />}
     </div>
   );
 };

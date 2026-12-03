@@ -691,6 +691,34 @@ export const cancelChargebeeSubscription = async (
 };
 
 /**
+ * Cancel a subscription now (not at term end), for an organization that is being
+ * deleted. A subscription Chargebee no longer has, or one that is already
+ * cancelled, counts as done; any other failure throws.
+ */
+export const cancelSubscriptionImmediately = async (subscriptionId: string): Promise<void> => {
+  try {
+    await chargebee.subscription.cancelForItems(subscriptionId, { end_of_term: false } as any);
+    logger.info('[Chargebee Service] Cancelled subscription immediately:', subscriptionId);
+  } catch (error: any) {
+    const code = error?.api_error_code;
+    if (code === 'resource_not_found') {
+      logger.warn('[Chargebee Service] Subscription not in Chargebee; nothing to cancel', { subscriptionId });
+      return;
+    }
+    // invalid_state_for_request covers more than "already cancelled": confirm it.
+    if (code === 'invalid_state_for_request') {
+      const current: any = await chargebee.subscription.retrieve(subscriptionId).catch(() => null);
+      if (current?.subscription?.status === 'cancelled') {
+        logger.warn('[Chargebee Service] Subscription already cancelled', { subscriptionId });
+        return;
+      }
+    }
+    logger.error('[Chargebee Service] Error cancelling subscription:', error);
+    throw new Error(`Failed to cancel subscription: ${error.message}`);
+  }
+};
+
+/**
  * Reactivate a cancelled Chargebee subscription
  */
 export const reactivateChargebeeSubscription = async (
@@ -766,6 +794,12 @@ export const syncSubscriptionFromWebhook = async (
     const organizationId = customerId.replace('org_', '');
 
     const existing = await subscriptionRepository.findUnique({ where: { organizationId } });
+    // The organization was deleted (e.g. with its last member): its cancellation
+    // event has nothing to update, and creating a row for it would fail.
+    if (!existing && !(await organizationRepository.findUnique({ where: { id: organizationId }, select: { id: true } }))) {
+      logger.warn('[Chargebee Service] Ignoring subscription event for a deleted organization', { organizationId });
+      return;
+    }
     if (isStaleWebhookEvent(existing, options.occurredAt)) {
       logger.warn('[Chargebee Service] Ignoring stale subscription event', {
         organizationId,
@@ -872,57 +906,66 @@ export const syncSubscriptionFromWebhook = async (
     }
 
     // Update or create subscription
-    await subscriptionRepository.upsertForOrganization(
-      organizationId,
-      {
-        chargebeeSubscriptionId: subscriptionData.id,
-        planId,
-        status,
-        ...(limits
-          ? {
-              viewsLimit: limits.views,
-              submissionsLimit: limits.submissions,
-              emailsLimit: limits.emails,
-              aiCreditsLimit: limits.aiCredits,
-            }
-          : {}),
-        // Reaching this point with isEnterprise true means Chargebee itself now
-        // reports the enterprise item on this subscription — i.e. checkout (or
-        // an admin's $0 activation) has genuinely gone through, so any pending
-        // "awaiting payment" flag is resolved. Non-enterprise plans never set
-        // this — it stays whatever it was (irrelevant for those planIds).
-        ...(isEnterprise ? { enterprisePendingActivation: false } : {}),
-        ...(options.occurredAt ? { lastWebhookEventAt: options.occurredAt } : {}),
-        currentPeriodStart: new Date(
-          subscriptionData.current_term_start * 1000
-        ),
-        currentPeriodEnd: new Date(subscriptionData.current_term_end * 1000),
-      },
-      {
-        id: `sub_${organizationId}`,
+    try {
+      await subscriptionRepository.upsertForOrganization(
         organizationId,
-        chargebeeCustomerId: customerId,
-        chargebeeSubscriptionId: subscriptionData.id,
-        planId,
-        status,
-        viewsUsed: 0,
-        submissionsUsed: 0,
-        emailsUsed: 0,
-        // No existing row to preserve limits from (shouldn't normally happen for an
-        // enterprise org, since every org already has a subscription from signup) —
-        // default to unlimited rather than guessing at a catalog value.
-        viewsLimit: limits ? limits.views : null,
-        submissionsLimit: limits ? limits.submissions : null,
-        emailsLimit: limits ? limits.emails : null,
-        aiCreditsLimit: limits ? limits.aiCredits : null,
-        ...(isEnterprise ? { enterprisePendingActivation: false } : {}),
-        ...(options.occurredAt ? { lastWebhookEventAt: options.occurredAt } : {}),
-        currentPeriodStart: new Date(
-          subscriptionData.current_term_start * 1000
-        ),
-        currentPeriodEnd: new Date(subscriptionData.current_term_end * 1000),
+        {
+          chargebeeSubscriptionId: subscriptionData.id,
+          planId,
+          status,
+          ...(limits
+            ? {
+                viewsLimit: limits.views,
+                submissionsLimit: limits.submissions,
+                emailsLimit: limits.emails,
+                aiCreditsLimit: limits.aiCredits,
+              }
+            : {}),
+          // Reaching this point with isEnterprise true means Chargebee itself now
+          // reports the enterprise item on this subscription — i.e. checkout (or
+          // an admin's $0 activation) has genuinely gone through, so any pending
+          // "awaiting payment" flag is resolved. Non-enterprise plans never set
+          // this — it stays whatever it was (irrelevant for those planIds).
+          ...(isEnterprise ? { enterprisePendingActivation: false } : {}),
+          ...(options.occurredAt ? { lastWebhookEventAt: options.occurredAt } : {}),
+          currentPeriodStart: new Date(
+            subscriptionData.current_term_start * 1000
+          ),
+          currentPeriodEnd: new Date(subscriptionData.current_term_end * 1000),
+        },
+        {
+          id: `sub_${organizationId}`,
+          organizationId,
+          chargebeeCustomerId: customerId,
+          chargebeeSubscriptionId: subscriptionData.id,
+          planId,
+          status,
+          viewsUsed: 0,
+          submissionsUsed: 0,
+          emailsUsed: 0,
+          // No existing row to preserve limits from (shouldn't normally happen for an
+          // enterprise org, since every org already has a subscription from signup) —
+          // default to unlimited rather than guessing at a catalog value.
+          viewsLimit: limits ? limits.views : null,
+          submissionsLimit: limits ? limits.submissions : null,
+          emailsLimit: limits ? limits.emails : null,
+          aiCreditsLimit: limits ? limits.aiCredits : null,
+          ...(isEnterprise ? { enterprisePendingActivation: false } : {}),
+          ...(options.occurredAt ? { lastWebhookEventAt: options.occurredAt } : {}),
+          currentPeriodStart: new Date(
+            subscriptionData.current_term_start * 1000
+          ),
+          currentPeriodEnd: new Date(subscriptionData.current_term_end * 1000),
+        }
+      );
+    } catch (error: any) {
+      // The organization was deleted while this event was in flight (foreign key gone).
+      if (error?.code === 'P2003') {
+        logger.warn('[Chargebee Service] Ignoring subscription event for a deleted organization', { organizationId });
+        return;
       }
-    );
+      throw error;
+    }
 
     logger.info('[Chargebee Service] Synced subscription for organization:', organizationId);
   } catch (error: any) {
