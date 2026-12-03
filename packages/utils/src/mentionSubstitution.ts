@@ -162,9 +162,14 @@ export function substitutePlaceholdersPlainText(
     const responseValue = responses[fieldId];
 
     if (responseValue !== undefined && responseValue !== null && responseValue !== '') {
-      return Array.isArray(responseValue)
+      // An object answer is an address (one joined line); any other object has no plain-text form,
+      // so it falls through to the label instead of printing "[object Object]".
+      const text = Array.isArray(responseValue)
         ? responseValue.join(', ')
-        : answerToText(responseValue);
+        : typeof responseValue === 'object'
+          ? formatAddressValue(responseValue)
+          : String(responseValue);
+      if (text !== '') return text;
     }
 
     // Fallback: show field label if available, otherwise the field ID, in brackets

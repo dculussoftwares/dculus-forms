@@ -47,15 +47,14 @@ const isValueEmpty = (value: unknown): boolean => {
   if (Array.isArray(value)) {
     return value.length === 0;
   }
-  // An unanswered matrix is stored as {}
   // Plain objects only: a Date (lastEditedAt) or other instance has no own keys but is a value
   if (typeof value === 'object') {
     const proto = Object.getPrototypeOf(value);
-    return (proto === Object.prototype || proto === null) && Object.keys(value as object).length === 0;
-  }
-  // An address answer: an object whose text parts are all blank
-  if (isPartsObject(value)) {
-    return partTexts(value).length === 0;
+    if (proto !== Object.prototype && proto !== null) return false;
+    // An unanswered matrix is stored as {}
+    if (Object.keys(value as object).length === 0) return true;
+    // An address answer: an object whose text parts are all blank
+    return isPartsObject(value) && partTexts(value).length === 0;
   }
   return false;
 };
