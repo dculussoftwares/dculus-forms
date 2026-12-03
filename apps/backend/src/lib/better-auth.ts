@@ -261,9 +261,12 @@ export const auth = betterAuth({
       if (ctx.path !== '/admin/remove-user') return;
       const userId = (ctx.body as { userId?: unknown } | undefined)?.userId;
       if (typeof userId !== 'string' || !userId) return;
-      const session = await getSessionFromCtx(ctx);
+      // auth.api.getSession resolves Bearer tokens too: the bearer plugin's own
+      // hook (which turns the header into a session cookie) has not run yet here.
+      const session = ctx.headers ? await auth.api.getSession({ headers: ctx.headers }) : null;
       if ((session?.user as { role?: string } | undefined)?.role !== 'superAdmin') return;
       await assertUserCanBeDeleted(userId);
+      logger.info('User deletion checks passed', { userId, actorId: session?.user.id });
     }),
     // S14-03: privileged admin/organization actions leave an audit trail. Failed
     // calls are skipped, and audit() is non-fatal so it never breaks the request.
