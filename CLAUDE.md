@@ -87,7 +87,7 @@ The backend uses a layered pattern: **Resolvers → Services → Repositories �
 - `/api/auth/*` — better-auth handlers
 - `/health` — health check
 - `/debug` — debug info
-- `/chargebee-webhooks` — billing webhook handler
+- `/api/webhooks/chargebee` — billing webhook handler
 
 **Middleware**:
 - `better-auth-middleware.ts` — populates GraphQL context with user/session; exports `requireAuth`, `requireOrganizationMembership`
@@ -323,7 +323,7 @@ Plans are defined in Chargebee (not in code). Target catalog: `free`, `starter`,
 
 Usage counters are cached in the `Subscription` table and reset at billing period start. The subscription event system (`apps/backend/src/subscriptions/`) fires `USAGE_LIMIT_REACHED` (80% threshold) and `USAGE_LIMIT_EXCEEDED` events.
 
-Checkout via Chargebee hosted pages; webhooks handled at `/chargebee-webhooks`.
+Checkout via Chargebee hosted pages; webhooks handled at `/api/webhooks/chargebee`.
 
 ---
 

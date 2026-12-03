@@ -61,9 +61,9 @@
 
 # Uploaded files: the public bucket directly, the private one via signed URLs only.
 {$STORAGE_ADDRESS} {
-	reverse_proxy minio:9000 {
-		# The backend signs links for minio:9000 (S3_PRESIGNED_URL_ORIGIN only swaps the
-		# origin browsers see), so MinIO must receive that Host to verify the signature.
-		header_up Host minio:9000
+	reverse_proxy storage:9000 {
+		# The backend signs links for storage:9000 (S3_PRESIGNED_URL_ORIGIN only swaps the
+		# origin browsers see), so storage must receive that Host to verify the signature.
+		header_up Host storage:9000
 	}
 }
