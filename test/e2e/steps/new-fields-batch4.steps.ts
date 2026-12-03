@@ -58,18 +58,6 @@ When('I add the batch 4 palette field {string}', async function (this: CustomWor
   await addFieldToPage(this, testId);
 });
 
-When('I open the settings of the builder field {string}', async function (this: CustomWorld, fieldId: string) {
-  const page = builder(this);
-  const card = page.getByTestId(S.card.card(fieldId));
-  await expect(card).toBeVisible({ timeout: 15_000 });
-  await card.hover();
-  const settingsBtn = card.locator(S.card.settingsButtonPrefix).first();
-  await expect(settingsBtn).toBeVisible({ timeout: 5_000 });
-  await settingsBtn.click({ force: true });
-  await expect(page.getByTestId('field-settings-panel')).toBeVisible({ timeout: 15_000 });
-  await page.waitForSelector(S.settings.label, { timeout: 10_000 });
-});
-
 async function setCheckbox(world: CustomWorld, wrapperTestId: string, checkboxSelector: string, desired: boolean) {
   const page = builder(world);
   const wrapper = page.getByTestId(wrapperTestId);

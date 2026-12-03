@@ -22,9 +22,7 @@ import {
   CheckboxField,
   TimeField,
   YesNoField,
-  encodeMatrixPair,
   normalizeMatrixConfig,
-  parseMatrixPair,
 } from '@dculus/types';
 import type { RecallLabelSource } from '@dculus/types';
 import { FilterState } from './FilterPanel';
@@ -403,16 +401,22 @@ const renderFormFieldInput = (
 
     case FieldType.MATRIX_FIELD: {
       const matrix = normalizeMatrixConfig(field as { rows?: unknown; columns?: unknown });
-      const pair = parseMatrixPair(filter.value);
-      // The filter value is one `rowId:columnId`; it stays empty (no filter yet) until both are picked
+      // The value is `rowId:columnId`. While only one side is picked it is kept as `rowId:` or
+      // `:columnId`, so the first pick is not lost (such a half-filled value matches nothing yet).
+      const raw = typeof filter.value === 'string' ? filter.value : '';
+      const sep = raw.indexOf(':');
+      const pair = {
+        rowId: sep >= 0 ? raw.slice(0, sep) : '',
+        columnId: sep >= 0 ? raw.slice(sep + 1) : '',
+      };
       const setPair = (next: { rowId?: string; columnId?: string }) => {
-        const rowId = next.rowId ?? pair?.rowId;
-        const columnId = next.columnId ?? pair?.columnId;
-        handleValueChange(rowId && columnId ? encodeMatrixPair(rowId, columnId) : '');
+        const rowId = next.rowId ?? pair.rowId;
+        const columnId = next.columnId ?? pair.columnId;
+        handleValueChange(rowId || columnId ? `${rowId}:${columnId}` : '');
       };
       return (
         <div className="flex flex-wrap gap-2" data-testid="matrix-filter-input">
-          <Select value={pair?.rowId ?? ''} onValueChange={(rowId) => setPair({ rowId })}>
+          <Select value={pair.rowId} onValueChange={(rowId) => setPair({ rowId })}>
             <SelectTrigger className="h-9 min-w-[160px]" data-testid="matrix-filter-row">
               <SelectValue placeholder={t('placeholders.matrixRow')} />
             </SelectTrigger>
@@ -424,7 +428,7 @@ const renderFormFieldInput = (
               ))}
             </SelectContent>
           </Select>
-          <Select value={pair?.columnId ?? ''} onValueChange={(columnId) => setPair({ columnId })}>
+          <Select value={pair.columnId} onValueChange={(columnId) => setPair({ columnId })}>
             <SelectTrigger className="h-9 min-w-[160px]" data-testid="matrix-filter-column">
               <SelectValue placeholder={t('placeholders.matrixColumn')} />
             </SelectTrigger>
