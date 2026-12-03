@@ -74,7 +74,8 @@ export const snapSliderValue = (value: number, config: SliderConfig): number => 
   // Rounding up can overshoot a max that isn't on the step grid; never leave the range
   const lastStep = Math.floor((config.maxValue - config.minValue) / config.step + 1e-9);
   steps = Math.min(steps, lastStep);
-  while (steps > 0 && config.minValue + steps * config.step > config.maxValue) steps -= 1;
+  // Compare after stripping float noise so an on-grid decimal max (0.3 with step 0.1) stays selectable
+  while (steps > 0 && clean(config.minValue + steps * config.step) > config.maxValue) steps -= 1;
   return clean(config.minValue + steps * config.step);
 };
 

@@ -1,4 +1,4 @@
-import { FieldType, parseRecallText, sanitizeConditions, sanitizeDesignTokens } from '@dculus/types';
+import { FieldType, SLIDER_BOUND_LIMIT, parseRecallText, sanitizeConditions, sanitizeDesignTokens } from '@dculus/types';
 import { buildAnswerKeyGrading, clampSinglePickGrading } from '@dculus/types/quiz.js';
 import { mentionSpansToRecallTokens } from '@dculus/utils';
 import type { FormBuilderState } from '../store/types/store.types';
@@ -156,7 +156,7 @@ export function applyAIOp(
       if (fieldType === FieldType.SLIDER_FIELD) {
         const min = op.sliderMin ?? 0;
         const max = op.sliderMax ?? 100;
-        if (!(max > min)) {
+        if (!(max > min) || Math.abs(min) > SLIDER_BOUND_LIMIT || Math.abs(max) > SLIDER_BOUND_LIMIT) {
           console.warn('[applyAIOp] ADD_FIELD: slider max must be above min, skipping', min, max);
           break;
         }
@@ -258,7 +258,7 @@ export function applyAIOp(
           if (sliderField?.type === FieldType.SLIDER_FIELD && (updates.minValue !== undefined || updates.maxValue !== undefined)) {
             const min = updates.minValue ?? sliderField.minValue ?? 0;
             const max = updates.maxValue ?? sliderField.maxValue ?? 100;
-            if (!(max > min)) {
+            if (!(max > min) || Math.abs(min) > SLIDER_BOUND_LIMIT || Math.abs(max) > SLIDER_BOUND_LIMIT) {
               console.warn('[applyAIOp] UPDATE_FIELDS: slider max must be above min, skipping', fieldId, min, max);
               continue;
             }

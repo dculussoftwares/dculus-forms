@@ -10,6 +10,7 @@ import {
   getYesNoLabels,
   isLayoutField,
   isReservedPrefillParam,
+  SLIDER_BOUND_LIMIT,
   normalizeTimeValue,
   sanitizeConditions,
   type ConditionOperator,
@@ -57,7 +58,9 @@ function findFieldInSchema(
 
 // A slider needs max above min; the builder would otherwise quietly reset an invalid pair to 0-100
 const sliderRangeError = (min: number, max: number): { error: string } | null =>
-  max > min
+  Math.abs(min) > SLIDER_BOUND_LIMIT || Math.abs(max) > SLIDER_BOUND_LIMIT
+    ? { error: `Slider bounds must be between -${SLIDER_BOUND_LIMIT} and ${SLIDER_BOUND_LIMIT} (got ${min} to ${max}). Pick smaller sliderMin and sliderMax values.` }
+    : max > min
     ? null
     : { error: `The slider's highest value (${max}) must be greater than its lowest value (${min}). Pick a range where sliderMax is above sliderMin.` };
 

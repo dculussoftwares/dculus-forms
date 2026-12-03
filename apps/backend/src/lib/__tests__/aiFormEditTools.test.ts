@@ -1208,6 +1208,21 @@ describe('slider range and single-pick answer keys', () => {
     expect(result.error).toBeDefined();
   });
 
+  it('addField rejects slider bounds beyond the limit', async () => {
+    const result: any = await makeFullTools().addField.execute!({
+      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'S',
+      required: false, placeholder: null, options: null, sliderMin: 0, sliderMax: 5_000_000_000,
+    }, ctx);
+    expect(result.error).toMatch(/between/);
+    expect(result.type).toBeUndefined();
+  });
+
+  it('updateFields rejects slider bounds beyond the limit', async () => {
+    const tools = makeFullTools(JSON.parse(JSON.stringify(sliderSchema)));
+    const bad: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMin: -2_000_000_000 } }, ctx);
+    expect(bad.error).toMatch(/between/);
+  });
+
   it('addField accepts a valid slider range', async () => {
     const result: any = await makeFullTools().addField.execute!({
       pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'S',
