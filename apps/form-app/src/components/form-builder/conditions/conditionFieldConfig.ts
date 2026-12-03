@@ -365,3 +365,12 @@ export const checkBackwardReference = (
     earliestTargetPageIndex,
   };
 };
+
+/**
+ * The answer the simulator hands the evaluator for a field. A single-pick image choice holds at
+ * most one answer (the first selected), like the respondent's form; multi-pick keeps all.
+ */
+export const simulatedAnswer = (field: { type: string; multiple?: boolean }, answer: unknown): unknown =>
+  field.type === FieldType.IMAGE_CHOICE_FIELD && field.multiple !== true && Array.isArray(answer)
+    ? answer.slice(0, 1)
+    : answer;

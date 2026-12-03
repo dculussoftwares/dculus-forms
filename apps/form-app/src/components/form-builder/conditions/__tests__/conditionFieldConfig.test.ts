@@ -6,6 +6,7 @@ import {
   getTargetFieldOptions,
   gridGroupLabel,
   getValueInputKind,
+  simulatedAnswer,
   TRIGGER_OPERATORS,
 } from '../conditionFieldConfig';
 
@@ -257,5 +258,17 @@ describe('url, time and yes/no fields as condition triggers', () => {
   it('yes/no offers equality and picks between the two stored keys', () => {
     expect(TRIGGER_OPERATORS[FieldType.YES_NO_FIELD]).toEqual(['equals', 'notEquals', 'isEmpty', 'isFilled']);
     expect(getValueInputKind(FieldType.YES_NO_FIELD, 'equals')).toBe('yesNo');
+  });
+});
+
+describe('simulatedAnswer', () => {
+  it('keeps only the first answer of a single-pick image choice', () => {
+    expect(simulatedAnswer({ type: FieldType.IMAGE_CHOICE_FIELD, multiple: false }, ['A', 'B'])).toEqual(['A']);
+    expect(simulatedAnswer({ type: FieldType.IMAGE_CHOICE_FIELD }, ['A', 'B'])).toEqual(['A']);
+  });
+
+  it('keeps every answer of a multi-pick image choice and of checkboxes', () => {
+    expect(simulatedAnswer({ type: FieldType.IMAGE_CHOICE_FIELD, multiple: true }, ['A', 'B'])).toEqual(['A', 'B']);
+    expect(simulatedAnswer({ type: FieldType.CHECKBOX_FIELD }, ['A', 'B'])).toEqual(['A', 'B']);
   });
 });

@@ -189,6 +189,17 @@ describe('slider quiz, prefill, conditions', () => {
 });
 
 describe('slider config edge cases', () => {
+  it('keeps an on-grid decimal max selectable and valid', () => {
+    const config = { minValue: 0, maxValue: 0.3, step: 0.1 };
+    expect(snapSliderValue(0.3, config)).toBe(0.3);
+    expect(snapSliderValue(5, config)).toBe(0.3);
+    expect(isSliderValueValid(0.3, config)).toBe(true);
+  });
+
+  it('still clamps an off-grid max down', () => {
+    expect(snapSliderValue(0.35, { minValue: 0, maxValue: 0.35, step: 0.1 })).toBe(0.3);
+  });
+
   it('never snaps above a max that is not on the step grid', () => {
     const config = { minValue: 0, maxValue: 5e-10, step: 3e-10 };
     expect(snapSliderValue(5e-10, config)).toBe(3e-10);

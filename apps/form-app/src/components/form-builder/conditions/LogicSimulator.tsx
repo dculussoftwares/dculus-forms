@@ -24,7 +24,7 @@ import {
 import { formatCalendarDate, parseCalendarDate, cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { localizedYesNoLabels } from '../../../lib/yesNoLabels';
-import { getTriggerFieldOptions, fieldDisplayLabel } from './conditionFieldConfig';
+import { getTriggerFieldOptions, fieldDisplayLabel, simulatedAnswer } from './conditionFieldConfig';
 import { LogicIndex, fieldVisual, resolveFieldRef, resolvePageRef } from './logicVisuals';
 import { FieldRefChip, PageRefChip } from './RefChips';
 
@@ -61,7 +61,7 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
         if (!(field.id in answers)) continue;
         // A slider value off its track cannot be submitted, so it does not count as an answer
         if (field.type === FieldType.SLIDER_FIELD && !isSliderValueValid(answers[field.id], normalizeSliderConfig(field))) continue;
-        pageAnswers[field.id] = answers[field.id];
+        pageAnswers[field.id] = simulatedAnswer(field as { type: string; multiple?: boolean }, answers[field.id]);
       }
       byPage[page.id] = pageAnswers;
     }
