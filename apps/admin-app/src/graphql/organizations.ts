@@ -81,3 +81,20 @@ export const ADMIN_STATS_QUERY : TypedDocumentNode<any, any> = gql`
     }
   }
 `;
+
+export const ADMIN_RECENT_FORMS_QUERY : TypedDocumentNode<any, any> = gql`
+  query AdminRecentForms($limit: Int) {
+    adminRecentForms(limit: $limit) {
+      id
+      title
+      shortUrl
+      isPublished
+      createdAt
+      organizationId
+      organizationName
+      createdByName
+      createdByEmail
+      responseCount
+    }
+  }
+`;

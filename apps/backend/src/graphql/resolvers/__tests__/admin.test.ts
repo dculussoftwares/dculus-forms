@@ -33,6 +33,7 @@ vi.mock('../../../lib/prisma.js', () => ({
     },
     form: {
       count: vi.fn(),
+      findMany: vi.fn(),
     },
     response: {
       count: vi.fn(),
@@ -263,6 +264,58 @@ describe('Admin Resolvers', () => {
 
       await expect(
         adminResolvers.Query.adminStats({}, {}, contextWithoutRole)
+      ).rejects.toThrow('Admin privileges required');
+    });
+  });
+
+  describe('Query: adminRecentForms', () => {
+    const createdAt = new Date('2026-12-01T10:00:00.000Z');
+    const row = {
+      id: 'form-1',
+      title: 'Customer Survey',
+      shortUrl: 'abc123',
+      isPublished: true,
+      createdAt,
+      organization: { id: 'org-1', name: 'Acme' },
+      createdBy: { id: 'user-1', name: 'Jane', email: 'jane@example.com' },
+      _count: { responses: 7 },
+    };
+
+    it('returns the latest non-deleted forms, newest first, defaulting to 10', async () => {
+      vi.mocked(prisma.form.findMany).mockResolvedValue([row] as any);
+
+      const result = await adminResolvers.Query.adminRecentForms({}, {}, mockAdminContext);
+
+      expect(prisma.form.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }));
+      expect(result).toEqual([{
+        id: 'form-1',
+        title: 'Customer Survey',
+        shortUrl: 'abc123',
+        isPublished: true,
+        createdAt: createdAt.toISOString(),
+        organizationId: 'org-1',
+        organizationName: 'Acme',
+        createdByName: 'Jane',
+        createdByEmail: 'jane@example.com',
+        responseCount: 7,
+      }]);
+    });
+
+    it('clamps the limit to 1..50', async () => {
+      vi.mocked(prisma.form.findMany).mockResolvedValue([]);
+      await adminResolvers.Query.adminRecentForms({}, { limit: 1000 }, mockAdminContext);
+      expect(prisma.form.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ take: 50 }));
+      await adminResolvers.Query.adminRecentForms({}, { limit: 0 }, mockAdminContext);
+      expect(prisma.form.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ take: 1 }));
+    });
+
+    it('rejects non-admin users', async () => {
+      await expect(
+        adminResolvers.Query.adminRecentForms({}, {}, mockUserContext)
       ).rejects.toThrow('Admin privileges required');
     });
   });
