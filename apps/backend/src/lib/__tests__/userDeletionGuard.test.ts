@@ -5,16 +5,19 @@ vi.mock('../prisma.js', () => ({
     form: { count: vi.fn() },
     member: { findMany: vi.fn() },
     subscription: { findUnique: vi.fn() },
-    organization: { delete: vi.fn() },
+    organization: { deleteMany: vi.fn() },
   },
 }));
 vi.mock('../../services/chargebeeService.js', () => ({
   cancelSubscriptionImmediately: vi.fn(),
 }));
+vi.mock('@sentry/node', () => ({ captureException: vi.fn() }));
 
 import { prisma } from '../prisma.js';
 import { cancelSubscriptionImmediately } from '../../services/chargebeeService.js';
+import * as Sentry from '@sentry/node';
 import {
+  assertUserCanBeDeleted,
   assertUserOwnsNoForms,
   deleteSoloOrganizations,
   planUserOrganizationCleanup,
@@ -85,33 +88,67 @@ describe('planUserOrganizationCleanup', () => {
   });
 });
 
+describe('assertUserCanBeDeleted', () => {
+  beforeEach(() => {
+    vi.mocked(prisma.member.findMany).mockReset();
+    vi.mocked(prisma.form.count).mockReset();
+  });
+
+  it('refuses on owned forms before looking at organizations', async () => {
+    vi.mocked(prisma.form.count).mockResolvedValue(1);
+    await expect(assertUserCanBeDeleted('u1')).rejects.toThrow(/owns 1 form/);
+    expect(prisma.member.findMany).not.toHaveBeenCalled();
+  });
+
+  it('returns the organizations to delete with the user', async () => {
+    vi.mocked(prisma.form.count).mockResolvedValue(0);
+    vi.mocked(prisma.member.findMany)
+      .mockResolvedValueOnce([membership('solo', 'owner')] as any)
+      .mockResolvedValueOnce([]);
+    await expect(assertUserCanBeDeleted('u1')).resolves.toEqual(['solo']);
+  });
+});
+
 describe('deleteSoloOrganizations', () => {
   beforeEach(() => {
     vi.mocked(prisma.subscription.findUnique).mockReset();
-    vi.mocked(prisma.organization.delete).mockReset();
+    vi.mocked(prisma.organization.deleteMany).mockReset();
     vi.mocked(cancelSubscriptionImmediately).mockReset();
+    vi.mocked(Sentry.captureException).mockReset();
   });
 
-  it('cancels the Chargebee subscription before deleting the organization', async () => {
+  it('deletes the organization only while it is still empty, then cancels its subscription', async () => {
     vi.mocked(prisma.subscription.findUnique).mockResolvedValue({ chargebeeSubscriptionId: 'sub_1' } as any);
+    vi.mocked(prisma.organization.deleteMany).mockResolvedValue({ count: 1 });
     await deleteSoloOrganizations(['solo']);
+    expect(prisma.organization.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'solo', members: { none: {} }, forms: { none: {} } },
+    });
     expect(cancelSubscriptionImmediately).toHaveBeenCalledWith('sub_1');
-    expect(prisma.organization.delete).toHaveBeenCalledWith({ where: { id: 'solo' } });
-    expect(vi.mocked(cancelSubscriptionImmediately).mock.invocationCallOrder[0])
-      .toBeLessThan(vi.mocked(prisma.organization.delete).mock.invocationCallOrder[0]);
+    expect(vi.mocked(prisma.organization.deleteMany).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(cancelSubscriptionImmediately).mock.invocationCallOrder[0]);
   });
 
-  it('keeps the organization when cancelling fails', async () => {
+  it('keeps an organization that gained members or forms, and leaves its subscription alone', async () => {
     vi.mocked(prisma.subscription.findUnique).mockResolvedValue({ chargebeeSubscriptionId: 'sub_1' } as any);
-    vi.mocked(cancelSubscriptionImmediately).mockRejectedValue(new Error('Chargebee down'));
-    await expect(deleteSoloOrganizations(['solo'])).rejects.toThrow('Chargebee down');
-    expect(prisma.organization.delete).not.toHaveBeenCalled();
+    vi.mocked(prisma.organization.deleteMany).mockResolvedValue({ count: 0 });
+    await deleteSoloOrganizations(['solo']);
+    expect(cancelSubscriptionImmediately).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed cancellation instead of throwing, and carries on', async () => {
+    vi.mocked(prisma.subscription.findUnique).mockResolvedValue({ chargebeeSubscriptionId: 'sub_1' } as any);
+    vi.mocked(prisma.organization.deleteMany).mockResolvedValue({ count: 1 });
+    vi.mocked(cancelSubscriptionImmediately).mockRejectedValueOnce(new Error('Chargebee down'));
+    await expect(deleteSoloOrganizations(['a', 'b'])).resolves.toBeUndefined();
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+    expect(prisma.organization.deleteMany).toHaveBeenCalledTimes(2);
   });
 
   it('deletes an organization that has no Chargebee subscription', async () => {
     vi.mocked(prisma.subscription.findUnique).mockResolvedValue(null);
+    vi.mocked(prisma.organization.deleteMany).mockResolvedValue({ count: 1 });
     await deleteSoloOrganizations(['solo']);
     expect(cancelSubscriptionImmediately).not.toHaveBeenCalled();
-    expect(prisma.organization.delete).toHaveBeenCalledWith({ where: { id: 'solo' } });
   });
 });

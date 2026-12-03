@@ -53,13 +53,14 @@ export function DeleteUserCard({ user }: DeleteUserCardProps) {
       setError(result.error || t('deleteUser.failed'));
       return;
     }
-    // Lists and the detail page would otherwise still show the deleted account.
+    toastSuccess(t('deleteUser.successTitle'), t('deleteUser.successDescription', { values: { email: user.email } }));
+    // Leave this page before clearing the cache, so its query does not refetch the
+    // deleted user; the lists then load fresh.
+    navigate('/users');
     for (const fieldName of ['adminUsers', 'adminUserById', 'adminOrganizations', 'adminOrganizationById']) {
       client.cache.evict({ fieldName });
     }
     client.cache.gc();
-    toastSuccess(t('deleteUser.successTitle'), t('deleteUser.successDescription', { values: { email: user.email } }));
-    navigate('/users');
   };
 
   return (

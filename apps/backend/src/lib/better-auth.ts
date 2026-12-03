@@ -9,7 +9,7 @@ import { logger } from '../lib/logger.js';
 import { audit } from './audit.js';
 import { trackServerEvent } from './productAnalytics.js';
 import { buildAuthAuditEvent, isAuditedAuthPath } from './authAudit.js';
-import { assertUserOwnsNoForms, deleteSoloOrganizations, planUserOrganizationCleanup } from './userDeletionGuard.js';
+import { assertUserCanBeDeleted, deleteSoloOrganizations } from './userDeletionGuard.js';
 import { anonymizeUserData } from './userDataErasure.js';
 import { checkInvitationEmailLimit, recordInvitationEmail } from './invitationRateLimit.js';
 import {
@@ -37,6 +37,10 @@ const getTrustedOrigins = (): string[] => {
   logger.info('🔐 Better Auth trusted origins:', allOrigins);
   return allOrigins;
 };
+
+// Organizations to delete once a user's deletion has gone through (user id -> org ids),
+// filled by the user delete `before` hook and drained by its `after` hook.
+const pendingSoloOrganizations = new Map<string, string[]>();
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -249,6 +253,18 @@ export const auth = betterAuth({
     },
   },
   hooks: {
+    // better-auth deletes a user's sessions and sign-in accounts before its user
+    // delete hooks run, so refusing there would still lock the user out. Refuse up
+    // front instead, once the caller is known to be allowed to delete users
+    // (only superAdmin holds user:delete; the endpoint rejects everyone else).
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== '/admin/remove-user') return;
+      const userId = (ctx.body as { userId?: unknown } | undefined)?.userId;
+      if (typeof userId !== 'string' || !userId) return;
+      const session = await getSessionFromCtx(ctx);
+      if ((session?.user as { role?: string } | undefined)?.role !== 'superAdmin') return;
+      await assertUserCanBeDeleted(userId);
+    }),
     // S14-03: privileged admin/organization actions leave an audit trail. Failed
     // calls are skipped, and audit() is non-fatal so it never breaks the request.
     after: createAuthMiddleware(async (ctx) => {
@@ -289,10 +305,8 @@ export const auth = betterAuth({
         // S14-01: never let a user deletion take the user's forms (and every
         // response collected through them) with it.
         before: async (user) => {
-          await assertUserOwnsNoForms(user.id);
-          // Every check runs before anything is changed.
-          const soloOrganizationIds = await planUserOrganizationCleanup(user.id);
-          await deleteSoloOrganizations(soloOrganizationIds);
+          // Re-checked here as a backstop; the /admin/remove-user hook refuses first.
+          pendingSoloOrganizations.set(user.id, await assertUserCanBeDeleted(user.id));
           // S24-01: the SET NULL foreign keys fire at deletion, so identity must be detached first.
           await anonymizeUserData(user.id);
         },
@@ -300,6 +314,9 @@ export const auth = betterAuth({
         // deleted so personal data (IP address, user agent) is no longer retained
         // in the audit trail after account removal.
         after: async (user) => {
+          const soloOrganizationIds = pendingSoloOrganizations.get(user.id) ?? [];
+          pendingSoloOrganizations.delete(user.id);
+          await deleteSoloOrganizations(soloOrganizationIds);
           try {
             await prisma.responseEditHistory.updateMany({
               where: { editedById: user.id },

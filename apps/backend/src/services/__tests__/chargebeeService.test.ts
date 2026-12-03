@@ -27,6 +27,7 @@ import {
   getAvailableAddons,
   createAddonCheckoutHostedPage,
   resyncSubscriptionsForAddon,
+  cancelSubscriptionImmediately,
 } from '../chargebeeService.js';
 import { resetUsageCounters } from '../../subscriptions/usageService.js';
 import { subscriptionRepository, organizationRepository } from '../../repositories/index.js';
@@ -53,6 +54,7 @@ vi.mock('chargebee', () => {
     subscription: {
       retrieve: vi.fn(),
       cancel: vi.fn(),
+      cancelForItems: vi.fn(),
       reactivate: vi.fn(),
       createWithItems: vi.fn(),
       updateForItems: vi.fn(),
@@ -536,7 +538,52 @@ describe('Chargebee Service', () => {
     });
   });
 
+  describe('cancelSubscriptionImmediately', () => {
+    const apiError = (code: string) => Object.assign(new Error(code), { api_error_code: code });
+
+    it('cancels now, not at the end of the term', async () => {
+      mockChargebee.subscription.cancelForItems.mockResolvedValue({});
+      await cancelSubscriptionImmediately('sub_1');
+      expect(mockChargebee.subscription.cancelForItems).toHaveBeenCalledWith('sub_1', { end_of_term: false });
+    });
+
+    it('treats a subscription Chargebee does not have as done', async () => {
+      mockChargebee.subscription.cancelForItems.mockRejectedValue(apiError('resource_not_found'));
+      await expect(cancelSubscriptionImmediately('sub_1')).resolves.toBeUndefined();
+    });
+
+    it('accepts invalid_state_for_request only when the subscription is really cancelled', async () => {
+      mockChargebee.subscription.cancelForItems.mockRejectedValue(apiError('invalid_state_for_request'));
+      mockChargebee.subscription.retrieve.mockResolvedValueOnce({ subscription: { status: 'cancelled' } });
+      await expect(cancelSubscriptionImmediately('sub_1')).resolves.toBeUndefined();
+
+      mockChargebee.subscription.retrieve.mockResolvedValueOnce({ subscription: { status: 'active' } });
+      await expect(cancelSubscriptionImmediately('sub_1')).rejects.toThrow(/Failed to cancel subscription/);
+    });
+
+    it('throws on any other error', async () => {
+      mockChargebee.subscription.cancelForItems.mockRejectedValue(apiError('api_error'));
+      await expect(cancelSubscriptionImmediately('sub_1')).rejects.toThrow(/Failed to cancel subscription/);
+    });
+  });
+
   describe('syncSubscriptionFromWebhook', () => {
+    it('ignores an event whose organization is deleted while it is being synced', async () => {
+      vi.mocked(subscriptionRepository.findUnique).mockResolvedValue(null);
+      vi.mocked(subscriptionRepository.upsertForOrganization).mockRejectedValueOnce(
+        Object.assign(new Error('Foreign key constraint violated'), { code: 'P2003' })
+      );
+      mockChargebee.itemPrice?.retrieve?.mockResolvedValue?.({ item_price: { item_id: 'free' } });
+      await expect(
+        syncSubscriptionFromWebhook({
+          id: 'sub_1', customer_id: 'org_gone', status: 'cancelled',
+          current_term_start: 1, current_term_end: 2,
+          subscription_items: [{ item_type: 'plan', item_price_id: 'free-usd-monthly', item_id: 'free' }],
+        })
+      ).resolves.toBeUndefined();
+      expect(subscriptionRepository.upsertForOrganization).toHaveBeenCalled();
+    });
+
     it('ignores events for an organization that was deleted', async () => {
       vi.mocked(subscriptionRepository.findUnique).mockResolvedValue(null);
       vi.mocked(organizationRepository.findUnique).mockResolvedValue(null);

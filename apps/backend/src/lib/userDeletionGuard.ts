@@ -1,4 +1,5 @@
 import { prisma } from './prisma.js';
+import * as Sentry from '@sentry/node';
 import { logger } from './logger.js';
 
 const refuse = async (message: string): Promise<never> => {
@@ -18,6 +19,17 @@ export async function assertUserOwnsNoForms(userId: string): Promise<void> {
   if (ownedForms > 0) {
     await refuse(`This user still owns ${plural(ownedForms, 'form')}. Transfer or delete the forms before deleting the user.`);
   }
+}
+
+/**
+ * All refusals for deleting a user, without changing anything. Must run before
+ * better-auth starts deleting: it removes sessions and sign-in accounts before its
+ * user delete hooks run, so a refusal there would still lock the user out.
+ * Returns the organizations to delete with the user (see planUserOrganizationCleanup).
+ */
+export async function assertUserCanBeDeleted(userId: string): Promise<string[]> {
+  await assertUserOwnsNoForms(userId);
+  return planUserOrganizationCleanup(userId);
 }
 
 /**
@@ -55,23 +67,37 @@ export async function planUserOrganizationCleanup(userId: string): Promise<strin
 }
 
 /**
- * Deletes organizations the user was the only member of: cancels the Chargebee
- * subscription now so it stops billing, then deletes the organization (its
- * subscription row and other data cascade).
+ * Runs after the user row is deleted. Deletes the organizations the user was the
+ * only member of, but only if they are still empty (no members, no forms): the
+ * check and the delete are one statement, so an organization someone joined in the
+ * meantime is kept. Then cancels the Chargebee subscription so nothing keeps
+ * billing. Never throws: the user is already gone, so a failure is logged and
+ * reported for manual follow-up instead.
  */
 export async function deleteSoloOrganizations(organizationIds: string[]): Promise<void> {
   if (organizationIds.length === 0) return;
   // Loaded lazily so the auth module does not pull the billing service into every importer.
   const { cancelSubscriptionImmediately } = await import('../services/chargebeeService.js');
   for (const organizationId of organizationIds) {
-    const subscription = await prisma.subscription.findUnique({
-      where: { organizationId },
-      select: { chargebeeSubscriptionId: true },
-    });
-    if (subscription?.chargebeeSubscriptionId) {
-      await cancelSubscriptionImmediately(subscription.chargebeeSubscriptionId);
+    try {
+      const subscription = await prisma.subscription.findUnique({
+        where: { organizationId },
+        select: { chargebeeSubscriptionId: true },
+      });
+      const { count } = await prisma.organization.deleteMany({
+        where: { id: organizationId, members: { none: {} }, forms: { none: {} } },
+      });
+      if (count === 0) {
+        logger.warn('Kept organization of a deleted user: it has members or forms again', { organizationId });
+        continue;
+      }
+      logger.info('Deleted organization with its last member', { organizationId });
+      if (subscription?.chargebeeSubscriptionId) {
+        await cancelSubscriptionImmediately(subscription.chargebeeSubscriptionId);
+      }
+    } catch (error) {
+      logger.error('Cleanup of a deleted user\'s organization failed; fix it by hand', { organizationId, error });
+      Sentry.captureException(error, { extra: { organizationId, step: 'delete-solo-organization' } });
     }
-    await prisma.organization.delete({ where: { id: organizationId } });
-    logger.info('Deleted organization with its last member', { organizationId });
   }
 }
