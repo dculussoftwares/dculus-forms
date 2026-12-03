@@ -7,6 +7,8 @@ import {
   RatingField,
   TimeField,
   YesNoField,
+  SliderField,
+  ImageChoiceField,
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
   getPrefillParamName,
 } from '@dculus/types';
@@ -31,12 +33,16 @@ import {
   UrlInput,
   TimeInput,
   YesNoInput,
+  SliderInput,
+  ImageChoiceInput,
 } from './index';
 import {
   checkboxTokenClass,
   inputTokenClass,
   radioTokenClass,
   ratingTokenClass,
+  sliderTokenClass,
+  imageChoiceTokenClass,
   useFormTheme,
 } from './layouts/shared/tokens';
 
@@ -84,6 +90,10 @@ const getDefaultLabel = (type: FieldType): string => {
       return 'Time';
     case FieldType.YES_NO_FIELD:
       return 'Yes / No';
+    case FieldType.SLIDER_FIELD:
+      return 'Slider';
+    case FieldType.IMAGE_CHOICE_FIELD:
+      return 'Image choice';
     case FieldType.HIDDEN_FIELD:
       return 'Hidden Field';
     case FieldType.RICH_TEXT_FIELD:
@@ -329,6 +339,45 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
             disabled={disabled}
             className={ratingTokenClass(theme) || undefined}
           />
+        );
+      }
+
+      case FieldType.SLIDER_FIELD: {
+        const sliderField = field as SliderField;
+        const defaultNumber = Number(sliderField.defaultValue);
+        return (
+          <SliderInput
+            id={inputId}
+            value={sliderField.defaultValue !== '' && Number.isFinite(defaultNumber) ? defaultNumber : ''}
+            minValue={sliderField.minValue}
+            maxValue={sliderField.maxValue}
+            step={sliderField.step}
+            lowLabel={sliderField.lowLabel}
+            highLabel={sliderField.highLabel}
+            showValue={sliderField.showValue}
+            allowClear={false}
+            aria-label={fieldData.label}
+            disabled={disabled}
+            className={sliderTokenClass(theme) || undefined}
+          />
+        );
+      }
+
+      case FieldType.IMAGE_CHOICE_FIELD: {
+        const imageChoiceField = field as ImageChoiceField;
+        return imageChoiceField.options.length > 0 ? (
+          <ImageChoiceInput
+            id={inputId}
+            options={imageChoiceField.options}
+            optionImages={imageChoiceField.optionImages}
+            multiple={imageChoiceField.multiple}
+            value={[]}
+            aria-label={fieldData.label}
+            disabled={disabled}
+            className={imageChoiceTokenClass(theme) || undefined}
+          />
+        ) : (
+          <div className="text-sm text-gray-500 italic">No options added yet</div>
         );
       }
 

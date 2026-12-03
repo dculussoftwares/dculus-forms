@@ -17,6 +17,8 @@ import {
   UrlField,
   TimeField,
   YesNoField,
+  SliderField,
+  ImageChoiceField,
   HiddenField,
   GridField,
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
@@ -44,6 +46,8 @@ import {
   UrlFieldSettings,
   TimeFieldSettings,
   YesNoFieldSettings,
+  SliderFieldSettings,
+  ImageChoiceFieldSettings,
   HiddenFieldSettings,
   GridSettings,
 } from './field-settings-v2';
@@ -466,6 +470,38 @@ export const FieldSettingsV2: React.FC<FieldSettingsV2Props> = ({
         >
           <TimeFieldSettings
             field={field as TimeField}
+            isConnected={isConnected}
+            isReadOnly={isReadOnly}
+            onUpdate={updateHandler}
+          />
+        </FieldSettingsWrapper>
+      );
+
+    case FieldType.SLIDER_FIELD:
+      return (
+        <FieldSettingsWrapper
+          onDelete={deleteHandler}
+          isConnected={isConnected}
+          deleteButtonLabel={t('deleteField.button')}
+        >
+          <SliderFieldSettings
+            field={field as SliderField}
+            isConnected={isConnected}
+            isReadOnly={isReadOnly}
+            onUpdate={updateHandler}
+          />
+        </FieldSettingsWrapper>
+      );
+
+    case FieldType.IMAGE_CHOICE_FIELD:
+      return (
+        <FieldSettingsWrapper
+          onDelete={deleteHandler}
+          isConnected={isConnected}
+          deleteButtonLabel={t('deleteField.button')}
+        >
+          <ImageChoiceFieldSettings
+            field={field as ImageChoiceField}
             isConnected={isConnected}
             isReadOnly={isReadOnly}
             onUpdate={updateHandler}

@@ -221,3 +221,102 @@ describe('validateResponseAnswers: url, time and yes/no fields', () => {
     }
   });
 });
+
+describe('validateResponseAnswers: slider field', () => {
+  const sliderSchema = (extra: Record<string, unknown>, required = false) => ({
+    ...schema,
+    pages: [
+      {
+        id: 'p1',
+        title: 'Page',
+        order: 0,
+        fields: [{ id: 's', type: 'slider_field', label: 'Level', validation: { required }, ...extra }],
+      },
+    ],
+  });
+  const grid = sliderSchema({ minValue: 10, maxValue: 50, step: 5 });
+
+  it('keeps a number on the step grid inside the range', () => {
+    for (const ok of [10, 25, 50]) expect(validateResponseAnswers(grid, { s: ok }, opts)).toEqual({ s: ok });
+  });
+
+  it('rejects out-of-range, off-step and non-number answers', () => {
+    expect(() => validateResponseAnswers(grid, { s: 5 }, opts)).toThrow(/between 10 and 50/);
+    expect(() => validateResponseAnswers(grid, { s: 55 }, opts)).toThrow(/between 10 and 50/);
+    expect(() => validateResponseAnswers(grid, { s: 12 }, opts)).toThrow(/steps of 5/);
+    for (const bad of ['25', true, NaN, Infinity, [25]]) {
+      expect(() => validateResponseAnswers(grid, { s: bad }, opts), String(bad)).toThrow(/must be a number/);
+    }
+  });
+
+  it('accepts float steps without float noise', () => {
+    const tenths = sliderSchema({ minValue: 0, maxValue: 1, step: 0.1 });
+    expect(validateResponseAnswers(tenths, { s: 0.3 }, opts)).toEqual({ s: 0.3 });
+    expect(() => validateResponseAnswers(tenths, { s: 0.35 }, opts)).toThrow(/steps of 0.1/);
+  });
+
+  it('enforces required, accepts a blank optional answer, treats 0 as an answer', () => {
+    const required = sliderSchema({ minValue: 0, maxValue: 10, step: 1 }, true);
+    expect(() => validateResponseAnswers(required, {}, opts)).toThrow(/Level/);
+    expect(() => validateResponseAnswers(required, { s: '' }, opts)).toThrow(/required/);
+    expect(validateResponseAnswers(required, { s: 0 }, opts)).toEqual({ s: 0 });
+    expect(validateResponseAnswers(grid, { s: '' }, opts)).toEqual({ s: '' });
+  });
+
+  it('repairs a corrupt stored config instead of trusting it', () => {
+    const corrupt = sliderSchema({ minValue: 50, maxValue: 10, step: -1 });
+    expect(validateResponseAnswers(corrupt, { s: 100 }, opts)).toEqual({ s: 100 });
+    expect(() => validateResponseAnswers(corrupt, { s: 101 }, opts)).toThrow(/between 0 and 100/);
+  });
+});
+
+describe('validateResponseAnswers: image choice field', () => {
+  const choiceSchema = (extra: Record<string, unknown>, required = false) => ({
+    ...schema,
+    pages: [
+      {
+        id: 'p1',
+        title: 'Page',
+        order: 0,
+        fields: [
+          {
+            id: 'i',
+            type: 'image_choice_field',
+            label: 'Pick',
+            options: ['A', 'B', 'C'],
+            validation: { required },
+            ...extra,
+          },
+        ],
+      },
+    ],
+  });
+  const single = choiceSchema({});
+  const multi = choiceSchema({ multiple: true });
+
+  it('keeps one existing option as a list', () => {
+    expect(validateResponseAnswers(single, { i: ['A'] }, opts)).toEqual({ i: ['A'] });
+    expect(validateResponseAnswers(multi, { i: ['C', 'A'] }, opts)).toEqual({ i: ['C', 'A'] });
+  });
+
+  it('rejects wrong shapes, unknown options, duplicates and too many picks', () => {
+    expect(() => validateResponseAnswers(single, { i: 'A' }, opts)).toThrow(/list of selected options/);
+    expect(() => validateResponseAnswers(single, { i: ['A', 'B'] }, opts)).toThrow(/single available option/);
+    expect(() => validateResponseAnswers(multi, { i: ['Z'] }, opts)).toThrow(/not available/);
+    expect(() => validateResponseAnswers(multi, { i: ['A', 'A'] }, opts)).toThrow(/not available/);
+    expect(() => validateResponseAnswers(multi, { i: [1] }, opts)).toThrow(/not available/);
+    expect(() => validateResponseAnswers(single, { i: { 0: 'A' } }, opts)).toThrow(/list of selected options/);
+  });
+
+  it('enforces required and accepts an empty optional answer', () => {
+    const required = choiceSchema({}, true);
+    expect(() => validateResponseAnswers(required, {}, opts)).toThrow(/Pick/);
+    expect(() => validateResponseAnswers(required, { i: [] }, opts)).toThrow(/required/);
+    expect(validateResponseAnswers(required, {}, { ...opts, partial: true })).toEqual({});
+    expect(validateResponseAnswers(single, { i: [] }, opts)).toEqual({ i: [] });
+  });
+
+  it('is not dropped as an unknown type', () => {
+    expect(Object.keys(validateResponseAnswers(single, { i: ['A'], bogus: 1 }, opts))).toEqual(['i']);
+  });
+});

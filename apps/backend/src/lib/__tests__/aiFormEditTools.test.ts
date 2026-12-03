@@ -1184,3 +1184,81 @@ describe('hidden field paramName', () => {
     expect(tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: { paramName: null } }).success).toBe(true);
   });
 });
+
+describe('slider range and single-pick answer keys', () => {
+  const ctx = { messages: [], toolCallId: 'test' };
+  const sliderSchema = {
+    pages: [{ id: 'page-1', fields: [{ id: 's-1', type: 'slider_field', label: 'S', minValue: 10, maxValue: 50 }] }],
+  };
+
+  it('addField rejects a slider whose max is not above its min', async () => {
+    const result: any = await makeFullTools().addField.execute!({
+      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'S',
+      required: false, placeholder: null, options: null, sliderMin: 50, sliderMax: 10,
+    }, ctx);
+    expect(result.error).toMatch(/greater than its lowest value/);
+    expect(result.type).toBeUndefined();
+  });
+
+  it('addField checks a lone bound against the default of the other', async () => {
+    const result: any = await makeFullTools().addField.execute!({
+      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'S',
+      required: false, placeholder: null, options: null, sliderMin: 150,
+    }, ctx);
+    expect(result.error).toBeDefined();
+  });
+
+  it('addField accepts a valid slider range', async () => {
+    const result: any = await makeFullTools().addField.execute!({
+      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'S',
+      required: false, placeholder: null, options: null, sliderMin: 1, sliderMax: 10,
+    }, ctx);
+    expect(result.type).toBe('ADD_FIELD');
+  });
+
+  it('updateFields checks a new bound against the existing one', async () => {
+    const tools = makeFullTools(sliderSchema);
+    const bad: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMax: 5 } }, ctx);
+    expect(bad.error).toBeDefined();
+    const ok: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMax: 80 } }, ctx);
+    expect(ok.type).toBe('UPDATE_FIELDS');
+  });
+
+  it('updateFields validates later slider edits against bounds accepted earlier in the turn', async () => {
+    const schema = JSON.parse(JSON.stringify(sliderSchema));
+    const tools = makeFullTools(schema);
+    const first: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMax: 90 } }, ctx);
+    expect(first.type).toBe('UPDATE_FIELDS');
+    const second: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMin: 60 } }, ctx);
+    expect(second.type).toBe('UPDATE_FIELDS');
+    const invalid: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMin: 95 } }, ctx);
+    expect(invalid.error).toBeDefined();
+  });
+
+  it('updateFields treats a null slider bound as unchanged, in the check and in the applied update', async () => {
+    const tools = makeFullTools(JSON.parse(JSON.stringify(sliderSchema)));
+    const bad: any = await tools.updateFields.execute!(
+      { fieldIds: ['s-1'], updates: { sliderMin: 60, sliderMax: null } },
+      ctx
+    );
+    expect(bad.error).toBeDefined();
+    const ok: any = await tools.updateFields.execute!(
+      { fieldIds: ['s-1'], updates: { sliderMin: 20, sliderMax: null } },
+      ctx
+    );
+    expect(ok.type).toBe('UPDATE_FIELDS');
+    expect(ok.updates.sliderMin).toBe(20);
+    expect('sliderMax' in ok.updates).toBe(false);
+  });
+
+  it('addField keeps a single correct option for a single-pick image choice', async () => {
+    const args = {
+      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'imageChoice', label: 'Pick',
+      required: false, placeholder: null, options: ['A', 'B', 'C'], correctAnswers: ['A', 'B'],
+    };
+    const single: any = await makeFullTools().addField.execute!(args, ctx);
+    expect(single.correctAnswers).toHaveLength(1);
+    const multi: any = await makeFullTools().addField.execute!({ ...args, multiple: true }, ctx);
+    expect(multi.correctAnswers).toHaveLength(2);
+  });
+});

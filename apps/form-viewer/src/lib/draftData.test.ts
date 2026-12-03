@@ -141,3 +141,46 @@ describe('buildPageResponses: url, time and yes/no fields', () => {
     expect(pruneDraftData({ ok: 'yes', when: '', site: '' })).toEqual({ ok: 'yes' });
   });
 });
+
+describe('buildPageResponses: slider and image choice fields', () => {
+  const sliderSchema = {
+    pages: [
+      {
+        id: 'p1',
+        fields: [
+          { id: 'lvl', type: FieldType.SLIDER_FIELD, minValue: 10, maxValue: 50, step: 5 },
+          { id: 'pick', type: FieldType.IMAGE_CHOICE_FIELD, options: ['Cat', 'Dog', 'Bird'], multiple: false },
+          { id: 'many', type: FieldType.IMAGE_CHOICE_FIELD, options: ['Cat', 'Dog', 'Bird'], multiple: true },
+        ],
+      },
+    ],
+  } as unknown as FormSchema;
+
+  it('restores valid answers, including 0 on a range that starts at 0', () => {
+    expect(buildPageResponses(sliderSchema, { lvl: 25, pick: ['Dog'], many: ['Bird', 'Cat'] }).p1).toEqual({
+      lvl: 25,
+      pick: ['Dog'],
+      many: ['Bird', 'Cat'],
+    });
+    const zero = {
+      pages: [{ id: 'p1', fields: [{ id: 'z', type: FieldType.SLIDER_FIELD, minValue: 0, maxValue: 10, step: 1 }] }],
+    } as unknown as FormSchema;
+    expect(buildPageResponses(zero, { z: 0 }).p1).toEqual({ z: 0 });
+  });
+
+  it('drops answers that no longer fit, so editing a response never submits a blank over them', () => {
+    expect(buildPageResponses(sliderSchema, { lvl: 12 })).toEqual({});
+    expect(buildPageResponses(sliderSchema, { lvl: 60 })).toEqual({});
+    expect(buildPageResponses(sliderSchema, { lvl: '25' })).toEqual({});
+    expect(buildPageResponses(sliderSchema, { pick: ['Gone'], many: 'Cat' })).toEqual({});
+  });
+
+  it('keeps only the options that still exist, and one pick on a single-pick field', () => {
+    expect(buildPageResponses(sliderSchema, { many: ['Cat', 'Gone', 'Cat'] }).p1).toEqual({ many: ['Cat'] });
+    expect(buildPageResponses(sliderSchema, { pick: ['Cat', 'Dog'] }).p1).toEqual({ pick: ['Cat'] });
+  });
+
+  it('keeps a slider answer of 0 through pruning', () => {
+    expect(pruneDraftData({ lvl: 0, pick: [] })).toEqual({ lvl: 0 });
+  });
+});

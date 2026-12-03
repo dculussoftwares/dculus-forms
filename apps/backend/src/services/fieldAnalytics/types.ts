@@ -272,7 +272,7 @@ export type FieldAnalytics = FieldAnalyticsBase &
           | FieldType.URL_FIELD
           | FieldType.HIDDEN_FIELD;
       } & TextFieldAnalytics)
-    | ({ fieldType: FieldType.NUMBER_FIELD } & NumberFieldAnalytics)
+    | ({ fieldType: FieldType.NUMBER_FIELD | FieldType.SLIDER_FIELD } & NumberFieldAnalytics)
     | ({ fieldType: FieldType.RATING_FIELD } & RatingFieldAnalytics)
     | ({
         fieldType:
@@ -281,7 +281,7 @@ export type FieldAnalytics = FieldAnalyticsBase &
           | FieldType.TIME_FIELD
           | FieldType.YES_NO_FIELD;
       } & SelectionFieldAnalytics)
-    | ({ fieldType: FieldType.CHECKBOX_FIELD } & CheckboxFieldAnalytics)
+    | ({ fieldType: FieldType.CHECKBOX_FIELD | FieldType.IMAGE_CHOICE_FIELD } & CheckboxFieldAnalytics)
     | ({ fieldType: FieldType.DATE_FIELD } & DateFieldAnalytics)
     | ({ fieldType: FieldType.EMAIL_FIELD } & EmailFieldAnalytics)
     | ({ fieldType: FieldType.FILE_UPLOAD_FIELD } & FileUploadFieldAnalytics)

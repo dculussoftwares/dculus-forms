@@ -13,6 +13,8 @@ import {
   Link,
   Clock,
   ToggleLeft,
+  SlidersHorizontal,
+  Images,
 } from 'lucide-react';
 import { FieldType } from '@dculus/types';
 
@@ -36,6 +38,12 @@ export const getFieldIcon = (fieldType: FieldType): React.ReactNode => {
 
     case FieldType.YES_NO_FIELD:
       return <ToggleLeft className="h-4 w-4" />;
+
+    case FieldType.SLIDER_FIELD:
+      return <SlidersHorizontal className="h-4 w-4" />;
+
+    case FieldType.IMAGE_CHOICE_FIELD:
+      return <Images className="h-4 w-4" />;
 
     case FieldType.RATING_FIELD:
       return <Star className="h-4 w-4" />;

@@ -14,6 +14,13 @@ import {
   isTimeInRange,
   isStoredTimeValue,
   TimeField,
+  SliderField,
+  ImageChoiceField,
+  normalizeSliderConfig,
+  isSliderValueValid,
+  isImageChoiceAnswer,
+  normalizeImageChoiceOptions,
+  normalizeImageChoiceMultiple,
   DateField,
   CheckboxField,
   FileUploadField,
@@ -251,6 +258,50 @@ export const createFieldSchema = (field: FormField): z.ZodTypeAny => {
       });
       if (!isRequired) return yesNoSchema.optional();
       return yesNoSchema.refine((val) => val !== '', { message: `${label} is required` });
+    }
+
+    case FieldType.SLIDER_FIELD: {
+      // Stored answer is a number on the slider's step grid within minValue..maxValue.
+      // The widget clears to '' (optional only), which becomes undefined here.
+      // Same rules as backend lib/responseAnswerValidation.ts (checkSlider).
+      const config = normalizeSliderConfig(field as SliderField);
+      const label = fillableField.label;
+      const sliderSchema = z
+        .union([
+          z.string().length(0),
+          z.number({ message: `${label} must be a number between ${config.minValue} and ${config.maxValue}` }),
+        ])
+        .transform((val) => (val === '' ? undefined : (val as number)))
+        .refine((val) => val === undefined || isSliderValueValid(val, config), {
+          message: `${label} must be between ${config.minValue} and ${config.maxValue}, in steps of ${config.step}`,
+        });
+
+      if (!isRequired) return sliderSchema.optional();
+      return sliderSchema.refine((val) => val !== undefined, {
+        message: `${label} is required`,
+      });
+    }
+
+    case FieldType.IMAGE_CHOICE_FIELD: {
+      // Stored answer is always an array of option labels (one entry unless multiple is on).
+      // Same rules as backend lib/responseAnswerValidation.ts (checkImageChoice).
+      const icf = field as ImageChoiceField;
+      const config = {
+        options: normalizeImageChoiceOptions(icf.options, []).options,
+        multiple: normalizeImageChoiceMultiple(icf.multiple),
+      };
+      const label = fillableField.label;
+      const choiceSchema = z
+        .array(z.string())
+        .refine((val) => val.length === 0 || isImageChoiceAnswer(val, config), {
+          message: config.multiple
+            ? `Choose only from the options for ${label}`
+            : `Choose a single option for ${label}`,
+        });
+      if (!isRequired) return choiceSchema.optional();
+      return choiceSchema.refine((val) => val.length > 0, {
+        message: `Please select an option for ${label}`,
+      });
     }
 
     case FieldType.NUMBER_FIELD: {
@@ -536,11 +587,13 @@ export const createPageDefaultValues = (
         break;
       case FieldType.NUMBER_FIELD:
       case FieldType.RATING_FIELD:
+      case FieldType.SLIDER_FIELD:
         defaultValues[field.id] = fillableField?.defaultValue
           ? Number(fillableField.defaultValue)
           : '';
         break;
       case FieldType.CHECKBOX_FIELD:
+      case FieldType.IMAGE_CHOICE_FIELD:
       case FieldType.FILE_UPLOAD_FIELD:
         defaultValues[field.id] = [];
         break;

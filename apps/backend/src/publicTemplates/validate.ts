@@ -22,6 +22,8 @@ const FILLABLE = new Set([
   'url_field',
   'time_field',
   'yes_no_field',
+  'slider_field',
+  'image_choice_field',
   'date_field',
   'select_field',
   'radio_field',
@@ -120,7 +122,7 @@ export const validateDefinition = (def: PublicTemplateDefinition): string[] => {
       if (!FILLABLE.has(f.type)) continue;
       fillable++;
       if (!str(f.label).trim()) at(`a ${f.type} on "${page.title}" has no label`);
-      if ((f.type === 'radio_field' || f.type === 'select_field' || f.type === 'checkbox_field') && !f.options?.length) {
+      if ((f.type === 'radio_field' || f.type === 'select_field' || f.type === 'checkbox_field' || f.type === 'image_choice_field') && !f.options?.length) {
         at(`"${f.label}" has no options`);
       }
     }

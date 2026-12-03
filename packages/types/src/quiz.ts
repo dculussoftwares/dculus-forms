@@ -134,6 +134,8 @@ export const FIELD_TYPE_DEFAULT_GRADING_MODE = {
   phone_number_field: 'text',
   url_field: 'text',
   yes_no_field: 'exact',
+  slider_field: 'numeric',
+  image_choice_field: 'set',
   file_upload_field: 'manual',
 } as Partial<Record<FieldType, GradingMode>>;
 
@@ -321,7 +323,9 @@ export const sanitizeQuizSettings = (
 export const buildAnswerKeyGrading = (
   fieldType: FieldType | string,
   correctAnswers: readonly string[] | null | undefined,
-  pointValue = 1
+  pointValue = 1,
+  // Image choice only: a single-pick field can only ever have one correct option
+  multiple = true
 ): FieldGrading | undefined => {
   const answers = (correctAnswers ?? [])
     .map((a) => (typeof a === 'string' ? a.trim() : ''))
@@ -330,8 +334,15 @@ export const buildAnswerKeyGrading = (
 
   const mode = FIELD_TYPE_DEFAULT_GRADING_MODE[fieldType as FieldType];
   switch (mode) {
-    case 'set':
-      return { mode: 'set', pointValue, acceptedAnswers: answers, set: { scoring: 'all' } };
+    case 'set': {
+      const single = fieldType === 'image_choice_field' && !multiple;
+      return {
+        mode: 'set',
+        pointValue,
+        acceptedAnswers: single ? [answers[0]] : answers,
+        set: { scoring: 'all' },
+      };
+    }
     case 'exact':
       return { mode: 'exact', pointValue, acceptedAnswers: [answers[0]] };
     case 'text':
@@ -341,4 +352,18 @@ export const buildAnswerKeyGrading = (
     default:
       return undefined;
   }
+};
+
+/**
+ * A single-pick image choice field can only be answered with one option, so its 'set' answer
+ * key must hold exactly one (a 'set' key of several with 'all' scoring could never be matched).
+ * Returns the grading unchanged when it already fits.
+ */
+export const clampSinglePickGrading = <T extends { acceptedAnswers?: string[] } | undefined>(
+  grading: T
+): T => {
+  if (!grading || !Array.isArray(grading.acceptedAnswers) || grading.acceptedAnswers.length <= 1) {
+    return grading;
+  }
+  return { ...grading, acceptedAnswers: [grading.acceptedAnswers[0]] };
 };

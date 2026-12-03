@@ -67,6 +67,12 @@ export const useFormValidation = (
       }
     }
 
+    // The last focused field is never blurred by a following setFocus, so it would stay
+    // untouched and show no inline error (a single-field page, or the last field). Blur it.
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
     // Final validation trigger to ensure all errors are displayed
     await trigger();
   }, [trigger, page.fields, setFocus]);

@@ -289,6 +289,12 @@ export type { TimeInputProps, TimeInputLabels } from "./time-input"
 export { YesNoInput } from "./yes-no-input"
 export type { YesNoInputProps } from "./yes-no-input"
 
+// Slider and Image choice inputs
+export { SliderInput } from "./slider-input"
+export type { SliderInputProps, SliderInputLabels } from "./slider-input"
+export { ImageChoiceInput } from "./image-choice-input"
+export type { ImageChoiceInputProps } from "./image-choice-input"
+
 // Renderers
 export { LayoutRenderer } from "./renderers/LayoutRenderer"
 export {

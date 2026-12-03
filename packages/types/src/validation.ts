@@ -12,6 +12,18 @@ import {
 import { URL_FIELD_MAX_LENGTH, normalizeUrlValue } from './urlConstants.js';
 import { TIME_VALUE_PATTERN, isTimeInRange, normalizeTimeConfig } from './timeConstants.js';
 import { YES_NO_LABEL_MAX_LENGTH } from './yesNoConstants.js';
+import {
+  SLIDER_BOUND_LIMIT,
+  SLIDER_LABEL_MAX_LENGTH,
+  SLIDER_MAX_STEPS,
+  isSliderValueValid,
+} from './sliderConstants.js';
+import {
+  IMAGE_CHOICE_LABEL_MAX_LENGTH,
+  IMAGE_CHOICE_MAX_OPTIONS,
+  IMAGE_CHOICE_MIN_OPTIONS,
+  normalizeOptionImageUrl,
+} from './imageChoiceConstants.js';
 import { MAX_GRID_COLUMNS, MIN_GRID_COLUMN_PERCENT } from './gridConstants.js';
 
 // Mirrors MAX_REGEX_PATTERN_LENGTH in apps/backend/src/services/quiz/gradingEngine.ts —
@@ -834,6 +846,106 @@ export const yesNoFieldValidationSchema = baseFieldValidationSchema
     path: ['defaultValue'],
   });
 
+const sliderLabelSchema = z
+  .string()
+  .max(SLIDER_LABEL_MAX_LENGTH, 'fieldSettingsConstants:errorMessages.sliderLabelTooLong')
+  .optional();
+
+const sliderBoundSchema = (message: string) =>
+  z
+    .number(message)
+    .finite(message)
+    .min(-SLIDER_BOUND_LIMIT, message)
+    .max(SLIDER_BOUND_LIMIT, message);
+
+// Slider field: a numeric range. The default (a string, like every default) must be an allowed position
+export const sliderFieldValidationSchema = baseFieldValidationSchema
+  .omit({ placeholder: true })
+  .extend({
+    grading: gradingFormSchema.optional(),
+    minValue: sliderBoundSchema('fieldSettingsConstants:errorMessages.invalidSliderBound'),
+    maxValue: sliderBoundSchema('fieldSettingsConstants:errorMessages.invalidSliderBound'),
+    step: z
+      .number('fieldSettingsConstants:errorMessages.invalidSliderStep')
+      .finite('fieldSettingsConstants:errorMessages.invalidSliderStep')
+      .gt(0, 'fieldSettingsConstants:errorMessages.invalidSliderStep'),
+    lowLabel: sliderLabelSchema,
+    highLabel: sliderLabelSchema,
+    showValue: z.boolean().default(true),
+  })
+  .superRefine((data, ctx) => {
+    if (data.maxValue <= data.minValue) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'fieldSettingsConstants:errorMessages.sliderMaxBelowMin',
+        path: ['maxValue'],
+      });
+      return;
+    }
+    const range = data.maxValue - data.minValue;
+    if (data.step > range || range / data.step > SLIDER_MAX_STEPS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'fieldSettingsConstants:errorMessages.invalidSliderStep',
+        path: ['step'],
+      });
+      return;
+    }
+    if (data.defaultValue) {
+      const value = Number(data.defaultValue);
+      if (!isSliderValueValid(value, data)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'fieldSettingsConstants:errorMessages.invalidSliderDefault',
+          path: ['defaultValue'],
+        });
+      }
+    }
+  });
+
+// Image choice field: 2..12 uniquely labelled options, each with an optional image address.
+// `optionImages` runs parallel to `options`, so the two must have the same length.
+export const imageChoiceFieldValidationSchema = baseFieldValidationSchema
+  .omit({ placeholder: true, defaultValue: true })
+  .extend({
+    grading: gradingFormSchema.optional(),
+    multiple: z.boolean().default(false),
+    options: z
+      .array(
+        z
+          .string()
+          .trim()
+          .min(1, 'fieldSettingsConstants:errorMessages.optionEmpty')
+          .max(IMAGE_CHOICE_LABEL_MAX_LENGTH, 'fieldSettingsConstants:errorMessages.imageChoiceLabelTooLong')
+      )
+      .min(IMAGE_CHOICE_MIN_OPTIONS, 'fieldSettingsConstants:errorMessages.minImageChoiceOptions')
+      .max(IMAGE_CHOICE_MAX_OPTIONS, 'fieldSettingsConstants:errorMessages.maxImageChoiceOptions')
+      .refine(
+        (options) => new Set(options).size === options.length,
+        'fieldSettingsConstants:errorMessages.duplicateOptions'
+      ),
+    optionImages: z
+      .array(
+        z
+          .string()
+          .refine(
+            (url) => url === '' || normalizeOptionImageUrl(url) !== '',
+            'fieldSettingsConstants:errorMessages.invalidImageUrl'
+          )
+      )
+      .default([]),
+  })
+  .refine((data) => data.optionImages.length === 0 || data.optionImages.length === data.options.length, {
+    message: 'fieldSettingsConstants:errorMessages.invalidImageUrl',
+    path: ['optionImages'],
+  })
+  // A single-pick field can only be answered with one option, so a 'set' key of several
+  // (scored 'all') could never be matched
+  .refine((data) => data.multiple || (data.grading?.acceptedAnswers?.length ?? 0) <= 1, {
+    message: 'fieldSettingsConstants:errorMessages.singlePickKeyTooLong',
+    path: ['grading', 'acceptedAnswers'],
+  });
+
 // Rich text field validation schema
 export const richTextFieldValidationSchema = z.object({
   content: z
@@ -887,6 +999,10 @@ export function getFieldValidationSchema(fieldType: FieldType) {
       return timeFieldValidationSchema;
     case FieldType.YES_NO_FIELD:
       return yesNoFieldValidationSchema;
+    case FieldType.SLIDER_FIELD:
+      return sliderFieldValidationSchema;
+    case FieldType.IMAGE_CHOICE_FIELD:
+      return imageChoiceFieldValidationSchema;
     case FieldType.RICH_TEXT_FIELD:
       return richTextFieldValidationSchema;
     case FieldType.GRID_FIELD:
@@ -923,6 +1039,8 @@ export type HiddenFieldFormData = z.infer<typeof hiddenFieldValidationSchema>;
 export type UrlFieldFormData = z.infer<typeof urlFieldValidationSchema>;
 export type TimeFieldFormData = z.infer<typeof timeFieldValidationSchema>;
 export type YesNoFieldFormData = z.infer<typeof yesNoFieldValidationSchema>;
+export type SliderFieldFormData = z.infer<typeof sliderFieldValidationSchema>;
+export type ImageChoiceFieldFormData = z.infer<typeof imageChoiceFieldValidationSchema>;
 export type RichTextFieldFormData = z.infer<
   typeof richTextFieldValidationSchema
 >;
@@ -944,6 +1062,8 @@ export type FieldFormData =
   | UrlFieldFormData
   | TimeFieldFormData
   | YesNoFieldFormData
+  | SliderFieldFormData
+  | ImageChoiceFieldFormData
   | FileUploadFieldFormData
   | RichTextFieldFormData
   | GridFieldFormData;

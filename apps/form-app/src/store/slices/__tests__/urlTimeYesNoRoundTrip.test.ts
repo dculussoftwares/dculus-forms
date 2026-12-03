@@ -145,4 +145,16 @@ describe('structural actions keep custom props', () => {
     expect(converted.type).toBe(FieldType.YES_NO_FIELD);
     expect(converted.grading).toBeUndefined();
   });
+
+  it('convertFieldType keeps a single correct option when a checkbox becomes an image choice', () => {
+    const checkbox: FieldData = {
+      id: 'c1', type: FieldType.CHECKBOX_FIELD, label: 'Q', options: ['A', 'B', 'C'],
+      grading: { mode: 'set', pointValue: 1, acceptedAnswers: ['A', 'B'], set: { scoring: 'all' } },
+    };
+    const { store, read } = seed([checkbox]);
+    store.getState().convertFieldType('p1', 'c1', FieldType.IMAGE_CHOICE_FIELD);
+    const [converted] = read();
+    expect(converted.type).toBe(FieldType.IMAGE_CHOICE_FIELD);
+    expect(converted.grading?.acceptedAnswers).toEqual(['A']);
+  });
 });

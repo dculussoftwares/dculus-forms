@@ -808,3 +808,52 @@ describe('url, time and yes/no fields in PDF output', () => {
     expect(bad.y).toBe('yes');
   });
 });
+
+describe('slider and image choice fields in PDF output', () => {
+  const schema = {
+    pages: [
+      {
+        fields: [
+          { id: 's', type: FieldType.SLIDER_FIELD, label: 'Level', minValue: 10, maxValue: 50, step: 5 },
+          { id: 's2', type: FieldType.SLIDER_FIELD, label: 'Preset', minValue: 0, maxValue: 10, step: 1, defaultValue: '3' },
+          { id: 'i', type: FieldType.IMAGE_CHOICE_FIELD, label: 'Pick', options: ['Cat', 'Dog, big', 'Bird'] },
+          { id: 'm', type: FieldType.IMAGE_CHOICE_FIELD, label: 'Many', options: ['Cat', 'Dog'], multiple: true },
+        ],
+      },
+    ],
+  };
+
+  it('formats a number and a list of labels', () => {
+    expect(formatResponseValueForPdf(30, FieldType.SLIDER_FIELD)).toBe('30');
+    expect(formatResponseValueForPdf(0, FieldType.SLIDER_FIELD)).toBe('0');
+    expect(formatResponseValueForPdf(['Cat', 'Dog'], FieldType.IMAGE_CHOICE_FIELD)).toBe('Cat, Dog');
+  });
+
+  it('samples a real slider position and a real option', () => {
+    const data = buildSampleResponseData(schema);
+    expect(data.s).toBe(30);
+    expect(data.s2).toBe(3);
+    expect(data.i).toEqual(['Cat']);
+  });
+
+  it('tells the AI the slider range', () => {
+    const entries = buildAiFieldEntries(schema);
+    expect(entries.find((e) => e.id === 's')?.range).toBe('10 to 50, step 5');
+    expect(entries.find((e) => e.id === 'i')?.options).toEqual(['Cat', 'Dog, big', 'Bird']);
+  });
+
+  it('accepts AI answers only when they are valid for the field', () => {
+    const good = coerceAiSampleData(schema, { s: '35', i: 'Dog, big', m: 'Cat, Dog, Mouse' });
+    expect(good.s).toBe(35);
+    expect(good.i).toEqual(['Dog, big']);
+    expect(good.m).toEqual(['Cat', 'Dog']);
+
+    const bad = coerceAiSampleData(schema, { s: '37', s2: 'abc', i: 'Cat, Bird', m: 'Mouse' });
+    // Off the step grid / not a number: the deterministic sample stays
+    expect(bad.s).toBe(30);
+    expect(bad.s2).toBe(3);
+    // A single-pick field keeps one answer
+    expect(bad.i).toEqual(['Cat']);
+    expect(bad.m).toEqual(['Cat']);
+  });
+});

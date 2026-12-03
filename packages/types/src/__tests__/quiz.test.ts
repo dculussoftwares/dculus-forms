@@ -11,6 +11,8 @@ import {
   FileUploadField,
   PhoneNumberField,
   UrlField,
+  SliderField,
+  ImageChoiceField,
   YesNoField,
   RichTextFormField,
   FillableFormField,
@@ -108,6 +110,8 @@ describe('quiz.ts — round-trip: grading through serializeFormSchema/deserializ
       | typeof PhoneNumberField
       | typeof UrlField
       | typeof YesNoField
+      | typeof SliderField
+      | typeof ImageChoiceField
     >;
     grading: FieldGrading;
   }> = [
@@ -261,6 +265,18 @@ describe('quiz.ts — round-trip: grading through serializeFormSchema/deserializ
       build: () =>
         new YesNoField('f12', 'Label', '', '', '', '', new FillableFormFieldValidation(false)),
       grading: exactGrading,
+    },
+    {
+      name: 'SLIDER_FIELD',
+      build: () =>
+        new SliderField('f13', 'Label', '', '', '', '', new FillableFormFieldValidation(false)),
+      grading: { mode: 'numeric', pointValue: 1, acceptedAnswers: ['50'] },
+    },
+    {
+      name: 'IMAGE_CHOICE_FIELD',
+      build: () =>
+        new ImageChoiceField('f14', 'Label', '', '', '', new FillableFormFieldValidation(false), ['a', 'b']),
+      grading: { mode: 'set', pointValue: 1, acceptedAnswers: ['a'], set: { scoring: 'all' } },
     },
   ];
 

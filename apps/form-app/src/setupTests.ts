@@ -102,6 +102,8 @@ jest.mock('@dculus/types', () => {
     URL_FIELD: 'url_field',
     TIME_FIELD: 'time_field',
     YES_NO_FIELD: 'yes_no_field',
+    SLIDER_FIELD: 'slider_field',
+    IMAGE_CHOICE_FIELD: 'image_choice_field',
     RICH_TEXT_FIELD: 'rich_text_field',
     GRID_FIELD: 'grid_field',
   };
@@ -428,6 +430,96 @@ jest.mock('@dculus/types', () => {
     }
   }
 
+  class SliderField {
+    id: string;
+    label: string;
+    defaultValue: string;
+    prefix: string;
+    hint: string;
+    placeholder: string;
+    validation: FillableFormFieldValidation;
+    minValue: number;
+    maxValue: number;
+    step: number;
+    showValue: boolean;
+    lowLabel?: string;
+    highLabel?: string;
+    type: string;
+
+    constructor(
+      id: string,
+      label: string,
+      defaultValue: string,
+      prefix: string,
+      hint: string,
+      placeholder: string,
+      validation: FillableFormFieldValidation,
+      minValue?: number,
+      maxValue?: number,
+      step?: number,
+      lowLabel?: string,
+      highLabel?: string,
+      showValue?: boolean
+    ) {
+      this.id = id;
+      this.label = label;
+      this.prefix = prefix;
+      this.hint = hint;
+      this.placeholder = placeholder;
+      this.validation = validation;
+      const config = actualSlider.normalizeSliderConfig({ minValue, maxValue, step });
+      this.minValue = config.minValue;
+      this.maxValue = config.maxValue;
+      this.step = config.step;
+      const normalizedDefault = actualSlider.normalizeSliderDefault(defaultValue, config);
+      this.defaultValue = normalizedDefault === null ? '' : String(normalizedDefault);
+      this.showValue = showValue !== false;
+      const low = actualSlider.normalizeSliderLabel(lowLabel);
+      const high = actualSlider.normalizeSliderLabel(highLabel);
+      if (low) this.lowLabel = low;
+      if (high) this.highLabel = high;
+      this.type = FieldType.SLIDER_FIELD;
+    }
+  }
+
+  class ImageChoiceField {
+    id: string;
+    label: string;
+    defaultValue: string;
+    prefix: string;
+    hint: string;
+    placeholder = '';
+    validation: FillableFormFieldValidation;
+    options: string[];
+    optionImages: string[];
+    multiple: boolean;
+    type: string;
+
+    constructor(
+      id: string,
+      label: string,
+      _defaultValue: string,
+      prefix: string,
+      hint: string,
+      validation: FillableFormFieldValidation,
+      options?: unknown,
+      optionImages?: unknown,
+      multiple?: unknown
+    ) {
+      this.id = id;
+      this.label = label;
+      this.defaultValue = '';
+      this.prefix = prefix;
+      this.hint = hint;
+      this.validation = validation;
+      const normalized = actualImageChoice.normalizeImageChoiceOptions(options, optionImages);
+      this.options = normalized.options;
+      this.optionImages = normalized.optionImages;
+      this.multiple = actualImageChoice.normalizeImageChoiceMultiple(multiple);
+      this.type = FieldType.IMAGE_CHOICE_FIELD;
+    }
+  }
+
   // Mock validation schema
   const textInputFieldValidationSchema = {
     safeParse: jest.fn((data: any) => {
@@ -527,6 +619,9 @@ jest.mock('@dculus/types', () => {
   const actualUrl = jest.requireActual('../../../packages/types/src/urlConstants');
   const actualTime = jest.requireActual('../../../packages/types/src/timeConstants');
   const actualYesNo = jest.requireActual('../../../packages/types/src/yesNoConstants');
+  // Real slider / image choice rules (leaf modules): the mock classes below use them
+  const actualSlider = jest.requireActual('../../../packages/types/src/sliderConstants');
+  const actualImageChoice = jest.requireActual('../../../packages/types/src/imageChoiceConstants');
   // Real answer-recall helpers (token parsing, readable labels): pure string functions
   const actualRecall = jest.requireActual('../../../packages/types/src/recall');
 
@@ -550,6 +645,8 @@ jest.mock('@dculus/types', () => {
     ...actualUrl,
     ...actualTime,
     ...actualYesNo,
+    ...actualSlider,
+    ...actualImageChoice,
     ...actualRecall,
     FieldType,
     GridField,
@@ -563,6 +660,8 @@ jest.mock('@dculus/types', () => {
     UrlField,
     TimeField,
     YesNoField,
+    SliderField,
+    ImageChoiceField,
     HiddenField,
     textInputFieldValidationSchema,
     getFieldValidationSchema: jest.fn(() => ({

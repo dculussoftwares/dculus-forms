@@ -17,6 +17,8 @@
     "url_field": "Website URL",
     "time_field": "Time",
     "yes_no_field": "Yes / No",
+    "slider_field": "Slider",
+    "image_choice_field": "Image choice",
     "hidden_field": "Hidden Field",
     "unknown": "Unknown Field"
   },

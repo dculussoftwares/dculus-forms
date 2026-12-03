@@ -9,6 +9,8 @@ export { RatingFieldSettings } from './RatingFieldSettings';
 export { UrlFieldSettings } from './UrlFieldSettings';
 export { TimeFieldSettings } from './TimeFieldSettings';
 export { YesNoFieldSettings } from './YesNoFieldSettings';
+export { SliderFieldSettings } from './SliderFieldSettings';
+export { ImageChoiceFieldSettings } from './ImageChoiceFieldSettings';
 export { HiddenFieldSettings } from './HiddenFieldSettings';
 export { GridSettings } from './GridSettings';
 

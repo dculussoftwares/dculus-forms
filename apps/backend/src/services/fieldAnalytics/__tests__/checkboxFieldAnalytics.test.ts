@@ -32,6 +32,18 @@ describe('fieldAnalytics/checkboxFieldAnalytics', () => {
       expect(result.responseRate).toBe(30);
     });
 
+    it('keeps option labels that contain the old " + " delimiter intact in combinations', () => {
+      const fieldResponses: FieldResponse[] = [
+        { value: ['A + B'], submittedAt: toDate('2024-01-01T10:00:00Z'), responseId: 'r1' },
+        { value: ['A', 'B'], submittedAt: toDate('2024-01-02T10:00:00Z'), responseId: 'r2' },
+      ];
+      const result = processCheckboxFieldAnalytics(fieldResponses, 'f', 'F', 2);
+      const combos = result.combinations.map((c) => c.combination);
+      expect(combos).toContainEqual(['A + B']);
+      expect(combos).toContainEqual(['A', 'B']);
+      expect(result.combinations).toHaveLength(2);
+    });
+
     it('should parse array values', () => {
       const fieldResponses: FieldResponse[] = [
         { value: ['Option A', 'Option B'], submittedAt: toDate('2024-01-01T10:00:00Z'), responseId: 'r1' },

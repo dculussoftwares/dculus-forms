@@ -22,6 +22,8 @@ import {
   Link,
   Clock,
   ToggleLeft,
+  SlidersHorizontal,
+  Images,
 } from 'lucide-react';
 import { TextFieldAnalytics } from '../TextFieldAnalytics';
 import { NumberFieldAnalytics } from '../NumberFieldAnalytics';
@@ -98,6 +100,18 @@ export const analyticsRegistry: AnalyticsRegistry = {
     component: TextFieldAnalytics,
     dataKey: 'textAnalytics',
     icon: Phone,
+  },
+  [FieldType.SLIDER_FIELD]: {
+    // Numeric answers: the number processor (min, max, mean, distribution)
+    component: NumberFieldAnalytics,
+    dataKey: 'numberAnalytics',
+    icon: SlidersHorizontal,
+  },
+  [FieldType.IMAGE_CHOICE_FIELD]: {
+    // Answers are a list of option names, like checkboxes
+    component: CheckboxFieldAnalytics,
+    dataKey: 'checkboxAnalytics',
+    icon: Images,
   },
   [FieldType.URL_FIELD]: {
     // Web addresses are plain strings, like text answers

@@ -195,6 +195,13 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
     url_field: { validation: validation('url_field') },
     time_field: { minTime: '09:00', maxTime: '17:00', timeFormat: '24h', validation: validation('time_field') },
     yes_no_field: { yesLabel: 'Agree', noLabel: 'Disagree', validation: validation('yes_no_field') },
+    slider_field: { minValue: 10, maxValue: 50, step: 5, validation: validation('slider_field') },
+    image_choice_field: {
+      options: ['a', 'b'],
+      optionImages: ['https://cdn.example.com/a.png', ''],
+      multiple: true,
+      validation: validation('image_choice_field'),
+    },
     rich_text_field: { content: '<p>x</p>' },
   };
 
@@ -252,6 +259,76 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
     for (const key of ['minTime', 'maxTime', 'yesLabel', 'noLabel']) {
       expect(key in t).toBe(false);
       expect(key in y).toBe(false);
+    }
+  });
+
+  it('keeps the slider range, labels and the image choice images and mode', async () => {
+    await seed(
+      schemaOf([
+        {
+          id: 's',
+          type: 'slider_field',
+          label: 'S',
+          minValue: -10,
+          maxValue: 10,
+          step: 0.5,
+          showValue: false,
+          lowLabel: 'Low',
+          highLabel: 'High',
+          defaultValue: '2.5',
+          validation: validation('slider_field'),
+        },
+        {
+          id: 'i',
+          type: 'image_choice_field',
+          label: 'I',
+          options: ['Cat', 'Dog'],
+          optionImages: ['https://cdn.example.com/cat.png', ''],
+          multiple: true,
+          validation: validation('image_choice_field'),
+        },
+      ])
+    );
+
+    const fields = deserializeFormSchema(await getFormSchemaFromHocuspocus('form-grid')).pages[0].fields as unknown as Record<string, any>[];
+    expect([fields[0].type, fields[0].minValue, fields[0].maxValue, fields[0].step, fields[0].showValue, fields[0].defaultValue]).toEqual([
+      'slider_field', -10, 10, 0.5, false, '2.5',
+    ]);
+    expect([fields[0].lowLabel, fields[0].highLabel]).toEqual(['Low', 'High']);
+    expect([fields[1].type, fields[1].options, fields[1].optionImages, fields[1].multiple]).toEqual([
+      'image_choice_field', ['Cat', 'Dog'], ['https://cdn.example.com/cat.png', ''], true,
+    ]);
+  });
+
+  it('keeps image choice pictures aligned when blank options are filtered out', async () => {
+    await seed(
+      schemaOf([
+        {
+          id: 'i',
+          type: 'image_choice_field',
+          label: 'I',
+          options: ['Cat', '', 'Dog', '  '],
+          optionImages: ['https://cdn.example.com/cat.png', 'https://cdn.example.com/x.png', '', 'https://cdn.example.com/y.png'],
+          validation: validation('image_choice_field'),
+        },
+      ])
+    );
+    const [i] = docJson();
+    expect(i.options).toEqual(['Cat', 'Dog']);
+    expect(i.optionImages).toEqual(['https://cdn.example.com/cat.png', '']);
+  });
+
+  it('writes no extra keys for slider and image choice when their props are unset', async () => {
+    await seed(
+      schemaOf([
+        { id: 's', type: 'slider_field', label: 'S', validation: validation('slider_field') },
+        { id: 'i', type: 'image_choice_field', label: 'I', options: ['a', 'b'], validation: validation('image_choice_field') },
+      ])
+    );
+    const [s, i] = docJson();
+    for (const key of ['minValue', 'maxValue', 'step', 'showValue', 'lowLabel', 'highLabel', 'optionImages', 'multiple']) {
+      expect(key in s).toBe(false);
+      expect(key in i).toBe(false);
     }
   });
 

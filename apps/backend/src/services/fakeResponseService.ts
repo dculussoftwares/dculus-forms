@@ -3,7 +3,7 @@ import { FieldType, isLayoutField } from '@dculus/types';
 import { Prisma } from '#prisma-client';
 import { responseRepository, tagRepository } from '../repositories/index.js';
 import { generateAiFakeResponses } from './aiService.js';
-import { coerceAiSampleData } from './pdfTemplateService.js';
+import { coerceAiSampleData, describeSliderRange } from './pdfTemplateService.js';
 import { ensureSyntheticResponseFile } from './fileUploadService.js';
 import { upsertAiGeneratedTag, AI_GENERATED_RESPONSE_SOURCE } from './tagService.js';
 import { logger } from '../lib/logger.js';
@@ -30,8 +30,8 @@ export function isAiGeneratedResponse(metadata: unknown): boolean {
  */
 function buildFakeResponseFieldEntries(
   deserializedSchema: any
-): { id: string; type: string; label: string; options?: string[] }[] {
-  const entries: { id: string; type: string; label: string; options?: string[] }[] = [];
+): { id: string; type: string; label: string; options?: string[]; range?: string }[] {
+  const entries: { id: string; type: string; label: string; options?: string[]; range?: string }[] = [];
   for (const page of deserializedSchema?.pages ?? []) {
     for (const field of page?.fields ?? []) {
       if (!field?.id) continue;
@@ -48,6 +48,7 @@ function buildFakeResponseFieldEntries(
         type: String(field.type).replace(/_field$/, '').replace(/_/g, ' '),
         label: String(field.label ?? '').slice(0, 200),
         ...(options?.length ? { options } : {}),
+        ...(field.type === FieldType.SLIDER_FIELD ? { range: describeSliderRange(field) } : {}),
       });
     }
   }

@@ -103,6 +103,18 @@ function createFieldSettingsModuleStub() {
         <div data-testid="field-settings-footer">Footer</div>
       </div>
     ),
+    SliderFieldSettings: ({ field }: any) => (
+      <div data-testid="slider-field-settings">
+        <div data-testid="field-settings-header">{field?.label ?? 'No Field'}</div>
+        <div data-testid="field-settings-footer">Footer</div>
+      </div>
+    ),
+    ImageChoiceFieldSettings: ({ field }: any) => (
+      <div data-testid="image-choice-field-settings">
+        <div data-testid="field-settings-header">{field?.label ?? 'No Field'}</div>
+        <div data-testid="field-settings-footer">Footer</div>
+      </div>
+    ),
     HiddenFieldSettings: ({ field }: any) => (
       <div data-testid="hidden-field-settings">
         <div data-testid="field-settings-header">{field?.label ?? 'No Field'}</div>
@@ -353,6 +365,8 @@ describe('FieldSettingsV2 Integration', () => {
       { type: FieldType.URL_FIELD, name: 'UrlField' },
       { type: FieldType.TIME_FIELD, name: 'TimeField' },
       { type: FieldType.YES_NO_FIELD, name: 'YesNoField' },
+      { type: FieldType.SLIDER_FIELD, name: 'SliderField' },
+      { type: FieldType.IMAGE_CHOICE_FIELD, name: 'ImageChoiceField' },
       { type: FieldType.HIDDEN_FIELD, name: 'HiddenField' },
       { type: FieldType.RICH_TEXT_FIELD, name: 'RichTextField' },
     ];

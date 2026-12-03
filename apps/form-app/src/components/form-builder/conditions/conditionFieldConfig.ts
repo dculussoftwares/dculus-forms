@@ -80,10 +80,13 @@ export const TRIGGER_OPERATORS: Partial<Record<FieldType, ConditionOperator[]>> 
   ],
   [FieldType.NUMBER_FIELD]: ['equals', 'notEquals', 'lessThan', 'greaterThan', 'isEmpty', 'isFilled'],
   [FieldType.RATING_FIELD]: ['equals', 'notEquals', 'lessThan', 'greaterThan', 'isEmpty', 'isFilled'],
+  [FieldType.SLIDER_FIELD]: ['equals', 'notEquals', 'lessThan', 'greaterThan', 'isEmpty', 'isFilled'],
   [FieldType.DATE_FIELD]: ['equals', 'notEquals', 'before', 'after', 'isEmpty', 'isFilled'],
   [FieldType.SELECT_FIELD]: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
   [FieldType.RADIO_FIELD]: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
   [FieldType.CHECKBOX_FIELD]: ['contains', 'notContains', 'isEmpty', 'isFilled'],
+  // Answers are always a list of option names, so it reads like a checkbox even when single-pick
+  [FieldType.IMAGE_CHOICE_FIELD]: ['contains', 'notContains', 'isEmpty', 'isFilled'],
   [FieldType.FILE_UPLOAD_FIELD]: ['isEmpty', 'isFilled'],
 };
 
@@ -98,6 +101,7 @@ export const getValueInputKind = (
   switch (fieldType) {
     case FieldType.NUMBER_FIELD:
     case FieldType.RATING_FIELD:
+    case FieldType.SLIDER_FIELD:
       return 'number';
     case FieldType.DATE_FIELD:
       return 'date';
@@ -108,6 +112,7 @@ export const getValueInputKind = (
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
     case FieldType.CHECKBOX_FIELD:
+    case FieldType.IMAGE_CHOICE_FIELD:
       return 'option';
     default:
       return 'text';

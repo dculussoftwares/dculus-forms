@@ -211,6 +211,7 @@ export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ fiel
         break;
 
       case 'number_field':
+      case 'slider_field':
         if (field.numberAnalytics?.distribution && field.numberAnalytics.distribution.length > 0) {
           return {
             type: 'bar' as const,
@@ -274,6 +275,7 @@ export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ fiel
         break;
 
       case 'checkbox_field':
+      case 'image_choice_field':
         if (field.checkboxAnalytics?.individualOptions && field.checkboxAnalytics.individualOptions.length > 0) {
           return {
             type: 'bar' as const,

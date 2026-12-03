@@ -52,6 +52,8 @@ export const FIELD_TYPE_ICON_MAP: Record<FieldType, string> = {
   [FieldType.URL_FIELD]: 'Link',
   [FieldType.TIME_FIELD]: 'Clock',
   [FieldType.YES_NO_FIELD]: 'ToggleLeft',
+  [FieldType.SLIDER_FIELD]: 'SlidersHorizontal',
+  [FieldType.IMAGE_CHOICE_FIELD]: 'Images',
   [FieldType.RICH_TEXT_FIELD]: 'FileText',
   [FieldType.GRID_FIELD]: 'Columns',
   // Base types - fallback to generic icon
@@ -98,6 +100,8 @@ export const FIELD_TYPE_TRANSLATION_KEYS: Record<FieldType, string> = {
   [FieldType.URL_FIELD]: 'fieldTypes.url_field',
   [FieldType.TIME_FIELD]: 'fieldTypes.time_field',
   [FieldType.YES_NO_FIELD]: 'fieldTypes.yes_no_field',
+  [FieldType.SLIDER_FIELD]: 'fieldTypes.slider_field',
+  [FieldType.IMAGE_CHOICE_FIELD]: 'fieldTypes.image_choice_field',
   [FieldType.RICH_TEXT_FIELD]: 'fieldTypes.rich_text_field',
   [FieldType.GRID_FIELD]: 'fieldTypes.grid_field',
   // Base types
@@ -152,6 +156,8 @@ export const isFillableFieldType = (fieldType: string): boolean => {
     FieldType.URL_FIELD,
     FieldType.TIME_FIELD,
     FieldType.YES_NO_FIELD,
+    FieldType.SLIDER_FIELD,
+    FieldType.IMAGE_CHOICE_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
   return fillableTypes.includes(fieldType as FieldType);
@@ -196,6 +202,7 @@ export const hasOptionsFieldType = (fieldType: string): boolean => {
     FieldType.SELECT_FIELD,
     FieldType.RADIO_FIELD,
     FieldType.CHECKBOX_FIELD,
+    FieldType.IMAGE_CHOICE_FIELD,
   ];
   return optionTypes.includes(fieldType as FieldType);
 };
@@ -220,6 +227,8 @@ export const getAllFillableFieldTypes = (): FieldType[] => {
     FieldType.URL_FIELD,
     FieldType.TIME_FIELD,
     FieldType.YES_NO_FIELD,
+    FieldType.SLIDER_FIELD,
+    FieldType.IMAGE_CHOICE_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
 };
@@ -244,6 +253,8 @@ export const getAnalyticsEnabledFieldTypes = (): FieldType[] => {
     FieldType.URL_FIELD,
     FieldType.TIME_FIELD,
     FieldType.YES_NO_FIELD,
+    FieldType.SLIDER_FIELD,
+    FieldType.IMAGE_CHOICE_FIELD,
     FieldType.HIDDEN_FIELD,
   ];
 };

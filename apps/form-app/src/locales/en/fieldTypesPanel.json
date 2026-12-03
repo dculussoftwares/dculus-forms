@@ -86,6 +86,14 @@
     "yesNo": {
       "label": "Yes / No",
       "description": "Two buttons with labels you choose"
+    },
+    "slider": {
+      "label": "Slider",
+      "description": "Pick a number along a track"
+    },
+    "imageChoice": {
+      "label": "Image choice",
+      "description": "Choose from picture cards"
     }
   }
 }

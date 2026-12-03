@@ -125,6 +125,8 @@ describe('deserializeFormField layout pointers', () => {
     url_field: {},
     time_field: { minTime: '09:00', maxTime: '17:00' },
     yes_no_field: { yesLabel: 'Agree' },
+    slider_field: { minValue: 10, maxValue: 50, step: 5 },
+    image_choice_field: { options: ['a', 'b'], optionImages: ['https://cdn.test/a.png', ''], multiple: true },
     rich_text_field: { content: '<p>x</p>' },
   };
 

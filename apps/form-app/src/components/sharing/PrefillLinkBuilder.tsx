@@ -40,6 +40,7 @@ interface PrefillLinkBuilderProps {
 const inputTypeFor = (type: FieldType): 'text' | 'number' | 'date' | 'email' | 'time' => {
   switch (type) {
     case FieldType.NUMBER_FIELD:
+    case FieldType.SLIDER_FIELD:
       return 'number';
     case FieldType.DATE_FIELD:
       return 'date';
@@ -182,7 +183,14 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
         className="h-9"
         value={value}
         onChange={(event) => setValue(field.id, event.target.value)}
-        placeholder={field.type === FieldType.CHECKBOX_FIELD ? optionsOf(field).slice(0, 2).join(', ') : undefined}
+        placeholder={
+          field.type === FieldType.CHECKBOX_FIELD ||
+          (field.type === FieldType.IMAGE_CHOICE_FIELD && (field as { multiple?: boolean }).multiple === true)
+            ? optionsOf(field).slice(0, 2).join(', ')
+            : field.type === FieldType.IMAGE_CHOICE_FIELD
+              ? optionsOf(field).slice(0, 1).join('')
+              : undefined
+        }
         data-testid={`prefill-input-${field.id}`}
       />
     );
@@ -246,7 +254,8 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
                         {t('link.prefill.invalidValue')}
                       </p>
                     )}
-                    {field.type === FieldType.CHECKBOX_FIELD && (
+                    {(field.type === FieldType.CHECKBOX_FIELD ||
+                      (field.type === FieldType.IMAGE_CHOICE_FIELD && (field as { multiple?: boolean }).multiple === true)) && (
                       <p className="text-[11px] text-muted-foreground">{t('link.prefill.multiHelp')}</p>
                     )}
                   </div>

@@ -59,6 +59,8 @@ export interface GradingSettingsProps {
   options?: string[];
   /** Yes/No fields only: the field's custom button labels (answers are always stored as yes/no). */
   yesNoLabels?: { yesLabel?: string; noLabel?: string };
+  /** Image choice fields only: whether several options may be picked (the key is then a set). */
+  multiple?: boolean;
   // `FieldFormData` (not a per-field-type member) because every call site's `form`
   // comes from `useFieldEditor`'s `useForm<FieldFormData>(...)` — the same union
   // type regardless of which specific field is being edited.
@@ -86,6 +88,7 @@ export const GradingSettings: React.FC<GradingSettingsProps> = ({
   fieldType,
   options = [],
   yesNoLabels,
+  multiple = false,
   watch,
   setValue,
   errors,
@@ -131,8 +134,11 @@ export const GradingSettings: React.FC<GradingSettingsProps> = ({
   const isSelection =
     fieldType === FieldType.RADIO_FIELD ||
     fieldType === FieldType.SELECT_FIELD ||
-    fieldType === FieldType.CHECKBOX_FIELD;
-  const isMultiple = fieldType === FieldType.CHECKBOX_FIELD;
+    fieldType === FieldType.CHECKBOX_FIELD ||
+    fieldType === FieldType.IMAGE_CHOICE_FIELD;
+  // Image choice answers are always a list of labels, so its key is always a 'set' (one label when single-pick)
+  const isImageChoice = fieldType === FieldType.IMAGE_CHOICE_FIELD;
+  const isMultiple = fieldType === FieldType.CHECKBOX_FIELD || (isImageChoice && multiple);
   const isText =
     fieldType === FieldType.TEXT_INPUT_FIELD ||
     fieldType === FieldType.TEXT_AREA_FIELD ||
@@ -140,7 +146,7 @@ export const GradingSettings: React.FC<GradingSettingsProps> = ({
     fieldType === FieldType.URL_FIELD;
   const isYesNo = fieldType === FieldType.YES_NO_FIELD;
   const isManualText = fieldType === FieldType.TEXT_AREA_FIELD;
-  const isNumber = fieldType === FieldType.NUMBER_FIELD;
+  const isNumber = fieldType === FieldType.NUMBER_FIELD || fieldType === FieldType.SLIDER_FIELD;
   const isDate = fieldType === FieldType.DATE_FIELD;
 
   const pointValueInput = (
@@ -230,7 +236,11 @@ export const GradingSettings: React.FC<GradingSettingsProps> = ({
     );
 
     const toggleSingle = (option: string) => {
-      updateGrading({ mode: 'exact', acceptedAnswers: [option] });
+      updateGrading(
+        isImageChoice
+          ? { mode: 'set', acceptedAnswers: [option], set: grading?.set ?? { scoring: 'all' } }
+          : { mode: 'exact', acceptedAnswers: [option] }
+      );
     };
 
     const toggleMultiple = (option: string, checked: boolean) => {

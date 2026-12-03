@@ -221,6 +221,24 @@ export function ratingTokenClass(theme: ResolvedFormTheme): string {
   return '[&_button[aria-checked=true]]:!bg-[var(--df-primary)] [&_button[aria-checked=true]]:!border-[color:var(--df-primary)] [&_button[aria-checked=true]]:!text-[color:var(--df-on-primary)]';
 }
 
+/** Slider track and thumb colour (the native range input's accent). */
+export function sliderTokenClass(theme: ResolvedFormTheme): string {
+  if (!theme.hasPrimary) return '';
+  return '[&_input[type=range]]:!accent-[color:var(--df-primary)]';
+}
+
+/** Image choice tiles: selected border/ring/check badge and the corner radius, from the tokens. */
+export function imageChoiceTokenClass(theme: ResolvedFormTheme): string {
+  const classes: string[] = [];
+  if (theme.hasPrimary) {
+    classes.push(
+      '[&_[data-selected=true]]:!border-[color:var(--df-primary)] [&_[data-selected=true]]:!ring-[color:var(--df-primary)] [&_[data-check]]:!bg-[var(--df-primary)] [&_[data-check]]:!text-[color:var(--df-on-primary)] [&_[data-tile]:focus-visible]:!ring-[color:var(--df-primary)]'
+    );
+  }
+  if (theme.tokens.radius) classes.push('[&_[data-tile]]:!rounded-[min(var(--df-radius),1.5rem)]');
+  return classes.join(' ');
+}
+
 /** Selected-day override for the calendar popup (the day button sets its own primary classes). */
 export function calendarTokenClass(theme: ResolvedFormTheme): string {
   if (!theme.hasPrimary) return '';

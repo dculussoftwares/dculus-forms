@@ -237,6 +237,7 @@ describe('File Upload Service', () => {
       const types = [
         { type: 'FormTemplate', expectedPath: 'files/form-template/' },
         { type: 'FormBackground', expectedPath: 'files/form-background/' },
+        { type: 'FormOptionImage', expectedPath: 'files/form-option-image/' },
         { type: 'UserAvatar', expectedPath: 'files/user-avatar/' },
         { type: 'OrganizationLogo', expectedPath: 'files/organization-logo/' },
         { type: 'Other', expectedPath: 'files/misc/' },

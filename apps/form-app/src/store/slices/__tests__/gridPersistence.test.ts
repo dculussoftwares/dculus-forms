@@ -159,6 +159,8 @@ describe('extractFieldData', () => {
       { type: FieldType.URL_FIELD },
       { type: FieldType.TIME_FIELD, minTime: '09:00', maxTime: '17:00' },
       { type: FieldType.YES_NO_FIELD, yesLabel: 'Agreed' },
+      { type: FieldType.SLIDER_FIELD, minValue: 10, maxValue: 50, step: 5 },
+      { type: FieldType.IMAGE_CHOICE_FIELD, options: ['a', 'b'], optionImages: ['', ''], multiple: true },
       { type: FieldType.RICH_TEXT_FIELD, content: '<p>x</p>' },
     ];
     for (const overrides of types) {

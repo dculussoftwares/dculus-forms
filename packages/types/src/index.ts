@@ -1005,6 +1005,135 @@ export class YesNoField extends FillableFormField {
   }
 }
 
+import {
+  SLIDER_DEFAULT_MIN,
+  SLIDER_DEFAULT_MAX,
+  SLIDER_DEFAULT_STEP,
+  SLIDER_BOUND_LIMIT,
+  SLIDER_MAX_STEPS,
+  SLIDER_LABEL_MAX_LENGTH,
+  normalizeSliderConfig,
+  isSliderValueValid,
+  snapSliderValue,
+  normalizeSliderDefault,
+  readSliderAnswer,
+  normalizeSliderLabel,
+  formatSliderValue,
+} from './sliderConstants.js';
+import type { SliderConfig } from './sliderConstants.js';
+import {
+  IMAGE_CHOICE_MIN_OPTIONS,
+  IMAGE_CHOICE_MAX_OPTIONS,
+  IMAGE_CHOICE_LABEL_MAX_LENGTH,
+  IMAGE_CHOICE_IMAGE_URL_MAX_LENGTH,
+  normalizeOptionImageUrl,
+  normalizeImageChoiceOptions,
+  normalizeImageChoiceMultiple,
+  isImageChoiceAnswer,
+  readImageChoiceAnswer,
+} from './imageChoiceConstants.js';
+import type { ImageChoiceConfig } from './imageChoiceConstants.js';
+export {
+  SLIDER_DEFAULT_MIN,
+  SLIDER_DEFAULT_MAX,
+  SLIDER_DEFAULT_STEP,
+  SLIDER_BOUND_LIMIT,
+  SLIDER_MAX_STEPS,
+  SLIDER_LABEL_MAX_LENGTH,
+  normalizeSliderConfig,
+  isSliderValueValid,
+  snapSliderValue,
+  normalizeSliderDefault,
+  readSliderAnswer,
+  normalizeSliderLabel,
+  formatSliderValue,
+  IMAGE_CHOICE_MIN_OPTIONS,
+  IMAGE_CHOICE_MAX_OPTIONS,
+  IMAGE_CHOICE_LABEL_MAX_LENGTH,
+  IMAGE_CHOICE_IMAGE_URL_MAX_LENGTH,
+  normalizeOptionImageUrl,
+  normalizeImageChoiceOptions,
+  normalizeImageChoiceMultiple,
+  isImageChoiceAnswer,
+  readImageChoiceAnswer,
+};
+export type { SliderConfig, ImageChoiceConfig };
+
+/**
+ * Slider field: pick a number on a track. The answer is a plain number (like NumberField and
+ * RatingField), '' while unanswered. minValue/maxValue/step are repaired in the constructor by
+ * normalizeSliderConfig, and the default (kept as a string like every other default) is dropped
+ * unless it is an allowed position.
+ */
+export class SliderField extends FillableFormField {
+  minValue: number;
+  maxValue: number;
+  step: number;
+  showValue: boolean;
+  declare lowLabel?: string;
+  declare highLabel?: string;
+
+  constructor(
+    id: string,
+    label: string,
+    defaultValue: string,
+    prefix: string,
+    hint: string,
+    placeholder: string,
+    validation: FillableFormFieldValidation,
+    minValue?: number,
+    maxValue?: number,
+    step?: number,
+    lowLabel?: string,
+    highLabel?: string,
+    showValue?: boolean
+  ) {
+    const config = normalizeSliderConfig({ minValue, maxValue, step });
+    const normalizedDefault = normalizeSliderDefault(defaultValue, config);
+    super(id, label, normalizedDefault === null ? '' : String(normalizedDefault), prefix, hint, placeholder, validation);
+    this.type = FieldType.SLIDER_FIELD;
+    this.minValue = config.minValue;
+    this.maxValue = config.maxValue;
+    this.step = config.step;
+    this.showValue = showValue !== false;
+    const low = normalizeSliderLabel(lowLabel);
+    const high = normalizeSliderLabel(highLabel);
+    if (low) this.lowLabel = low;
+    if (high) this.highLabel = high;
+  }
+}
+
+/**
+ * Image choice field: options that each carry a label and an image. The answer is always a string[]
+ * of option labels (like a checkbox), one entry when `multiple` is off. Images live in the parallel
+ * `optionImages` array (same length as `options`, '' = no image, shown as a placeholder).
+ */
+export class ImageChoiceField extends FillableFormField {
+  options: string[];
+  optionImages: string[];
+  multiple: boolean;
+
+  constructor(
+    id: string,
+    label: string,
+    _defaultValue: string,
+    prefix: string,
+    hint: string,
+    validation: FillableFormFieldValidation,
+    options: unknown = [],
+    optionImages: unknown = [],
+    multiple: unknown = false
+  ) {
+    // A choice field has no placeholder and no default answer
+    super(id, label, '', prefix, hint, '', validation);
+    this.type = FieldType.IMAGE_CHOICE_FIELD;
+    const normalized = normalizeImageChoiceOptions(options, optionImages);
+    this.options = normalized.options;
+    this.optionImages = normalized.optionImages;
+    this.multiple = normalizeImageChoiceMultiple(multiple);
+  }
+}
+
 export enum FieldType {
   TEXT = 'text',
   TEXT_INPUT_FIELD = 'text_input_field',
@@ -1022,6 +1151,8 @@ export enum FieldType {
   URL_FIELD = 'url_field',
   TIME_FIELD = 'time_field',
   YES_NO_FIELD = 'yes_no_field',
+  SLIDER_FIELD = 'slider_field',
+  IMAGE_CHOICE_FIELD = 'image_choice_field',
   RICH_TEXT_FIELD = 'rich_text_field',
   GRID_FIELD = 'grid_field',
   FORM_FIELD = 'form_field',
@@ -1305,6 +1436,40 @@ const deserializeFieldByType = (data: any): FormField | null => {
         ) as FillableFormFieldValidation,
         typeof data.yesLabel === 'string' ? data.yesLabel : undefined,
         typeof data.noLabel === 'string' ? data.noLabel : undefined
+      ));
+    case FieldType.SLIDER_FIELD:
+      return withGrading(new SliderField(
+        data.id,
+        data.label || '',
+        typeof data.defaultValue === 'string' ? data.defaultValue : '',
+        data.prefix || '',
+        data.hint || '',
+        data.placeholder || '',
+        getValidation(
+          data,
+          FieldType.SLIDER_FIELD
+        ) as FillableFormFieldValidation,
+        data.minValue,
+        data.maxValue,
+        data.step,
+        typeof data.lowLabel === 'string' ? data.lowLabel : undefined,
+        typeof data.highLabel === 'string' ? data.highLabel : undefined,
+        typeof data.showValue === 'boolean' ? data.showValue : undefined
+      ));
+    case FieldType.IMAGE_CHOICE_FIELD:
+      return withGrading(new ImageChoiceField(
+        data.id,
+        data.label || '',
+        '',
+        data.prefix || '',
+        data.hint || '',
+        getValidation(
+          data,
+          FieldType.IMAGE_CHOICE_FIELD
+        ) as FillableFormFieldValidation,
+        data.options,
+        data.optionImages,
+        data.multiple
       ));
     case FieldType.RICH_TEXT_FIELD: {
       const richTextContent = data.content || '';

@@ -148,6 +148,25 @@ describe('useFieldEditor autosave', () => {
     expect(onSave).toHaveBeenCalledWith({ options: ['A', 'B', 'C'] }, 'radio-1');
   });
 
+  it('sends optionImages with options when a blank image-choice option is dropped', () => {
+    const field = radioField({
+      id: 'img-1',
+      type: FieldType.IMAGE_CHOICE_FIELD,
+      options: ['Cat', 'Dog', 'Bird'],
+      optionImages: ['a', 'b', 'c'],
+      multiple: false,
+    });
+    const { onSave, edit, advance } = setup(field);
+
+    edit('options', ['Cat', '', 'Bird']);
+    advance();
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ options: ['Cat', 'Bird'], optionImages: ['a', 'c'] }),
+      'img-1'
+    );
+  });
+
   it('flushes pending edits to the previously selected field', () => {
     const { result, onSave, edit, rerender } = setup(textField());
 

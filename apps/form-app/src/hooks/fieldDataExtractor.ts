@@ -12,6 +12,8 @@ import {
   RatingField,
   TimeField,
   YesNoField,
+  SliderField,
+  ImageChoiceField,
   HiddenField,
   RichTextFormField,
   TextFieldValidation,
@@ -32,6 +34,8 @@ import {
   RatingFieldData,
   TimeFieldData,
   YesNoFieldData,
+  SliderFieldData,
+  ImageChoiceFieldData,
   HiddenFieldData,
 } from './types';
 
@@ -186,6 +190,32 @@ export function extractYesNoData(field: FormField): YesNoFieldData {
   return {
     yesLabel: yesNoField.yesLabel || '',
     noLabel: yesNoField.noLabel || '',
+  };
+}
+
+/**
+ * Extract the range, step and display options for slider fields
+ */
+export function extractSliderData(field: FormField): SliderFieldData {
+  const sliderField = field as SliderField;
+  return {
+    minValue: sliderField.minValue,
+    maxValue: sliderField.maxValue,
+    step: sliderField.step,
+    showValue: sliderField.showValue !== false,
+    lowLabel: sliderField.lowLabel || '',
+    highLabel: sliderField.highLabel || '',
+  };
+}
+
+/**
+ * Extract the option images and pick mode for image choice fields
+ */
+export function extractImageChoiceData(field: FormField): ImageChoiceFieldData {
+  const imageChoiceField = field as ImageChoiceField;
+  return {
+    optionImages: imageChoiceField.optionImages || [],
+    multiple: imageChoiceField.multiple === true,
   };
 }
 
@@ -368,6 +398,35 @@ const FIELD_DATA_EXTRACTORS: Partial<
       ...restBaseData,
       required,
       ...extractYesNoData(field),
+      ...extractGradingData(field),
+      validation: {
+        required: required,
+      },
+    };
+  },
+
+  [FieldType.SLIDER_FIELD]: (field: FormField) => {
+    const baseData = extractBaseFieldData(field);
+    const { required, ...restBaseData } = baseData;
+    return {
+      ...restBaseData,
+      required,
+      ...extractSliderData(field),
+      ...extractGradingData(field),
+      validation: {
+        required: required,
+      },
+    };
+  },
+
+  [FieldType.IMAGE_CHOICE_FIELD]: (field: FormField) => {
+    const baseData = extractBaseFieldData(field);
+    const { required, ...restBaseData } = baseData;
+    return {
+      ...restBaseData,
+      required,
+      ...extractOptionData(field),
+      ...extractImageChoiceData(field),
       ...extractGradingData(field),
       validation: {
         required: required,

@@ -7,6 +7,7 @@
 
 import * as Y from 'yjs';
 import { toastError } from '@dculus/ui';
+import { clampSinglePickGrading } from '@dculus/types/quiz.js';
 import { FieldsSlice, SliceCreator } from '../types/store.types';
 import {
   FieldType,
@@ -22,6 +23,7 @@ import {
   createFormField,
   createYJSFieldMap,
   createGradingYMap,
+  alignOptionImages,
   serializeFieldToYMap,
   generateUniqueId,
   visualToRawIndex,
@@ -264,7 +266,10 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
           fieldType,
         });
 
-        if (key === 'options' && Array.isArray(value)) {
+        if (key === 'optionImages' && Array.isArray(value)) {
+          // A plain array replaced as one value; drops the slots `options` drops below so the two stay parallel
+          fieldMap.set('optionImages', alignOptionImages(updates.options, value));
+        } else if (key === 'options' && Array.isArray(value)) {
           const optionsArray = new Y.Array();
           value
             .filter((option) => option && option.trim() !== '')
@@ -455,7 +460,7 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
       const oldData = extractFieldData(oldFieldMap);
       const oldType = oldData.type;
 
-      const CHOICE_TYPES = [FieldType.SELECT_FIELD, FieldType.RADIO_FIELD, FieldType.CHECKBOX_FIELD];
+      const CHOICE_TYPES = [FieldType.SELECT_FIELD, FieldType.RADIO_FIELD, FieldType.CHECKBOX_FIELD, FieldType.IMAGE_CHOICE_FIELD];
       const isChoice = (t: FieldType) => CHOICE_TYPES.includes(t);
 
       const carriedData: Partial<FieldData> = {
@@ -498,6 +503,11 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
         newType !== FieldType.YES_NO_FIELD
       ) {
         carriedData.grading = oldData.grading;
+        // An image choice field starts single-pick, so a checkbox key of several answers
+        // would be impossible to match
+        if (newType === FieldType.IMAGE_CHOICE_FIELD) {
+          carriedData.grading = clampSinglePickGrading(carriedData.grading);
+        }
       }
 
       const newField = createFormField(newType, carriedData);

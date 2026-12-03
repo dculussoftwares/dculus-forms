@@ -127,6 +127,24 @@ describe('getFieldAnalytics', () => {
     expect(result.fieldType).toBe(FieldType.URL_FIELD);
   });
 
+  it('routes SLIDER_FIELD to processNumberFieldAnalytics and overrides fieldType', async () => {
+    vi.mocked(processNumberFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.NUMBER_FIELD } as any);
+
+    const result = await getFieldAnalytics('form-1', 'f1', FieldType.SLIDER_FIELD, 'Level');
+
+    expect(processNumberFieldAnalytics).toHaveBeenCalledWith(mockFieldResponses, 'f1', 'Level', 1);
+    expect(result.fieldType).toBe(FieldType.SLIDER_FIELD);
+  });
+
+  it('routes IMAGE_CHOICE_FIELD to processCheckboxFieldAnalytics and overrides fieldType', async () => {
+    vi.mocked(processCheckboxFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.CHECKBOX_FIELD } as any);
+
+    const result = await getFieldAnalytics('form-1', 'f1', FieldType.IMAGE_CHOICE_FIELD, 'Pick');
+
+    expect(processCheckboxFieldAnalytics).toHaveBeenCalledWith(mockFieldResponses, 'f1', 'Pick', 1);
+    expect(result.fieldType).toBe(FieldType.IMAGE_CHOICE_FIELD);
+  });
+
   it('routes TIME_FIELD to processTimeFieldAnalytics', async () => {
     vi.mocked(processTimeFieldAnalytics).mockReturnValue({ ...baseResult, fieldType: FieldType.TIME_FIELD } as any);
 
