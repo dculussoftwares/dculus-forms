@@ -315,7 +315,7 @@ Temporary export files expire after 5 hours and use the key pattern `temp-export
 - Billing resolvers are wrapped by `graphql/billingGuard.ts` (catalogs return `[]`, mutations throw `BILLING_DISABLED`). A new Chargebee-backed operation must be added to its lists.
 - New organizations get their subscription row from `services/subscriptionProvisioning.ts` (Chargebee free plan in cloud, unlimited local `selfhosted` plan otherwise); never call `createFreeSubscription` directly.
 - Single-org rules (first account creates the org, then invitation or `SELF_HOSTED_AUTO_JOIN_DOMAINS`) live in `lib/selfHostedOrganization.ts`.
-- Cloud behaviour must stay unchanged when the variable is unset. CI runs `scripts/selfhost-smoke.mjs` against the backend in self-hosted mode. Packaging: `deploy/selfhost/`; guide: `docs/self-hosting.md`.
+- Cloud behaviour must stay unchanged when the variable is unset. CI runs `scripts/selfhost-smoke.mjs` against the backend in self-hosted mode. `.github/workflows/selfhost-stack.yml` starts the whole Docker stack (`deploy/selfhost`) and runs `deploy/selfhost/test/stack-e2e.mjs` on PRs touching it and weekly (third-party images can disappear, as MinIO's did). Packaging: `deploy/selfhost/`; guide: `docs/self-hosting.md`.
 
 ## Subscription / Billing (Chargebee)
 

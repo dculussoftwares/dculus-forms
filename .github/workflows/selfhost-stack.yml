@@ -1,0 +1,134 @@
+name: Self-hosted Stack
+
+# Starts the self-hosted Docker Compose stack (deploy/selfhost) built from this
+# checkout and checks it end to end through Caddy's public ports. Runs weekly as
+# well, because the stack depends on third-party images (RustFS, Postgres, Caddy,
+# AWS CLI) that can change or disappear without any change in this repository.
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'deploy/selfhost/**'
+      - 'apps/backend/Dockerfile'
+      - 'apps/backend/src/lib/edition.ts'
+      - 'apps/backend/src/lib/selfHostedOrganization.ts'
+      - 'apps/backend/src/lib/env.ts'
+      - 'apps/form-app/src/lib/edition.ts'
+      - '.github/workflows/selfhost-stack.yml'
+  schedule:
+    - cron: '17 4 * * 1' # Mondays 04:17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22.14.0'
+  BACKEND_IMAGE: ghcr.io/dculussoftwares/dculus-forms-backend
+
+jobs:
+  stack:
+    name: Self-hosted stack end to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: deploy/selfhost
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Build the web apps
+        working-directory: .
+        run: |
+          pnpm --filter @dculus/types build
+          pnpm --filter @dculus/utils build
+          pnpm --filter @dculus/ui build
+          pnpm --filter form-app build
+          pnpm --filter form-viewer build
+
+      - name: Stage the web builds for the test web image
+        run: |
+          mkdir -p test/srv
+          cp -R ../../apps/form-app/dist test/srv/form-app
+          cp -R ../../apps/form-viewer/dist test/srv/form-viewer
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build the backend image
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        with:
+          context: .
+          file: apps/backend/Dockerfile
+          load: true
+          push: false
+          tags: ${{ env.BACKEND_IMAGE }}:stack-test
+          cache-from: type=gha
+
+      - name: Write the test configuration
+        run: sh test/make-env.sh stack-test
+
+      - name: Start the stack
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 60); do
+            curl -fs http://localhost:4000/health >/dev/null && break
+            sleep 5
+          done
+          docker compose ps -a
+
+      - name: End-to-end checks
+        run: node test/stack-e2e.mjs
+
+      - name: Restart on existing data (upgrade path)
+        run: |
+          docker compose up -d --force-recreate storage-init backend
+          for i in $(seq 1 60); do
+            curl -fs http://localhost:4000/health >/dev/null && break
+            sleep 5
+          done
+          test "$(docker compose ps -a storage-init --format '{{.ExitCode}}')" = "0"
+          count=$(docker compose exec -T postgres psql -U dculus -d dculus_forms -tAc 'SELECT count(*) FROM organization')
+          echo "organizations after restart: $count"
+          test "$count" = "1"
+
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v --remove-orphans || true
+
+  release-web-image:
+    name: Web image builds from the latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # The real web image downloads the release archives; make sure they still
+      # exist and unpack where the Dockerfile expects them.
+      - name: Build deploy/selfhost/web against the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "Latest release: $version"
+          docker build --build-arg DCULUS_VERSION="$version" -t dculus-web:release-check deploy/selfhost/web
+          docker run --rm --entrypoint sh dculus-web:release-check -c 'test -f /srv/form-app/index.html && test -f /srv/form-viewer/index.html'

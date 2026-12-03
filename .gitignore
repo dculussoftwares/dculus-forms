@@ -195,3 +195,6 @@ quiz-migration-snapshots/
 # Claude Code local (per-machine) settings — never commit
 .claude/settings.local.json
 .gbrain-source
+
+# Self-hosted stack test: staged web builds and the generated .env
+deploy/selfhost/test/srv/
