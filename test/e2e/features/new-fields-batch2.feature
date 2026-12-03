@@ -84,7 +84,8 @@ Feature: New field types, batch 2 — Slider and Image choice
       | multiple            | true |
       | validation.required | true |
 
-  @field-image-choice @nf2-builder @nf2-upload
+  # Needs a real S3/R2 bucket for POST /upload; the CI runner has none (PUBLIC_S3_ENDPOINT points at an unused localhost:9000), so it is excluded from CI.
+  @field-image-choice @nf2-builder @nf2-upload @skip-ci
   Scenario: Image choice field - upload a picture for an option in settings and it persists after reload
     When I create a form via GraphQL with the batch 2 fixture "blank builder"
     And I open the collaborative builder

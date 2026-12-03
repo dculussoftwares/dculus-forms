@@ -81,12 +81,13 @@ export const SliderFieldSettings: React.FC<SliderFieldSettingsProps> = ({
       className={constants.CSS_CLASSES.INPUT_SPACING}
       data-testid={testId}
     >
-      <Label className={constants.CSS_CLASSES.LABEL_STYLE}>{label}</Label>
+      <Label htmlFor={`slider-${name}`} className={constants.CSS_CLASSES.LABEL_STYLE}>{label}</Label>
       <Controller
         name={name}
         control={control}
         render={({ field: cf }) => (
           <Input
+            id={`slider-${name}`}
             type="number"
             inputMode="decimal"
             step="any"

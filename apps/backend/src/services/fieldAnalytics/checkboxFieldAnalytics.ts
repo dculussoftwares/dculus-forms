@@ -51,13 +51,14 @@ export const processCheckboxFieldAnalytics = (
   const combinationCounts = new Map<string, number>();
   parsedResponses.forEach(response => {
     const sortedSelections = response.selections.sort();
-    const combinationKey = sortedSelections.join(' + ');
+    // JSON, not a joined string: an option label may itself contain ' + '
+    const combinationKey = JSON.stringify(sortedSelections);
     combinationCounts.set(combinationKey, (combinationCounts.get(combinationKey) || 0) + 1);
   });
 
   const combinations = Array.from(combinationCounts.entries())
     .map(([combinationStr, count]) => ({
-      combination: combinationStr.split(' + '),
+      combination: JSON.parse(combinationStr) as string[],
       count,
       percentage: (count / totalResponses) * 100,
     }))

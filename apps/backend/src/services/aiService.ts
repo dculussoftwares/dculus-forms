@@ -123,7 +123,7 @@ Mix field types naturally — use radio or select for categorical choices, texta
 and phone for phone/contact-number questions instead of a plain text field.
 Use rating (a 5-star scale) for satisfaction, quality or feedback questions instead of a radio list of numbers.
 Use url for website or profile links, time for a time of day (arrival, pickup, appointment), and yesNo for simple yes/no questions instead of a two-option radio list.
-Use slider for a value on a range (budget, hours, a 0-100 score); it runs 0 to 100 unless told otherwise, so only use it when that fits.
+Use slider for a value on a range (budget, hours, a 0-100 score); it always runs 0 to 100 in steps of 1 (a custom range or step is set later in the builder), so only use it when that fits.
 Keep labels concise and user-friendly. Set placeholder to null if not needed.
 Set options to null for non-choice fields.
 Organize fields into 2-3 logical sections with short, descriptive names (e.g. "Personal Information", "Preferences") —

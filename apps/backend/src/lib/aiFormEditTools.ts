@@ -348,8 +348,18 @@ export function createFormEditTools(
         updates: updatesSchema,
       }),
       execute: async (args) => {
-        const { sliderMin, sliderMax } = args.updates;
-        if (sliderMin != null || sliderMax != null) {
+        // A null slider bound means "leave it unchanged", the same as leaving it out, so the range
+        // that is checked is the range that gets applied
+        const { sliderMin: rawMin, sliderMax: rawMax, ...restUpdates } = args.updates;
+        const sliderMin = rawMin ?? undefined;
+        const sliderMax = rawMax ?? undefined;
+        const updates = {
+          ...restUpdates,
+          ...(sliderMin !== undefined && { sliderMin }),
+          ...(sliderMax !== undefined && { sliderMax }),
+        } as typeof args.updates;
+        if (sliderMin !== undefined || sliderMax !== undefined) {
+          const sliders: any[] = [];
           for (const fieldId of args.fieldIds) {
             const existing = findFieldInSchema(workingSchema, fieldId)?.field;
             if (existing?.type !== 'slider_field' && existing?.type !== 'SLIDER_FIELD') continue;
@@ -358,9 +368,15 @@ export function createFormEditTools(
               sliderMax ?? existing.maxValue ?? 100
             );
             if (rangeError) return rangeError;
+            sliders.push(existing);
+          }
+          // Later tool calls in this turn validate against the range accepted here
+          for (const existing of sliders) {
+            if (sliderMin !== undefined) existing.minValue = sliderMin;
+            if (sliderMax !== undefined) existing.maxValue = sliderMax;
           }
         }
-        return { type: 'UPDATE_FIELDS' as const, ...args };
+        return { type: 'UPDATE_FIELDS' as const, ...args, updates };
       },
     }),
 
@@ -643,9 +659,18 @@ export function createFormEditTools(
           }
           if (resolvedValue !== undefined && ['select_field', 'radio_field', 'checkbox_field', 'image_choice_field'].includes(fieldTypeToken)) {
             const options = ((field.options ?? []) as unknown[]).map(String);
+            const wantedText = String(resolvedValue);
+            const uniqueMatch = (normalize: (value: string) => string) => {
+              const wanted = normalize(wantedText);
+              if (wanted === '') return undefined;
+              const found = options.filter((option) => normalize(option) === wanted);
+              return found.length === 1 ? found[0] : undefined;
+            };
+            // Exact first, then forgiving; the Unicode pass keeps non-Latin labels distinct
             const match =
-              options.find((option) => option === String(resolvedValue)) ??
-              options.find((option) => normalizeLabel(option) === normalizeLabel(String(resolvedValue)));
+              options.find((option) => option === wantedText) ??
+              uniqueMatch(normalizeLabel) ??
+              uniqueMatch(normalizeUnicodeLabel);
             if (!match) return { error: `"${String(resolvedValue)}" is not one of the options for "${field.label ?? term.field}" (${options.join(', ')}).` };
             resolvedValue = match;
           } else if (resolvedValue !== undefined && (fieldTypeToken === 'number_field' || fieldTypeToken === 'rating_field' || fieldTypeToken === 'slider_field')) {

@@ -60,7 +60,7 @@ export type SliderSettingKey = keyof typeof NF2_SELECTORS.settings.slider;
 
 /** A valid 8x8 PNG, written to the OS temp dir on demand so no binary lives in the repo (*.png is gitignored). */
 const OPTION_IMAGE_BASE64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGP8z8DwnwEPYMKneRArAHx9Av8dSqS1AAAAAElFTkSuQmCC';
+  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4EWCDFTEMLQkAWbdVAWo82ZEAAAAASUVORK5CYII=';
 
 export function ensureOptionImageFixture(): string {
   const dir = path.join(os.tmpdir(), 'dculus-e2e-fixtures');

@@ -183,7 +183,14 @@ export const PrefillLinkBuilder: React.FC<PrefillLinkBuilderProps> = ({ formUrl,
         className="h-9"
         value={value}
         onChange={(event) => setValue(field.id, event.target.value)}
-        placeholder={field.type === FieldType.CHECKBOX_FIELD || field.type === FieldType.IMAGE_CHOICE_FIELD ? optionsOf(field).slice(0, 2).join(', ') : undefined}
+        placeholder={
+          field.type === FieldType.CHECKBOX_FIELD ||
+          (field.type === FieldType.IMAGE_CHOICE_FIELD && (field as { multiple?: boolean }).multiple === true)
+            ? optionsOf(field).slice(0, 2).join(', ')
+            : field.type === FieldType.IMAGE_CHOICE_FIELD
+              ? optionsOf(field).slice(0, 1).join('')
+              : undefined
+        }
         data-testid={`prefill-input-${field.id}`}
       />
     );

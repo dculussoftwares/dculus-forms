@@ -1224,6 +1224,33 @@ describe('slider range and single-pick answer keys', () => {
     expect(ok.type).toBe('UPDATE_FIELDS');
   });
 
+  it('updateFields validates later slider edits against bounds accepted earlier in the turn', async () => {
+    const schema = JSON.parse(JSON.stringify(sliderSchema));
+    const tools = makeFullTools(schema);
+    const first: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMax: 90 } }, ctx);
+    expect(first.type).toBe('UPDATE_FIELDS');
+    const second: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMin: 60 } }, ctx);
+    expect(second.type).toBe('UPDATE_FIELDS');
+    const invalid: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMin: 95 } }, ctx);
+    expect(invalid.error).toBeDefined();
+  });
+
+  it('updateFields treats a null slider bound as unchanged, in the check and in the applied update', async () => {
+    const tools = makeFullTools(JSON.parse(JSON.stringify(sliderSchema)));
+    const bad: any = await tools.updateFields.execute!(
+      { fieldIds: ['s-1'], updates: { sliderMin: 60, sliderMax: null } },
+      ctx
+    );
+    expect(bad.error).toBeDefined();
+    const ok: any = await tools.updateFields.execute!(
+      { fieldIds: ['s-1'], updates: { sliderMin: 20, sliderMax: null } },
+      ctx
+    );
+    expect(ok.type).toBe('UPDATE_FIELDS');
+    expect(ok.updates.sliderMin).toBe(20);
+    expect('sliderMax' in ok.updates).toBe(false);
+  });
+
   it('addField keeps a single correct option for a single-pick image choice', async () => {
     const args = {
       pageId: 'page-1', insertAfterFieldId: null, fieldType: 'imageChoice', label: 'Pick',

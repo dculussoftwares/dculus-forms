@@ -150,6 +150,12 @@ export const SliderInput = React.forwardRef<HTMLInputElement, SliderInputProps>(
           onPointerUp={(event) => {
             if (!answered) commit(event.currentTarget.value);
           }}
+          // Home/End/arrows on a thumb already at that end change nothing, so no change event fires
+          onKeyUp={(event) => {
+            if (!answered && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
+              commit(event.currentTarget.value);
+            }
+          }}
           className={cn(
             'h-6 w-full min-w-0 cursor-pointer accent-primary',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded',

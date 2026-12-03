@@ -187,3 +187,16 @@ describe('slider quiz, prefill, conditions', () => {
     expect(hidden('')).toBe(true);
   });
 });
+
+describe('slider config edge cases', () => {
+  it('never snaps above a max that is not on the step grid', () => {
+    const config = { minValue: 0, maxValue: 5e-10, step: 3e-10 };
+    expect(snapSliderValue(5e-10, config)).toBe(3e-10);
+  });
+
+  it('falls back to the defaults when rounding collapses a very narrow range', () => {
+    const config = normalizeSliderConfig({ minValue: 100000000, maxValue: 100000000.0001, step: 0.0001 });
+    expect(config.maxValue).toBeGreaterThan(config.minValue);
+    expect(config.step).toBeGreaterThan(0);
+  });
+});

@@ -46,6 +46,11 @@ export const normalizeSliderConfig = (input: object | null | undefined): SliderC
   }
   minValue = clean(minValue);
   maxValue = clean(maxValue);
+  // Rounding can collapse a very narrow range at large magnitudes; fall back like an invalid range
+  if (maxValue <= minValue) {
+    minValue = SLIDER_DEFAULT_MIN;
+    maxValue = SLIDER_DEFAULT_MAX;
+  }
   const range = clean(maxValue - minValue);
   let step = toFinite(data.step);
   if (Number.isNaN(step) || step <= 0) step = SLIDER_DEFAULT_STEP;
@@ -66,8 +71,10 @@ export const isSliderValueValid = (value: unknown, config: SliderConfig): value 
 export const snapSliderValue = (value: number, config: SliderConfig): number => {
   const clamped = Math.min(config.maxValue, Math.max(config.minValue, value));
   let steps = Math.round((clamped - config.minValue) / config.step);
-  // Rounding up can overshoot a max that isn't on the step grid
-  while (steps > 0 && config.minValue + steps * config.step > config.maxValue + 1e-9) steps -= 1;
+  // Rounding up can overshoot a max that isn't on the step grid; never leave the range
+  const lastStep = Math.floor((config.maxValue - config.minValue) / config.step + 1e-9);
+  steps = Math.min(steps, lastStep);
+  while (steps > 0 && config.minValue + steps * config.step > config.maxValue) steps -= 1;
   return clean(config.minValue + steps * config.step);
 };
 

@@ -200,6 +200,10 @@ export function useFieldEditor({
 
     const values = getValues() as Values;
     const changedKeys = getChangedKeys(values, baselineRef.current);
+    // Dropping a blank option also drops its picture slot, so the arrays must travel together
+    if (changedKeys.includes('options') && Array.isArray(values.optionImages) && !changedKeys.includes('optionImages')) {
+      changedKeys.push('optionImages');
+    }
     if (changedKeys.length === 0) {
       setSaveStatus((status) => (status === 'idle' ? 'idle' : 'saved'));
       return;

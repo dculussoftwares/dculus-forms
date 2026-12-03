@@ -18,6 +18,8 @@ import {
   FormPage,
   FormResponsesByPage,
   evaluateConditions,
+  isSliderValueValid,
+  normalizeSliderConfig,
 } from '@dculus/types';
 import { formatCalendarDate, parseCalendarDate, cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
@@ -56,7 +58,10 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
     for (const page of pages) {
       const pageAnswers: Record<string, unknown> = {};
       for (const field of page.fields) {
-        if (field.id in answers) pageAnswers[field.id] = answers[field.id];
+        if (!(field.id in answers)) continue;
+        // A slider value off its track cannot be submitted, so it does not count as an answer
+        if (field.type === FieldType.SLIDER_FIELD && !isSliderValueValid(answers[field.id], normalizeSliderConfig(field))) continue;
+        pageAnswers[field.id] = answers[field.id];
       }
       byPage[page.id] = pageAnswers;
     }
@@ -123,7 +128,11 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
                   setAnswer(
                     field.id,
                     checked === true
-                      ? [...selected, option]
+                      ? // A single-pick image choice holds one answer, like the respondent's form
+                        field.type === FieldType.IMAGE_CHOICE_FIELD &&
+                        (field as { multiple?: boolean }).multiple !== true
+                        ? [option]
+                        : [...selected, option]
                       : selected.filter((entry) => entry !== option)
                   )
                 }
