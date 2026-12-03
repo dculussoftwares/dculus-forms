@@ -73,5 +73,9 @@
     "even": "Responses are fairly distributed across all options",
     "polarized": "Responses are split between a few popular options",
     "unavailable": "Distribution analysis unavailable"
+  },
+  "signature": {
+    "signed": "Signed",
+    "notSigned": "Not signed"
   }
 }

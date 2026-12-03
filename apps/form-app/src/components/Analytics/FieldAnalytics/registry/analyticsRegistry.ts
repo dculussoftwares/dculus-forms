@@ -31,6 +31,7 @@ import { TextFieldAnalytics } from '../TextFieldAnalytics';
 import { NumberFieldAnalytics } from '../NumberFieldAnalytics';
 import { RatingFieldAnalytics } from '../RatingFieldAnalytics';
 import { MatrixFieldAnalytics } from '../MatrixFieldAnalytics';
+import { SignatureFieldAnalytics } from '../SignatureFieldAnalytics';
 import { SelectionFieldAnalytics } from '../SelectionFieldAnalytics';
 import { CheckboxFieldAnalytics } from '../CheckboxFieldAnalytics';
 import { DateFieldAnalytics } from '../DateFieldAnalytics';
@@ -135,7 +136,7 @@ export const analyticsRegistry: AnalyticsRegistry = {
   },
   [FieldType.SIGNATURE_FIELD]: {
     // Signed vs not signed, in the selection shape
-    component: SelectionFieldAnalytics,
+    component: SignatureFieldAnalytics,
     dataKey: 'selectionAnalytics',
     icon: PenTool,
   },
