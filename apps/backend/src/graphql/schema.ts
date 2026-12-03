@@ -921,6 +921,7 @@ export const typeDefs = gql`
   type AdminClearUserDeletionBlockersResult {
     formCount: Int!
     organizationCount: Int!
+    failedSubscriptionIds: [String!]!
   }
 
   type AdminUserDetail {

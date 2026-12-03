@@ -13,6 +13,7 @@ import {
   Button,
   Input,
   Label,
+  toastError,
   toastSuccess,
 } from '@dculus/ui';
 import { authService } from '../services/auth';
@@ -57,11 +58,13 @@ export function DeleteUserCard({ user }: DeleteUserCardProps) {
     if (!confirmed || !check) return;
     setIsDeleting(true);
     setError('');
+    let failedSubscriptionIds: string[] = [];
     if (force) {
       // Removes the user's forms and the organizations they solely own (cancelling
       // Chargebee), so the deletion below goes through.
       try {
-        await clearBlockers({ variables: { userId: user.id } });
+        const { data } = await clearBlockers({ variables: { userId: user.id } });
+        failedSubscriptionIds = data?.adminClearUserDeletionBlockers?.failedSubscriptionIds ?? [];
       } catch (clearError) {
         setIsDeleting(false);
         setError(clearError instanceof Error && clearError.message ? clearError.message : t('deleteUser.forceFailed'));
@@ -76,6 +79,13 @@ export function DeleteUserCard({ user }: DeleteUserCardProps) {
       return;
     }
     toastSuccess(t('deleteUser.successTitle'), t('deleteUser.successDescription', { values: { email: user.email } }));
+    if (failedSubscriptionIds.length) {
+      // The organizations are gone but Chargebee may still bill: cancel these by hand.
+      toastError(
+        t('deleteUser.cancelFailedTitle'),
+        t('deleteUser.cancelFailedDescription', { values: { ids: failedSubscriptionIds.join(', ') } })
+      );
+    }
     // Leave this page before clearing the cache, so its query does not refetch the
     // deleted user; the lists then load fresh.
     navigate('/users');

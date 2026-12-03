@@ -190,6 +190,11 @@ describe('checkUserDeletion', () => {
     expect(check.refusal).toBeNull();
     expect(check.forceDeletedOrganizations).toEqual([]);
   });
+
+  it('fails instead of offering force delete when the check itself errors', async () => {
+    vi.mocked(prisma.form.count).mockRejectedValueOnce(new Error('connection lost'));
+    await expect(checkUserDeletion('u1')).rejects.toThrow('connection lost');
+  });
 });
 
 describe('clearUserDeletionBlockers', () => {
@@ -212,7 +217,7 @@ describe('clearUserDeletionBlockers', () => {
       { organizationId: 'team', chargebeeSubscriptionId: 'sub_team' },
     ] as any);
 
-    await expect(clearUserDeletionBlockers('u1')).resolves.toEqual({ formCount: 2, organizationCount: 2 });
+    await expect(clearUserDeletionBlockers('u1')).resolves.toEqual({ formCount: 2, organizationCount: 2, failedSubscriptionIds: [] });
     expect(prisma.collaborativeDocument.deleteMany).toHaveBeenCalledWith({
       where: { documentName: { in: ['form:f1', 'form:f2'] } },
     });
@@ -228,7 +233,7 @@ describe('clearUserDeletionBlockers', () => {
       .mockResolvedValueOnce([{ role: 'owner' }] as any);
     vi.mocked(prisma.form.findMany).mockResolvedValue([] as any);
 
-    await expect(clearUserDeletionBlockers('u1')).resolves.toEqual({ formCount: 0, organizationCount: 0 });
+    await expect(clearUserDeletionBlockers('u1')).resolves.toEqual({ formCount: 0, organizationCount: 0, failedSubscriptionIds: [] });
     expect(prisma.organization.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [] } } });
     expect(prisma.subscription.findMany).not.toHaveBeenCalled();
   });
@@ -243,7 +248,7 @@ describe('clearUserDeletionBlockers', () => {
     ] as any);
     vi.mocked(cancelSubscriptionImmediately).mockRejectedValue(new Error('chargebee down'));
 
-    await expect(clearUserDeletionBlockers('u1')).resolves.toEqual({ formCount: 0, organizationCount: 1 });
+    await expect(clearUserDeletionBlockers('u1')).resolves.toEqual({ formCount: 0, organizationCount: 1, failedSubscriptionIds: ['sub_solo'] });
     expect(Sentry.captureException).toHaveBeenCalled();
   });
 });

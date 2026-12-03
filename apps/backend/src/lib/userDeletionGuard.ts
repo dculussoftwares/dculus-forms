@@ -119,6 +119,9 @@ export async function checkUserDeletion(userId: string): Promise<UserDeletionChe
   try {
     await assertUserCanBeDeleted(userId);
   } catch (error) {
+    // Only a refusal (APIError) may offer force delete; a database failure must fail the check.
+    const { APIError } = await import('better-auth/api');
+    if (!(error instanceof APIError)) throw error;
     refusal = refusalMessage(error);
   }
   const organizations = await organizationsDeletedByForce(userId);
@@ -144,7 +147,7 @@ export async function checkUserDeletion(userId: string): Promise<UserDeletionChe
  */
 export async function clearUserDeletionBlockers(
   userId: string
-): Promise<{ formCount: number; organizationCount: number }> {
+): Promise<{ formCount: number; organizationCount: number; failedSubscriptionIds: string[] }> {
   const organizations = await organizationsDeletedByForce(userId);
   const organizationIds = organizations.map((org) => org.id);
   const forms = await prisma.form.findMany({
@@ -174,6 +177,7 @@ export async function clearUserDeletionBlockers(
     organizationIds,
   });
 
+  const failedSubscriptionIds: string[] = [];
   // Loaded lazily so the auth module does not pull the billing service into every importer.
   if (subscriptions.length) {
     const { cancelSubscriptionImmediately } = await import('../services/chargebeeService.js');
@@ -181,6 +185,7 @@ export async function clearUserDeletionBlockers(
       try {
         await cancelSubscriptionImmediately(chargebeeSubscriptionId!);
       } catch (error) {
+        failedSubscriptionIds.push(chargebeeSubscriptionId!);
         // The organization is already gone: cancel by hand in Chargebee (customer org_<id>).
         logger.error('Force delete: cancelling the Chargebee subscription failed; cancel it by hand', {
           organizationId,
@@ -193,7 +198,7 @@ export async function clearUserDeletionBlockers(
       }
     }
   }
-  return { formCount: formIds.length, organizationCount: organizationIds.length };
+  return { formCount: formIds.length, organizationCount: organizationIds.length, failedSubscriptionIds };
 }
 
 /**

@@ -108,6 +108,7 @@ export const ADMIN_CLEAR_USER_DELETION_BLOCKERS_MUTATION: TypedDocumentNode<any,
     adminClearUserDeletionBlockers(userId: $userId) {
       formCount
       organizationCount
+      failedSubscriptionIds
     }
   }
 `;

@@ -47,6 +47,8 @@
     "forceForms": "{{count}} form(s), with all their responses, files and settings, are permanently deleted.",
     "forceOrganizations": "These organizations are deleted with all their members' access, and their Chargebee subscription is cancelled immediately: {{names}}",
     "forceConfirm": "Force delete",
-    "forceFailed": "Couldn't remove the forms and organizations blocking this deletion."
+    "forceFailed": "Couldn't remove the forms and organizations blocking this deletion.",
+    "cancelFailedTitle": "Chargebee subscription not cancelled",
+    "cancelFailedDescription": "Cancel these subscriptions by hand in Chargebee: {{ids}}"
   }
 }
