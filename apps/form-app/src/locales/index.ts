@@ -14,6 +14,8 @@ import enInviteAcceptance from './en/inviteAcceptance.json';
 import taInviteAcceptance from './ta/inviteAcceptance.json';
 import enSettings from './en/settings.json';
 import taSettings from './ta/settings.json';
+import enSelfHosted from './en/selfHosted.json';
+import taSelfHosted from './ta/selfHosted.json';
 import enFormsList from './en/formsList.json';
 import taFormsList from './ta/formsList.json';
 import enTemplates from './en/templates.json';
@@ -305,6 +307,7 @@ const enTranslations = {
   forgotPassword: enForgotPassword,
   inviteAcceptance: enInviteAcceptance,
   settings: enSettings,
+  selfHosted: enSelfHosted,
   formsList: enFormsList,
   templates: enTemplates,
   dashboard: enDashboard,
@@ -457,6 +460,7 @@ const taTranslations = {
   forgotPassword: taForgotPassword,
   inviteAcceptance: taInviteAcceptance,
   settings: taSettings,
+  selfHosted: taSelfHosted,
   formsList: taFormsList,
   templates: taTemplates,
   dashboard: taDashboard,

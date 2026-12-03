@@ -4,6 +4,13 @@ import { authClient, organization } from './auth-client';
 const MAX_CREATE_ATTEMPTS = 4;
 // better-auth's organization.create reports a taken slug with this code.
 const SLUG_TAKEN_CODES = new Set(['ORGANIZATION_ALREADY_EXISTS', 'ORGANIZATION_SLUG_ALREADY_TAKEN']);
+// A self-hosted instance refuses this once its single organization exists.
+const CREATION_NOT_ALLOWED_CODE = 'YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION';
+
+export type EnsureOrganizationResult =
+  | { organizationId: string; created: boolean }
+  /** Self-hosted: the account exists but must be invited to the instance's organization. */
+  | { awaitingInvitation: true };
 
 const randomSuffix = () => Math.random().toString(36).slice(2, 8);
 
@@ -27,10 +34,13 @@ export function workspaceSlugCandidates(name: string, attempts = MAX_CREATE_ATTE
  *
  * Only a taken slug is retried; any other failure stops immediately, so a
  * request that may already have created a workspace is never repeated.
+ *
+ * On a self-hosted instance that already has its organization, creation is
+ * refused and the result is `{ awaitingInvitation: true }`.
  */
 export async function ensureOrganization(
   orgNameIfCreating: string
-): Promise<{ organizationId: string; created: boolean } | null> {
+): Promise<EnsureOrganizationResult | null> {
   const name = orgNameIfCreating.trim();
   if (!name) return null;
 
@@ -48,6 +58,9 @@ export async function ensureOrganization(
       return { organizationId: orgResult.data.id, created: true };
     }
     const code = (orgResult.error as { code?: string } | null)?.code;
+    if (code === CREATION_NOT_ALLOWED_CODE) {
+      return { awaitingInvitation: true };
+    }
     if (!code || !SLUG_TAKEN_CODES.has(code)) {
       console.error('[ensureOrganization] Could not create workspace:', orgResult.error);
       return null;

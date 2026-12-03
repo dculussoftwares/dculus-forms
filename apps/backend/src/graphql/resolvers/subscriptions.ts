@@ -6,8 +6,6 @@ import {
   getSubscriptionBillingCycle,
   createPortalSession,
   getAvailablePlans,
-  createChargebeeCustomer,
-  createFreeSubscription,
   getEnterpriseCheckoutUrl,
   syncFromHostedPage,
 } from '../../services/chargebeeService.js';
@@ -21,6 +19,7 @@ import { GraphQLError } from '#graphql-errors';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { createGraphQLError } from '../../lib/graphqlErrors.js';
 import { logger } from '../../lib/logger.js';
+import { provisionOrganizationSubscription } from '../../services/subscriptionProvisioning.js';
 
 /**
  * Subscription GraphQL Resolvers
@@ -383,15 +382,12 @@ export const subscriptionResolvers = {
           throw new GraphQLError('Organization owner not found');
         }
 
-        // Create Chargebee customer
-        const customerId = await createChargebeeCustomer(
+        // Chargebee customer + free plan (cloud) or an unlimited local row (self-hosted)
+        await provisionOrganizationSubscription({
           organizationId,
-          organization.name,
-          member.user.email
-        );
-
-        // Create free subscription
-        await createFreeSubscription(organizationId, customerId);
+          organizationName: organization.name,
+          ownerEmail: member.user.email,
+        });
 
         // Fetch the created subscription
         const subscription = await getSubscriptionByOrganization(organizationId);

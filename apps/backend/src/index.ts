@@ -25,6 +25,7 @@ import { useServer } from 'graphql-ws/use/ws';
 import { healthRouter } from './routes/health.js';
 import { uploadRouter } from './routes/upload.js';
 import { chargebeeWebhookRouter } from './routes/chargebee-webhooks.js';
+import { getEdition, isBillingEnabled } from './lib/edition.js';
 import { pixabayRouter } from './routes/pixabay.js';
 import { pexelsRouter } from './routes/pexels.js';
 import { ogRouter } from './routes/og.js';
@@ -290,7 +291,10 @@ app.use('/health', healthRouter);
 // Public link-preview images and gallery thumbnails (no auth).
 app.use('/', ogRouter);
 app.use('/', uploadLimiter, uploadRouter);
-app.use('/api', chargebeeWebhookRouter);
+// Chargebee webhooks exist only in the cloud edition.
+if (isBillingEnabled()) {
+  app.use('/api', chargebeeWebhookRouter);
+}
 app.use('/api/ai', graphqlLimiter, aiChatRouter);
 app.use('/api', pixabayRouter);
 app.use('/api', pexelsRouter);
@@ -397,6 +401,8 @@ async function startServer() {
   logger.info('🔁 Initializing automation triggers...');
   initializeAutomationTriggers();
   logger.info('✅ Automation triggers initialized');
+
+  logger.info(`🏷️  Edition: ${getEdition()}${isBillingEnabled() ? '' : ' (billing disabled)'}`);
 
   // Initialize subscription system
   logger.info('💳 Initializing subscription system...');

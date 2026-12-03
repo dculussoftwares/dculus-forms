@@ -9,6 +9,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 import path from 'path';
 import { s3Config } from '../lib/env.js';
+import { toBrowserPresignedUrl } from '../lib/presignedUrl.js';
 import { constructCdnUrl } from '../utils/cdn.js';
 import { logger } from '../lib/logger.js';
 import { contentDisposition } from '../lib/contentDisposition.js';
@@ -41,6 +42,7 @@ export interface UploadFileInput {
 const s3Client = new S3Client({
   region: 'auto',
   endpoint: s3Config.endpoint,
+  forcePathStyle: s3Config.forcePathStyle,
   credentials: {
     accessKeyId: s3Config.accessKey,
     secretAccessKey: s3Config.secretKey,
@@ -467,10 +469,12 @@ export async function generatePresignedDownloadUrl(
   // `as unknown as` required: @aws-sdk/client-s3@3.859 and @aws-sdk/s3-request-presigner@3.872
   // declare private `handlers` independently, making S3Client structurally incompatible at
   // compile time. They are the same runtime object — the cast is safe.
-  return getSignedUrl(
-    s3Client as unknown as Parameters<typeof getSignedUrl>[0],
-    command as unknown as Parameters<typeof getSignedUrl>[1],
-    { expiresIn: expiresInSeconds }
+  return toBrowserPresignedUrl(
+    await getSignedUrl(
+      s3Client as unknown as Parameters<typeof getSignedUrl>[0],
+      command as unknown as Parameters<typeof getSignedUrl>[1],
+      { expiresIn: expiresInSeconds }
+    )
   );
 }
 

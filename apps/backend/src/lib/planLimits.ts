@@ -20,3 +20,11 @@ export class PlanLimitsUnavailableError extends Error {
     if (cause !== undefined) (this as { cause?: unknown }).cause = cause;
   }
 }
+
+/** Limits of a self-hosted organization: no caps on anything. */
+export const UNLIMITED_PLAN_LIMITS: PlanLimits = Object.freeze({
+  views: null,
+  submissions: null,
+  emails: null,
+  aiCredits: null,
+});

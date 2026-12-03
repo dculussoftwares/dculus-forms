@@ -7,6 +7,8 @@ import { fileUploadResolvers } from './resolvers/fileUpload.js';
 import { formFileResolvers } from './resolvers/formFiles.js';
 import { unifiedExportResolvers } from './resolvers/unifiedExport.js';
 import { adminResolvers } from './resolvers/admin.js';
+import { guardBillingResolvers } from './billingGuard.js';
+import { instanceResolvers } from './resolvers/instance.js';
 import { analyticsResolvers } from './resolvers/analytics.js';
 import { fieldAnalyticsResolvers } from './resolvers/fieldAnalytics.js';
 import { invitationResolvers } from './resolvers/invitations.js';
@@ -25,7 +27,7 @@ import { aiResolvers } from './resolvers/ai.js';
 import { aiChatResolvers } from './resolvers/aiChat.js';
 import { GraphQLJSON } from 'graphql-type-json';
 
-export const resolvers = {
+const baseResolvers = {
   JSON: GraphQLJSON,
   User: {
     ...betterAuthResolvers.User,
@@ -41,6 +43,7 @@ export const resolvers = {
       parent.updatedAt instanceof Date ? parent.updatedAt.toISOString() : parent.updatedAt,
   },
   Query: {
+    ...instanceResolvers.Query,
     ...aiChatResolvers.Query,
     ...aiResolvers.Query,
     ...betterAuthResolvers.Query,
@@ -130,4 +133,10 @@ export const resolvers = {
   PlanSubscription: {
     ...subscriptionResolvers.Subscription,
   },
+};
+
+// Billing operations are refused (or return empty catalogs) on a self-hosted instance.
+export const resolvers = {
+  ...baseResolvers,
+  ...guardBillingResolvers(baseResolvers.Query, baseResolvers.Mutation),
 };

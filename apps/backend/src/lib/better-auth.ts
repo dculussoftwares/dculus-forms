@@ -11,6 +11,8 @@ import { trackServerEvent } from './productAnalytics.js';
 import { buildAuthAuditEvent, isAuditedAuthPath } from './authAudit.js';
 import { assertUserCanBeDeleted, deleteSoloOrganizations } from './userDeletionGuard.js';
 import { anonymizeUserData } from './userDataErasure.js';
+import { autoJoinInstanceOrganization, mayCreateOrganization } from './selfHostedOrganization.js';
+import { isSelfHosted } from './edition.js';
 import { checkInvitationEmailLimit, recordInvitationEmail } from './invitationRateLimit.js';
 import {
   sendInvitationEmail,
@@ -110,7 +112,8 @@ export const auth = betterAuth({
     // and hands it to form-viewer via a redirect query param.
     oneTimeToken(),
     organization({
-      allowUserToCreateOrganization: true,
+      // Cloud: anyone. Self-hosted: only the first account, while no organization exists yet.
+      allowUserToCreateOrganization: () => mayCreateOrganization(),
       // Deleting an organization cascades every form, response and subscription row
       // while billing keeps running and nothing is audited. No client uses the
       // endpoint, so it stays off until an audited, billing-aware flow exists.
@@ -345,10 +348,15 @@ export const auth = betterAuth({
 
           logger.info('Member found:', member?.id || 'none');
 
+          // Self-hosted: a verified address on an auto-join domain joins the instance organization.
+          const organizationId =
+            member?.organizationId ??
+            (isSelfHosted() ? await autoJoinInstanceOrganization(session.userId) : null);
+
           return {
             data: {
               ...session,
-              activeOrganizationId: member?.organizationId || null,
+              activeOrganizationId: organizationId || null,
             },
           };
         },

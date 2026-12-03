@@ -2,6 +2,8 @@ import React, { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { LoadingSpinner } from '@dculus/ui';
 import { useAuth } from '../contexts/AuthContext';
+import { isSelfHostedEdition } from '../lib/edition';
+import { AwaitingInvitation } from './AwaitingInvitation';
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -12,7 +14,7 @@ interface ProtectedRouteProps {
  * Uses app's auth context.
  */
 export const ProtectedRoute = ({ children }: ProtectedRouteProps): React.ReactElement => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, activeOrganization, isOrganizationLoading, organizationError } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -21,6 +23,16 @@ export const ProtectedRoute = ({ children }: ProtectedRouteProps): React.ReactEl
 
   if (!isAuthenticated) {
     return <Navigate to="/signin" state={{ from: location }} replace />;
+  }
+
+  // Self-hosted: an account outside the instance's organization waits for an invitation.
+  if (isSelfHostedEdition()) {
+    if (isOrganizationLoading) {
+      return <LoadingSpinner />;
+    }
+    if (!activeOrganization && !organizationError) {
+      return <AwaitingInvitation />;
+    }
   }
 
   return <>{children}</>;
