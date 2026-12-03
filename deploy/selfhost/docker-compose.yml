@@ -36,10 +36,12 @@ services:
       RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: 0.0.0.0:9000
+      # The web apps fetch() some files (e.g. PDF previews), which needs CORS.
+      RUSTFS_CORS_ALLOWED_ORIGINS: ${APP_URL},${VIEWER_URL}
     volumes:
       - storage_data:/data
     healthcheck:
-      test: ["CMD", "curl", "-fs", "http://localhost:9000/health"]
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/health/ready"]
       interval: 10s
       timeout: 5s
       retries: 10
