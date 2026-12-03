@@ -113,6 +113,9 @@ When('I open the settings of the builder field {string}', async function (this: 
   const settingsBtn = card.locator('[data-testid^="field-settings-button-"]');
   await expect(settingsBtn).toBeVisible({ timeout: 5_000 });
   await settingsBtn.click({ force: true });
+  if (!(await page.getByTestId('field-settings-panel').isVisible({ timeout: 3_000 }).catch(() => false))) {
+    await card.click({ position: { x: 10, y: 10 } });
+  }
   await expect(page.getByTestId('field-settings-panel')).toBeVisible({ timeout: 15_000 });
   await page.waitForSelector('#field-label', { timeout: 10_000 });
 });
