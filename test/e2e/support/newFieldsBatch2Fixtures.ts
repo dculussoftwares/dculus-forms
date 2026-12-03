@@ -174,7 +174,7 @@ export function buildFixture(name: string): Json {
         'L9',
         'Details',
         [imageChoiceField({ multiple: true }), textField(NF2_IDS.probe, 'Why Red Follow-up')],
-        [showFieldRule('rule-ic-red', NF2_IDS.imageChoice, 'contains', ['Red'], NF2_IDS.probe)]
+        [showFieldRule('rule-ic-red', NF2_IDS.imageChoice, 'contains', 'Red', NF2_IDS.probe)]
       );
 
     default:

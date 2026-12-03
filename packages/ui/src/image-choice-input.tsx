@@ -158,8 +158,10 @@ export const ImageChoiceInput = React.forwardRef<HTMLDivElement, ImageChoiceInpu
         aria-invalid={error || undefined}
         data-name={name}
         onBlur={handleBlur}
+        // Programmatically focusable so form validation can focus (then blur) the group to mark it touched
+        tabIndex={-1}
         className={cn(
-          'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3',
+          'outline-none grid min-w-0 grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3',
           error && 'rounded-md ring-1 ring-[#ce5d55] ring-offset-2',
           className
         )}
