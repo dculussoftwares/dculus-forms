@@ -273,6 +273,17 @@ describe('simulatedAnswer', () => {
   });
 });
 
+describe('simulatedAnswer display selection', () => {
+  it('shows one checked option when a stored multi-answer is read as single-pick', () => {
+    const stored = ['A', 'B', 'C'];
+    const shown = simulatedAnswer({ type: FieldType.IMAGE_CHOICE_FIELD, multiple: false }, stored) as string[];
+    expect(['A', 'B', 'C'].filter((o) => shown.includes(o))).toEqual(['A']);
+    // switching back to multi-pick shows all again
+    expect(simulatedAnswer({ type: FieldType.IMAGE_CHOICE_FIELD, multiple: true }, stored)).toEqual(stored);
+    expect(simulatedAnswer({ type: FieldType.IMAGE_CHOICE_FIELD }, undefined)).toBeUndefined();
+  });
+});
+
 describe('signature and matrix fields as condition triggers', () => {
   it('signature only checks whether it is there', () => {
     expect(TRIGGER_OPERATORS[FieldType.SIGNATURE_FIELD]).toEqual(['isEmpty', 'isFilled']);

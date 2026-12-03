@@ -113,7 +113,9 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
     // rules are written against several values at once — a single-value Select
     // cannot express that, so checkboxes get toggles.
     if (field.type === FieldType.CHECKBOX_FIELD || field.type === FieldType.IMAGE_CHOICE_FIELD) {
-      const selected = Array.isArray(value) ? (value as string[]) : [];
+      // Show what evaluation uses: a single-pick image choice counts only its first answer
+      const shown = simulatedAnswer(field as { type: string; multiple?: boolean }, value);
+      const selected = Array.isArray(shown) ? (shown as string[]) : [];
       return (
         <div className="space-y-1 rounded-lg bg-[var(--tf-faint)] p-2 dark:bg-gray-800/40">
           {options.length === 0 && (
