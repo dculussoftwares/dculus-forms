@@ -1,5 +1,5 @@
 import { FieldType, parseRecallText, sanitizeConditions, sanitizeDesignTokens } from '@dculus/types';
-import { buildAnswerKeyGrading } from '@dculus/types/quiz.js';
+import { buildAnswerKeyGrading, clampSinglePickGrading } from '@dculus/types/quiz.js';
 import { mentionSpansToRecallTokens } from '@dculus/utils';
 import type { FormBuilderState } from '../store/types/store.types';
 import { getApiBaseUrl } from './config';
@@ -150,8 +150,17 @@ export function applyAIOp(
       const fieldType = AI_TYPE_MAP[op.fieldType] ?? FieldType.TEXT_INPUT_FIELD;
       const isChoice = CHOICE_TYPES.has(fieldType);
       const grading = isChoice && op.correctAnswers?.length
-        ? buildAnswerKeyGrading(fieldType, op.correctAnswers)
+        ? buildAnswerKeyGrading(fieldType, op.correctAnswers, 1, op.multiple === true)
         : undefined;
+      // A slider needs max above min; an invalid pair would otherwise reset to 0-100 without a word
+      if (fieldType === FieldType.SLIDER_FIELD) {
+        const min = op.sliderMin ?? 0;
+        const max = op.sliderMax ?? 100;
+        if (!(max > min)) {
+          console.warn('[applyAIOp] ADD_FIELD: slider max must be above min, skipping', min, max);
+          break;
+        }
+      }
       const fieldData = {
         label: op.label,
         required: op.required ?? false,
@@ -243,12 +252,31 @@ export function applyAIOp(
           if (updates.sliderMax !== undefined) updates.maxValue = updates.sliderMax;
           delete updates.sliderMin;
           delete updates.sliderMax;
+          const sliderField = ((store.pages as any[]).find((p: any) => p.id === pageId)?.fields ?? []).find(
+            (f: any) => f.id === fieldId
+          );
+          if (sliderField?.type === FieldType.SLIDER_FIELD && (updates.minValue !== undefined || updates.maxValue !== undefined)) {
+            const min = updates.minValue ?? sliderField.minValue ?? 0;
+            const max = updates.maxValue ?? sliderField.maxValue ?? 100;
+            if (!(max > min)) {
+              console.warn('[applyAIOp] UPDATE_FIELDS: slider max must be above min, skipping', fieldId, min, max);
+              continue;
+            }
+          }
           // New option names on an image choice field keep the pictures of the names that stay
           const existingField = ((store.pages as any[]).find((p: any) => p.id === pageId)?.fields ?? []).find(
             (f: any) => f.id === fieldId
           );
           if (existingField?.type === FieldType.IMAGE_CHOICE_FIELD && Array.isArray(updates.options)) {
             updates.optionImages = imagesForOptions(existingField, updates.options);
+          }
+          // Going single-pick leaves one correct option
+          if (
+            existingField?.type === FieldType.IMAGE_CHOICE_FIELD &&
+            (updates.multiple ?? existingField.multiple) !== true &&
+            existingField.grading?.acceptedAnswers?.length > 1
+          ) {
+            updates.grading = clampSinglePickGrading(existingField.grading);
           }
           store.updateField(pageId, fieldId, updates);
           lastUpdatedId = fieldId;

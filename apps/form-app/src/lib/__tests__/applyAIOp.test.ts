@@ -528,3 +528,55 @@ describe('applyAIOp — slider and image choice', () => {
     }));
   });
 });
+
+describe('applyAIOp — review fixes for slider and image choice', () => {
+  const imageStore = () =>
+    makeStore({
+      pages: [
+        {
+          id: 'page-1',
+          fields: [
+            { id: 'img', type: FieldType.IMAGE_CHOICE_FIELD, options: ['A', 'B', 'C'], multiple: true, grading: { mode: 'set', pointValue: 1, acceptedAnswers: ['A', 'B'], set: { scoring: 'all' } } },
+            { id: 'sl', type: FieldType.SLIDER_FIELD, minValue: 10, maxValue: 50 },
+          ],
+        },
+      ],
+    });
+
+  it('keeps one correct answer for a single-pick image choice added with several', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'imageChoice', label: 'Pet', required: false, placeholder: null, options: ['Cat', 'Dog'], correctAnswers: ['Cat', 'Dog'] }, store as any);
+    const data = (store.addField as jest.Mock).mock.calls[0][2];
+    expect(data.grading.acceptedAnswers).toEqual(['Cat']);
+  });
+
+  it('keeps every correct answer when the image choice allows several', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'imageChoice', label: 'Pet', required: false, placeholder: null, options: ['Cat', 'Dog'], multiple: true, correctAnswers: ['Cat', 'Dog'] }, store as any);
+    expect((store.addField as jest.Mock).mock.calls[0][2].grading.acceptedAnswers).toEqual(['Cat', 'Dog']);
+  });
+
+  it('reduces the key to one answer when an update makes the field single-pick', () => {
+    const store = imageStore();
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['img'], updates: { multiple: false } }, store as any);
+    expect((store.updateField as jest.Mock).mock.calls[0][2].grading.acceptedAnswers).toEqual(['A']);
+  });
+
+  it('does not add a slider whose max is not above its min', () => {
+    const store = makeStore();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    applyAIOp({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'S', required: false, placeholder: null, options: null, sliderMin: 20, sliderMax: 5 }, store as any);
+    expect(store.addField).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('skips a slider update whose new max falls below the existing min', () => {
+    const store = imageStore();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['sl'], updates: { sliderMax: 5 } }, store as any);
+    expect(store.updateField).not.toHaveBeenCalled();
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['sl'], updates: { sliderMax: 90 } }, store as any);
+    expect(store.updateField).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});

@@ -300,6 +300,24 @@ describe('round trip: JSON -> Y.Doc -> reconstruct -> deserialize', () => {
     ]);
   });
 
+  it('keeps image choice pictures aligned when blank options are filtered out', async () => {
+    await seed(
+      schemaOf([
+        {
+          id: 'i',
+          type: 'image_choice_field',
+          label: 'I',
+          options: ['Cat', '', 'Dog', '  '],
+          optionImages: ['https://cdn.example.com/cat.png', 'https://cdn.example.com/x.png', '', 'https://cdn.example.com/y.png'],
+          validation: validation('image_choice_field'),
+        },
+      ])
+    );
+    const [i] = docJson();
+    expect(i.options).toEqual(['Cat', 'Dog']);
+    expect(i.optionImages).toEqual(['https://cdn.example.com/cat.png', '']);
+  });
+
   it('writes no extra keys for slider and image choice when their props are unset', async () => {
     await seed(
       schemaOf([

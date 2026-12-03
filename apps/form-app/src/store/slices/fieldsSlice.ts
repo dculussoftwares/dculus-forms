@@ -7,6 +7,7 @@
 
 import * as Y from 'yjs';
 import { toastError } from '@dculus/ui';
+import { clampSinglePickGrading } from '@dculus/types/quiz.js';
 import { FieldsSlice, SliceCreator } from '../types/store.types';
 import {
   FieldType,
@@ -502,6 +503,11 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
         newType !== FieldType.YES_NO_FIELD
       ) {
         carriedData.grading = oldData.grading;
+        // An image choice field starts single-pick, so a checkbox key of several answers
+        // would be impossible to match
+        if (newType === FieldType.IMAGE_CHOICE_FIELD) {
+          carriedData.grading = clampSinglePickGrading(carriedData.grading);
+        }
       }
 
       const newField = createFormField(newType, carriedData);

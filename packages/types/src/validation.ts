@@ -938,6 +938,12 @@ export const imageChoiceFieldValidationSchema = baseFieldValidationSchema
   .refine((data) => data.optionImages.length === 0 || data.optionImages.length === data.options.length, {
     message: 'fieldSettingsConstants:errorMessages.invalidImageUrl',
     path: ['optionImages'],
+  })
+  // A single-pick field can only be answered with one option, so a 'set' key of several
+  // (scored 'all') could never be matched
+  .refine((data) => data.multiple || (data.grading?.acceptedAnswers?.length ?? 0) <= 1, {
+    message: 'fieldSettingsConstants:errorMessages.singlePickKeyTooLong',
+    path: ['grading', 'acceptedAnswers'],
   });
 
 // Rich text field validation schema

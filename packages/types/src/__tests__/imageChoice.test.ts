@@ -16,6 +16,7 @@ import {
   serializeFormField,
   type ConditionalRule,
 } from '../index';
+import { clampSinglePickGrading } from '../quiz';
 
 const IMG = 'https://cdn.example.com/a.png';
 
@@ -111,6 +112,13 @@ describe('image choice settings schema', () => {
     expect(schema.safeParse({ ...base, options: ['A', 'A'] }).success).toBe(false);
   });
 
+  it('rejects a several-answer key on a single-pick field but allows it when several can be picked', () => {
+    const key = { mode: 'set' as const, pointValue: 1, acceptedAnswers: ['A', 'B'], set: { scoring: 'all' as const } };
+    expect(schema.safeParse({ ...base, multiple: false, grading: key }).success).toBe(false);
+    expect(schema.safeParse({ ...base, multiple: false, grading: { ...key, acceptedAnswers: ['A'] } }).success).toBe(true);
+    expect(schema.safeParse({ ...base, multiple: true, grading: key }).success).toBe(true);
+  });
+
   it('rejects unsafe or misaligned images', () => {
     expect(schema.safeParse({ ...base, optionImages: ['javascript:alert(1)', ''] }).success).toBe(false);
     expect(schema.safeParse({ ...base, optionImages: [IMG] }).success).toBe(false);
@@ -121,6 +129,20 @@ describe('image choice quiz, prefill, conditions', () => {
   it('is gradable in set mode', () => {
     expect(isGradableFieldType(FieldType.IMAGE_CHOICE_FIELD)).toBe(true);
     expect(buildAnswerKeyGrading(FieldType.IMAGE_CHOICE_FIELD, ['A'])?.mode).toBe('set');
+  });
+
+  it('keys a single-pick image choice with one answer only', () => {
+    expect(buildAnswerKeyGrading(FieldType.IMAGE_CHOICE_FIELD, ['A', 'B'], 1, false)?.acceptedAnswers).toEqual(['A']);
+    expect(buildAnswerKeyGrading(FieldType.IMAGE_CHOICE_FIELD, ['A', 'B'], 1, true)?.acceptedAnswers).toEqual(['A', 'B']);
+    expect(buildAnswerKeyGrading(FieldType.CHECKBOX_FIELD, ['A', 'B'])?.acceptedAnswers).toEqual(['A', 'B']);
+  });
+
+  it('clampSinglePickGrading reduces a key to its first answer and leaves a fitting one alone', () => {
+    const key = { mode: 'set' as const, pointValue: 1, acceptedAnswers: ['A', 'B'] };
+    expect(clampSinglePickGrading(key).acceptedAnswers).toEqual(['A']);
+    const one = { ...key, acceptedAnswers: ['A'] };
+    expect(clampSinglePickGrading(one)).toBe(one);
+    expect(clampSinglePickGrading(undefined)).toBeUndefined();
   });
 
   it('prefill returns labels as an array, one for a single-pick field', () => {

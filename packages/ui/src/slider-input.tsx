@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { cn } from '@dculus/utils';
-import { formatSliderValue, normalizeSliderConfig, snapSliderValue } from '@dculus/types';
+import { formatSliderValue, isSliderValueValid, normalizeSliderConfig, snapSliderValue } from '@dculus/types';
 
 export interface SliderInputLabels {
   /** Shown instead of a number while nothing is chosen. */
@@ -69,8 +69,18 @@ export const SliderInput = React.forwardRef<HTMLInputElement, SliderInputProps>(
   ) => {
     const config = normalizeSliderConfig({ minValue, maxValue, step });
     const text = { ...DEFAULT_LABELS, ...labels };
-    const answered = typeof value === 'number' && Number.isFinite(value);
-    const current = answered ? snapSliderValue(value, config) : snapSliderValue((config.minValue + config.maxValue) / 2, config);
+    // A stored number that is off the grid or outside the range (the field was edited after it
+    // was answered) is no answer: the server would reject it, so show it as empty rather than snapped.
+    const hasValue = typeof value === 'number' && Number.isFinite(value);
+    const answered = hasValue && isSliderValueValid(value, config);
+    const stale = hasValue && !answered;
+    const onChangeRef = React.useRef(onChange);
+    onChangeRef.current = onChange;
+    React.useEffect(() => {
+      // Keep the form value in step with what is shown, so required validation applies
+      if (stale && !disabled) onChangeRef.current?.('');
+    }, [stale, disabled]);
+    const current = answered ? (value as number) : snapSliderValue((config.minValue + config.maxValue) / 2, config);
     const display = formatSliderValue(current);
 
     const commit = (raw: string) => {

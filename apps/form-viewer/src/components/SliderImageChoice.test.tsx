@@ -39,6 +39,21 @@ describe('SliderInput', () => {
     expect(onChange).toHaveBeenCalledWith(40);
   });
 
+  it('treats an off-grid stored value as unanswered and clears it from the form', () => {
+    const onChange = vi.fn();
+    render(<SliderInput value={37} minValue={0} maxValue={100} step={10} onChange={onChange} aria-label="Level" />);
+    expect(screen.getByRole('slider').getAttribute('data-answered')).toBe('false');
+    expect(screen.getByTestId('slider-value').textContent).toBe('No answer');
+    expect(onChange).toHaveBeenCalledWith('');
+  });
+
+  it('keeps an on-grid stored value as the answer without calling onChange', () => {
+    const onChange = vi.fn();
+    render(<SliderInput value={40} minValue={0} maxValue={100} step={10} onChange={onChange} aria-label="Level" />);
+    expect(screen.getByTestId('slider-value').textContent).toBe('40');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('counts a press on the untouched thumb as an answer', () => {
     const onChange = vi.fn();
     render(<SliderInput minValue={0} maxValue={10} step={1} onChange={onChange} aria-label="Level" />);

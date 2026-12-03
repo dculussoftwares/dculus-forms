@@ -968,11 +968,17 @@ export const initializeHocuspocusDocument = async (
               }
 
               // Handle field-specific properties
+              // Which options survive the blank filter; `optionImages` runs parallel to
+              // `options`, so the same mask has to be applied to it below.
+              let keptOptions: boolean[] | undefined;
               if (field.options && Array.isArray(field.options)) {
                 const optionsArray = new Y.Array();
                 // Filter out empty or whitespace-only options
+                keptOptions = field.options.map(
+                  (option: any) => !!option && option.trim() !== ''
+                );
                 field.options
-                  .filter((option: any) => option && option.trim() !== '')
+                  .filter((_: any, i: number) => keptOptions![i])
                   .forEach((option: string) => optionsArray.push([option]));
                 fieldMap.set('options', optionsArray);
               }
@@ -1005,6 +1011,17 @@ export const initializeHocuspocusDocument = async (
                 'optionImages',
               ]) {
                 if (field[key] !== undefined) fieldMap.set(key, field[key]);
+              }
+              // Drop the pictures of the blank options that were just filtered out
+              if (
+                keptOptions &&
+                keptOptions.includes(false) &&
+                Array.isArray(field.optionImages)
+              ) {
+                fieldMap.set(
+                  'optionImages',
+                  field.optionImages.filter((_: any, i: number) => keptOptions![i] !== false)
+                );
               }
             }
 

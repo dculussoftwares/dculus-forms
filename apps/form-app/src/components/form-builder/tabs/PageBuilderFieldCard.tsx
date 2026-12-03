@@ -213,6 +213,10 @@ export const FieldCard: React.FC<{
   const { t: tQuiz } = useTranslation('quizGrading');
   const { t: tDesign } = useTranslation('designDrawer');
   const { t: tRecall } = useTranslation('answerRecall');
+  const { t: tTypes } = useTranslation('conditions');
+  // `typeConfig.label` is an English literal; show the translated type name when there is one
+  const translatedTypeName = tTypes(`fieldTypeNames.${field.type}`);
+  const typeName = translatedTypeName === `fieldTypeNames.${field.type}` ? typeConfig.label : translatedTypeName;
   const navigate = useNavigate();
   const location = useLocation();
   const { formId } = useParams<{ formId: string }>();
@@ -329,7 +333,7 @@ export const FieldCard: React.FC<{
               </span>
             ) : (
             <span className="text-xs font-semibold text-[#3c323e] dark:text-white">
-              {typeConfig.label}
+              {typeName}
             </span>
             )}
 

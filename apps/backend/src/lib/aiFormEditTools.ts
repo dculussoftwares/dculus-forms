@@ -55,6 +55,12 @@ function findFieldInSchema(
   return null;
 }
 
+// A slider needs max above min; the builder would otherwise quietly reset an invalid pair to 0-100
+const sliderRangeError = (min: number, max: number): { error: string } | null =>
+  max > min
+    ? null
+    : { error: `The slider's highest value (${max}) must be greater than its lowest value (${min}). Pick a range where sliderMax is above sliderMin.` };
+
 const CONDITION_OPERATORS_BY_TYPE: Record<string, readonly ConditionOperator[]> = {
   text_input_field: ['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled'],
   text_area_field: ['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled'],
@@ -319,7 +325,13 @@ export function createFormEditTools(
           ),
       }),
       execute: async ({ correctAnswers, ...args }) => {
-        const key = (correctAnswers ?? []).filter((a) => (args.options ?? []).includes(a));
+        if (args.fieldType === 'slider') {
+          const rangeError = sliderRangeError(args.sliderMin ?? 0, args.sliderMax ?? 100);
+          if (rangeError) return rangeError;
+        }
+        let key = (correctAnswers ?? []).filter((a) => (args.options ?? []).includes(a));
+        // A single-pick image choice has exactly one correct option
+        if (args.fieldType === 'imageChoice' && args.multiple !== true) key = key.slice(0, 1);
         if (key.length === 0) return { type: 'ADD_FIELD' as const, ...args };
         // Reshuffle so the keyed answer isn't predictably first (labels stay valid).
         const options =
@@ -335,7 +347,21 @@ export function createFormEditTools(
         fieldIds: z.array(z.string()).min(1).describe('IDs of all fields to update (min 1)'),
         updates: updatesSchema,
       }),
-      execute: async (args) => ({ type: 'UPDATE_FIELDS' as const, ...args }),
+      execute: async (args) => {
+        const { sliderMin, sliderMax } = args.updates;
+        if (sliderMin != null || sliderMax != null) {
+          for (const fieldId of args.fieldIds) {
+            const existing = findFieldInSchema(workingSchema, fieldId)?.field;
+            if (existing?.type !== 'slider_field' && existing?.type !== 'SLIDER_FIELD') continue;
+            const rangeError = sliderRangeError(
+              sliderMin ?? existing.minValue ?? 0,
+              sliderMax ?? existing.maxValue ?? 100
+            );
+            if (rangeError) return rangeError;
+          }
+        }
+        return { type: 'UPDATE_FIELDS' as const, ...args };
+      },
     }),
 
     removeFields: tool({

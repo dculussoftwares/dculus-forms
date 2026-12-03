@@ -5,6 +5,7 @@ import {
   IMAGE_CHOICE_MAX_OPTIONS,
   type ImageChoiceFieldFormData,
 } from '@dculus/types';
+import { clampSinglePickGrading } from '@dculus/types/quiz.js';
 import { Controller, useWatch, type FieldErrors } from 'react-hook-form';
 import { ImageOff, ImagePlus, Plus, Settings, Trash2, X } from 'lucide-react';
 import { Button, Checkbox, Input, Label, Switch, toastError } from '@dculus/ui';
@@ -19,6 +20,7 @@ import {
 import { uploadFileHTTP, UploadError } from '../../../services/fileUploadService';
 import { useQuizMode } from '../../../contexts/QuizModeContext';
 import { GradingSettings } from './GradingSettings';
+import { resolveUploadTarget } from './imageChoiceUpload';
 
 interface ImageChoiceFieldSettingsProps {
   field: ImageChoiceField | null;
@@ -67,6 +69,9 @@ export const ImageChoiceFieldSettings: React.FC<ImageChoiceFieldSettingsProps> =
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadIndexRef = useRef<number>(-1);
   const [uploadingIndex, setUploadingIndex] = useState<number | null>(null);
+  // The field being edited right now, so a finished upload can tell the field changed meanwhile
+  const currentFieldIdRef = useRef<string | undefined>(undefined);
+  currentFieldIdRef.current = field?.id;
 
   if (!field) {
     return (
@@ -127,10 +132,19 @@ export const ImageChoiceFieldSettings: React.FC<ImageChoiceFieldSettingsProps> =
     const index = uploadIndexRef.current;
     event.target.value = '';
     if (!file || index < 0 || !formId) return;
+    // Remember which field and option the picture is for: both can change during the upload
+    const startFieldId = field?.id;
+    const startLabel = readPair().labels[index] ?? '';
     setUploadingIndex(index);
     try {
       const result = await uploadFileHTTP(file, 'FormOptionImage', formId);
-      setImage(index, result.url);
+      const target = resolveUploadTarget(
+        index,
+        startLabel,
+        readPair().labels,
+        currentFieldIdRef.current === startFieldId
+      );
+      if (target >= 0) setImage(target, result.url);
     } catch (error) {
       const code = error instanceof UploadError ? error.code : '';
       if (code === 'FILE_TOO_LARGE') {
@@ -286,7 +300,7 @@ export const ImageChoiceFieldSettings: React.FC<ImageChoiceFieldSettingsProps> =
                       variant="ghost"
                       size="icon"
                       onClick={() => removeOption(index)}
-                      disabled={!isEditable}
+                      disabled={!isEditable || uploadingIndex !== null}
                       aria-label={t('imageChoiceSettings.removeOption', {
                         values: { index: index + 1 },
                       })}
@@ -329,7 +343,17 @@ export const ImageChoiceFieldSettings: React.FC<ImageChoiceFieldSettingsProps> =
                   <Switch
                     id="image-choice-multiple"
                     checked={cf.value === true}
-                    onCheckedChange={cf.onChange}
+                    onCheckedChange={(checked) => {
+                      cf.onChange(checked);
+                      // A single-pick field has one correct option; keep the answer key to that
+                      if (!checked) {
+                        const grading = getValues('grading');
+                        const clamped = clampSinglePickGrading(grading);
+                        if (clamped !== grading) {
+                          setValue('grading', clamped, { shouldDirty: true, shouldValidate: true });
+                        }
+                      }
+                    }}
                     disabled={!isEditable}
                   />
                 )}
