@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from 'react-router';
 import { cn } from '@dculus/utils';
 import { useTranslation } from '../../hooks/useTranslation';
+import { isBillingUiEnabled } from '../../lib/edition';
 
 const REDIRECT_MAP: Record<string, string> = {
   account: 'profile',
@@ -18,7 +19,7 @@ export function SettingsNav() {
   const navItems = [
     { to: 'profile', label: t('nav.profile') },
     { to: 'members', label: t('nav.members') },
-    { to: 'billing', label: t('nav.billing') },
+    ...(isBillingUiEnabled() ? [{ to: 'billing', label: t('nav.billing') }] : []),
   ];
 
   return (
@@ -60,7 +61,9 @@ export function SettingsNav() {
           {t('nav.sectionOrganization')}
         </p>
         <NavItem to="members" label={t('nav.members')} resolvedSection={resolvedSection} navigate={navigate} />
-        <NavItem to="billing" label={t('nav.billing')} resolvedSection={resolvedSection} navigate={navigate} />
+        {isBillingUiEnabled() && (
+          <NavItem to="billing" label={t('nav.billing')} resolvedSection={resolvedSection} navigate={navigate} />
+        )}
       </nav>
     </>
   );

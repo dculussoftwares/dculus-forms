@@ -1881,7 +1881,17 @@ export const typeDefs = gql`
     enabled: Boolean
   }
 
+  # How this instance is deployed. Public: the sign-up page reads it before sign-in.
+  type InstanceConfig {
+    # 'cloud' (dculus.com) or 'selfhosted'
+    edition: String!
+    billingEnabled: Boolean!
+    # False on a self-hosted instance once its single organization exists.
+    canCreateOrganization: Boolean!
+  }
+
   type Query {
+    instanceConfig: InstanceConfig!
     # Auth Queries
     me: User
     activeOrganization: Organization

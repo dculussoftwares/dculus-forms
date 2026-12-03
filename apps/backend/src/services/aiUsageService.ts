@@ -4,6 +4,7 @@ import { trackServerEvent } from '../lib/productAnalytics.js';
 import { emitUsageLimitReached, emitUsageLimitExceeded } from '../subscriptions/events.js';
 import { aiUsageRepository } from '../repositories/aiUsageRepository.js';
 import { subscriptionRepository } from '../repositories/subscriptionRepository.js';
+import { isBillingEnabled } from '../lib/edition.js';
 
 /**
  * Design decision (issue #83 — check-then-record race on AI credit budget):
@@ -159,6 +160,8 @@ async function migrateLegacyPeriodUsage(
  * Imported lazily because chargebeeService itself imports this module.
  */
 async function planCreditLimit(planId: string): Promise<number> {
+  // Self-hosted instances have no Chargebee and no AI-credit cap.
+  if (!isBillingEnabled()) return Infinity;
   try {
     const { getPlanLimits } = await import('./chargebeeService.js');
     const { aiCredits } = await getPlanLimits(planId);
@@ -190,6 +193,7 @@ async function planCreditLimit(planId: string): Promise<number> {
 async function effectiveCreditLimit(
   subscription: { planId: string; aiCreditsLimit: number | null; status: string } | null
 ): Promise<number> {
+  if (!isBillingEnabled()) return Infinity;
   if (subscription && (subscription.status === 'cancelled' || subscription.status === 'expired')) {
     return planCreditLimit('free');
   }
@@ -371,11 +375,22 @@ export async function getAITokenUsage(organizationId: string): Promise<{
     used: usage?.tokensUsed ?? 0, // raw tokens, unchanged (transition: existing GraphQL still reads this)
     // TRANSITION SHIM: nano-token-equivalent so the existing tokens-based UI meter still
     // renders sensibly until Task 6 switches it to credits.
-    limit: creditsLimit * 1000,
+    limit: toGraphQLInt(creditsLimit * 1000),
     resetAt: end.toISOString(),
     creditsUsed: Math.round((creditsUsedMilli / 1000) * 10) / 10,
-    creditsLimit,
+    creditsLimit: toGraphQLInt(creditsLimit),
   };
+}
+
+/** Largest value a GraphQL `Int` can carry (signed 32-bit). */
+const GRAPHQL_INT_MAX = 2_147_483_647;
+
+/**
+ * An unlimited allowance is `Infinity` here, which a GraphQL `Int!` cannot represent
+ * (the query would fail). Report it as the largest Int instead.
+ */
+function toGraphQLInt(value: number): number {
+  return Number.isFinite(value) ? Math.min(value, GRAPHQL_INT_MAX) : GRAPHQL_INT_MAX;
 }
 
 /**

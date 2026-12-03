@@ -42,6 +42,8 @@ interface AuthContextType {
   isLoading: boolean;
   isAuthenticated: boolean;
   activeOrganization: Organization | null;
+  /** True while the active-organization query has not answered yet. */
+  isOrganizationLoading: boolean;
   organizationError: string | null;
   organizationErrorCode: GraphQLErrorCode | null;
   refetchOrganization: () => void;
@@ -84,7 +86,7 @@ export const AuthProvider = ({
   const [organizationError, setOrganizationError] = useState<string | null>(null);
   const [organizationErrorCode, setOrganizationErrorCode] = useState<GraphQLErrorCode | null>(null);
 
-  const { data: orgData, error: orgError, refetch: refetchOrg } = useQuery(ACTIVE_ORGANIZATION, {
+  const { data: orgData, error: orgError, refetch: refetchOrg, loading: orgLoading } = useQuery(ACTIVE_ORGANIZATION, {
     skip: !session?.user,
     errorPolicy: 'all',
   });
@@ -139,6 +141,7 @@ export const AuthProvider = ({
     isLoading: isPending,
     isAuthenticated: !!session?.user,
     activeOrganization: orgData?.activeOrganization || null,
+    isOrganizationLoading: !!session?.user && orgLoading,
     organizationError,
     organizationErrorCode,
     refetchOrganization: refetchOrg,

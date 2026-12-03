@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 function requireEnv(name: string, fallback?: string): string {
   const value = process.env[name] ?? fallback;
   if (!value) {
@@ -17,6 +19,29 @@ export interface S3Config {
   publicBucketName: string;
   privateBucketName: string;
   publicCdnUrl: string;
+  /** Path-style bucket URLs, needed by MinIO and most self-hosted S3 servers. R2 does not need it. */
+  forcePathStyle: boolean;
+  /**
+   * Origin browsers use for signed download URLs, when it differs from `endpoint`
+   * (self-hosted: the backend signs for http://minio:9000, browsers reach the same
+   * server through the reverse proxy, which forwards the signed Host unchanged).
+   */
+  presignedUrlOrigin: string | undefined;
+}
+
+/**
+ * S3_PRESIGNED_URL_ORIGIN must be an http(s) origin such as https://files.example.com.
+ * Checked at startup so a typo fails here, not on the first download link.
+ * Unset or empty disables the rewrite. Exported for unit tests.
+ */
+export function parsePresignedUrlOrigin(raw: string | undefined): string | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  const result = z.url({ protocol: /^https?$/ }).safeParse(value);
+  if (!result.success) {
+    throw new Error(`S3_PRESIGNED_URL_ORIGIN must be an http(s) origin, got "${value}"`);
+  }
+  return new URL(value).origin;
 }
 
 export interface AuthConfig {
@@ -99,6 +124,8 @@ export const s3Config: S3Config = {
   publicBucketName: isTest ? optionalEnv('PUBLIC_S3_BUCKET_NAME', 'test-public-bucket')! : requireEnv('PUBLIC_S3_BUCKET_NAME'),
   privateBucketName: isTest ? optionalEnv('PRIVATE_S3_BUCKET_NAME', 'test-private-bucket')! : requireEnv('PRIVATE_S3_BUCKET_NAME'),
   publicCdnUrl: isTest ? optionalEnv('PUBLIC_S3_CDN_URL', 'http://localhost:9000')! : requireEnv('PUBLIC_S3_CDN_URL'),
+  forcePathStyle: optionalEnv('S3_FORCE_PATH_STYLE') === 'true',
+  presignedUrlOrigin: parsePresignedUrlOrigin(optionalEnv('S3_PRESIGNED_URL_ORIGIN')),
 };
 
 export const authConfig: AuthConfig = {

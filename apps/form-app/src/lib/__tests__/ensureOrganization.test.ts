@@ -70,4 +70,15 @@ describe('ensureOrganization', () => {
     (authClient.getSession as jest.Mock).mockResolvedValue({ data: null, error: {} });
     await expect(ensureOrganization('X')).resolves.toBeNull();
   });
+
+  it('reports awaitingInvitation when a self-hosted instance refuses a second organization', async () => {
+    (authClient.getSession as jest.Mock).mockResolvedValue(session());
+    (authClient.organization.create as jest.Mock).mockResolvedValue({
+      data: null,
+      error: { code: 'YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION' },
+    });
+    await expect(ensureOrganization('X')).resolves.toEqual({ awaitingInvitation: true });
+    expect(authClient.organization.create).toHaveBeenCalledTimes(1);
+    expect(organization.setActive).not.toHaveBeenCalled();
+  });
 });

@@ -12,6 +12,8 @@ import { useTranslation } from '../hooks/useTranslation';
 import { useAuth } from '../contexts/AuthContext';
 import { GET_PUBLIC_TEMPLATE } from '../graphql/templates';
 import { getPendingTemplate } from '../lib/pendingTemplate';
+import { INSTANCE_CONFIG } from '../graphql/instance';
+import { isSelfHostedEdition } from '../lib/edition';
 
 const Field = ({ id, label, error, children }: { id: string; label: string; error?: string; children: React.ReactNode }) => (
   <div>
@@ -53,6 +55,13 @@ export const SignUp = () => {
   // The workspace is then created automatically so sign-up stays short.
   const [pendingTemplateSlug] = useState(() => getPendingTemplate());
   const autoWorkspace = !!pendingTemplateSlug && !pendingInvitationId;
+
+  // Self-hosted: once the instance's organization exists, new accounts join it by
+  // invitation instead of creating a workspace, so the workspace name is not asked.
+  const { t: tSelfHosted } = useTranslation('selfHosted');
+  const { data: instanceData } = useQuery(INSTANCE_CONFIG, { skip: !isSelfHostedEdition() });
+  const joinOnly =
+    !pendingInvitationId && instanceData?.instanceConfig.canCreateOrganization === false;
   const { data: pendingTemplateData } = useQuery(GET_PUBLIC_TEMPLATE, {
     variables: { slug: pendingTemplateSlug },
     skip: !pendingTemplateSlug,
@@ -119,7 +128,7 @@ export const SignUp = () => {
     }
 
     // Organization name is only required if not joining via invitation
-    if (!pendingInvitationId && !autoWorkspace && !formData.organizationName.trim()) {
+    if (!pendingInvitationId && !autoWorkspace && !joinOnly && !formData.organizationName.trim()) {
       newErrors.organizationName = t('form.fields.organizationName.errors.required');
     }
 
@@ -196,7 +205,8 @@ export const SignUp = () => {
     const orgResult = await ensureOrganization(workspaceName);
     if (!orgResult) return false;
 
-    if (orgResult.created) {
+    // Self-hosted: the account exists but has to be invited; the app shows that notice.
+    if ('organizationId' in orgResult && orgResult.created) {
       try {
         const subscriptionResult = await initializeSubscription({
           variables: { organizationId: orgResult.organizationId },
@@ -473,7 +483,11 @@ export const SignUp = () => {
                   {pendingInvitationId && <p className="text-xs mt-1 text-muted-foreground">{t('form.fields.email.invitationNotice')}</p>}
                 </Field>
 
-                {!pendingInvitationId && !autoWorkspace && (
+                {joinOnly && (
+                  <p className="text-xs text-muted-foreground">{tSelfHosted('signUp.joinNotice')}</p>
+                )}
+
+                {!pendingInvitationId && !autoWorkspace && !joinOnly && (
                   <Field id="organizationName" label={t('form.fields.organizationName.label')} error={errors.organizationName}>
                     <Input id="organizationName" name="organizationName" type="text" placeholder={t('form.fields.organizationName.placeholder')} value={formData.organizationName} onChange={handleInputChange} disabled={isLoading} className={errors.organizationName ? 'border-destructive' : ''} />
                   </Field>

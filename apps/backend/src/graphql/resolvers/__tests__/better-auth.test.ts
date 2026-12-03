@@ -8,8 +8,8 @@ import { prisma } from '../../../lib/prisma.js';
 // Mock all dependencies
 vi.mock('../../../middleware/better-auth-middleware.js');
 vi.mock('../../../services/chargebeeService.js');
-vi.mock('../../../lib/prisma.js', () => ({
-  prisma: {
+vi.mock('../../../lib/prisma.js', () => {
+  const prisma: any = {
     member: {
       findMany: vi.fn(),
       findFirst: vi.fn(),
@@ -19,9 +19,11 @@ vi.mock('../../../lib/prisma.js', () => ({
       create: vi.fn(),
       findUnique: vi.fn(),
     },
-  },
-  isLocalDatabase: vi.fn(() => true),
-}));
+  };
+  // Interactive transactions run against the same mocked delegates.
+  prisma.$transaction = vi.fn((fn: (tx: unknown) => unknown) => fn(prisma));
+  return { prisma, isLocalDatabase: vi.fn(() => true) };
+});
 vi.mock('../../../lib/better-auth.js', () => ({
   auth: {
     api: {
@@ -503,6 +505,35 @@ describe('Better-Auth Resolvers', () => {
           slug: 'my-org--123',
         }),
       });
+    });
+
+    it('writes the organization and its owner in one transaction', async () => {
+      vi.mocked(betterAuthMiddleware.requireAuth).mockReturnValue(mockContext.auth);
+      vi.mocked(prisma.member.findFirst).mockResolvedValue(null);
+      vi.mocked(prisma.organization.create).mockResolvedValue({ id: 'generated-nano-id' } as any);
+      vi.mocked(prisma.member.create).mockRejectedValue(new Error('membership write failed'));
+
+      await expect(
+        betterAuthResolvers.Mutation.createOrganization({}, { name: 'Org' }, mockContext)
+      ).rejects.toThrow('membership write failed');
+      // Both writes ran inside the same $transaction, so the failure rolls the organization back.
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(chargebeeService.createChargebeeCustomer).not.toHaveBeenCalled();
+    });
+
+    it('reports the single-organization index as FORBIDDEN, not a server error', async () => {
+      vi.mocked(betterAuthMiddleware.requireAuth).mockReturnValue(mockContext.auth);
+      vi.mocked(prisma.member.findFirst).mockResolvedValue(null);
+      vi.mocked(prisma.organization.create).mockRejectedValue(
+        Object.assign(
+          new Error('Unique constraint failed on the constraint: `organization_selfhosted_single_instance`'),
+          { code: 'P2002' }
+        )
+      );
+
+      await expect(
+        betterAuthResolvers.Mutation.createOrganization({}, { name: 'Second' }, mockContext)
+      ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
     });
 
     it('should require authentication', async () => {

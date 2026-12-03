@@ -308,6 +308,15 @@ Temporary export files expire after 5 hours and use the key pattern `temp-export
 
 ---
 
+## Editions: cloud vs self-hosted
+
+`DCULUS_EDITION` (backend) selects `cloud` (default when unset — dculus.com) or `selfhosted` (one organization, no billing). Web apps read the same value as `VITE_DCULUS_EDITION` from `/config.js`. Check it with `isBillingEnabled()` / `isSelfHosted()` from `apps/backend/src/lib/edition.ts` and `isBillingUiEnabled()` / `isSelfHostedEdition()` from `apps/form-app/src/lib/edition.ts`; read it per call, never at import.
+
+- Billing resolvers are wrapped by `graphql/billingGuard.ts` (catalogs return `[]`, mutations throw `BILLING_DISABLED`). A new Chargebee-backed operation must be added to its lists.
+- New organizations get their subscription row from `services/subscriptionProvisioning.ts` (Chargebee free plan in cloud, unlimited local `selfhosted` plan otherwise); never call `createFreeSubscription` directly.
+- Single-org rules (first account creates the org, then invitation or `SELF_HOSTED_AUTO_JOIN_DOMAINS`) live in `lib/selfHostedOrganization.ts`.
+- Cloud behaviour must stay unchanged when the variable is unset. CI runs `scripts/selfhost-smoke.mjs` against the backend in self-hosted mode. Packaging: `deploy/selfhost/`; guide: `docs/self-hosting.md`.
+
 ## Subscription / Billing (Chargebee)
 
 Plans are defined in Chargebee (not in code). Target catalog: `free`, `starter`, `standard`, `professional`, `premium` (+ hidden admin-assigned `enterprise`) — see `docs/pricing-plan-catalog.json`. Limits are the `form_views`, `form_submissions`, `emails_sent`, `ai_credits` entitlements; add-on items add per-unit capacity (entitlement × subscription quantity) during webhook sync. Never hardcode plan ids or limits in app code — read them from the catalog (`availablePlans` / admin `adminPlans`, `adminAddons`).

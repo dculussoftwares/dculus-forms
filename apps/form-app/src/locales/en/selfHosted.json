@@ -1,0 +1,10 @@
+{
+  "awaitingInvitation": {
+    "title": "Waiting for an invitation",
+    "message": "Your account is ready, but it is not part of this workspace yet. Ask an administrator to invite {{email}}, then open the link in the invitation email.",
+    "signOut": "Sign out"
+  },
+  "signUp": {
+    "joinNotice": "This workspace is set up already. After you sign up, an administrator needs to invite you."
+  }
+}

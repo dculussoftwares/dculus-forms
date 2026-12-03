@@ -32,7 +32,8 @@ export const OAuthCallback = () => {
           return;
         }
 
-        if (orgResult.created) {
+        // Self-hosted: signed in, waiting to be invited — the app shows that notice.
+        if ('organizationId' in orgResult && orgResult.created) {
           try {
             await initializeSubscription({
               variables: { organizationId: orgResult.organizationId },
