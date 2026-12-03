@@ -23,7 +23,7 @@ export interface S3Config {
   forcePathStyle: boolean;
   /**
    * Origin browsers use for signed download URLs, when it differs from `endpoint`
-   * (self-hosted: the backend signs for http://minio:9000, browsers reach the same
+   * (self-hosted: the backend signs for http://storage:9000, browsers reach the same
    * server through the reverse proxy, which forwards the signed Host unchanged).
    */
   presignedUrlOrigin: string | undefined;

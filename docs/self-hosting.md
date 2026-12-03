@@ -8,7 +8,8 @@ edition is the same code as dculus.com, started with `DCULUS_EDITION=selfhosted`
   by email domain — see below).
 - **No billing and no plan limits.** No Chargebee, no pricing pages, no caps on
   views, submissions, emails or AI credits.
-- **Your storage.** Files go to the bundled MinIO, or any S3-compatible service.
+- **Your storage.** Files go to the bundled [RustFS](https://github.com/rustfs/rustfs)
+  (S3-compatible), or any S3-compatible service.
 
 ## Requirements
 
@@ -67,7 +68,7 @@ require sign-in never join the organization.
 | Service | Purpose |
 |---|---|
 | `postgres` | Database (volume `postgres_data`) |
-| `minio` + `minio-init` | File storage: a public bucket for logos and backgrounds, a private one for response files and exports |
+| `storage` + `storage-init` | File storage (RustFS): a public bucket for logos and backgrounds, a private one for response files and exports |
 | `backend` | API, authentication, real-time collaboration. Applies database migrations on start |
 | `web` | Caddy: serves the form builder and the public form viewer, proxies the API and files, handles HTTPS |
 
@@ -93,13 +94,13 @@ Back up the two data volumes regularly:
 
 ```bash
 docker compose exec postgres pg_dump -U dculus dculus_forms | gzip > dculus-$(date +%F).sql.gz
-docker run --rm -v dculus-forms_minio_data:/data -v "$PWD":/backup alpine \
+docker run --rm -v dculus-forms_storage_data:/data -v "$PWD":/backup alpine \
   tar czf /backup/dculus-files-$(date +%F).tar.gz -C /data .
 ```
 
 ## Using another S3 service
 
-Point the backend at it instead of MinIO: set `PUBLIC_S3_ENDPOINT`,
+Point the backend at it instead of the bundled storage: set `PUBLIC_S3_ENDPOINT`,
 `PUBLIC_S3_ACCESS_KEY`, `PUBLIC_S3_SECRET_KEY`, the two bucket names and
 `PUBLIC_S3_CDN_URL` (where the public bucket is readable). Keep
 `S3_FORCE_PATH_STYLE=true` unless the service supports virtual-hosted buckets,
@@ -125,5 +126,5 @@ Edition-specific variables (all other backend variables are described in
 | `DCULUS_EDITION` | backend | `selfhosted` turns on single-organization mode and turns off billing. Unset means `cloud`. |
 | `VITE_DCULUS_EDITION` | web `/config.js` | Same value for the web apps: hides billing screens. Written by the `web` container. |
 | `SELF_HOSTED_AUTO_JOIN_DOMAINS` | backend | Comma-separated email domains whose verified users join automatically. |
-| `S3_FORCE_PATH_STYLE` | backend | `true` for MinIO and most self-hosted S3 servers. |
+| `S3_FORCE_PATH_STYLE` | backend | `true` for RustFS, MinIO and most self-hosted S3 servers. |
 | `S3_PRESIGNED_URL_ORIGIN` | backend | Origin browsers use for signed download links when it differs from `PUBLIC_S3_ENDPOINT`. |
