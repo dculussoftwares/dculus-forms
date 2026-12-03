@@ -258,8 +258,9 @@ When(
   async function (this: CustomWorld, option: string, target: string, fieldId: string) {
     // HTML5 drag and drop on the draggable <li> rows (the handle is a decoration inside the row)
     const rows = rankingGroup(this, fieldId).locator(S.viewer.rankingRow);
-    const source = rows.filter({ has: moveButton(this, fieldId, option, 'down') });
-    const destination = rows.filter({ has: moveButton(this, fieldId, target, 'down') });
+    // By the visible option text: an edge row has no enabled move button on one side
+    const source = rows.filter({ has: viewer(this).getByText(option, { exact: true }) });
+    const destination = rows.filter({ has: viewer(this).getByText(target, { exact: true }) });
     await expect(source).toHaveCount(1);
     await source.dragTo(destination);
     await viewer(this).waitForTimeout(300);

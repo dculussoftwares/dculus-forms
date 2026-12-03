@@ -120,8 +120,9 @@ async function runCardAction(world: CustomWorld, fieldId: string, action: 'move-
   const card = page.getByTestId(S.card.card(fieldId));
   await expect(card).toBeVisible({ timeout: 15_000 });
   // Tall Matrix cards put their toolbar under the floating "Ask AI" bar unless the card is centred first.
-  // Only matrix cards: centring other cards changed which toolbar the click lands on (broke Batch 2 duplicate).
-  if (fieldId.includes('matrix')) await card.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  // Only the tall cards (matrix, address, ranking): centring other cards changed which toolbar the click
+  // lands on (broke Batch 2 duplicate).
+  if (/matrix|address|ranking/.test(fieldId)) await card.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await card.hover();
 
   // Compact density: the "more actions" menu. Otherwise: hover icon buttons addressed by title.

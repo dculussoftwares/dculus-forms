@@ -156,6 +156,12 @@ const formatFieldValue = (
     return format === 'csv' ? escapeCsvCell(neutralizeFormula(cell)) : cell;
   }
 
+  // An address is an object of parts: one cell, the parts joined on one line in display order
+  if (fieldType === FieldType.ADDRESS_FIELD) {
+    const line = formatAddressValue(value);
+    return format === 'csv' ? escapeCsvCell(neutralizeFormula(line)) : line;
+  }
+
   // A matrix answer is an object (formatColumnCell writes its per-row columns); never "[object Object]"
   if (fieldType === FieldType.MATRIX_FIELD || (typeof value === 'object' && !Array.isArray(value))) return '';
 
@@ -214,10 +220,6 @@ const formatFieldValue = (
         }
         break;
       }
-      case FieldType.ADDRESS_FIELD:
-        // One column per address: the parts joined on one line, in display order
-        stringValue = formatAddressValue(value);
-        break;
       case FieldType.YES_NO_FIELD:
         // The label the respondent saw; an unknown stored value is exported as is
         stringValue = formatYesNoValue(value, yesNoLabels) || stringValue;
