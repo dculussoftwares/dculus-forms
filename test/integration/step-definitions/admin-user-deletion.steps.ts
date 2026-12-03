@@ -23,11 +23,13 @@ Given('a super admin is signed in', async function (this: CustomWorld) {
   s.ownerId = this.currentUser.id;
   s.ownerEmail = this.currentUser.email;
   s.organizationId = this.currentOrganization.id;
-  const { token } = await this.authUtils.createSuperAdmin(
-    `superadmin+${Date.now()}@test.com`,
-    'SuperAdminPass123!',
-    'Super Admin'
-  );
+  const email = `superadmin+${Date.now()}@test.com`;
+  const password = 'SuperAdminPass123!';
+  const { user } = await this.authUtils.createSuperAdmin(email, password, 'Super Admin');
+  // createSuperAdmin's role upgrade is best-effort; grant it in the test database,
+  // then sign in again so the new session carries the role.
+  await this.prisma.user.update({ where: { id: user.id }, data: { role: 'superAdmin' } });
+  const { token } = await this.authUtils.signInUser(email, password);
   s.adminToken = token;
 });
 

@@ -79,11 +79,13 @@ export async function deleteSoloOrganizations(organizationIds: string[]): Promis
   // Loaded lazily so the auth module does not pull the billing service into every importer.
   const { cancelSubscriptionImmediately } = await import('../services/chargebeeService.js');
   for (const organizationId of organizationIds) {
+    let chargebeeSubscriptionId: string | null | undefined;
     try {
       const subscription = await prisma.subscription.findUnique({
         where: { organizationId },
         select: { chargebeeSubscriptionId: true },
       });
+      chargebeeSubscriptionId = subscription?.chargebeeSubscriptionId;
       const { count } = await prisma.organization.deleteMany({
         where: { id: organizationId, members: { none: {} }, forms: { none: {} } },
       });
@@ -92,12 +94,20 @@ export async function deleteSoloOrganizations(organizationIds: string[]): Promis
         continue;
       }
       logger.info('Deleted organization with its last member', { organizationId });
-      if (subscription?.chargebeeSubscriptionId) {
-        await cancelSubscriptionImmediately(subscription.chargebeeSubscriptionId);
+      if (chargebeeSubscriptionId) {
+        await cancelSubscriptionImmediately(chargebeeSubscriptionId);
       }
     } catch (error) {
-      logger.error('Cleanup of a deleted user\'s organization failed; fix it by hand', { organizationId, error });
-      Sentry.captureException(error, { extra: { organizationId, step: 'delete-solo-organization' } });
+      // The alert carries the subscription id: if the organization is already gone,
+      // the subscription has to be cancelled by hand in Chargebee (customer org_<id>).
+      logger.error('Cleanup of a deleted user\'s organization failed; fix it by hand', {
+        organizationId,
+        chargebeeSubscriptionId,
+        error,
+      });
+      Sentry.captureException(error, {
+        extra: { organizationId, chargebeeSubscriptionId, step: 'delete-solo-organization' },
+      });
     }
   }
 }
