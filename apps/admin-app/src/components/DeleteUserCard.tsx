@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useApolloClient } from '@apollo/client/react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { useNavigate } from 'react-router';
 import { Trash2 } from 'lucide-react';
 import {
@@ -13,9 +13,11 @@ import {
   Button,
   Input,
   Label,
+  toastError,
   toastSuccess,
 } from '@dculus/ui';
 import { authService } from '../services/auth';
+import { ADMIN_CLEAR_USER_DELETION_BLOCKERS_MUTATION, ADMIN_USER_DELETION_CHECK_QUERY } from '../graphql/users';
 import { useTranslation } from '../hooks/useTranslation';
 import { CARD_STYLE } from '../lib/cardTokens';
 
@@ -35,6 +37,16 @@ export function DeleteUserCard({ user }: DeleteUserCardProps) {
 
   const confirmed = confirmation.trim().toLowerCase() === user.email.toLowerCase();
 
+  // Checked when the dialog opens, so a refusal shows before anyone clicks delete.
+  const { data: checkData, loading: checking, error: checkError } = useQuery(ADMIN_USER_DELETION_CHECK_QUERY, {
+    variables: { userId: user.id },
+    skip: !open,
+    fetchPolicy: 'network-only',
+  });
+  const [clearBlockers] = useMutation(ADMIN_CLEAR_USER_DELETION_BLOCKERS_MUTATION);
+  const check = checkData?.adminUserDeletionCheck;
+  const force = Boolean(check?.refusal);
+
   const close = () => {
     if (isDeleting) return;
     setOpen(false);
@@ -43,9 +55,29 @@ export function DeleteUserCard({ user }: DeleteUserCardProps) {
   };
 
   const handleDelete = async () => {
-    if (!confirmed) return;
+    if (!confirmed || !check) return;
     setIsDeleting(true);
     setError('');
+    if (force) {
+      // Removes the user's forms and the organizations they solely own (cancelling
+      // Chargebee), so the deletion below goes through.
+      try {
+        const { data } = await clearBlockers({ variables: { userId: user.id } });
+        const failedSubscriptionIds: string[] = data?.adminClearUserDeletionBlockers?.failedSubscriptionIds ?? [];
+        if (failedSubscriptionIds.length) {
+          // Shown now, whatever happens to the user deletion below: the organizations
+          // are gone but Chargebee may still bill, so these need cancelling by hand.
+          toastError(
+            t('deleteUser.cancelFailedTitle'),
+            t('deleteUser.cancelFailedDescription', { values: { ids: failedSubscriptionIds.join(', ') } })
+          );
+        }
+      } catch (clearError) {
+        setIsDeleting(false);
+        setError(clearError instanceof Error && clearError.message ? clearError.message : t('deleteUser.forceFailed'));
+        return;
+      }
+    }
     const result = await authService.removeUser(user.id);
     setIsDeleting(false);
     if (!result.success) {
@@ -85,9 +117,27 @@ export function DeleteUserCard({ user }: DeleteUserCardProps) {
           <ul className="text-xs text-muted-foreground list-disc pl-5 space-y-1 mb-4">
             <li>{t('deleteUser.effects.account')}</li>
             <li>{t('deleteUser.effects.soloOrganizations')}</li>
-            <li>{t('deleteUser.effects.blockedByForms')}</li>
-            <li>{t('deleteUser.effects.blockedByOwnership')}</li>
           </ul>
+          {checking && <p className="text-xs text-muted-foreground mb-3">{t('deleteUser.checking')}</p>}
+          {checkError && !checking && (
+            <p className="py-2 px-3 mb-3 rounded-lg text-xs" style={{ backgroundColor: 'rgba(206,93,85,0.06)', color: 'var(--tf-error)', border: '1px solid rgba(206,93,85,0.14)' }}>
+              {t('deleteUser.checkFailed')}
+            </p>
+          )}
+          {check?.refusal && (
+            <div className="py-2 px-3 mb-3 rounded-lg text-xs space-y-1.5" style={{ backgroundColor: 'rgba(206,93,85,0.06)', color: 'var(--tf-error)', border: '1px solid rgba(206,93,85,0.14)' }}>
+              <p className="font-medium">{check.refusal}</p>
+              <p>{t('deleteUser.forceTitle')}</p>
+              <ul className="list-disc pl-5 space-y-1">
+                {check.forceDeletedFormCount > 0 && (
+                  <li>{t('deleteUser.forceForms', { values: { count: check.forceDeletedFormCount } })}</li>
+                )}
+                {check.forceDeletedOrganizations.length > 0 && (
+                  <li>{t('deleteUser.forceOrganizations', { values: { names: check.forceDeletedOrganizations.join(', ') } })}</li>
+                )}
+              </ul>
+            </div>
+          )}
           {error && (
             <p className="py-2 px-3 mb-3 rounded-lg text-xs" style={{ backgroundColor: 'rgba(206,93,85,0.06)', color: 'var(--tf-error)', border: '1px solid rgba(206,93,85,0.14)' }}>
               {error}
@@ -106,8 +156,8 @@ export function DeleteUserCard({ user }: DeleteUserCardProps) {
           />
           <AlertDialogFooter>
             <AlertDialogCancel onClick={close} disabled={isDeleting}>{t('deleteUser.cancel')}</AlertDialogCancel>
-            <Button variant="destructive" onClick={handleDelete} disabled={!confirmed || isDeleting}>
-              {isDeleting ? t('deleteUser.deleting') : t('deleteUser.confirm')}
+            <Button variant="destructive" onClick={handleDelete} disabled={!confirmed || !check || isDeleting}>
+              {isDeleting ? t('deleteUser.deleting') : force ? t('deleteUser.forceConfirm') : t('deleteUser.confirm')}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

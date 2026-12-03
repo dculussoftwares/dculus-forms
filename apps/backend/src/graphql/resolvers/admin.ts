@@ -31,6 +31,7 @@ import * as userService from '../../services/userService.js';
 import * as auditLogService from '../../services/auditLogService.js';
 import * as subscriptionService from '../../services/subscriptionService.js';
 import { type BetterAuthContext } from '../../middleware/better-auth-middleware.js';
+import { checkUserDeletion, clearUserDeletionBlockers } from '../../lib/userDeletionGuard.js';
 
 export interface AdminOrganizationsArgs {
   limit?: number;
@@ -150,6 +151,18 @@ function requireAdminRole(context: { auth: BetterAuthContext }) {
     throw createGraphQLError('Admin privileges required', GRAPHQL_ERROR_CODES.NO_ACCESS);
   }
   return context.auth.user;
+}
+
+/** Deleting users is superAdmin-only (better-auth grants user:delete to superAdmin alone). */
+function requireUserDeletionRights(context: { auth: BetterAuthContext }, userId: string) {
+  const admin = requireAdminRole(context);
+  if (admin.role !== 'superAdmin') {
+    throw createGraphQLError('Super admin privileges required', GRAPHQL_ERROR_CODES.NO_ACCESS);
+  }
+  if (admin.id === userId) {
+    throw createGraphQLError('You cannot delete your own account here', GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
+  }
+  return admin;
 }
 
 // Helper function to format bytes to human readable format
@@ -482,6 +495,11 @@ export const adminResolvers = {
         logger.error('Error fetching admin users:', error);
         throw createGraphQLError('Failed to fetch users', GRAPHQL_ERROR_CODES.INTERNAL_SERVER_ERROR);
       }
+    },
+
+    adminUserDeletionCheck: async (_: any, args: { userId: string }, context: { auth: BetterAuthContext }) => {
+      requireUserDeletionRights(context, args.userId);
+      return checkUserDeletion(args.userId);
     },
 
     adminUserById: async (_: any, args: AdminUserByIdArgs, context: { auth: BetterAuthContext }) => {
@@ -1166,6 +1184,23 @@ export const adminResolvers = {
 
       logger.info(`[Admin] Usage reset for org ${orgId} by ${admin.email}`);
       return true;
+    },
+
+    adminClearUserDeletionBlockers: async (
+      _: any,
+      args: { userId: string },
+      context: { auth: BetterAuthContext }
+    ) => {
+      const admin = requireUserDeletionRights(context, args.userId);
+      const result = await clearUserDeletionBlockers(args.userId);
+      await auditLogService.logAction({
+        action: 'user_force_delete_cleared',
+        actorId: admin.id,
+        resourceType: 'User',
+        resourceId: args.userId,
+        metadata: { ...result, changedBy: admin.email },
+      });
+      return result;
     },
 
     adminCancelSubscription: async (_: any, args: { orgId: string }, context: { auth: BetterAuthContext }) => {
