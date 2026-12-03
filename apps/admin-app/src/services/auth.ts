@@ -114,6 +114,31 @@ class AuthService {
     }
   }
 
+  /**
+   * Permanently delete a user (superAdmin only; enforced by the backend). The
+   * backend refuses while the user owns forms or is the only owner of an
+   * organization with other members, and deletes organizations where they were
+   * the only member, cancelling their Chargebee subscription.
+   */
+  async removeUser(userId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const response = await fetch(`${this.baseUrl}/admin/remove-user`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ userId }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        return { success: false, error: error.message };
+      }
+      return { success: true };
+    } catch (error) {
+      console.error('Remove user error:', error);
+      return { success: false };
+    }
+  }
+
   async signOut(): Promise<void> {
     try {
       await fetch(`${this.baseUrl}/sign-out`, {

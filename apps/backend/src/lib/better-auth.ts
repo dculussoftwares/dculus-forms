@@ -9,7 +9,7 @@ import { logger } from '../lib/logger.js';
 import { audit } from './audit.js';
 import { trackServerEvent } from './productAnalytics.js';
 import { buildAuthAuditEvent, isAuditedAuthPath } from './authAudit.js';
-import { assertUserOwnsNoForms } from './userDeletionGuard.js';
+import { assertUserOwnsNoForms, deleteSoloOrganizations, planUserOrganizationCleanup } from './userDeletionGuard.js';
 import { anonymizeUserData } from './userDataErasure.js';
 import { checkInvitationEmailLimit, recordInvitationEmail } from './invitationRateLimit.js';
 import {
@@ -290,6 +290,9 @@ export const auth = betterAuth({
         // response collected through them) with it.
         before: async (user) => {
           await assertUserOwnsNoForms(user.id);
+          // Every check runs before anything is changed.
+          const soloOrganizationIds = await planUserOrganizationCleanup(user.id);
+          await deleteSoloOrganizations(soloOrganizationIds);
           // S24-01: the SET NULL foreign keys fire at deletion, so identity must be detached first.
           await anonymizeUserData(user.id);
         },

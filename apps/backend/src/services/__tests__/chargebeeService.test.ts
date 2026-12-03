@@ -29,7 +29,7 @@ import {
   resyncSubscriptionsForAddon,
 } from '../chargebeeService.js';
 import { resetUsageCounters } from '../../subscriptions/usageService.js';
-import { subscriptionRepository } from '../../repositories/index.js';
+import { subscriptionRepository, organizationRepository } from '../../repositories/index.js';
 import { logger } from '../../lib/logger.js';
 import { invalidateAIBudgetCache } from '../aiUsageService.js';
 import * as Sentry from '@sentry/node';
@@ -153,6 +153,8 @@ describe('Chargebee Service', () => {
     vi.clearAllMocks();
     // Reset all mock functions
     vi.mocked(subscriptionRepository.findUnique).mockReset();
+    // Webhook sync skips events for organizations that no longer exist.
+    vi.mocked(organizationRepository.findUnique).mockResolvedValue({ id: 'org-123' } as any);
     mockChargebee.customer.create.mockReset();
     mockChargebee.customer.retrieve.mockReset();
     mockChargebee.hostedPage.checkoutNewForItems.mockReset();
@@ -535,6 +537,13 @@ describe('Chargebee Service', () => {
   });
 
   describe('syncSubscriptionFromWebhook', () => {
+    it('ignores events for an organization that was deleted', async () => {
+      vi.mocked(subscriptionRepository.findUnique).mockResolvedValue(null);
+      vi.mocked(organizationRepository.findUnique).mockResolvedValue(null);
+      await syncSubscriptionFromWebhook({ id: 'sub_1', customer_id: 'org_gone', status: 'cancelled' });
+      expect(subscriptionRepository.upsertForOrganization).not.toHaveBeenCalled();
+    });
+
     it('should sync subscription with starter plan', async () => {
       const subscriptionData = {
         id: 'sub_123',

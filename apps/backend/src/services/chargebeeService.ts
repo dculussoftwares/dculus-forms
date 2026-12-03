@@ -691,6 +691,26 @@ export const cancelChargebeeSubscription = async (
 };
 
 /**
+ * Cancel a subscription now (not at term end), for an organization that is being
+ * deleted. A subscription Chargebee no longer has, or one that is already
+ * cancelled, counts as done; any other failure throws.
+ */
+export const cancelSubscriptionImmediately = async (subscriptionId: string): Promise<void> => {
+  try {
+    await chargebee.subscription.cancelForItems(subscriptionId, { end_of_term: false } as any);
+    logger.info('[Chargebee Service] Cancelled subscription immediately:', subscriptionId);
+  } catch (error: any) {
+    const code = error?.api_error_code;
+    if (code === 'resource_not_found' || code === 'invalid_state_for_request') {
+      logger.warn('[Chargebee Service] Subscription already gone or cancelled; nothing to cancel', { subscriptionId, code });
+      return;
+    }
+    logger.error('[Chargebee Service] Error cancelling subscription:', error);
+    throw new Error(`Failed to cancel subscription: ${error.message}`);
+  }
+};
+
+/**
  * Reactivate a cancelled Chargebee subscription
  */
 export const reactivateChargebeeSubscription = async (
@@ -766,6 +786,12 @@ export const syncSubscriptionFromWebhook = async (
     const organizationId = customerId.replace('org_', '');
 
     const existing = await subscriptionRepository.findUnique({ where: { organizationId } });
+    // The organization was deleted (e.g. with its last member): its cancellation
+    // event has nothing to update, and creating a row for it would fail.
+    if (!existing && !(await organizationRepository.findUnique({ where: { id: organizationId }, select: { id: true } }))) {
+      logger.warn('[Chargebee Service] Ignoring subscription event for a deleted organization', { organizationId });
+      return;
+    }
     if (isStaleWebhookEvent(existing, options.occurredAt)) {
       logger.warn('[Chargebee Service] Ignoring stale subscription event', {
         organizationId,
