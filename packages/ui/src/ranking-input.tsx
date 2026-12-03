@@ -148,9 +148,11 @@ export const RankingInput = React.forwardRef<HTMLDivElement, RankingInputProps>(
         id={id}
         data-name={name}
         aria-invalid={error || undefined}
+        // Focusable only by script: react-hook-form focuses it to mark the field touched and show its error
+        tabIndex={-1}
         onBlur={handleBlur}
         className={cn(
-          'flex min-w-0 flex-col gap-2',
+          'flex min-w-0 flex-col gap-2 outline-none',
           error && 'rounded-md ring-1 ring-[#ce5d55] ring-offset-2',
           className
         )}
