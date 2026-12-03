@@ -33,7 +33,8 @@
     "published": "வெளியிடப்பட்டது",
     "draft": "வரைவு",
     "responses": "பதில்கள்",
-    "by": "உருவாக்கியவர்"
+    "by": "உருவாக்கியவர்",
+    "formsLoadError": "சமீபத்திய படிவங்களை ஏற்ற முடியவில்லை"
   },
   "systemHealth": {
     "title": "System Health",

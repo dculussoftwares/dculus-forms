@@ -33,7 +33,8 @@
     "published": "Published",
     "draft": "Draft",
     "responses": "responses",
-    "by": "by"
+    "by": "by",
+    "formsLoadError": "Couldn't load recent forms"
   },
   "systemHealth": {
     "title": "System Health",

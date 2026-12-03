@@ -1,7 +1,7 @@
 import { planBadgeStyle, planLabel } from '../lib/planBadge';
 import React, { useState } from 'react';
 import { useQuery } from '@apollo/client/react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { EmptyState } from '@dculus/ui';
 import {
   AlertCircle, Building2, Users, FileText, BarChart3,
@@ -88,7 +88,7 @@ export default function DashboardPage() {
   const { data: orgsData, loading: orgsLoading } = useQuery(ADMIN_ORGANIZATIONS_QUERY, {
     variables: { limit: 5, offset: 0 },
   });
-  const { data: recentFormsData, loading: recentFormsLoading } = useQuery(ADMIN_RECENT_FORMS_QUERY, {
+  const { data: recentFormsData, loading: recentFormsLoading, error: recentFormsError } = useQuery(ADMIN_RECENT_FORMS_QUERY, {
     variables: { limit: 10 },
   });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -305,6 +305,13 @@ export default function DashboardPage() {
               <div key={i} className="animate-pulse rounded-xl h-10" style={{ backgroundColor: 'var(--tf-faint)' }} />
             ))}
           </div>
+        ) : recentFormsError ? (
+          <div className="flex flex-col items-center justify-center py-6">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style={{ backgroundColor: 'var(--tf-error-bg)' }}>
+              <AlertCircle className="h-5 w-5" style={{ color: 'var(--tf-error)' }} />
+            </div>
+            <p className="text-xs font-medium text-muted-foreground">{t('recentActivity.formsLoadError')}</p>
+          </div>
         ) : recentForms.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-6">
             <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style={{ backgroundColor: 'var(--tf-faint)' }}>
@@ -315,10 +322,10 @@ export default function DashboardPage() {
         ) : (
           <div className="space-y-1">
             {recentForms.map((form) => (
-              <div
+              <Link
                 key={form.id}
-                className="flex items-center justify-between gap-3 px-2 py-1.5 rounded-lg hover:bg-[var(--tf-tab-bg-faint)] cursor-pointer transition-colors"
-                onClick={() => navigate(`/organizations/${form.organizationId}`)}
+                to={`/organizations/${form.organizationId}`}
+                className="flex items-center justify-between gap-3 px-2 py-1.5 rounded-lg hover:bg-[var(--tf-tab-bg-faint)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="w-6 h-6 rounded-md flex items-center justify-center shrink-0" style={{ backgroundColor: '#fbe19d' }}>
@@ -346,7 +353,7 @@ export default function DashboardPage() {
                   </span>
                   <span className="text-[11px] text-muted-foreground whitespace-nowrap">{formatCreatedAt(form.createdAt)}</span>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         )}
