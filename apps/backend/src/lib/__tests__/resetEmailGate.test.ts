@@ -27,7 +27,12 @@ describe('mayReceiveResetEmail', () => {
     expect(mayReceiveResetEmail(resetUrl(), 'user')).toBe(true);
   });
 
-  it('refuses an unparseable reset URL', () => {
-    expect(mayReceiveResetEmail('not a url', 'superAdmin')).toBe(false);
+  it('keeps form app resets working when the reset URL cannot be parsed', () => {
+    expect(mayReceiveResetEmail('not a url/forgot-password', 'user')).toBe(true);
+  });
+
+  it('still gates an unparseable reset URL that names the admin path', () => {
+    expect(mayReceiveResetEmail(`not a url${ADMIN_RESET_CALLBACK_PATH}`, 'user')).toBe(false);
+    expect(mayReceiveResetEmail(`not a url${ADMIN_RESET_CALLBACK_PATH}`, 'superAdmin')).toBe(true);
   });
 });

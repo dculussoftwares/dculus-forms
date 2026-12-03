@@ -3,6 +3,7 @@ import { CheckCircle } from 'lucide-react';
 import { Button, Input, Label } from '@dculus/ui';
 import { authService } from '../services/auth';
 import { useTranslation } from '../hooks/useTranslation';
+import { ADMIN_RESET_PATH } from '../lib/passwordReset';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -41,8 +42,7 @@ export function ForgotPasswordForm({ initialEmail, onBack }: { initialEmail: str
     e.preventDefault();
     setIsLoading(true);
     setError('');
-    // Must match ADMIN_RESET_CALLBACK_PATH in the backend, which only emails admin accounts.
-    const redirectTo = `${window.location.origin}/admin-reset-password`;
+    const redirectTo = `${window.location.origin}${ADMIN_RESET_PATH}`;
     const result = await authService.requestPasswordReset(email.trim(), redirectTo);
     setIsLoading(false);
     if (result.success) setSent(true);
@@ -108,7 +108,7 @@ export function ResetPasswordForm({ token, onDone }: { token: string; onDone: (s
     } else if (result.code === 'INVALID_TOKEN') {
       setError(t('reset.errors.invalidToken'));
     } else {
-      setError(result.error || t('reset.errors.failed'));
+      setError(t('reset.errors.failed'));
     }
   };
 

@@ -1,25 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { useTranslation } from '../hooks/useTranslation';
 import { AlertTriangle } from 'lucide-react';
 import { Button, Input, Label, Logo } from '@dculus/ui';
 import { Eye, EyeOff, Shield } from 'lucide-react';
 import { ForgotPasswordForm, ResetPasswordForm } from '../components/PasswordResetForms';
+import { clearResetParams, readResetParams } from '../lib/passwordReset';
 
 type View = 'signIn' | 'forgot' | 'reset';
 
-// The reset email links to the backend, which redirects back here with
-// ?token=... (valid link) or ?error=INVALID_TOKEN (expired or already used).
-const readResetParams = () => {
-  const params = new URLSearchParams(window.location.search);
-  return { token: params.get('token') ?? '', error: params.get('error') ?? '' };
-};
+interface LoginPageProps {
+  /** Set while App shows this page for a reset link; called when the user leaves the reset form. */
+  onLeaveReset?: (passwordChanged: boolean) => void | Promise<void>;
+}
 
-const clearResetParams = () => {
-  window.history.replaceState(null, '', '/');
-};
-
-export default function LoginPage() {
+export default function LoginPage({ onLeaveReset }: LoginPageProps) {
   const { signIn, isAuthenticated, user } = useAuth();
   const { t } = useTranslation('login');
   const [email, setEmail] = useState('');
@@ -31,15 +26,15 @@ export default function LoginPage() {
   const [error, setError] = useState(resetParams.error ? t('resetLinkInvalid') : '');
   const [notice, setNotice] = useState('');
 
-  const goToSignIn = () => {
-    clearResetParams();
-    setView('signIn');
-  };
+  useEffect(() => {
+    if (resetParams.token || resetParams.error) clearResetParams();
+  }, [resetParams]);
 
   const handleResetDone = (success: boolean) => {
-    goToSignIn();
+    setView('signIn');
     setError('');
     setNotice(success ? t('passwordResetSuccess') : '');
+    void onLeaveReset?.(success);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -70,7 +65,7 @@ export default function LoginPage() {
       {/* Right white panel */}
       <div className="flex-1 flex items-center justify-center px-8 bg-white">
         <div className="w-full max-w-sm">
-          {view === 'forgot' && <ForgotPasswordForm initialEmail={email} onBack={goToSignIn} />}
+          {view === 'forgot' && <ForgotPasswordForm initialEmail={email} onBack={() => setView('signIn')} />}
           {view === 'reset' && <ResetPasswordForm token={resetParams.token} onDone={handleResetDone} />}
           {view === 'signIn' && (<>
           <div className="mb-8">
