@@ -70,6 +70,27 @@ export const getPlatformCounts = async () => {
   return { organizationCount, formCount, responseCount };
 };
 
+/**
+ * Most recently created (non-deleted) forms across the whole platform, for
+ * the admin dashboard. Includes the owning org and creator for context.
+ */
+export const getRecentForms = (limit: number) =>
+  formRepository.findMany({
+    where: { deletedAt: null },
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+    select: {
+      id: true,
+      title: true,
+      shortUrl: true,
+      isPublished: true,
+      createdAt: true,
+      organization: { select: { id: true, name: true } },
+      createdBy: { select: { id: true, name: true, email: true } },
+      _count: { select: { responses: true } },
+    },
+  });
+
 export const countResponsesForOrganization = (organizationId: string) =>
   responseRepository.count({ where: { form: { organizationId } } });
 

@@ -27,7 +27,13 @@
   },
   "recentActivity": {
     "recentOrganizations": "Recent Organizations",
-    "noOrganizations": "No organizations yet"
+    "noOrganizations": "No organizations yet",
+    "recentForms": "Recently Created Forms",
+    "noForms": "No forms yet",
+    "published": "Published",
+    "draft": "Draft",
+    "responses": "responses",
+    "by": "by"
   },
   "systemHealth": {
     "title": "System Health",

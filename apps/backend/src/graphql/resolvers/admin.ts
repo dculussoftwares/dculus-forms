@@ -411,6 +411,30 @@ export const adminResolvers = {
       }
     },
 
+    adminRecentForms: async (_: any, args: { limit?: number | null }, context: { auth: BetterAuthContext }) => {
+      requireAdminRole(context);
+
+      const limit = Math.min(Math.max(Math.floor(args.limit ?? 10), 1), 50);
+      try {
+        const forms = await organizationService.getRecentForms(limit);
+        return forms.map((f: any) => ({
+          id: f.id,
+          title: f.title,
+          shortUrl: f.shortUrl,
+          isPublished: f.isPublished,
+          createdAt: f.createdAt.toISOString(),
+          organizationId: f.organization.id,
+          organizationName: f.organization.name,
+          createdByName: f.createdBy?.name ?? null,
+          createdByEmail: f.createdBy?.email ?? null,
+          responseCount: f._count?.responses ?? 0,
+        }));
+      } catch (error) {
+        logger.error('Error fetching recent forms:', error);
+        throw createGraphQLError('Failed to fetch recent forms', GRAPHQL_ERROR_CODES.INTERNAL_SERVER_ERROR);
+      }
+    },
+
     adminUsers: async (_: any, args: AdminUsersArgs, context: { auth: BetterAuthContext }) => {
       // Check admin privileges
       requireAdminRole(context);

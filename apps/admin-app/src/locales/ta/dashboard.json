@@ -27,7 +27,13 @@
   },
   "recentActivity": {
     "recentOrganizations": "Recent Organizations",
-    "noOrganizations": "No organizations yet"
+    "noOrganizations": "No organizations yet",
+    "recentForms": "சமீபத்தில் உருவாக்கப்பட்ட படிவங்கள்",
+    "noForms": "இன்னும் படிவங்கள் இல்லை",
+    "published": "வெளியிடப்பட்டது",
+    "draft": "வரைவு",
+    "responses": "பதில்கள்",
+    "by": "உருவாக்கியவர்"
   },
   "systemHealth": {
     "title": "System Health",

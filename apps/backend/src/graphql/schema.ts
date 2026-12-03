@@ -890,6 +890,19 @@ export const typeDefs = gql`
     orgsNearLimit: [OrgNearLimit!]!
   }
 
+  type AdminRecentForm {
+    id: ID!
+    title: String!
+    shortUrl: String!
+    isPublished: Boolean!
+    createdAt: String!
+    organizationId: ID!
+    organizationName: String!
+    createdByName: String
+    createdByEmail: String
+    responseCount: Int!
+  }
+
   type PlanSubscriberCount {
     planId: String!
     count: Int!
@@ -1947,6 +1960,8 @@ export const typeDefs = gql`
     adminOrganizations(limit: Int, offset: Int, search: String): AdminOrganizationsResult!
     adminOrganization(id: ID!): AdminOrganization!
     adminStats: AdminStats!
+    # Most recently created forms across all organizations (default 10, max 50).
+    adminRecentForms(limit: Int): [AdminRecentForm!]!
     adminUsers(page: Int, limit: Int, search: String): AdminUsersResponse!
     adminUserById(id: String!): AdminUserDetail!
     adminOrganizationById(id: String!): AdminOrganizationDetail!
