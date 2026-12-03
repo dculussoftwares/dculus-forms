@@ -75,6 +75,45 @@ export function isSingleOrganizationViolation(error: unknown): boolean {
   return text.includes(SINGLE_ORGANIZATION_INDEX) || (isSelfHosted() && (error as { code?: string })?.code === 'P2002' && text.includes('organization'));
 }
 
+let organizationCreationQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Self-hosted: runs organization creations one at a time in this process, so the
+ * "no organization yet?" check and the insert cannot interleave. A concurrent
+ * first sign-up then fails the check and gets the normal "not allowed" answer
+ * instead of hitting the single-organization index (which stays as the backstop,
+ * for example with several backend replicas). Cloud: runs `fn` directly.
+ */
+export function withOrganizationCreationLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (!isSelfHosted()) return fn();
+  const run = organizationCreationQueue.then(fn, fn);
+  organizationCreationQueue = run.catch(() => undefined);
+  return run;
+}
+
+/**
+ * Express middleware for better-auth's POST /api/auth/organization/create:
+ * holds the creation lock until the response is sent. Self-hosted only.
+ */
+export function organizationCreationLockMiddleware(
+  _req: unknown,
+  res: { once(event: 'finish' | 'close', listener: () => void): unknown },
+  next: () => void
+): void {
+  if (!isSelfHosted()) {
+    next();
+    return;
+  }
+  void withOrganizationCreationLock(
+    () =>
+      new Promise<void>((release) => {
+        res.once('finish', release);
+        res.once('close', release);
+        next();
+      })
+  );
+}
+
 /** Cloud: always. Self-hosted: only while the instance has no organization yet. */
 export async function mayCreateOrganization(): Promise<boolean> {
   if (!isSelfHosted()) return true;

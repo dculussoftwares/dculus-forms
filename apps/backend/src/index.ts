@@ -26,7 +26,7 @@ import { healthRouter } from './routes/health.js';
 import { uploadRouter } from './routes/upload.js';
 import { chargebeeWebhookRouter } from './routes/chargebee-webhooks.js';
 import { getEdition, isBillingEnabled } from './lib/edition.js';
-import { ensureSingleOrganizationIndex } from './lib/selfHostedOrganization.js';
+import { ensureSingleOrganizationIndex, organizationCreationLockMiddleware } from './lib/selfHostedOrganization.js';
 import { pixabayRouter } from './routes/pixabay.js';
 import { pexelsRouter } from './routes/pexels.js';
 import { ogRouter } from './routes/og.js';
@@ -210,6 +210,8 @@ app.use(morgan(':method :url :status :res[content-length] - :response-time ms', 
 }));
 
 // Mount Better Auth handler AFTER CORS middleware — with rate limiting on auth routes
+// Self-hosted: one organization creation at a time (see withOrganizationCreationLock).
+app.post('/api/auth/organization/create', organizationCreationLockMiddleware);
 app.all('/api/auth/*', authLimiter, toNodeHandler(auth));
 
 // Bridges form-viewer's respondent Google sign-in across sites. This route is
