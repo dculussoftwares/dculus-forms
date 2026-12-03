@@ -632,3 +632,16 @@ describe('relabelMatrixItems', () => {
     expect(ids.slice(0, 2)).toEqual(['r1', 'r2']);
   });
 });
+
+describe('UPDATE_FIELDS on a matrix', () => {
+  it('ignores an empty rows or columns list instead of saving an unanswerable matrix', () => {
+    const updateField = jest.fn();
+    const store = {
+      pages: [{ id: 'p1', fields: [{ id: 'm1', type: FieldType.MATRIX_FIELD, label: 'Rate',
+        rows: [{ id: 'r1', label: 'A' }], columns: [{ id: 'c1', label: 'x' }, { id: 'c2', label: 'y' }] }] }],
+      updateField, setAIHighlightedFieldId: jest.fn(),
+    };
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['m1'], updates: { rows: [], columns: ['only'], label: 'New' } } as any, store as any);
+    expect(updateField).toHaveBeenCalledWith('p1', 'm1', { label: 'New' });
+  });
+});

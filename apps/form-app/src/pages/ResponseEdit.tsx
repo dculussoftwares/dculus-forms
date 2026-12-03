@@ -123,15 +123,19 @@ const ResponseEdit: React.FC = () => {
         responseData?.response?.data ?? {};
       const processedData: Record<string, any> = { ...data };
       const uploadUrl = getUploadUrl();
+      // Removed files are deleted only after the response update succeeds
+      const keysToDelete: string[] = [];
 
       // Collect all FILE_UPLOAD_FIELD ids from the form schema
       const fileFieldIds = new Set<string>();
+      const signatureFieldIds = new Set<string>();
       if (formData?.form?.formSchema) {
         const schema = deserializeFormSchema(formData.form.formSchema);
         for (const page of schema.pages) {
           for (const field of page.fields) {
             if (!field.deleted && (field.type === FieldType.FILE_UPLOAD_FIELD || field.type === FieldType.SIGNATURE_FIELD)) {
               fileFieldIds.add(field.id);
+              if (field.type === FieldType.SIGNATURE_FIELD) signatureFieldIds.add(field.id);
             }
           }
         }
@@ -153,23 +157,13 @@ const ResponseEdit: React.FC = () => {
           )
         );
 
-        // Delete R2 objects for keys removed by the user
-        const originalKeys: string[] = Array.isArray(originalData[fieldId])
-          ? (originalData[fieldId] as string[]).filter(
-              (v) => typeof v === 'string'
-            )
-          : [];
-        const removedKeys = originalKeys.filter(
-          (k) => !existingKeys.includes(k)
-        );
-        await Promise.all(
-          removedKeys.map((key) =>
-            deleteFileMutation({ variables: { key } }).catch((err) =>
-              // Non-fatal: log but don't block the save
-              console.error('Failed to delete removed file:', key, err)
-            )
-          )
-        );
+        // Remember keys the user removed; a signature image stays because edit history still shows it
+        if (fileFieldIds.has(fieldId) && !signatureFieldIds.has(fieldId)) {
+          const originalKeys: string[] = Array.isArray(originalData[fieldId])
+            ? (originalData[fieldId] as string[]).filter((v) => typeof v === 'string')
+            : [];
+          keysToDelete.push(...originalKeys.filter((k) => !existingKeys.includes(k)));
+        }
 
         // Final value for this field: kept existing + newly uploaded
         processedData[fieldId] = [...existingKeys, ...newKeys];
@@ -181,6 +175,16 @@ const ResponseEdit: React.FC = () => {
           input: { responseId, data: processedData },
         },
       });
+
+      // Safe now: the saved response no longer references these files
+      await Promise.all(
+        keysToDelete.map((key) =>
+          deleteFileMutation({ variables: { key } }).catch((err) =>
+            // Non-fatal: log but don't block the save
+            console.error('Failed to delete removed file:', key, err)
+          )
+        )
+      );
 
       toastSuccess(
         t('toasts.updateSuccess.title'),

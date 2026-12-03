@@ -2,6 +2,8 @@ import {
   DEFAULT_MATRIX_COLUMN_LABELS,
   DEFAULT_MATRIX_ROW_LABELS,
   FieldType,
+  MATRIX_MIN_COLUMNS,
+  MATRIX_MIN_ROWS,
   SLIDER_BOUND_LIMIT,
   createMatrixItemId,
   parseRecallText,
@@ -354,8 +356,17 @@ export function applyAIOp(
               .flatMap((p: any) => p.fields ?? [])
               .find((f: any) => f.id === fieldId);
             if (existing?.type === FieldType.MATRIX_FIELD) {
-              if (updates.rows) updates.rows = relabelMatrixItems(existing.rows, updates.rows, 'r');
-              if (updates.columns) updates.columns = relabelMatrixItems(existing.columns, updates.columns, 'c');
+              // A matrix needs rows and at least two scale points: an undersized list keeps the previous items
+              if (updates.rows) {
+                const rows = relabelMatrixItems(existing.rows, updates.rows, 'r');
+                if (rows.length >= MATRIX_MIN_ROWS) updates.rows = rows;
+                else delete updates.rows;
+              }
+              if (updates.columns) {
+                const columns = relabelMatrixItems(existing.columns, updates.columns, 'c');
+                if (columns.length >= MATRIX_MIN_COLUMNS) updates.columns = columns;
+                else delete updates.columns;
+              }
             } else {
               delete updates.rows;
               delete updates.columns;
