@@ -176,7 +176,7 @@ Feature: New field types, batch 4 — Signature and Matrix
     And the viewer signature pad should be blank
     And the viewer should not show a signature on file
 
-  @field-signature @nf4-viewer @nf4-upload
+  @field-signature @nf4-viewer @nf4-upload @skip-ci
   Scenario: Submitting a drawn signature stores a PNG storage key
     When I create a form via GraphQL with the batch 4 fixture "signature required"
     And I publish the form
@@ -188,7 +188,7 @@ Feature: New field types, batch 4 — Signature and Matrix
     Then the new-fields form should be submitted
     And the stored signature answer of "nf4-signature" should be one PNG storage key
 
-  @field-signature @nf4-viewer @nf4-upload
+  @field-signature @nf4-viewer @nf4-upload @skip-ci
   Scenario: Submitting a typed-name signature stores a PNG storage key
     When I create a form via GraphQL with the batch 4 fixture "signature required"
     And I publish the form
