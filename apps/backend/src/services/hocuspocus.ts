@@ -680,6 +680,10 @@ export const getFormSchemaFromHocuspocus = async (
                       // required-all-rows rule (checked server-side on submit).
                       'allowTyped',
                       'requireAllRows',
+                      // Address sub-part settings (plain lists stored as one value); the
+                      // default country is read with Phone's above.
+                      'shownParts',
+                      'requiredParts',
                     ]) {
                       if (fieldMap.has(key)) field[key] = fieldMap.get(key);
                     }
@@ -1028,6 +1032,8 @@ export const initializeHocuspocusDocument = async (
                 'optionImages',
                 'allowTyped',
                 'requireAllRows',
+                'shownParts',
+                'requiredParts',
               ]) {
                 if (field[key] !== undefined) fieldMap.set(key, field[key]);
               }

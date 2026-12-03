@@ -276,12 +276,25 @@ export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ fiel
       case 'radio_field':
       case 'time_field':
       case 'yes_no_field':
+      case 'address_field':
         if (field.selectionAnalytics?.options && field.selectionAnalytics.options.length > 0) {
           return {
             type: 'pie' as const,
             data: field.selectionAnalytics.options.slice(0, 4).map(item => ({
               name: item.option.length > 15 ? `${item.option.substring(0, 15)}...` : item.option,
               value: item.count
+            }))
+          };
+        }
+        break;
+
+      case 'ranking_field':
+        if (field.rankingAnalytics?.options && field.rankingAnalytics.options.length > 0) {
+          return {
+            type: 'bar' as const,
+            data: field.rankingAnalytics.options.slice(0, 4).map(item => ({
+              name: item.option.length > 12 ? `${item.option.substring(0, 12)}...` : item.option,
+              value: item.firstPlaceCount
             }))
           };
         }

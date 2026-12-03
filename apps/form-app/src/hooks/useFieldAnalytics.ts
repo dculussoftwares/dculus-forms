@@ -167,6 +167,18 @@ const GET_FIELD_ANALYTICS : TypedDocumentNode<any, any> = gql`
         }
       }
 
+      rankingAnalytics {
+        positions
+        topOption
+        options {
+          option
+          averageRank
+          firstPlaceCount
+          firstPlacePercentage
+          positionCounts
+        }
+      }
+
       selectionAnalytics {
         options {
           option
@@ -370,6 +382,18 @@ const GET_ALL_FIELDS_ANALYTICS : TypedDocumentNode<any, any> = gql`
           }
         }
 
+        rankingAnalytics {
+          positions
+          topOption
+          options {
+            option
+            averageRank
+            firstPlaceCount
+            firstPlacePercentage
+            positionCounts
+          }
+        }
+
         selectionAnalytics {
           options {
             option
@@ -483,6 +507,7 @@ export interface FieldAnalyticsData {
   numberAnalytics?: NumberFieldAnalyticsData;
   ratingAnalytics?: RatingFieldAnalyticsData;
   matrixAnalytics?: MatrixFieldAnalyticsData;
+  rankingAnalytics?: RankingFieldAnalyticsData;
   selectionAnalytics?: SelectionFieldAnalyticsData;
   checkboxAnalytics?: CheckboxFieldAnalyticsData;
   dateAnalytics?: DateFieldAnalyticsData;
@@ -531,6 +556,19 @@ export interface RatingFieldAnalyticsData {
     detractorPercentage: number;
     score: number;
   } | null;
+}
+
+export interface RankingFieldAnalyticsData {
+  positions: number;
+  topOption: string;
+  /** Best average rank first. */
+  options: Array<{
+    option: string;
+    averageRank: number;
+    firstPlaceCount: number;
+    firstPlacePercentage: number;
+    positionCounts: number[];
+  }>;
 }
 
 export interface NumberFieldAnalyticsData {

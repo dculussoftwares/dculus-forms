@@ -1097,6 +1097,9 @@ export const typeDefs = gql`
     ratingAnalytics: RatingFieldAnalytics
     matrixAnalytics: MatrixFieldAnalytics
 
+    # Ranking field analytics (average rank per option)
+    rankingAnalytics: RankingFieldAnalytics
+
     # Selection field analytics (Select/Radio)
     selectionAnalytics: SelectionFieldAnalytics
 
@@ -1189,6 +1192,20 @@ export const typeDefs = gql`
     label: String!
     count: Int!
     percentage: Float!
+  }
+
+  type RankingFieldAnalytics {
+    positions: Int!
+    options: [RankingOptionStats!]!
+    topOption: String!
+  }
+
+  type RankingOptionStats {
+    option: String!
+    averageRank: Float!
+    firstPlaceCount: Int!
+    firstPlacePercentage: Float!
+    positionCounts: [Int!]!
   }
 
   type RatingDistributionEntry {
@@ -1778,6 +1795,7 @@ export const typeDefs = gql`
     TIME_AFTER
     MATRIX_IS
     MATRIX_IS_NOT
+    RANKED_FIRST
   }
 
   input DateRangeInput {

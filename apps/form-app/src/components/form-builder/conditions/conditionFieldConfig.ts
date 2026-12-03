@@ -71,6 +71,10 @@ export const TRIGGER_OPERATORS: Partial<Record<FieldType, ConditionOperator[]>> 
   [FieldType.SIGNATURE_FIELD]: ['isEmpty', 'isFilled'],
   // "Row X is / is not Y": the value names one row and one column
   [FieldType.MATRIX_FIELD]: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
+  // An address is matched as one line of text: "contains Chennai" matches any part
+  [FieldType.ADDRESS_FIELD]: ['contains', 'notContains', 'isEmpty', 'isFilled'],
+  // "Ranked first is X": the choice operators, applied to the top-ranked option
+  [FieldType.RANKING_FIELD]: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
   // A hidden field holds link text (a campaign tag, a referrer), so it gets the text operators
   [FieldType.HIDDEN_FIELD]: [
     'equals',
@@ -119,6 +123,7 @@ export const getValueInputKind = (
     case FieldType.RADIO_FIELD:
     case FieldType.CHECKBOX_FIELD:
     case FieldType.IMAGE_CHOICE_FIELD:
+    case FieldType.RANKING_FIELD:
       return 'option';
     default:
       return 'text';

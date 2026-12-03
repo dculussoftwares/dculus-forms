@@ -4,6 +4,7 @@
  */
 import {
   FieldType,
+  formatAddressValue,
   formatRecallToken,
   formatStoredTime,
   formatYesNoValue,
@@ -71,6 +72,9 @@ export const formatRecallValue = (
     case FieldType.YES_NO_FIELD:
       // The field's own button labels, when the caller passes the full field
       return formatYesNoValue(value, field as { yesLabel?: unknown; noLabel?: unknown });
+    case FieldType.ADDRESS_FIELD:
+      // One line, in display order (street, city, ..., country)
+      return formatAddressValue(value);
     case FieldType.NUMBER_FIELD:
     case FieldType.SLIDER_FIELD:
     case FieldType.RATING_FIELD: {

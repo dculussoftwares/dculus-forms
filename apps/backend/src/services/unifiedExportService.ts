@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { z } from 'zod';
-import { FormResponse, FormSchema, FieldType, QuestionGradeResult, formatMatrixAnswer, formatYesNoValue, getMatrixRowAnswerLabel, normalizeMatrixConfig, resolveLabelForDisplay, type MatrixConfig } from '@dculus/types';
+import { FormResponse, FormSchema, FieldType, QuestionGradeResult, formatAddressValue, formatMatrixAnswer, formatRankingValue, formatYesNoValue, getMatrixRowAnswerLabel, normalizeMatrixConfig, resolveLabelForDisplay, type MatrixConfig } from '@dculus/types';
 import { hasResponseValue } from '@dculus/utils';
 import {
   getPluginTypesWithData,
@@ -159,6 +159,12 @@ const formatFieldValue = (
   // A matrix answer is an object (formatColumnCell writes its per-row columns); never "[object Object]"
   if (fieldType === FieldType.MATRIX_FIELD || (typeof value === 'object' && !Array.isArray(value))) return '';
 
+  // A ranking keeps its order: "A > B > C" in one cell
+  if (fieldType === FieldType.RANKING_FIELD && Array.isArray(value)) {
+    const ranking = formatRankingValue(value);
+    return format === 'csv' ? escapeCsvCell(neutralizeFormula(ranking)) : ranking;
+  }
+
   // Handle arrays (checkboxes, multi-select)
   if (Array.isArray(value)) {
     return format === 'csv'
@@ -208,6 +214,10 @@ const formatFieldValue = (
         }
         break;
       }
+      case FieldType.ADDRESS_FIELD:
+        // One column per address: the parts joined on one line, in display order
+        stringValue = formatAddressValue(value);
+        break;
       case FieldType.YES_NO_FIELD:
         // The label the respondent saw; an unknown stored value is exported as is
         stringValue = formatYesNoValue(value, yesNoLabels) || stringValue;

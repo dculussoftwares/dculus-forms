@@ -465,7 +465,8 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
       const oldData = extractFieldData(oldFieldMap);
       const oldType = oldData.type;
 
-      const CHOICE_TYPES = [FieldType.SELECT_FIELD, FieldType.RADIO_FIELD, FieldType.CHECKBOX_FIELD, FieldType.IMAGE_CHOICE_FIELD];
+      // Ranking joins: its options are the same list of labels (no answer key carries over: it isn't gradable)
+      const CHOICE_TYPES = [FieldType.SELECT_FIELD, FieldType.RADIO_FIELD, FieldType.CHECKBOX_FIELD, FieldType.IMAGE_CHOICE_FIELD, FieldType.RANKING_FIELD];
       const isChoice = (t: FieldType) => CHOICE_TYPES.includes(t);
 
       const carriedData: Partial<FieldData> = {

@@ -5,6 +5,8 @@ import {
   FillableFormField,
   FileUploadField,
   formatMatrixAnswer,
+  formatAddressValue,
+  formatRankingValue,
   formatStoredTime,
   formatYesNoValue,
   normalizeMatrixConfig,
@@ -179,8 +181,18 @@ function formatAnswerValue(field: FillableFormField, value: any): string {
     return text ? escapeHtml(text) : '&mdash;';
   }
 
+  // A ranking keeps its order: "A > B > C"
+  if (field.type === FieldType.RANKING_FIELD && Array.isArray(value)) {
+    return value.length ? escapeHtml(formatRankingValue(value)) : '&mdash;';
+  }
+
   if (Array.isArray(value)) {
     return value.length ? escapeHtml(value.map(String).join(', ')) : '&mdash;';
+  }
+
+  // An address is an object of parts: one line, in display order
+  if (field.type === FieldType.ADDRESS_FIELD) {
+    return escapeHtml(formatAddressValue(value)) || '&mdash;';
   }
 
   // Yes/No is stored as 'yes' | 'no'; the respondent sees the labels they answered with

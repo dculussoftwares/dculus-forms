@@ -31,6 +31,8 @@ import {
   normalizeMatrixConfig,
   DEFAULT_MATRIX_COLUMN_LABELS,
   DEFAULT_MATRIX_ROW_LABELS,
+  AddressField,
+  RankingField,
   HiddenField,
   FillableFormFieldValidation,
   TextFieldValidation,
@@ -69,6 +71,8 @@ export const FIELD_CONFIGS: Partial<
   [FieldType.IMAGE_CHOICE_FIELD]: { label: 'Image choice' },
   [FieldType.SIGNATURE_FIELD]: { label: 'Signature' },
   [FieldType.MATRIX_FIELD]: { label: 'Matrix' },
+  [FieldType.ADDRESS_FIELD]: { label: 'Address' },
+  [FieldType.RANKING_FIELD]: { label: 'Ranking' },
   [FieldType.HIDDEN_FIELD]: { label: 'Hidden Field' },
   // NOTE: RICH_TEXT_FIELD omitted intentionally - it's non-fillable and shouldn't have a label
 };
@@ -467,6 +471,30 @@ const createFormFieldInstance = (
         fieldData.optionImages,
         fieldData.multiple
       );
+    case FieldType.ADDRESS_FIELD:
+      return new AddressField(
+        fieldId,
+        label,
+        '',
+        prefix,
+        hint,
+        placeholder,
+        new FillableFormFieldValidation(fieldData.required || false),
+        fieldData.shownParts,
+        fieldData.requiredParts,
+        fieldData.defaultCountry
+      );
+    case FieldType.RANKING_FIELD:
+      return new RankingField(
+        fieldId,
+        label,
+        '',
+        prefix,
+        hint,
+        new FillableFormFieldValidation(fieldData.required || false),
+        // Same starter list as the other choice types
+        fieldData.options || ['Option 1', 'Option 2', 'Option 3']
+      );
     case FieldType.RATING_FIELD: {
       const validation = new FillableFormFieldValidation(
         fieldData.required || false
@@ -779,6 +807,13 @@ export const serializeFieldToYMap = (field: FormField): Y.Map<any> => {
           rows: (fillableField as MatrixField).rows,
           columns: (fillableField as MatrixField).columns,
           requireAllRows: (fillableField as MatrixField).requireAllRows,
+        }
+      : {}),
+    ...(field.type === FieldType.ADDRESS_FIELD
+      ? {
+          shownParts: (fillableField as AddressField).shownParts,
+          requiredParts: (fillableField as AddressField).requiredParts,
+          defaultCountry: (fillableField as AddressField).defaultCountry,
         }
       : {}),
     ...(field.type === FieldType.YES_NO_FIELD

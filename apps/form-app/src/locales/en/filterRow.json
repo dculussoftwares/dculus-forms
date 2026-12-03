@@ -25,7 +25,8 @@
     "excludesSingle": "Excludes (single)",
     "containsAll": "Contains all",
     "matrixIs": "Row is",
-    "matrixIsNot": "Row is not"
+    "matrixIsNot": "Row is not",
+    "rankedFirst": "Ranked first is"
   },
   "conjunctions": {
     "and": "and"
@@ -141,7 +142,8 @@
     "isNotIn": "is not {{values}}",
     "hasAll": "has all: {{values}}",
     "more": "{{values}} +{{count}} more",
-    "filtered": "filtered"
+    "filtered": "filtered",
+    "rankedFirst": "ranked first is \"{{value}}\""
   },
   "yesNo": {
     "yes": "Yes",

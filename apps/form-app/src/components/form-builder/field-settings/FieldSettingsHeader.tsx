@@ -1,5 +1,5 @@
 import React from 'react';
-import { Type, FileCode, Upload, Phone, Link, Clock, ToggleLeft, SlidersHorizontal, Images, PenTool, Table, Star, EyeOff, Columns2, Loader2, Check, AlertCircle, CloudOff } from 'lucide-react';
+import { Type, FileCode, Upload, Phone, Link, Clock, ToggleLeft, SlidersHorizontal, Images, PenTool, Table, MapPin, ListOrdered, Star, EyeOff, Columns2, Loader2, Check, AlertCircle, CloudOff } from 'lucide-react';
 import { FormField, FieldType } from '@dculus/types';
 import { useTranslation } from '../../../hooks';
 import type { FieldSaveStatus } from '../../../hooks/types';
@@ -21,6 +21,8 @@ const FIELD_ICONS: Partial<Record<FieldType, React.ReactNode>> = {
   [FieldType.IMAGE_CHOICE_FIELD]: <Images className="w-4 h-4" />,
   [FieldType.SIGNATURE_FIELD]: <PenTool className="w-4 h-4" />,
   [FieldType.MATRIX_FIELD]: <Table className="w-4 h-4" />,
+  [FieldType.ADDRESS_FIELD]: <MapPin className="w-4 h-4" />,
+  [FieldType.RANKING_FIELD]: <ListOrdered className="w-4 h-4" />,
   [FieldType.RATING_FIELD]: <Star className="w-4 h-4" />,
   [FieldType.HIDDEN_FIELD]: <EyeOff className="w-4 h-4" />,
   [FieldType.FORM_FIELD]: <Type className="w-4 h-4" />,
@@ -46,6 +48,8 @@ const getFieldTypeLabels = (t: any) => ({
   [FieldType.IMAGE_CHOICE_FIELD]: t('fieldTypes.imageChoice'),
   [FieldType.SIGNATURE_FIELD]: t('fieldTypes.signature'),
   [FieldType.MATRIX_FIELD]: t('fieldTypes.matrix'),
+  [FieldType.ADDRESS_FIELD]: t('fieldTypes.address'),
+  [FieldType.RANKING_FIELD]: t('fieldTypes.ranking'),
   [FieldType.RATING_FIELD]: t('fieldTypes.rating'),
   [FieldType.HIDDEN_FIELD]: t('fieldTypes.hidden'),
   [FieldType.FORM_FIELD]: t('fieldTypes.formField'),

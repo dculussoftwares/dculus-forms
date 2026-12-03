@@ -1,0 +1,22 @@
+{
+  "emptyState": {
+    "title": "No ranking data available",
+    "subtitle": "This ranking field hasn't received any responses yet."
+  },
+  "stats": {
+    "responses": "Responses",
+    "ofFormResponses": "of {{count}} form responses",
+    "topOption": "Top ranked option",
+    "topOptionHint": "Best average rank"
+  },
+  "averageRank": {
+    "title": "Average rank",
+    "hint": "Lower is better: 1 means the option was usually put first.",
+    "value": "Average rank {{rank}}"
+  },
+  "firstPlace": {
+    "title": "Times ranked first",
+    "xAxis": "Option",
+    "yAxis": "Responses"
+  }
+}

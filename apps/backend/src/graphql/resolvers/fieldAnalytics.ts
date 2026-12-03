@@ -92,6 +92,7 @@ const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
     numberAnalytics: null,
     ratingAnalytics: null,
     matrixAnalytics: null,
+    rankingAnalytics: null,
     selectionAnalytics: null,
     checkboxAnalytics: null,
     dateAnalytics: null,
@@ -162,11 +163,22 @@ const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
       }
       break;
 
+    case FieldType.RANKING_FIELD:
+      if ('positions' in analytics) {
+        base.rankingAnalytics = {
+          positions: analytics.positions,
+          options: analytics.options,
+          topOption: analytics.topOption,
+        };
+      }
+      break;
+
     case FieldType.SELECT_FIELD:
     case FieldType.RADIO_FIELD:
     case FieldType.TIME_FIELD:
     case FieldType.YES_NO_FIELD:
     case FieldType.SIGNATURE_FIELD:
+    case FieldType.ADDRESS_FIELD:
       if ('options' in analytics) {
         base.selectionAnalytics = {
           options: analytics.options,
@@ -351,6 +363,8 @@ export const fieldAnalyticsResolvers = {
         FieldType.IMAGE_CHOICE_FIELD,
         FieldType.SIGNATURE_FIELD,
         FieldType.MATRIX_FIELD,
+        FieldType.ADDRESS_FIELD,
+        FieldType.RANKING_FIELD,
         FieldType.HIDDEN_FIELD,
         FieldType.FILE_UPLOAD_FIELD,
       ];

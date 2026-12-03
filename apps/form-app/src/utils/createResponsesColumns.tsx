@@ -54,6 +54,8 @@ import {
   Images,
   PenTool,
   Table,
+  MapPin,
+  ListOrdered,
   Tag,
   Type,
   Upload,
@@ -164,6 +166,10 @@ const fieldIconStyle = (fieldType: FieldType): { bg: string; color: string } => 
       return { bg: '#ddd6fa', color: '#6d4fc6' };
     case FieldType.SIGNATURE_FIELD:
       return { bg: '#f8cdd8', color: '#c4436d' };
+    case FieldType.ADDRESS_FIELD:
+      return { bg: '#c9ece3', color: '#0f7a63' };
+    case FieldType.RANKING_FIELD:
+      return { bg: '#ddd6fa', color: '#6d4fc6' };
     default:
       return { bg: '#dedcde', color: '#655d67' };
   }
@@ -189,6 +195,8 @@ const fieldIconNode = (fieldType: FieldType) => {
     case FieldType.YES_NO_FIELD:      return <ToggleLeft className="h-4 w-4" />;
     case FieldType.SIGNATURE_FIELD:   return <PenTool className="h-4 w-4" />;
     case FieldType.MATRIX_FIELD:      return <Table className="h-4 w-4" />;
+    case FieldType.ADDRESS_FIELD:     return <MapPin className="h-4 w-4" />;
+    case FieldType.RANKING_FIELD:     return <ListOrdered className="h-4 w-4" />;
     case FieldType.HIDDEN_FIELD:      return <EyeOff className="h-4 w-4" />;
     default:                          return <Type className="h-4 w-4" />;
   }
@@ -269,6 +277,10 @@ const getFieldIcon = (fieldType: FieldType) => {
       return <PenTool className="h-4 w-4" />;
     case FieldType.MATRIX_FIELD:
       return <Table className="h-4 w-4" />;
+    case FieldType.ADDRESS_FIELD:
+      return <MapPin className="h-4 w-4" />;
+    case FieldType.RANKING_FIELD:
+      return <ListOrdered className="h-4 w-4" />;
     case FieldType.HIDDEN_FIELD:
       return <EyeOff className="h-4 w-4" />;
     default:

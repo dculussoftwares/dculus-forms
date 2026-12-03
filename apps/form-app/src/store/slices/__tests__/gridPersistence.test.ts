@@ -167,6 +167,8 @@ describe('extractFieldData', () => {
         rows: [{ id: 'r1', label: 'Service' }],
         columns: [{ id: 'c1', label: 'Poor' }, { id: 'c2', label: 'Good' }],
       },
+      { type: FieldType.ADDRESS_FIELD, shownParts: ['city', 'country'], requiredParts: ['city'] },
+      { type: FieldType.RANKING_FIELD, options: ['A', 'B'] },
       { type: FieldType.RICH_TEXT_FIELD, content: '<p>x</p>' },
     ];
     for (const overrides of types) {

@@ -126,3 +126,16 @@ describe('signature and matrix fields on share images', () => {
     expect(s.questionCount).toBe(3);
   });
 });
+
+describe('address and ranking fields on share images', () => {
+  it('draws an address as text and a ranking as its list of options', () => {
+    const s = describeSchema(
+      schema([
+        { id: 'a', type: 'address_field', label: 'Where do you live?' },
+        { id: 'r', type: 'ranking_field', label: 'Rank these', options: ['Speed', ' ', 'Price'] },
+      ])
+    );
+    expect(s.fields[0]).toMatchObject({ kind: 'text' });
+    expect(s.fields[1]).toMatchObject({ kind: 'choice', options: ['Speed', 'Price'] });
+  });
+});

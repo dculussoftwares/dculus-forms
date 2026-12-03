@@ -13,7 +13,7 @@
  * ```
  */
 
-import { FieldType, formatSliderValue, formatYesNoValue } from '@dculus/types';
+import { FieldType, formatAddressValue, formatRankingValue, formatSliderValue, formatYesNoValue } from '@dculus/types';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 
 /**
@@ -317,6 +317,14 @@ export const formatFieldValue = (
       // Stored 'yes' | 'no'. This formatter only knows the type, so custom labels
       // (a viewer/builder-only setting) are not applied here.
       return formatYesNoValue(value) || String(value);
+
+    case FieldType.ADDRESS_FIELD:
+      // Stored as an object of parts: one line, in display order
+      return formatAddressValue(value);
+
+    case FieldType.RANKING_FIELD:
+      // Stored as the options in rank order: "A > B > C"
+      return formatRankingValue(value);
 
     case FieldType.RADIO_FIELD:
       return String(value);

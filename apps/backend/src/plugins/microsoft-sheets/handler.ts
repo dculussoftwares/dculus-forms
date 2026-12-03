@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { formatMatrixAnswer, normalizeMatrixConfig } from '@dculus/types';
-import { deserializeFormSchema } from '@dculus/types';
+import { deserializeFormSchema, formatAddressValue, formatRankingValue } from '@dculus/types';
 import type { PluginHandler } from '../core/types.js';
 import type {
   MicrosoftSheetsPluginConfig,
@@ -376,6 +376,10 @@ const resolveFieldValue = (field: any, rawValue: any): string => {
   if (fieldType === 'matrix_field') {
     return formatMatrixAnswer(normalizeMatrixConfig(field), rawValue);
   }
+
+  // Address is an object of parts, ranking an ordered list: keep both readable and in order
+  if (fieldType.includes('address')) return formatAddressValue(rawValue);
+  if (fieldType.includes('ranking')) return Array.isArray(rawValue) ? formatRankingValue(rawValue) : String(rawValue);
 
   return String(rawValue);
 };

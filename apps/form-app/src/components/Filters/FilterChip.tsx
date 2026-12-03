@@ -59,6 +59,8 @@ export const getFilterLabel = (filter: FilterState, t: TranslateFn): string => {
     case 'DATE_AFTER':
     case 'TIME_AFTER':
       return t('chip.after', { values: { value } });
+    case 'RANKED_FIRST':
+      return t('chip.rankedFirst', { values: { value } });
     case 'DATE_BETWEEN':
       return t('chip.between', {
         values: { min: filter.dateRange?.from ?? '', max: filter.dateRange?.to ?? '' },

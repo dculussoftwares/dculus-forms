@@ -1,5 +1,5 @@
 import { UseFormReturn, FieldErrors } from 'react-hook-form';
-import { FormField, FieldFormData } from '@dculus/types';
+import { FormField, FieldFormData, type AddressPart } from '@dculus/types';
 
 /**
  * Autosave state of the field settings panel:
@@ -186,6 +186,15 @@ export interface SliderFieldData {
 export interface ImageChoiceFieldData {
   optionImages: string[];
   multiple: boolean;
+}
+
+/**
+ * Address field configuration: the shown and required sub-parts and the pre-filled country
+ */
+export interface AddressFieldData {
+  shownParts: AddressPart[];
+  requiredParts: AddressPart[];
+  defaultCountry?: string;
 }
 
 /**

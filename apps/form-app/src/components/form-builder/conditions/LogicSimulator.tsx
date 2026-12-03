@@ -168,6 +168,42 @@ export const LogicSimulator: React.FC<LogicSimulatorProps> = ({ pages, condition
       );
     }
 
+    // Ranked first is X: pick the top choice; the rest follow in listed order (a complete ranking)
+    if (field.type === FieldType.RANKING_FIELD) {
+      const top = Array.isArray(value) && typeof value[0] === 'string' ? (value[0] as string) : '';
+      return (
+        <Select
+          value={top}
+          onValueChange={(next) => setAnswer(field.id, [next, ...options.filter((option) => option !== next)])}
+        >
+          <SelectTrigger className="h-10 text-sm">
+            <SelectValue placeholder={t('simulator.noAnswer')} />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((option) => (
+              <SelectItem key={option} value={option}>
+                {option}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      );
+    }
+
+    // An address answer is an object of parts; typing here fills the street line, which is enough
+    // for the text rules (they match the whole address as one line)
+    if (field.type === FieldType.ADDRESS_FIELD) {
+      const line = typeof value === 'object' && value !== null ? String((value as { line1?: unknown }).line1 ?? '') : '';
+      return (
+        <Input
+          className="h-10 text-sm"
+          placeholder={t('simulator.noAnswer')}
+          value={line}
+          onChange={(event) => setAnswer(field.id, event.target.value ? { line1: event.target.value } : undefined)}
+        />
+      );
+    }
+
     if (field.type === FieldType.DATE_FIELD) {
       const isIso = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
       return (

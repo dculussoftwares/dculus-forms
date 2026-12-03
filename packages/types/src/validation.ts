@@ -32,6 +32,8 @@ import {
   MATRIX_MIN_COLUMNS,
   MATRIX_MIN_ROWS,
 } from './matrixConstants.js';
+import { ADDRESS_PARTS, ADDRESS_DEFAULT_COUNTRY_MAX_LENGTH } from './addressConstants.js';
+import { RANKING_MIN_OPTIONS, RANKING_MAX_OPTIONS } from './rankingConstants.js';
 import { MAX_GRID_COLUMNS, MIN_GRID_COLUMN_PERCENT } from './gridConstants.js';
 
 // Mirrors MAX_REGEX_PATTERN_LENGTH in apps/backend/src/services/quiz/gradingEngine.ts —
@@ -1021,6 +1023,40 @@ export const matrixFieldValidationSchema = z.object({
   ),
 });
 
+// Address field: which sub-parts are shown and which of those must be filled in. The answer is an
+// object, so there is no text default; the country can be pre-filled with defaultCountry.
+export const addressFieldValidationSchema = baseFieldValidationSchema
+  .omit({ placeholder: true, defaultValue: true })
+  .extend({
+    shownParts: z
+      .array(z.enum(ADDRESS_PARTS))
+      .min(1, 'fieldSettingsConstants:errorMessages.addressNoParts'),
+    requiredParts: z.array(z.enum(ADDRESS_PARTS)),
+    defaultCountry: z
+      .string()
+      .max(ADDRESS_DEFAULT_COUNTRY_MAX_LENGTH, 'fieldSettingsConstants:errorMessages.defaultCountryTooLong')
+      .optional(),
+  })
+  .refine((data) => data.requiredParts.every((part) => data.shownParts.includes(part)), {
+    message: 'fieldSettingsConstants:errorMessages.addressRequiredPartHidden',
+    path: ['requiredParts'],
+  });
+
+// Ranking field: the options to put in order (no default answer, no placeholder)
+export const rankingFieldValidationSchema = baseFieldValidationSchema
+  .omit({ placeholder: true, defaultValue: true })
+  .extend({
+    options: z
+      .array(z.string().min(1, 'fieldSettingsConstants:errorMessages.optionEmpty'))
+      .min(RANKING_MIN_OPTIONS, 'fieldSettingsConstants:errorMessages.minRankingOptionsRequired')
+      .max(RANKING_MAX_OPTIONS, 'fieldSettingsConstants:errorMessages.maxRankingOptionsExceeded')
+      .refine(
+        (options) =>
+          new Set(options.filter((opt) => opt.trim())).size === options.filter((opt) => opt.trim()).length,
+        'fieldSettingsConstants:errorMessages.duplicateOptions'
+      ),
+  });
+
 // Rich text field validation schema
 export const richTextFieldValidationSchema = z.object({
   content: z
@@ -1082,6 +1118,10 @@ export function getFieldValidationSchema(fieldType: FieldType) {
       return signatureFieldValidationSchema;
     case FieldType.MATRIX_FIELD:
       return matrixFieldValidationSchema;
+    case FieldType.ADDRESS_FIELD:
+      return addressFieldValidationSchema;
+    case FieldType.RANKING_FIELD:
+      return rankingFieldValidationSchema;
     case FieldType.RICH_TEXT_FIELD:
       return richTextFieldValidationSchema;
     case FieldType.GRID_FIELD:
@@ -1122,6 +1162,8 @@ export type SliderFieldFormData = z.infer<typeof sliderFieldValidationSchema>;
 export type ImageChoiceFieldFormData = z.infer<typeof imageChoiceFieldValidationSchema>;
 export type SignatureFieldFormData = z.infer<typeof signatureFieldValidationSchema>;
 export type MatrixFieldFormData = z.infer<typeof matrixFieldValidationSchema>;
+export type AddressFieldFormData = z.infer<typeof addressFieldValidationSchema>;
+export type RankingFieldFormData = z.infer<typeof rankingFieldValidationSchema>;
 export type RichTextFieldFormData = z.infer<
   typeof richTextFieldValidationSchema
 >;
@@ -1147,6 +1189,8 @@ export type FieldFormData =
   | ImageChoiceFieldFormData
   | SignatureFieldFormData
   | MatrixFieldFormData
+  | AddressFieldFormData
+  | RankingFieldFormData
   | FileUploadFieldFormData
   | RichTextFieldFormData
   | GridFieldFormData;

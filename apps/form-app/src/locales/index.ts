@@ -192,9 +192,11 @@ import taSelectionFieldAnalytics from './ta/selectionFieldAnalytics.json';
 import enNumberFieldAnalytics from './en/numberFieldAnalytics.json';
 import enRatingFieldAnalytics from './en/ratingFieldAnalytics.json';
 import enMatrixFieldAnalytics from './en/matrixFieldAnalytics.json';
+import enRankingFieldAnalytics from './en/rankingFieldAnalytics.json';
 import taNumberFieldAnalytics from './ta/numberFieldAnalytics.json';
 import taRatingFieldAnalytics from './ta/ratingFieldAnalytics.json';
 import taMatrixFieldAnalytics from './ta/matrixFieldAnalytics.json';
+import taRankingFieldAnalytics from './ta/rankingFieldAnalytics.json';
 import enCheckboxFieldAnalytics from './en/checkboxFieldAnalytics.json';
 import taCheckboxFieldAnalytics from './ta/checkboxFieldAnalytics.json';
 import enDateFieldAnalytics from './en/dateFieldAnalytics.json';
@@ -396,6 +398,7 @@ const enTranslations = {
   numberFieldAnalytics: enNumberFieldAnalytics,
   ratingFieldAnalytics: enRatingFieldAnalytics,
   matrixFieldAnalytics: enMatrixFieldAnalytics,
+  rankingFieldAnalytics: enRankingFieldAnalytics,
   checkboxFieldAnalytics: enCheckboxFieldAnalytics,
   dateFieldAnalytics: enDateFieldAnalytics,
   emailFieldAnalytics: enEmailFieldAnalytics,
@@ -547,6 +550,7 @@ const taTranslations = {
   numberFieldAnalytics: taNumberFieldAnalytics,
   ratingFieldAnalytics: taRatingFieldAnalytics,
   matrixFieldAnalytics: taMatrixFieldAnalytics,
+  rankingFieldAnalytics: taRankingFieldAnalytics,
   checkboxFieldAnalytics: taCheckboxFieldAnalytics,
   dateFieldAnalytics: taDateFieldAnalytics,
   emailFieldAnalytics: taEmailFieldAnalytics,

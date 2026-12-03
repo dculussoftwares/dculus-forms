@@ -45,6 +45,10 @@ const NUMERIC_SQL_REGEX = '^-?[0-9]{1,30}([.][0-9]{1,30})?$';
  */
 const NO_MATCH = { sql: 'FALSE', values: [] as string[] };
 
+/** True when every text part of an address object (the jsonb at `accessor`) is blank. */
+const addressAllBlankSql = (accessor: string): string =>
+  `NOT EXISTS (SELECT 1 FROM jsonb_each_text(${accessor}) AS part(key, val) WHERE btrim(val) <> '')`;
+
 /** Escape LIKE/ILIKE wildcards so a user's `%` or `_` matches literally, as the in-memory path does. */
 const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 export const SQL_SAFE_CAST_PATTERNS = {
@@ -633,7 +637,7 @@ export function buildRawSQLCondition(
           ${jsonAccessor} IS NULL OR 
           ${textAccessor} = '' OR
           (jsonb_typeof(${jsonAccessor}) = 'array' AND jsonb_array_length(${jsonAccessor}) = 0) OR
-          (jsonb_typeof(${jsonAccessor}) = 'object' AND ${jsonAccessor} = '{}'::jsonb)
+          (jsonb_typeof(${jsonAccessor}) = 'object' AND (${jsonAccessor} = '{}'::jsonb OR ${addressAllBlankSql(jsonAccessor)}))
         )`,
         values: [],
       };
@@ -645,7 +649,7 @@ export function buildRawSQLCondition(
           ${jsonAccessor} IS NOT NULL AND 
           ${textAccessor} != '' AND
           NOT (jsonb_typeof(${jsonAccessor}) = 'array' AND jsonb_array_length(${jsonAccessor}) = 0) AND
-          NOT (jsonb_typeof(${jsonAccessor}) = 'object' AND ${jsonAccessor} = '{}'::jsonb)
+          NOT (jsonb_typeof(${jsonAccessor}) = 'object' AND (${jsonAccessor} = '{}'::jsonb OR ${addressAllBlankSql(jsonAccessor)}))
         )`,
         values: [],
       };
@@ -704,7 +708,11 @@ export function buildRawSQLCondition(
             SELECT 1 FROM jsonb_array_elements_text(${jsonAccessor}) elem
             WHERE LOWER(elem) = $${startIndex}
           )) OR
-          (jsonb_typeof(${jsonAccessor}) = 'string' AND ${textAccessor} ILIKE $${startIndex + 1} ESCAPE '\\')
+          (jsonb_typeof(${jsonAccessor}) = 'string' AND ${textAccessor} ILIKE $${startIndex + 1} ESCAPE '\\') OR
+          (jsonb_typeof(${jsonAccessor}) = 'object' AND EXISTS (
+            SELECT 1 FROM jsonb_each_text(${jsonAccessor}) AS part(key, val)
+            WHERE btrim(val) ILIKE $${startIndex + 1} ESCAPE '\\'
+          ))
         )`,
         values: [String(filter.value).toLowerCase(), `%${escapeLike(String(filter.value))}%`],
       };
@@ -718,7 +726,11 @@ export function buildRawSQLCondition(
             SELECT 1 FROM jsonb_array_elements_text(${jsonAccessor}) elem
             WHERE LOWER(elem) = $${startIndex}
           )) OR
-          (jsonb_typeof(${jsonAccessor}) = 'string' AND ${textAccessor} NOT ILIKE $${startIndex + 1} ESCAPE '\\')
+          (jsonb_typeof(${jsonAccessor}) = 'string' AND ${textAccessor} NOT ILIKE $${startIndex + 1} ESCAPE '\\') OR
+          (jsonb_typeof(${jsonAccessor}) = 'object' AND NOT EXISTS (
+            SELECT 1 FROM jsonb_each_text(${jsonAccessor}) AS part(key, val)
+            WHERE btrim(val) ILIKE $${startIndex + 1} ESCAPE '\\'
+          ))
         )`,
         values: [String(filter.value).toLowerCase(), `%${escapeLike(String(filter.value))}%`],
       };
@@ -959,6 +971,18 @@ export function buildRawSQLCondition(
       return {
         sql: `(${textAccessor} ~ '${TIME_SQL_REGEX}' AND ${textAccessor} ${comparison} $${startIndex}::text)`,
         values: [wanted],
+      };
+    }
+
+    // Ranking: the stored answer is the options in rank order, so "ranked first" is element 0.
+    // A blank value is no filter (dropped by the caller, as in applyResponseFilters).
+    case 'RANKED_FIRST': {
+      if (filter.value === undefined || filter.value === null || !String(filter.value).trim()) {
+        return { sql: '', values: [] };
+      }
+      return {
+        sql: `(jsonb_typeof(${jsonAccessor}) = 'array' AND LOWER(${jsonAccessor}->>0) = LOWER($${startIndex}))`,
+        values: [String(filter.value)],
       };
     }
 

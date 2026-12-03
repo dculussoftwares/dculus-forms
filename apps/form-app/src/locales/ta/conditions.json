@@ -282,7 +282,9 @@
     "slider_field": "ஸ்லைடர்",
     "image_choice_field": "படத் தேர்வு",
     "signature_field": "கையொப்பம்",
-    "matrix_field": "மேட்ரிக்ஸ்"
+    "matrix_field": "மேட்ரிக்ஸ்",
+    "address_field": "முகவரி",
+    "ranking_field": "தரவரிசை"
   },
   "yesNo": {
     "yes": "ஆம்",

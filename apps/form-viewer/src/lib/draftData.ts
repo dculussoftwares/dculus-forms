@@ -1,5 +1,8 @@
 import {
   FieldType,
+  isAddressObject,
+  isCompleteRanking,
+  isEmptyAddressValue,
   isStoredTimeValue,
   isTimeInRange,
   isYesNoValue,
@@ -9,6 +12,8 @@ import {
   normalizeImageChoiceMultiple,
   isImageChoiceAnswer,
   normalizeMatrixConfig,
+  normalizeAddressConfig,
+  normalizeAddressValue,
   normalizeRatingConfig,
   sanitizeMatrixAnswer,
   isSignatureAnswerKeys,
@@ -55,6 +60,10 @@ export function pruneDraftData(responses: Record<string, unknown>): DraftData {
     }
     if (isPrimitiveAnswer(value)) pruned[fieldId] = value;
     else if (isMatrixAnswerShape(value)) pruned[fieldId] = value;
+    // An address answer is an object of text parts
+    else if (isAddressObject(value) && !isEmptyAddressValue(value) && Object.values(value).every((part) => typeof part === 'string')) {
+      pruned[fieldId] = value;
+    }
   }
   return pruned;
 }
@@ -130,6 +139,14 @@ function restoreAnswer(field: FormField, value: unknown, keepFiles: boolean): un
     case FieldType.YES_NO_FIELD:
       // Only the stored keys: a draft never holds a boolean or a button label
       return isYesNoValue(value) ? value : undefined;
+    case FieldType.ADDRESS_FIELD: {
+      // Only the parts the field shows now (the owner may have hidden one since), trimmed and capped
+      const address = normalizeAddressValue(value, normalizeAddressConfig(field as { shownParts?: unknown }).shownParts);
+      return address === '' ? undefined : address;
+    }
+    case FieldType.RANKING_FIELD:
+      // Only a full ranking of the options as they are now (an option may have been edited since)
+      return hasOptions(field) && isCompleteRanking(value, field.options) ? value : undefined;
     default:
       // Text, email, phone and date fields all hold strings.
       return typeof value === 'string' ? value : undefined;

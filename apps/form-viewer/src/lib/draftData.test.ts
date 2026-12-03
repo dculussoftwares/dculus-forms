@@ -219,3 +219,38 @@ describe('signature and matrix answers', () => {
     expect(buildPageResponses(sm, { sig: [key] }, { keepFiles: true })).toEqual({ p1: { sig: [key] } });
   });
 });
+
+describe('buildPageResponses: address and ranking fields', () => {
+  const schema = {
+    pages: [
+      {
+        id: 'p1',
+        fields: [
+          { id: 'home', type: FieldType.ADDRESS_FIELD, shownParts: ['line1', 'city', 'country'] },
+          { id: 'order', type: FieldType.RANKING_FIELD, options: ['A', 'B', 'C'] },
+        ],
+      },
+    ],
+  } as unknown as FormSchema;
+
+  it('restores an address object (trimmed, only the parts shown now) and a full ranking', () => {
+    expect(
+      buildPageResponses(schema, {
+        home: { line1: ' 1 Main St ', city: 'Chennai', state: 'TN' },
+        order: ['C', 'A', 'B'],
+      }).p1
+    ).toEqual({ home: { line1: '1 Main St', city: 'Chennai' }, order: ['C', 'A', 'B'] });
+  });
+
+  it('drops an address with nothing in it and anything that is not an object', () => {
+    expect(buildPageResponses(schema, { home: { line1: '  ' } })).toEqual({});
+    expect(buildPageResponses(schema, { home: '1 Main St' })).toEqual({});
+    expect(buildPageResponses(schema, { home: ['x'] })).toEqual({});
+  });
+
+  it('drops a ranking that no longer fits the options, so editing never submits a blank over it', () => {
+    expect(buildPageResponses(schema, { order: ['A', 'B'] })).toEqual({});
+    expect(buildPageResponses(schema, { order: ['A', 'B', 'D'] })).toEqual({});
+    expect(buildPageResponses(schema, { order: 'A,B,C' })).toEqual({});
+  });
+});

@@ -18,6 +18,7 @@ import { NumberFieldAnalytics } from '../../NumberFieldAnalytics';
 import { RatingFieldAnalytics } from '../../RatingFieldAnalytics';
 import { MatrixFieldAnalytics } from '../../MatrixFieldAnalytics';
 import { SignatureFieldAnalytics } from '../../SignatureFieldAnalytics';
+import { RankingFieldAnalytics } from '../../RankingFieldAnalytics';
 import { SelectionFieldAnalytics } from '../../SelectionFieldAnalytics';
 import { CheckboxFieldAnalytics } from '../../CheckboxFieldAnalytics';
 import { DateFieldAnalytics } from '../../DateFieldAnalytics';
@@ -43,6 +44,7 @@ import {
   Images,
   PenTool,
   Table,
+  MapPin,
 } from 'lucide-react';
 
 describe('analyticsRegistry', () => {
@@ -160,6 +162,18 @@ describe('analyticsRegistry', () => {
       component: MatrixFieldAnalytics,
       dataKey: 'matrixAnalytics',
       icon: Table,
+    },
+    {
+      fieldType: FieldType.ADDRESS_FIELD,
+      component: SelectionFieldAnalytics,
+      dataKey: 'selectionAnalytics',
+      icon: MapPin,
+    },
+    {
+      fieldType: FieldType.RANKING_FIELD,
+      component: RankingFieldAnalytics,
+      dataKey: 'rankingAnalytics',
+      icon: ListOrdered,
     },
   ] as const;
 

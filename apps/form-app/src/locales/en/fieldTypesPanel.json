@@ -102,6 +102,14 @@
     "signature": {
       "label": "Signature",
       "description": "Drawn on screen, or typed as a name"
+    },
+    "address": {
+      "label": "Address",
+      "description": "Street, city, state, postal code and country"
+    },
+    "ranking": {
+      "label": "Ranking",
+      "description": "Respondents put your options in order"
     }
   }
 }

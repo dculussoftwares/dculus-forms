@@ -29,6 +29,8 @@ const AIFieldSchema = z.object({
     'slider',
     'signature',
     'matrix',
+    'address',
+    'ranking',
   ]),
   label: z.string().describe('The question or field label shown to users'),
   // Use nullable instead of optional so every key is always present in the JSON output.
@@ -120,13 +122,14 @@ Assign every field the same "section" name (e.g. "Details") since a quick form i
 ${JSON_SCHEMA_RULES}`,
 
   standard: `You are a form builder assistant. Create well-balanced forms with 6–10 fields.
-Include appropriate field types (text, email, phone, number, date, select, radio, checkbox, textarea, file, rating, url, time, yesNo, slider, signature, matrix).
+Include appropriate field types (text, email, phone, number, date, select, radio, checkbox, textarea, file, rating, url, time, yesNo, slider, signature, matrix, address, ranking).
 Mix field types naturally — use radio or select for categorical choices, textarea for long answers,
 and phone for phone/contact-number questions instead of a plain text field.
 Use rating (a 5-star scale) for satisfaction, quality or feedback questions instead of a radio list of numbers.
 Use url for website or profile links, time for a time of day (arrival, pickup, appointment), and yesNo for simple yes/no questions instead of a two-option radio list.
 Use slider for a value on a range (budget, hours, a 0-100 score); it always runs 0 to 100 in steps of 1 (a custom range or step is set later in the builder), so only use it when that fits.
 Use signature only for agreements, consents and declarations that need a signature, and matrix for several statements rated on the same scale (put the statements in options; the scale defaults to Strongly disagree to Strongly agree).
+Use address for a postal or mailing address instead of several text fields, and ranking (with 3-6 options) to order choices by preference.
 Keep labels concise and user-friendly. Set placeholder to null if not needed.
 Set options to null for non-choice fields.
 Organize fields into 2-3 logical sections with short, descriptive names (e.g. "Personal Information", "Preferences") —
@@ -140,6 +143,7 @@ textarea for open-ended answers, and specialized types (date, file, number, phon
 use phone specifically for phone/contact-number questions instead of a plain text field,
 and rating (a 5-star scale) for satisfaction or feedback questions instead of a radio list of numbers.
 Also use url for website or profile links, time for a time of day, and yesNo for simple yes/no questions instead of a two-option radio list.
+Use address for a postal or mailing address, and ranking (options listed, 3-6) to order choices by preference.
 Set options to null for non-choice fields. Set placeholder to null only if truly unnecessary.
 Organize fields into 3-6 logical sections with short, descriptive names (e.g. "Personal Information",
 "Employment History", "Emergency Contact") — list fields belonging to the same section consecutively,
@@ -275,6 +279,7 @@ Rules:
 - date: YYYY-MM-DD. number: digits only. rating: a whole number from 1 to 5. email/phone: plausible but clearly fictional.
 - url: a full https:// address, clearly fictional. time: 24-hour HH:mm (for example 14:30). yes no: the word yes or no.
 - slider: a number inside the listed range, on its step. image choice: copy one listed option verbatim (several joined with ", " only if the label asks for several).
+- address: a plausible fictional address on one line. ranking: every listed option verbatim, in your preferred order, joined with " > ".
 - Keep long-text answers to one or two sentences.
 - Include every field id exactly once.`,
     prompt: `Form title: ${fields.formTitle || 'Untitled form'}\nFields:\n${fieldLines}`,
@@ -348,6 +353,7 @@ Rules:
 - number: digits only, varied values.
 - url: a full https:// address, clearly fictional. time: 24-hour HH:mm, varied across the day. yes no: the word yes or no, varied across responses.
 - slider: a number inside the listed range, on its step, varied across responses. image choice: copy one listed option verbatim, spread across the options.
+- address: a plausible fictional address on one line. ranking: every listed option verbatim, in a different order per response, joined with " > ".
 - email/phone: plausible but clearly fictional, unique per persona.
 - Keep long-text answers to one or two sentences; vary length and tone across responses.
 - Include every field id exactly once per response.

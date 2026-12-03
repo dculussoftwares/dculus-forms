@@ -1,4 +1,6 @@
 import {
+  ADDRESS_PARTS,
+  DEFAULT_ADDRESS_REQUIRED_PARTS,
   DEFAULT_MATRIX_COLUMN_LABELS,
   DEFAULT_MATRIX_ROW_LABELS,
   FieldType,
@@ -47,6 +49,8 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
   imagechoice: FieldType.IMAGE_CHOICE_FIELD,
   signature: FieldType.SIGNATURE_FIELD,
   matrix: FieldType.MATRIX_FIELD,
+  address: FieldType.ADDRESS_FIELD,
+  ranking: FieldType.RANKING_FIELD,
   // Full store type names used by copyField (sourceField.type from Y.js)
   text_input_field: FieldType.TEXT_INPUT_FIELD,
   TEXT_INPUT_FIELD: FieldType.TEXT_INPUT_FIELD,
@@ -86,6 +90,10 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
   SIGNATURE_FIELD: FieldType.SIGNATURE_FIELD,
   matrix_field: FieldType.MATRIX_FIELD,
   MATRIX_FIELD: FieldType.MATRIX_FIELD,
+  address_field: FieldType.ADDRESS_FIELD,
+  ADDRESS_FIELD: FieldType.ADDRESS_FIELD,
+  ranking_field: FieldType.RANKING_FIELD,
+  RANKING_FIELD: FieldType.RANKING_FIELD,
 };
 
 /**
@@ -132,11 +140,13 @@ export const relabelMatrixItems = (existing: unknown, labels: unknown, prefix: '
   });
 };
 
+// Ranking joins: its options are the labels to put in order (it carries no answer key: not gradable)
 const CHOICE_TYPES = new Set([
   FieldType.SELECT_FIELD,
   FieldType.RADIO_FIELD,
   FieldType.CHECKBOX_FIELD,
   FieldType.IMAGE_CHOICE_FIELD,
+  FieldType.RANKING_FIELD,
 ]);
 
 /** The picture of each option name on an image choice field, so a rename or reorder by the AI keeps its pictures. */
@@ -281,6 +291,14 @@ export function applyAIOp(
           yesLabel: op.yesLabel || undefined,
           noLabel: op.noLabel || undefined,
         }),
+        // Address is a widget with sub-parts, not a text box: no placeholder. Every part shown unless the AI narrows it.
+        ...(fieldType === FieldType.ADDRESS_FIELD && {
+          placeholder: '',
+          shownParts: op.shownParts?.length ? op.shownParts : [...ADDRESS_PARTS],
+          requiredParts: op.requiredParts ?? [...DEFAULT_ADDRESS_REQUIRED_PARTS],
+          defaultCountry: op.defaultCountry || undefined,
+        }),
+        ...(fieldType === FieldType.RANKING_FIELD && { placeholder: '' }),
       };
 
       if (op.insertAfterFieldId) {
@@ -563,6 +581,13 @@ export function applyAIOp(
             optionImages: sourceField.optionImages ?? [],
             multiple: sourceField.multiple === true,
           }),
+          ...(fieldType === FieldType.ADDRESS_FIELD && {
+            placeholder: '',
+            shownParts: sourceField.shownParts,
+            requiredParts: sourceField.requiredParts,
+            defaultCountry: sourceField.defaultCountry,
+          }),
+          ...(fieldType === FieldType.RANKING_FIELD && { placeholder: '' }),
           // A hidden field's fallback value is part of its setup, not an answer
           ...(fieldType === FieldType.HIDDEN_FIELD && {
             defaultValue: sourceField.defaultValue ?? '',

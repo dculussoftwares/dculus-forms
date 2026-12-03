@@ -13,6 +13,8 @@ import {
   ImageChoiceField,
   SignatureField,
   MatrixField,
+  AddressField,
+  RankingField,
   DateField,
   SelectField,
   CheckboxField,
@@ -533,5 +535,83 @@ describe('matrix field validation', () => {
     const result = validatePageData(matrixPage(true), { m: { r1: 'c1' } });
     expect(result.errors[0].message).toContain('Price');
     expect(createPageDefaultValues(matrixPage(false))).toEqual({ m: {} });
+  });
+});
+
+describe('address field validation', () => {
+  const addressPage = (req: boolean, shown?: string[], requiredParts?: string[]): FormPage => ({
+    id: 'p',
+    title: 'P',
+    order: 0,
+    fields: [
+      new AddressField('a', 'Home address', '', '', '', '', new FillableFormFieldValidation(req), shown, requiredParts),
+    ],
+  });
+  const ok = (p: FormPage, value: unknown) => validatePageData(p, { a: value }).isValid;
+  const full = { line1: '1 Main St', city: 'Chennai', country: 'India' };
+
+  it('accepts a complete address object', () => {
+    expect(ok(addressPage(true, undefined, ['line1', 'city', 'country']), full)).toBe(true);
+  });
+
+  it('enforces required and lets an optional field stay blank', () => {
+    expect(ok(addressPage(true), '')).toBe(false);
+    expect(ok(addressPage(true), undefined)).toBe(false);
+    expect(ok(addressPage(true), { city: ' ' })).toBe(false);
+    expect(ok(addressPage(false), '')).toBe(true);
+    expect(ok(addressPage(false), undefined)).toBe(true);
+  });
+
+  it('requires every required part once anything is entered', () => {
+    const p = addressPage(false, undefined, ['line1', 'city', 'country']);
+    expect(ok(p, { line1: '1 Main St' })).toBe(false);
+    expect(ok(p, full)).toBe(true);
+  });
+
+  it('rejects wrong shapes, hidden parts and non-text parts', () => {
+    const p = addressPage(false, ['line1', 'city'], []);
+    expect(ok(p, '1 Main St')).toBe(false);
+    expect(ok(p, ['x'])).toBe(false);
+    expect(ok(p, { line1: 'a', country: 'India' })).toBe(false);
+    expect(ok(p, { line1: 5 })).toBe(false);
+  });
+
+  it('seeds an empty answer (a default country is shown by the widget, not stored)', () => {
+    const field = new AddressField('a', 'Q', '', '', '', '', optional, undefined, undefined, 'India');
+    expect(createPageDefaultValues({ id: 'p', title: 'P', order: 0, fields: [field] })).toEqual({ a: '' });
+  });
+});
+
+describe('ranking field validation', () => {
+  const rankPage = (req: boolean): FormPage => ({
+    id: 'p',
+    title: 'P',
+    order: 0,
+    fields: [new RankingField('r', 'Rank them', '', '', '', new FillableFormFieldValidation(req), ['A', 'B', 'C'])],
+  });
+  const ok = (p: FormPage, value: unknown) => validatePageData(p, { r: value }).isValid;
+
+  it('accepts a complete ranking in any order', () => {
+    expect(ok(rankPage(true), ['C', 'A', 'B'])).toBe(true);
+  });
+
+  it('rejects partial, repeated, unknown and mistyped rankings', () => {
+    for (const bad of [['A', 'B'], ['A', 'A', 'B'], ['A', 'B', 'X'], ['A', 'B', 3], 'A,B,C', { 0: 'A' }]) {
+      expect(ok(rankPage(false), bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('enforces required and lets an optional field stay unranked', () => {
+    expect(ok(rankPage(true), [])).toBe(false);
+    expect(ok(rankPage(true), '')).toBe(false);
+    expect(ok(rankPage(true), undefined)).toBe(false);
+    expect(ok(rankPage(false), [])).toBe(true);
+    expect(ok(rankPage(false), '')).toBe(true);
+    expect(ok(rankPage(false), undefined)).toBe(true);
+  });
+
+  it('seeds an unranked answer', () => {
+    const field = new RankingField('r', 'Q', '', '', '', optional, ['A', 'B']);
+    expect(createPageDefaultValues({ id: 'p', title: 'P', order: 0, fields: [field] })).toEqual({ r: [] });
   });
 });

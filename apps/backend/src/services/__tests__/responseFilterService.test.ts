@@ -1256,3 +1256,43 @@ describe('matrix field filters (in memory)', () => {
     expect(ids([{ fieldId: 'm', operator: 'MATRIX_IS', value: '' }])).toEqual(rows.map((r) => r.id));
   });
 });
+
+describe('address and ranking filters (in memory)', () => {
+  const rows = [
+    { id: 'chennai', data: { addr: { line1: '1 Main St', city: 'Chennai', country: 'India' }, rank: ['B', 'A', 'C'] } },
+    { id: 'paris', data: { addr: { line1: '2 Rue Cler', city: 'Paris', country: 'France' }, rank: ['A', 'B', 'C'] } },
+    { id: 'blankparts', data: { addr: { line1: '  ', city: '' }, rank: [] } },
+    { id: 'missing', data: {} },
+  ];
+  const ids = (filters: ResponseFilter[]) => applyResponseFilters(rows, filters).map((r) => r.id);
+
+  it('CONTAINS matches any part of an address, case-insensitively', () => {
+    expect(ids([{ fieldId: 'addr', operator: 'CONTAINS', value: 'chen' }])).toEqual(['chennai']);
+    expect(ids([{ fieldId: 'addr', operator: 'CONTAINS', value: 'FRANCE' }])).toEqual(['paris']);
+    expect(ids([{ fieldId: 'addr', operator: 'CONTAINS', value: 'main' }])).toEqual(['chennai']);
+  });
+
+  it('NOT_CONTAINS keeps rows without a match, including unanswered ones', () => {
+    expect(ids([{ fieldId: 'addr', operator: 'NOT_CONTAINS', value: 'chen' }])).toEqual(['paris', 'blankparts', 'missing']);
+  });
+
+  it('treats an address whose parts are all blank as empty', () => {
+    expect(ids([{ fieldId: 'addr', operator: 'IS_EMPTY' }])).toEqual(['blankparts', 'missing']);
+    expect(ids([{ fieldId: 'addr', operator: 'IS_NOT_EMPTY' }])).toEqual(['chennai', 'paris']);
+  });
+
+  it('RANKED_FIELD matches the top-ranked option, case-insensitively', () => {
+    expect(ids([{ fieldId: 'rank', operator: 'RANKED_FIRST', value: 'a' }])).toEqual(['paris']);
+    expect(ids([{ fieldId: 'rank', operator: 'RANKED_FIRST', value: 'B' }])).toEqual(['chennai']);
+    expect(ids([{ fieldId: 'rank', operator: 'RANKED_FIRST', value: 'C' }])).toEqual([]);
+  });
+
+  it('a blank ranked-first value is no filter, like the SQL path', () => {
+    expect(ids([{ fieldId: 'rank', operator: 'RANKED_FIRST' }])).toEqual(rows.map((r) => r.id));
+    expect(ids([{ fieldId: 'rank', operator: 'RANKED_FIRST', value: '  ' }])).toEqual(rows.map((r) => r.id));
+  });
+
+  it('an empty ranking is empty', () => {
+    expect(ids([{ fieldId: 'rank', operator: 'IS_EMPTY' }])).toEqual(['blankparts', 'missing']);
+  });
+});

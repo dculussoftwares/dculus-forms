@@ -6,6 +6,7 @@ const DESIGN_FONT_IDS = [
   'space-grotesk', 'dm-sans', 'noto-sans-tamil', 'mukta-malar', 'system',
 ] as const;
 import {
+  ADDRESS_PARTS,
   conditionalRuleSchema,
   encodeMatrixPair,
   getYesNoLabels,
@@ -24,7 +25,7 @@ import { prisma } from './prisma.js';
 import { assertOutboundUrlAllowed, UnsafeUrlError } from './urlGuard.js';
 
 // Field type tokens the AI uses (kept in sync with addField's fieldType enum).
-const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice', 'signature', 'matrix'] as const;
+const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice', 'signature', 'matrix', 'address', 'ranking'] as const;
 
 // Normalize a stored field type (e.g. 'text_input_field' / 'TEXT_INPUT_FIELD') to the short token.
 const STORED_TYPE_TO_TOKEN: Record<string, string> = {
@@ -47,6 +48,8 @@ const STORED_TYPE_TO_TOKEN: Record<string, string> = {
   image_choice_field: 'imageChoice', IMAGE_CHOICE_FIELD: 'imageChoice',
   signature_field: 'signature', SIGNATURE_FIELD: 'signature',
   matrix_field: 'matrix',    MATRIX_FIELD: 'matrix',
+  address_field: 'address',  ADDRESS_FIELD: 'address',
+  ranking_field: 'ranking',  RANKING_FIELD: 'ranking',
 };
 
 function findFieldInSchema(
@@ -89,6 +92,9 @@ const CONDITION_OPERATORS_BY_TYPE: Record<string, readonly ConditionOperator[]> 
   signature_field: ['isEmpty', 'isFilled'],
   // "row X is Y": the value names a row and a column (see upsertConditionRule)
   matrix_field: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
+  // Address: text rules on the whole address as one line; ranking: choice rules on the top-ranked option
+  address_field: ['contains', 'notContains', 'isEmpty', 'isFilled'],
+  ranking_field: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
 };
 
 /** Normalise a stored field type string to lowercase for map lookups (e.g. 'TEXT_INPUT_FIELD' → 'text_input_field'). */
@@ -211,6 +217,10 @@ const updatesSchema = z.object({
   columns: z.array(z.string().max(120)).min(2).max(10).optional().describe('MATRIX ONLY: scale points, e.g. Strongly disagree..Strongly agree'),
   requireAllRows: z.boolean().optional().describe('MATRIX ONLY: when required, every row must be answered'),
   allowTyped: z.boolean().optional().describe('SIGNATURE ONLY: also offer typing a name'),
+  // Address fields only: which parts are shown / required (a required part must be shown)
+  shownParts: z.array(z.enum(ADDRESS_PARTS)).min(1).nullable().optional().describe('ADDRESS ONLY: parts to show: line1, line2, city, state, postalCode, country'),
+  requiredParts: z.array(z.enum(ADDRESS_PARTS)).nullable().optional().describe('ADDRESS ONLY: parts that must be filled in; each must be a shown part'),
+  defaultCountry: z.string().max(100).nullable().optional().describe('ADDRESS ONLY: country pre-filled in the country box'),
   // Hidden fields only: the URL parameter that fills the field
   paramName: z
     .string()
@@ -283,6 +293,8 @@ export function createFormEditTools(
           image_choice_field: 'imageChoice', IMAGE_CHOICE_FIELD: 'imageChoice',
           signature_field: 'signature', SIGNATURE_FIELD: 'signature',
           matrix_field: 'matrix',    MATRIX_FIELD: 'matrix',
+          address_field: 'address',  ADDRESS_FIELD: 'address',
+          ranking_field: 'ranking',  RANKING_FIELD: 'ranking',
         };
 
         return {
@@ -334,11 +346,11 @@ export function createFormEditTools(
       inputSchema: z.object({
         pageId: z.string().describe('ID of the page to add the field to'),
         insertAfterFieldId: z.string().nullable().describe('Insert after this field ID; null to append'),
-        fieldType: z.enum(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice', 'signature', 'matrix']),
+        fieldType: z.enum(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice', 'signature', 'matrix', 'address', 'ranking']),
         label: z.string().describe('The question/label shown to users'),
         required: z.boolean(),
         placeholder: z.string().nullable(),
-        options: z.array(z.string()).nullable().describe('For select/radio/checkbox/imageChoice only (imageChoice needs 2-12 labels; people add the pictures later); null otherwise'),
+        options: z.array(z.string()).nullable().describe('For select/radio/checkbox/imageChoice/ranking only (imageChoice needs 2-12 labels; people add the pictures later; ranking needs 2-20 options to put in order); null otherwise'),
         ratingStyle: z
           .enum(['stars', 'scale'])
           .nullable()
@@ -371,6 +383,9 @@ export function createFormEditTools(
         columns: z.array(z.string().max(120)).min(2).max(10).nullable().optional().describe('MATRIX ONLY: scale points, e.g. ["Poor", "Fair", "Good", "Excellent"]. Default is a 5-point agreement scale.'),
         requireAllRows: z.boolean().nullable().optional().describe('MATRIX ONLY: when required, every row must be answered (default true)'),
         allowTyped: z.boolean().nullable().optional().describe('SIGNATURE ONLY: also let respondents type their name (default true)'),
+        shownParts: z.array(z.enum(ADDRESS_PARTS)).min(1).nullable().optional().describe('ADDRESS ONLY: parts to show, default all: line1, line2, city, state, postalCode, country'),
+        requiredParts: z.array(z.enum(ADDRESS_PARTS)).nullable().optional().describe('ADDRESS ONLY: parts that must be filled in (default line1, city, country); each must be shown'),
+        defaultCountry: z.string().max(100).nullable().optional().describe('ADDRESS ONLY: country pre-filled in the country box'),
         paramName: z
           .string()
           .regex(/^[A-Za-z0-9_.-]{1,64}$/)
@@ -719,7 +734,7 @@ export function createFormEditTools(
             && (resolvedValue === undefined || String(resolvedValue).trim() === '')) {
             return { error: `"${term.operator}" needs a 24-hour time like 14:30 for "${field.label ?? term.field}".` };
           }
-          if (resolvedValue !== undefined && ['select_field', 'radio_field', 'checkbox_field', 'image_choice_field'].includes(fieldTypeToken)) {
+          if (resolvedValue !== undefined && ['select_field', 'radio_field', 'checkbox_field', 'image_choice_field', 'ranking_field'].includes(fieldTypeToken)) {
             const options = ((field.options ?? []) as unknown[]).map(String);
             const wantedText = String(resolvedValue);
             const uniqueMatch = (normalize: (value: string) => string) => {

@@ -11,6 +11,8 @@ import { z } from 'zod';
 import { FieldType, type FormPage } from './index.js';
 import { getGridChildren, isLayoutField } from './grid.js';
 import { parseMatrixPair } from './matrixConstants.js';
+import { formatAddressValue } from './addressConstants.js';
+import { getRankedFirst } from './rankingConstants.js';
 
 export type ConditionOperator =
   | 'equals'
@@ -410,6 +412,12 @@ const evaluateTerm = (
     case FieldType.CHECKBOX_FIELD:
     case FieldType.IMAGE_CHOICE_FIELD:
       return evaluateCheckboxTerm(term.operator, term.value, raw);
+    case FieldType.ADDRESS_FIELD:
+      // Text rules on the whole address as one line ("contains Chennai" matches any part)
+      return evaluateTextTerm(term.operator, term.value, formatAddressValue(raw));
+    case FieldType.RANKING_FIELD:
+      // "Ranked first is X": the choice rules applied to the top-ranked option
+      return evaluateChoiceTerm(term.operator, term.value, getRankedFirst(raw));
     case FieldType.FILE_UPLOAD_FIELD:
     case FieldType.SIGNATURE_FIELD:
       return evaluateFileTerm(term.operator, raw);

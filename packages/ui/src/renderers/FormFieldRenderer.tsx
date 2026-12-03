@@ -25,6 +25,9 @@ import {
   ImageChoiceField,
   SignatureField,
   MatrixField,
+  AddressField,
+  RankingField,
+  normalizeAddressConfig,
   hasRecallTokens,
   isLayoutField,
 } from '@dculus/types';
@@ -59,6 +62,8 @@ import {
   ImageChoiceInput,
   SignatureInput,
   MatrixInput,
+  AddressInput,
+  RankingInput,
 } from '../index';
 
 /* ── Types ── */
@@ -502,6 +507,57 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     disabled={!isInteractive}
                     error={hasError}
                     className={imageChoiceTokenClass(theme) || undefined}
+                    aria-label={fillableField?.label}
+                  />
+                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                </div>
+              );
+            }
+
+            /* ─── Address ─── */
+            case FieldType.ADDRESS_FIELD: {
+              const config = normalizeAddressConfig(field as AddressField);
+              return (
+                <div>
+                  <AddressInput
+                    id={field.id}
+                    name={cf.name}
+                    ref={cf.ref}
+                    value={cf.value}
+                    onChange={cf.onChange}
+                    onBlur={cf.onBlur}
+                    shownParts={config.shownParts}
+                    requiredParts={config.requiredParts}
+                    defaultCountry={config.defaultCountry}
+                    disabled={!isInteractive}
+                    error={hasError}
+                    aria-label={fillableField?.label}
+                  />
+                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                </div>
+              );
+            }
+
+            /* ─── Ranking ─── */
+            case FieldType.RANKING_FIELD: {
+              const rf = field as RankingField;
+              return (
+                <div>
+                  <RankingInput
+                    id={field.id}
+                    name={cf.name}
+                    ref={cf.ref}
+                    value={cf.value}
+                    options={rf.options}
+                    onChange={(next) => {
+                      cf.onChange(next);
+                      // Moving a row is a complete interaction, mark touched so validation shows
+                      cf.onBlur();
+                    }}
+                    onBlur={cf.onBlur}
+                    allowClear={!isRequired}
+                    disabled={!isInteractive}
+                    error={hasError}
                     aria-label={fillableField?.label}
                   />
                   {hasError && <ErrorMessage message={fieldState.error!.message!} />}

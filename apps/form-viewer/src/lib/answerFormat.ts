@@ -3,6 +3,8 @@ import {
   FieldType,
   FillableFormField,
   formatMatrixAnswer,
+  formatAddressValue,
+  formatRankingValue,
   formatStoredTime,
   normalizeMatrixConfig,
   isYesNoValue,
@@ -46,6 +48,8 @@ const formatAnswer = (
   if (type === FieldType.TIME_FIELD && typeof value === 'string') {
     return formatStoredTime(value, field.timeFormat === '24h' ? '24h' : '12h');
   }
+  if (type === FieldType.ADDRESS_FIELD) return formatAddressValue(value) || null;
+  if (type === FieldType.RANKING_FIELD && Array.isArray(value)) return formatRankingValue(value) || null;
   if (Array.isArray(value)) {
     const items = value.filter((item) => item !== null && item !== undefined && item !== '').map(String);
     if (items.length === 0) return null;

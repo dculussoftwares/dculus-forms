@@ -17,6 +17,8 @@ import {
   Images,
   PenTool,
   Table,
+  MapPin,
+  ListOrdered,
 } from 'lucide-react';
 import { FieldType } from '@dculus/types';
 
@@ -52,6 +54,12 @@ export const getFieldIcon = (fieldType: FieldType): React.ReactNode => {
 
     case FieldType.MATRIX_FIELD:
       return <Table className="h-4 w-4" />;
+
+    case FieldType.ADDRESS_FIELD:
+      return <MapPin className="h-4 w-4" />;
+
+    case FieldType.RANKING_FIELD:
+      return <ListOrdered className="h-4 w-4" />;
 
     case FieldType.RATING_FIELD:
       return <Star className="h-4 w-4" />;

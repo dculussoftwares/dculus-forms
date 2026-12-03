@@ -28,6 +28,8 @@ const TOKEN_TO_FIELD_TYPE: Record<string, FieldType> = {
   imageChoice: FieldType.IMAGE_CHOICE_FIELD,
   signature: FieldType.SIGNATURE_FIELD,
   matrix: FieldType.MATRIX_FIELD,
+  address: FieldType.ADDRESS_FIELD,
+  ranking: FieldType.RANKING_FIELD,
 };
 
 /**

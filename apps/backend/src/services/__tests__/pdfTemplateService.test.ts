@@ -941,3 +941,49 @@ describe('signature and matrix fields in PDFs', () => {
     expect(await resolveBoundSignatureImages(template, schema, { s1: [key] })).toEqual({});
   });
 });
+
+describe('address and ranking fields in PDF output', () => {
+  const schema = {
+    pages: [
+      {
+        fields: [
+          { id: 'a', type: FieldType.ADDRESS_FIELD, label: 'Home', shownParts: ['line1', 'city', 'country'] },
+          { id: 'r', type: FieldType.RANKING_FIELD, label: 'Priorities', options: ['Speed', 'Price', 'Support'] },
+        ],
+      },
+    ],
+  };
+
+  it('formats an address on one line and a ranking as "A > B > C"', () => {
+    expect(
+      formatResponseValueForPdf({ country: 'India', line1: '1 Main St', city: 'Chennai' }, FieldType.ADDRESS_FIELD)
+    ).toBe('1 Main St, Chennai, India');
+    expect(formatResponseValueForPdf('', FieldType.ADDRESS_FIELD)).toBe('');
+    expect(formatResponseValueForPdf(['Price', 'Speed', 'Support'], FieldType.RANKING_FIELD)).toBe(
+      'Price > Speed > Support'
+    );
+  });
+
+  it('substitutes the formatted answers', () => {
+    const values = buildSubstitutionValues(schema, {
+      a: { line1: '1 Main St', city: 'Chennai' },
+      r: ['Support', 'Speed', 'Price'],
+    });
+    expect(values).toEqual({ a: '1 Main St, Chennai', r: 'Support > Speed > Price' });
+  });
+
+  it('samples valid answers: only the shown address parts, and the options as a full ranking', () => {
+    const data = buildSampleResponseData(schema);
+    expect(Object.keys(data.a as object).sort()).toEqual(['city', 'country', 'line1']);
+    expect(data.r).toEqual(['Speed', 'Price', 'Support']);
+  });
+
+  it('keeps the sample for an address and accepts an AI ranking only when it is complete', () => {
+    const good = coerceAiSampleData(schema, { a: 'somewhere', r: 'Support > Price > Speed' });
+    expect(Object.keys(good.a as object).sort()).toEqual(['city', 'country', 'line1']);
+    expect(good.r).toEqual(['Support', 'Price', 'Speed']);
+
+    const bad = coerceAiSampleData(schema, { r: 'Support > Price' });
+    expect(bad.r).toEqual(['Speed', 'Price', 'Support']);
+  });
+});

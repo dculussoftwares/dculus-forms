@@ -26,12 +26,14 @@ import {
   Images,
   PenTool,
   Table,
+  MapPin,
 } from 'lucide-react';
 import { TextFieldAnalytics } from '../TextFieldAnalytics';
 import { NumberFieldAnalytics } from '../NumberFieldAnalytics';
 import { RatingFieldAnalytics } from '../RatingFieldAnalytics';
 import { MatrixFieldAnalytics } from '../MatrixFieldAnalytics';
 import { SignatureFieldAnalytics } from '../SignatureFieldAnalytics';
+import { RankingFieldAnalytics } from '../RankingFieldAnalytics';
 import { SelectionFieldAnalytics } from '../SelectionFieldAnalytics';
 import { CheckboxFieldAnalytics } from '../CheckboxFieldAnalytics';
 import { DateFieldAnalytics } from '../DateFieldAnalytics';
@@ -144,6 +146,17 @@ export const analyticsRegistry: AnalyticsRegistry = {
     component: MatrixFieldAnalytics,
     dataKey: 'matrixAnalytics',
     icon: Table,
+  },
+  [FieldType.ADDRESS_FIELD]: {
+    // Answers are bucketed by country on the server, in the selection shape
+    component: SelectionFieldAnalytics,
+    dataKey: 'selectionAnalytics',
+    icon: MapPin,
+  },
+  [FieldType.RANKING_FIELD]: {
+    component: RankingFieldAnalytics,
+    dataKey: 'rankingAnalytics',
+    icon: ListOrdered,
   },
   [FieldType.HIDDEN_FIELD]: {
     // Link values (campaign tags, referrers) are plain strings, like text answers

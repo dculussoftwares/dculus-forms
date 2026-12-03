@@ -11,6 +11,9 @@ import {
   ImageChoiceField,
   SignatureField,
   MatrixField,
+  AddressField,
+  RankingField,
+  normalizeAddressConfig,
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
   getPrefillParamName,
 } from '@dculus/types';
@@ -39,6 +42,8 @@ import {
   ImageChoiceInput,
   SignatureInput,
   MatrixInput,
+  AddressInput,
+  RankingInput,
 } from './index';
 import type { SignatureInputLabels } from './signature-input';
 import {
@@ -105,6 +110,10 @@ const getDefaultLabel = (type: FieldType): string => {
       return 'Signature';
     case FieldType.MATRIX_FIELD:
       return 'Matrix';
+    case FieldType.ADDRESS_FIELD:
+      return 'Address';
+    case FieldType.RANKING_FIELD:
+      return 'Ranking';
     case FieldType.HIDDEN_FIELD:
       return 'Hidden Field';
     case FieldType.RICH_TEXT_FIELD:
@@ -413,6 +422,32 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
             id={inputId}
             rows={matrixField.rows}
             columns={matrixField.columns}
+            aria-label={fieldData.label}
+            disabled={disabled}
+          />
+        );
+      }
+
+      case FieldType.ADDRESS_FIELD: {
+        const config = normalizeAddressConfig(field as AddressField);
+        return (
+          <AddressInput
+            id={inputId}
+            shownParts={config.shownParts}
+            requiredParts={config.requiredParts}
+            defaultCountry={config.defaultCountry}
+            aria-label={fieldData.label}
+            disabled={disabled}
+          />
+        );
+      }
+
+      case FieldType.RANKING_FIELD: {
+        const rankingField = field as RankingField;
+        return (
+          <RankingInput
+            id={inputId}
+            options={rankingField.options}
             aria-label={fieldData.label}
             disabled={disabled}
           />

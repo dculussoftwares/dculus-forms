@@ -23,6 +23,7 @@ import {
   TimeField,
   YesNoField,
   normalizeMatrixConfig,
+  RankingField,
 } from '@dculus/types';
 import type { RecallLabelSource } from '@dculus/types';
 import { FilterState } from './FilterPanel';
@@ -114,6 +115,18 @@ const getFormFieldOperatorOptions = (
         { value: 'TIME_AFTER', label: t('operators.after') },
         ...baseOptions,
       ];
+
+    // An address is matched as text: any part contains the value
+    case FieldType.ADDRESS_FIELD:
+      return [
+        { value: 'CONTAINS', label: t('operators.contains') },
+        { value: 'NOT_CONTAINS', label: t('operators.notContains') },
+        ...baseOptions,
+      ];
+
+    // The stored answer is the options in rank order: filter by which one was put first
+    case FieldType.RANKING_FIELD:
+      return [{ value: 'RANKED_FIRST', label: t('operators.rankedFirst') }, ...baseOptions];
 
     // One of two fixed stored keys, so a single pick with equals / not equals is enough
     case FieldType.YES_NO_FIELD:
@@ -208,6 +221,7 @@ const OPERATOR_LABEL_KEY: Record<string, string> = {
   BETWEEN: 'between',
   TIME_BEFORE: 'before',
   TIME_AFTER: 'after',
+  RANKED_FIRST: 'rankedFirst',
 };
 
 /** Dispatches on whether `field` is a real form field or a response meta-filter — the
@@ -272,6 +286,7 @@ const renderFormFieldInput = (
     case FieldType.PHONE_NUMBER_FIELD:
     case FieldType.URL_FIELD:
     case FieldType.HIDDEN_FIELD:
+    case FieldType.ADDRESS_FIELD:
       return (
         <Input
           placeholder={t('placeholders.enterValue')}
@@ -454,6 +469,26 @@ const renderFormFieldInput = (
           <SelectContent>
             <SelectItem value="yes">{labels.yes}</SelectItem>
             <SelectItem value="no">{labels.no}</SelectItem>
+          </SelectContent>
+        </Select>
+      );
+    }
+
+    case FieldType.RANKING_FIELD: {
+      const options = (field as RankingField).options || [];
+      return (
+        <Select value={filter.value || ''} onValueChange={(value) => handleValueChange(value)}>
+          <SelectTrigger className="h-9 min-w-[200px]">
+            <SelectValue placeholder={t('placeholders.selectOption')} />
+          </SelectTrigger>
+          <SelectContent>
+            {options
+              .filter((option) => option.trim() !== '')
+              .map((option) => (
+                <SelectItem key={option} value={option}>
+                  {option}
+                </SelectItem>
+              ))}
           </SelectContent>
         </Select>
       );

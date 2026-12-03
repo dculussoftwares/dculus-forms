@@ -22,7 +22,12 @@ import {
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import {
   FieldType,
+  formatAddressValue,
+  formatRankingValue,
   formatYesNoValue,
+  isCompleteRanking,
+  normalizeAddressConfig,
+  normalizeAddressValue,
   isLayoutField,
   isStoredTimeValue,
   isStoredUrlValue,
@@ -350,8 +355,18 @@ export function formatResponseValueForPdf(
       .join(', ');
   }
 
+  // A ranking keeps its order in one line: "A > B > C"
+  if (fieldType === FieldType.RANKING_FIELD && Array.isArray(value)) {
+    return formatRankingValue(value);
+  }
+
   if (Array.isArray(value)) {
     return value.join(', ');
+  }
+
+  // An address is an object of parts: one line, in display order
+  if (fieldType === FieldType.ADDRESS_FIELD) {
+    return formatAddressValue(value);
   }
 
   const stringValue = String(value);
@@ -470,6 +485,26 @@ export function buildSampleResponseData(deserializedSchema: any): Record<string,
         }
         case FieldType.IMAGE_CHOICE_FIELD:
           data[field.id] = options.length > 0 ? [options[0]] : [];
+          break;
+        case FieldType.ADDRESS_FIELD: {
+          // Only the parts the field shows, so the sample is a valid answer for it
+          const sample = normalizeAddressValue(
+            {
+              line1: '221B Baker Street',
+              line2: 'Flat 2',
+              city: 'London',
+              state: 'Greater London',
+              postalCode: 'NW1 6XE',
+              country: 'United Kingdom',
+            },
+            normalizeAddressConfig(field).shownParts
+          );
+          data[field.id] = sample;
+          break;
+        }
+        case FieldType.RANKING_FIELD:
+          // The options as listed: a complete ranking
+          data[field.id] = options.length > 0 ? [...options] : ['Option 1', 'Option 2'];
           break;
         case FieldType.RATING_FIELD:
           // Within the field's own range; a 3-star field can't sample 4
@@ -615,6 +650,15 @@ export function coerceAiSampleData(
         case FieldType.YES_NO_FIELD: {
           const answer = value.toLowerCase();
           if (isYesNoValue(answer)) data[field.id] = answer;
+          break;
+        }
+        case FieldType.ADDRESS_FIELD:
+          // The AI answers in plain text and the parts can't be told apart reliably: keep the sample
+          break;
+        case FieldType.RANKING_FIELD: {
+          // Fake rows bypass answer validation: only a complete ranking written "A > B > C" is accepted
+          const ranking = value.split('>').map((part) => part.trim());
+          if (isCompleteRanking(ranking, options)) data[field.id] = ranking;
           break;
         }
         case FieldType.SELECT_FIELD:

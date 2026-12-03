@@ -410,3 +410,69 @@ describe('validateResponseAnswers: matrix field', () => {
     expect(validateResponseAnswers(matrixSchema({}, true), {}, { ...opts, partial: true })).toEqual({});
   });
 });
+
+describe('validateResponseAnswers: address and ranking fields', () => {
+  const single = (field: Record<string, unknown>, required = false) => ({
+    ...schema,
+    pages: [{ id: 'p1', title: 'Page', order: 0, fields: [{ id: 'f', label: 'Q', validation: { required }, ...field }] }],
+  });
+  const address = single({
+    type: 'address_field',
+    shownParts: ['line1', 'city', 'country'],
+    requiredParts: ['line1', 'city'],
+  });
+  const ranking = single({ type: 'ranking_field', options: ['A', 'B', 'C'] });
+  const full = { line1: '1 Main St', city: 'Chennai', country: 'India' };
+
+  it('keeps answers of the new types instead of deleting them (ANSWERABLE_TYPES)', () => {
+    expect(validateResponseAnswers(address, { f: full }, opts)).toEqual({ f: full });
+    expect(validateResponseAnswers(ranking, { f: ['C', 'A', 'B'] }, opts)).toEqual({ f: ['C', 'A', 'B'] });
+  });
+
+  it('address: accepts an object of the shown text parts with every required part filled', () => {
+    expect(validateResponseAnswers(address, { f: { line1: 'a', city: 'b' } }, opts)).toEqual({
+      f: { line1: 'a', city: 'b' },
+    });
+  });
+
+  it('address: rejects a missing required part, hidden parts, unknown parts, wrong types and long parts', () => {
+    expect(() => validateResponseAnswers(address, { f: { line1: '1 Main St' } }, opts)).toThrow(/city/);
+    expect(() => validateResponseAnswers(address, { f: { ...full, state: 'TN' } }, opts)).toThrow(/not part of this address/);
+    expect(() => validateResponseAnswers(address, { f: { ...full, bogus: 'x' } }, opts)).toThrow(/not part of this address/);
+    expect(() => validateResponseAnswers(address, { f: '1 Main St' }, opts)).toThrow(/address/);
+    expect(() => validateResponseAnswers(address, { f: ['x'] }, opts)).toThrow(/address/);
+    expect(() => validateResponseAnswers(address, { f: { line1: 5, city: 'b' } }, opts)).toThrow(/address/);
+    expect(() => validateResponseAnswers(address, { f: { line1: 'a'.repeat(5000), city: 'b' } }, opts)).toThrow(/cannot exceed/);
+  });
+
+  it('address: a corrupt stored part list is repaired, not trusted', () => {
+    const corrupt = single({ type: 'address_field', shownParts: 'nope', requiredParts: 7 });
+    expect(validateResponseAnswers(corrupt, { f: { city: 'Chennai', state: 'TN' } }, opts)).toEqual({
+      f: { city: 'Chennai', state: 'TN' },
+    });
+  });
+
+  it('ranking: only a complete ranking of the current options', () => {
+    for (const bad of [['A', 'B'], ['A', 'A', 'B'], ['A', 'B', 'D'], ['A', 'B', 'C', 'A'], 'A,B,C', { 0: 'A' }, ['A', 'B', 3]]) {
+      expect(() => validateResponseAnswers(ranking, { f: bad }, opts), JSON.stringify(bad)).toThrow(/rank every option/);
+    }
+  });
+
+  it('enforces required and accepts a blank optional answer', () => {
+    for (const field of [{ type: 'address_field' }, { type: 'ranking_field', options: ['A', 'B'] }]) {
+      const req = single(field, true);
+      expect(() => validateResponseAnswers(req, {}, opts)).toThrow(/Q/);
+      expect(() => validateResponseAnswers(req, { f: '' }, opts)).toThrow(/required/);
+      expect(() => validateResponseAnswers(req, { f: [] }, opts)).toThrow(/required/);
+      expect(validateResponseAnswers(req, {}, { ...opts, partial: true })).toEqual({});
+      expect(validateResponseAnswers(single(field), { f: '' }, opts)).toEqual({ f: '' });
+    }
+  });
+
+  it('partial mode tolerates an unfinished address but never a malformed one', () => {
+    expect(validateResponseAnswers(address, { f: { line1: '1 Main St' } }, { ...opts, partial: true })).toEqual({
+      f: { line1: '1 Main St' },
+    });
+    expect(() => validateResponseAnswers(address, { f: { line1: 5 } }, { ...opts, partial: true })).toThrow(/address/);
+  });
+});

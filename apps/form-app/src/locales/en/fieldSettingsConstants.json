@@ -61,7 +61,12 @@
     "matrixRowsMin": "Add at least one row",
     "matrixRowsMax": "A matrix can have at most 20 rows",
     "matrixColumnsMin": "Add at least two columns",
-    "matrixColumnsMax": "A matrix can have at most 10 columns"
+    "matrixColumnsMax": "A matrix can have at most 10 columns",
+    "addressNoParts": "Show at least one address part",
+    "addressRequiredPartHidden": "A required part must also be shown",
+    "defaultCountryTooLong": "The default country must be 100 characters or fewer",
+    "maxRankingOptionsExceeded": "A ranking can have at most 20 options",
+    "minRankingOptionsRequired": "A ranking needs at least 2 options"
   },
   "placeholders": {
     "fieldLabel": "Field label",
@@ -89,7 +94,8 @@
     "sliderLowLabel": "e.g. Not at all",
     "sliderHighLabel": "e.g. Completely",
     "matrixRow": "Statement {{number}}",
-    "matrixColumn": "Scale point {{number}}"
+    "matrixColumn": "Scale point {{number}}",
+    "addressDefaultCountry": "For example, India"
   },
   "sectionTitles": {
     "basicSettings": "Basic Settings",
@@ -107,7 +113,8 @@
     "yesNoSettings": "Yes / No Settings",
     "sliderSettings": "Slider Settings",
     "signatureSettings": "Signature Settings",
-    "matrixSettings": "Matrix Settings"
+    "matrixSettings": "Matrix Settings",
+    "addressSettings": "Address Settings"
   },
   "labels": {
     "label": "Label",
@@ -151,7 +158,8 @@
     "signatureAllowTyped": "Also let people type their name",
     "matrixRows": "Rows (statements)",
     "matrixColumns": "Columns (scale points)",
-    "matrixRequireAllRows": "Every row must be answered"
+    "matrixRequireAllRows": "Every row must be answered",
+    "addressDefaultCountry": "Default country"
   },
   "buttons": {
     "add": "Add",
@@ -239,5 +247,25 @@
     "removeRowAria": "Remove row {{number}}",
     "removeColumnAria": "Remove column {{number}}",
     "requireAllRowsHelp": "Applies when the field is required. Turn off to accept at least one answered row."
+  },
+  "addressSettings": {
+    "partsHint": "Choose which parts of the address respondents fill in, and which of those they must complete.",
+    "partColumn": "Part",
+    "showColumn": "Show",
+    "requiredColumn": "Required",
+    "requiredHint": "Required means the whole address must be answered; individual parts are controlled above.",
+    "showPart": "Show {{part}}",
+    "requirePart": "Require {{part}}",
+    "parts": {
+      "line1": "Address line 1",
+      "line2": "Address line 2",
+      "city": "City",
+      "state": "State / Province",
+      "postalCode": "Postal code",
+      "country": "Country"
+    }
+  },
+  "rankingSettings": {
+    "hint": "Respondents put these options in order. Add 2 to 20 options; each must be different."
   }
 }
