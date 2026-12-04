@@ -324,7 +324,8 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
               message:
                 error && typeof error === 'object' && 'message' in error && error.message
                   ? String(error.message)
-                  : 'Unknown error',
+                  // Composite answers (e.g. an address) report errors per part, without a message of their own
+                  : 'Please check this answer',
             }))
             .sort((a, b) => fieldOrder.indexOf(a.fieldId) - fieldOrder.indexOf(b.fieldId));
           setValidationErrors(errorItems);
