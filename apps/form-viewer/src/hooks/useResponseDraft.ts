@@ -104,7 +104,7 @@ interface UseResponseDraftOptions {
 const EMPTY_KEY = draftDataKey({});
 
 /** `data` without values that only match a field default the renderer seeded on mount. */
-function withoutSeededDefaults(data: DraftData, defaults: DraftData, baseline: DraftData): DraftData {
+export function withoutSeededDefaults(data: DraftData, defaults: DraftData, baseline: DraftData): DraftData {
   const result: DraftData = {};
   for (const [fieldId, value] of Object.entries(data)) {
     const seeded =

@@ -38,6 +38,8 @@ interface DraftNoticeProps {
   /** Changes made elsewhere; non-null shows the conflict prompt instead. */
   conflict: DraftConflict | null;
   embedded?: boolean;
+  /** Where the answers were kept: the respondent's account (default) or this browser. */
+  source?: 'account' | 'device';
   onStartOver: () => Promise<void>;
   onKeepMine: () => void;
   onUseOther: () => void;
@@ -55,6 +57,7 @@ export default function DraftNotice({
   hasFileFields,
   conflict,
   embedded = false,
+  source = 'account',
   onStartOver,
   onKeepMine,
   onUseOther,
@@ -113,8 +116,16 @@ export default function DraftNotice({
       data-testid="draft-restored"
     >
       <div className="min-w-0 flex-1">
-        <p>{confirming ? labels.startOverConfirm : labels.restored(formatDate(restoredAt!))}</p>
-        {!confirming && hasFileFields && <p className="text-xs opacity-80">{labels.filesNotSaved}</p>}
+        <p>
+          {confirming
+            ? labels.startOverConfirm
+            : (source === 'device' ? labels.restoredOnDevice : labels.restored)(formatDate(restoredAt!))}
+        </p>
+        {!confirming && hasFileFields && (
+          <p className="text-xs opacity-80">
+            {source === 'device' ? labels.filesNotKeptOnDevice : labels.filesNotSaved}
+          </p>
+        )}
       </div>
       {confirming ? (
         <div className="flex gap-2">
