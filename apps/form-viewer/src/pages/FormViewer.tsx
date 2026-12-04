@@ -53,6 +53,12 @@ import { myResponseLabels } from '../locales/myResponse';
 import { formatDate } from '../lib/dateFormat';
 
 const SUBMISSION_TIMEOUT_MS = 30_000;
+/**
+ * The window's height. `100vh` on mobile browsers is the height with the
+ * address bar hidden, so a full-height form overflows by the bar and the
+ * footer's Submit button hides beneath it; `100dvh` follows the visible area.
+ */
+const VIEWPORT_HEIGHT = 'h-screen supports-[height:100dvh]:h-dvh';
 const MAX_FILE_SIZE_BYTES = FILE_UPLOAD_MAX_FILE_SIZE_MB * 1024 * 1024; // matches the backend cap for respondent uploads
 
 function validateFiles(
@@ -186,6 +192,18 @@ function hasPendingFiles(responses: Record<string, unknown>): boolean {
   return Object.values(responses).some((value) => Array.isArray(value) && value.some((item) => item instanceof File));
 }
 
+const NETWORK_FAILURE_MESSAGE =
+  "We couldn't reach the server. Check your connection and try again — your answers are still here.";
+
+/** A request that never got a response (offline, DNS, CORS), as opposed to one the server rejected. */
+function isNetworkFailure(error: unknown): boolean {
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  return (
+    cause instanceof TypeError &&
+    /failed to fetch|networkerror|load failed|network request failed/i.test(cause.message)
+  );
+}
+
 function withSubmissionTimeout<T>(request: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -218,12 +236,19 @@ export interface FormViewerProps {
    * Only the owner's own embed preview does this — see EmbedPreview.
    */
   trackAnalytics?: boolean;
+  /**
+   * Fires with the visible page's id on first render and on every page
+   * change. The embed uses it to ask the host to bring the frame back into
+   * view when a new page starts above the fold.
+   */
+  onPageNavigated?: (pageId: string) => void;
 }
 
 const FormViewer: React.FC<FormViewerProps> = ({
   embedded = false,
   onSubmitted,
   trackAnalytics = true,
+  onPageNavigated,
 }) => {
   const { shortUrl } = useParams<{ shortUrl: string }>();
   const cdnEndpoint = getCdnEndpoint();
@@ -360,6 +385,16 @@ const FormViewer: React.FC<FormViewerProps> = ({
     seededDefaults: prefill.seededDefaults,
   });
   const seedDraft = responseDraft.seed;
+  // Whether the draft remembers which page the respondent is on
+  const tracksDraftPage = !!draftSessionKey && view === 'form' && submissionState !== 'success';
+  const setDraftPage = responseDraft.setCurrentPage;
+  const handlePageChange = useMemo(() => {
+    if (!tracksDraftPage && !onPageNavigated) return undefined;
+    return (pageId: string) => {
+      if (tracksDraftPage) setDraftPage(pageId);
+      onPageNavigated?.(pageId);
+    };
+  }, [tracksDraftPage, setDraftPage, onPageNavigated]);
   const flushDraft = responseDraft.flush;
   // Answers carried over from before sign-in are not on the server yet.
   const [hasUnsavedAnswers, setHasUnsavedAnswers] = useState(false);
@@ -650,8 +685,10 @@ const FormViewer: React.FC<FormViewerProps> = ({
 
       setSubmissionState('error');
       setSubmissionMessage(
-        (err instanceof Error ? err.message : null) ||
-          'An error occurred while submitting the form. Please try again.'
+        isNetworkFailure(err)
+          ? NETWORK_FAILURE_MESSAGE
+          : (err instanceof Error ? err.message : null) ||
+              'An error occurred while submitting the form. Please try again.'
       );
       isSubmittingRef.current = false; // allow retry on error
     }
@@ -660,7 +697,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   if (loading) {
     return (
       <div
-        className={embedded ? 'w-full min-h-[240px] flex items-center justify-center' : 'h-screen w-full'}
+        className={embedded ? 'w-full min-h-[240px] flex items-center justify-center' : `${VIEWPORT_HEIGHT} w-full`}
         data-testid="form-viewer-loading"
       >
         <LoadingSpinner fullScreen={!embedded} size="md" />
@@ -674,7 +711,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
 
     return (
       <div
-        className={`w-full flex items-center justify-center ${embedded ? 'min-h-[240px]' : 'h-screen'}`}
+        className={`w-full flex items-center justify-center ${embedded ? 'min-h-[240px]' : VIEWPORT_HEIGHT}`}
         data-testid="form-viewer-error"
       >
         <div className="text-center p-4 sm:p-8">
@@ -694,7 +731,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
 
   if (!data?.formByShortUrl) {
     return (
-      <div className={`w-full flex items-center justify-center ${embedded ? 'min-h-[240px]' : 'h-screen'}`} data-testid="form-viewer-error">
+      <div className={`w-full flex items-center justify-center ${embedded ? 'min-h-[240px]' : VIEWPORT_HEIGHT}`} data-testid="form-viewer-error">
         <div className="text-center p-4 sm:p-8">
           <h1 className="text-2xl font-bold text-foreground mb-2">
             Form Not Found
@@ -758,7 +795,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // Check if form schema exists
   if (!form.formSchemaPublic) {
     return (
-      <div className={`w-full flex items-center justify-center ${embedded ? 'min-h-[240px]' : 'h-screen'}`} data-testid="form-viewer-error">
+      <div className={`w-full flex items-center justify-center ${embedded ? 'min-h-[240px]' : VIEWPORT_HEIGHT}`} data-testid="form-viewer-error">
         <div className="text-center p-4 sm:p-8">
           <h1 className="text-2xl font-bold text-foreground mb-2">
             Form Not Ready
@@ -865,7 +902,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   const isClosed = !!form.closedReason;
   const isAlreadyResponded =
     (onePerRespondent || isClosed) && !!myResponse && view === 'form' && submissionState !== 'success';
-  const showDraftUi = !!draftSessionKey && view === 'form' && submissionState !== 'success';
+  const showDraftUi = tracksDraftPage;
   // Identity-gated forms record the account with the response; on other forms
   // a signed-in account is only used to save progress.
   const accountEmail = form.respondentEmail ?? form.signedInEmail;
@@ -879,6 +916,9 @@ const FormViewer: React.FC<FormViewerProps> = ({
     view === 'form' &&
     submissionState !== 'success' &&
     isSaveProgressEnabled(form.settings);
+
+  // Mirrors the screen choice in the render below
+  const showsFormRenderer = !(view === 'review' && myResponse) && !(isAlreadyResponded && myResponse);
 
   const renderResponseNotice = () => {
     if (!myResponse || view === 'review' || isAlreadyResponded) return null;
@@ -924,7 +964,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   if (!isDraftReady || !isPrefillReady) {
     return (
       <div
-        className={embedded ? 'w-full min-h-[240px] flex items-center justify-center' : 'h-screen w-full'}
+        className={embedded ? 'w-full min-h-[240px] flex items-center justify-center' : `${VIEWPORT_HEIGHT} w-full`}
         data-testid="form-viewer-loading"
       >
         <LoadingSpinner fullScreen={!embedded} size="md" />
@@ -938,7 +978,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // thank-you screen inherits the same layout's theme/spacing/background.
   return (
     <div
-      className={embedded ? 'w-full relative' : 'h-screen w-full flex flex-col'}
+      className={embedded ? 'w-full relative' : `${VIEWPORT_HEIGHT} w-full flex flex-col`}
       data-testid="form-viewer-renderer"
     >
       {/* A full-width banner (its own row above the form, not a floating chip)
@@ -990,8 +1030,9 @@ const FormViewer: React.FC<FormViewerProps> = ({
         />
       )}
 
-      {/* Submission error message */}
-      {submissionState === 'error' && (
+      {/* Submission error message. While the form itself is on screen the
+          error is shown right above its Submit button instead (submitError). */}
+      {submissionState === 'error' && !showsFormRenderer && (
         <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4 m-4">
           <div className="flex items-center">
             <div className="flex-shrink-0">
@@ -1065,7 +1106,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
           onFormSubmit={handleFormSubmit}
           onResponseChange={view === 'edit' ? undefined : handleFirstFormInteraction}
           initialPageId={resumePageId}
-          onPageChange={showDraftUi ? responseDraft.setCurrentPage : undefined}
+          onPageChange={handlePageChange}
           responseCopySettings={view === 'edit' ? undefined : responseCopySettings}
           onResponseCopyConsentChange={setSendResponseCopy}
           screenOverride={submissionState === 'success' ? 'thankYou' : undefined}
@@ -1083,6 +1124,8 @@ const FormViewer: React.FC<FormViewerProps> = ({
           gradeResult={thankYouData?.grade}
           quizResultLabels={quizResultLabels}
           resultLink={resultLink}
+          submitError={submissionState === 'error' ? submissionMessage : undefined}
+          onDismissSubmitError={() => setSubmissionState('idle')}
         />
       )}
 

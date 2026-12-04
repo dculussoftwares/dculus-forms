@@ -44,6 +44,62 @@ const PROGRESS_CLASS = 'h-full bg-primary transition-all duration-500 ease-out r
 const themedProgressClass = (theme: ResolvedFormTheme) =>
   theme.hasPrimary ? cn(PROGRESS_CLASS, 'bg-[var(--df-primary)]') : PROGRESS_CLASS;
 
+/** Input types where Enter means "I'm done with this answer" rather than toggling or picking. */
+const ENTER_ADVANCES_INPUT_TYPES = new Set([
+  'text', 'email', 'number', 'tel', 'url', 'search', 'password', 'date', 'time', 'datetime-local', 'month', 'week',
+]);
+
+/**
+ * Whether Enter pressed on `target` should move to the next page. Only plain
+ * single-line text boxes qualify: textareas keep newlines, and buttons,
+ * checkboxes, radios and comboboxes (country pickers, autocompletes) keep
+ * their own Enter behaviour.
+ */
+const enterAdvancesFrom = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLInputElement)) return false;
+  if (!ENTER_ADVANCES_INPUT_TYPES.has(target.type)) return false;
+  if (target.getAttribute('role') === 'combobox' || target.getAttribute('aria-expanded') === 'true') return false;
+  return !target.closest('[cmdk-root], [role="listbox"], [role="dialog"]');
+};
+
+/**
+ * Brings the top of `element` into view after a page change, inside whichever
+ * container actually scrolls (each layout has its own pane). It only ever
+ * scrolls up: a page that already starts on screen stays put, so layouts with
+ * a hero above the questions don't jump.
+ */
+const revealTopOf = (element: HTMLElement) => {
+  const GAP = 16;
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const { overflowY } = window.getComputedStyle(node);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
+      const above = element.getBoundingClientRect().top - node.getBoundingClientRect().top;
+      if (above < 0) node.scrollTop = Math.max(0, node.scrollTop + above - GAP);
+      return;
+    }
+  }
+  const above = element.getBoundingClientRect().top;
+  if (above < 0) window.scrollTo({ top: Math.max(0, window.scrollY + above - GAP) });
+};
+
+const FOCUSABLE_SELECTOR =
+  'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Moves focus to a field's first control and centres it, for the error summary's links. */
+const focusField = (root: HTMLElement | null, fieldId: string) => {
+  const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(fieldId) : fieldId.replace(/["\\]/g, '\\$&');
+  const container = root?.querySelector<HTMLElement>(`[data-field-id="${escaped}"]`);
+  if (!container) return;
+  container.scrollIntoView?.({ block: 'center' });
+  container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus({ preventScroll: true });
+};
+
+interface PageErrorItem {
+  fieldId: string;
+  label?: string;
+  message: string;
+}
+
 /**
  * A page holding hidden fields but nothing the respondent can see (every other
  * field is hidden by logic, or there is none). It stays in the form, so its
@@ -87,7 +143,10 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     hiddenFieldIds,
     hiddenPageIds,
     formSchema,
+    submitError,
+    onDismissSubmitError,
   } = useFormResponseContext();
+  const rootRef = useRef<HTMLDivElement>(null);
 
   // Conditional logic: navigation, progress, and submit-vs-OK all operate on
   // the visible pages only (strategy doc §7). Computed before currentPageIndex's
@@ -105,7 +164,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     return index >= 0 ? index : 0;
   });
   const [pageValidationStates, setPageValidationStates] = useState<Record<string, boolean>>({});
-  const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [validationErrors, setValidationErrors] = useState<PageErrorItem[]>([]);
   const [pageAttemptCounts, setPageAttemptCounts] = useState<Record<string, number>>({});
   const [isNavigating, setIsNavigating] = useState(false);
   const navigationInFlight = useRef(false);
@@ -168,6 +227,18 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
   useEffect(() => {
     if (currentPageId) onPageChange?.(currentPageId);
   }, [currentPageId, onPageChange]);
+
+  // A new page starts at its top with focus on it (so screen readers announce
+  // it). Never on the first render: opening the form must not steal focus.
+  const shownPageIdRef = useRef(currentPageId);
+  useEffect(() => {
+    if (shownPageIdRef.current === currentPageId) return;
+    shownPageIdRef.current = currentPageId;
+    const root = rootRef.current;
+    if (!showPageNavigation || !root) return;
+    revealTopOf(root);
+    root.focus({ preventScroll: true });
+  }, [currentPageId, showPageNavigation]);
 
   const navigationState: FormNavigationState = useMemo(() => {
     const isFirstPage = currentPageIndex === 0;
@@ -245,15 +316,22 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
           }
 
           const validationState = currentPageFormRef.current.getValidationState();
-          const errorMessages = Object.values(validationState.errors)
-            .map(error => {
-              if (error && typeof error === 'object' && 'message' in error) return error.message as string;
-              return 'Unknown error';
-            })
-            .filter(Boolean);
-          setValidationErrors(errorMessages);
+          const fieldOrder = currentPage.fields.map((field) => field.id);
+          const errorItems: PageErrorItem[] = Object.entries(validationState.errors)
+            .map(([fieldId, error]) => ({
+              fieldId,
+              label: (currentPage.fields.find((field) => field.id === fieldId) as { label?: string } | undefined)?.label,
+              message:
+                error && typeof error === 'object' && 'message' in error && error.message
+                  ? String(error.message)
+                  : 'Unknown error',
+            }))
+            .sort((a, b) => fieldOrder.indexOf(a.fieldId) - fieldOrder.indexOf(b.fieldId));
+          setValidationErrors(errorItems);
+          // Take the respondent straight to the first thing to fix
+          if (errorItems[0]) focusField(rootRef.current, errorItems[0].fieldId);
 
-          if (onValidationError) onValidationError(currentPage.id, errorMessages);
+          if (onValidationError) onValidationError(currentPage.id, errorItems.map((item) => item.message));
           return;
         }
       }
@@ -268,7 +346,9 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
       }
     } catch (error) {
       console.error('Navigation error:', error);
-      setValidationErrors([error instanceof Error ? error.message : 'An error occurred during validation']);
+      setValidationErrors([
+        { fieldId: '', message: error instanceof Error ? error.message : 'An error occurred during validation' },
+      ]);
     } finally {
       navigationInFlight.current = false;
       setIsNavigating(false);
@@ -292,13 +372,27 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     );
   }
 
+  // Enter in a single-line answer moves on, as the footer's "press Enter" hint promises.
+  // Cancelling it also stops the browser's implicit submit of the page's <form>.
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!showPageNavigation || event.key !== 'Enter' || event.defaultPrevented) return;
+    if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+    if (!enterAdvancesFrom(event.target)) return;
+    event.preventDefault();
+    void goToNextPage();
+  };
+
   const progressPercent = visiblePages.length > 0
     ? Math.round(((currentPageIndex + 1) / visiblePages.length) * 100)
     : 0;
 
   return (
     <div
-      className={`flex flex-col min-h-full ${className}`}
+      ref={rootRef}
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+      aria-label={visiblePages.length > 1 ? `Page ${currentPageIndex + 1} of ${visiblePages.length}` : undefined}
+      className={`flex flex-col min-h-full outline-none ${className}`}
       data-testid="viewer-page"
       data-page-index={currentPageIndex}
     >
@@ -312,7 +406,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
             />
           </div>
           <span
-            className="text-xs text-gray-400 dark:text-gray-500 tabular-nums flex-shrink-0"
+            className="text-xs text-gray-500 dark:text-gray-400 tabular-nums flex-shrink-0"
             data-testid="viewer-page-indicator"
           >
             Page {currentPageIndex + 1} of {visiblePages.length}
@@ -340,9 +434,10 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
         <div
           className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 mb-8"
           data-testid="validation-error-summary"
+          role="alert"
         >
           <div className="flex items-start gap-3">
-            <svg className="h-5 w-5 text-red-400 dark:text-red-500 flex-shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor">
+            <svg className="h-5 w-5 text-red-400 dark:text-red-500 flex-shrink-0 mt-0.5" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor">
               <path
                 fillRule="evenodd"
                 d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
@@ -355,7 +450,24 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
               </h3>
               <ul className="mt-1.5 text-sm text-red-700 dark:text-red-300 list-disc list-inside space-y-0.5">
                 {validationErrors.map((error, index) => (
-                  <li key={index}>{error}</li>
+                  <li key={`${error.fieldId}-${index}`}>
+                    {error.fieldId && error.label ? (
+                      <>
+                        <button
+                          type="button"
+                          data-testid="validation-error-link"
+                          onClick={() => focusField(rootRef.current, error.fieldId)}
+                          className="font-medium underline underline-offset-2 hover:text-red-900 dark:hover:text-red-200 text-left"
+                        >
+                          <RecallText text={error.label} location={{ kind: 'field', fieldId: error.fieldId }} />
+                        </button>
+                        {': '}
+                        {error.message}
+                      </>
+                    ) : (
+                      error.message
+                    )}
+                  </li>
                 ))}
               </ul>
             </div>
@@ -403,6 +515,40 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
           </div>
         )}
 
+      {/* Submit failures sit right above the button that was just pressed */}
+      {submitError && (
+        <div
+          className="mt-4 sm:mt-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20"
+          role="alert"
+          data-testid="viewer-submit-error"
+        >
+          <svg className="h-5 w-5 flex-shrink-0 text-red-500" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor">
+            <path
+              fillRule="evenodd"
+              d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
+              clipRule="evenodd"
+            />
+          </svg>
+          <p className="flex-1 text-sm text-red-800 dark:text-red-300">{submitError}</p>
+          {onDismissSubmitError && (
+            <button
+              type="button"
+              onClick={onDismissSubmitError}
+              aria-label="Dismiss"
+              className="flex-shrink-0 text-red-500 hover:text-red-700 dark:hover:text-red-300"
+            >
+              <svg className="h-4 w-4" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Typeform-style navigation footer */}
       {showPageNavigation && (
         <div className={themedSurfaceClass(NAV_FOOTER_CLASS, theme)}>
@@ -413,9 +559,9 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
                 data-testid="viewer-prev-button"
                 onClick={goToPrevPage}
                 disabled={isNavigating || !navigationState.canGoPrevious}
-                className="flex items-center gap-1.5 text-sm font-medium text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors disabled:opacity-0 disabled:pointer-events-none"
+                className="flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-0 disabled:pointer-events-none"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                 </svg>
                 Prev
@@ -453,7 +599,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
                     </svg>
                   </button>
                 )}
-                <span className="hidden sm:inline text-xs text-gray-400 mr-1">press Enter ↵</span>
+                <span className="hidden sm:inline text-xs text-gray-500 dark:text-gray-400 mr-1" aria-hidden="true">press Enter ↵</span>
               </div>
             </div>
           </div>
