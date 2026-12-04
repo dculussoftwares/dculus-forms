@@ -93,9 +93,36 @@ interface FormFieldRendererProps<T extends FieldValues = FieldValues> {
  */
 const WRAP_TEXT_CLASS = 'leading-snug break-words [overflow-wrap:anywhere]';
 
-const ErrorMessage: React.FC<{ message: string }> = ({ message }) => (
-  <p className="mt-1.5 text-xs flex items-center gap-1.5" style={{ color: '#ce5d55' }} role="alert">
-    <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+/**
+ * Field types whose control is one labelable element carrying `id={field.id}`,
+ * so the visible label can point at it with `htmlFor`. Composite controls
+ * (rating, matrix, radio/checkbox groups…) are named through `aria-label` or
+ * `aria-labelledby` instead.
+ */
+const LABELLED_BY_FOR = new Set<string>([
+  FieldType.TEXT_INPUT_FIELD,
+  FieldType.TEXT_AREA_FIELD,
+  FieldType.EMAIL_FIELD,
+  FieldType.NUMBER_FIELD,
+  FieldType.URL_FIELD,
+  FieldType.PHONE_NUMBER_FIELD,
+  FieldType.SELECT_FIELD,
+]);
+
+/** DOM ids tying a field's label, hint and error message to its control. */
+export const fieldDomIds = (fieldId: string) => ({
+  control: fieldId,
+  label: `${fieldId}-label`,
+  hint: `${fieldId}-hint`,
+  error: `${fieldId}-error`,
+});
+
+/** Darker than the `#ce5d55` borders: small error text needs 4.5:1 contrast on white (WCAG AA). */
+const ERROR_TEXT_COLOR = '#b42318';
+
+const ErrorMessage: React.FC<{ message: string; id?: string }> = ({ message, id }) => (
+  <p id={id} className="mt-1.5 text-xs flex items-center gap-1.5" style={{ color: ERROR_TEXT_COLOR }} role="alert">
+    <svg className="w-3 h-3 flex-shrink-0" aria-hidden="true" fill="currentColor" viewBox="0 0 20 20">
       <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
     </svg>
     {message}
@@ -186,6 +213,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
   const labelClass = `min-w-0 flex-1 text-sm font-medium text-gray-900 dark:text-white ${WRAP_TEXT_CLASS}`;
 
   const isInteractive = mode === RendererMode.PREVIEW || mode === RendererMode.SUBMISSION || mode === RendererMode.EDIT;
+  const ids = fieldDomIds(field.id);
 
   /* ── Rich text: uncontrolled, just render ── */
   if (field.type === FieldType.RICH_TEXT_FIELD) {
@@ -211,15 +239,22 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
   }
 
   return (
-    <div className={`${containerClass} ${className}`}>
+    <div className={`${containerClass} ${className}`} data-field-id={field.id}>
 
       {/* ── Field label ── */}
       {fillableField?.label && (
         <div className="flex items-start justify-between gap-2 mb-1.5">
-          <Label className={labelClass}>
+          <Label
+            id={ids.label}
+            htmlFor={LABELLED_BY_FOR.has(field.type) ? ids.control : undefined}
+            className={labelClass}
+          >
             {fillableField.label}
             {isRequired && (
-              <span className="text-red-500 ml-1" aria-label="required">*</span>
+              <>
+                <span className="text-red-500 ml-1" aria-hidden="true">*</span>
+                <span className="sr-only"> (required)</span>
+              </>
             )}
           </Label>
           {/* Real-time validation indicator */}
@@ -246,6 +281,16 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
         control={control}
         render={({ field: cf, fieldState, formState }) => {
           const hasError = !!(fieldState.error && (fieldState.isTouched || formState.isSubmitted));
+          /* Accessible state for the control: its error and hint are read along with its name */
+          const describedBy =
+            [hasError ? ids.error : undefined, fillableField?.hint ? ids.hint : undefined]
+              .filter(Boolean)
+              .join(' ') || undefined;
+          const a11y = {
+            'aria-invalid': hasError || undefined,
+            'aria-required': isRequired || undefined,
+            'aria-describedby': describedBy,
+          };
           /* Error className — appended to Input/Textarea/SelectTrigger for consistent red border */
           const errCls = hasError ? 'border-[#ce5d55] focus-visible:border-[#ce5d55]' : '';
           /* Design-token classes sit before errCls so the semantic red border wins */
@@ -263,6 +308,8 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                 <div>
                   <AffixedInput
                     {...cf}
+                    {...a11y}
+                    id={ids.control}
                     value={cf.value ?? ''}
                     type="text"
                     prefixText={fillableField?.prefix}
@@ -274,7 +321,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     className={inputCls}
                   />
                   {(v?.minLength || v?.maxLength) && <CharCount current={len} min={v?.minLength} max={v?.maxLength} />}
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -287,6 +334,8 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                 <div>
                   <AffixedTextarea
                     {...cf}
+                    {...a11y}
+                    id={ids.control}
                     value={cf.value ?? ''}
                     prefixText={fillableField?.prefix}
                     suffixText={fillableField?.suffix}
@@ -297,7 +346,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     className={textareaCls}
                   />
                   {(v?.minLength || v?.maxLength) && <CharCount current={len} min={v?.minLength} max={v?.maxLength} />}
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -308,8 +357,11 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                 <div>
                   <AffixedInput
                     {...cf}
+                    {...a11y}
+                    id={ids.control}
                     value={cf.value ?? ''}
                     type="email"
+                    autoComplete="email"
                     prefixText={fillableField?.prefix}
                     suffixText={fillableField?.suffix}
                     invalid={hasError}
@@ -317,7 +369,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     disabled={!isInteractive}
                     className={inputCls}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
 
@@ -327,6 +379,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
               return (
                 <div>
                   <PhoneNumberInput
+                    id={ids.control}
                     name={cf.name}
                     ref={cf.ref}
                     value={cf.value ?? ''}
@@ -342,7 +395,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     controlClassName={inputTokenClass(theme, 'input')}
                     contentStyle={theme.portalStyle}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -374,7 +427,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     className={rf.ratingStyle !== 'stars' ? ratingTokenClass(theme) || undefined : undefined}
                     aria-label={fillableField?.label}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -398,7 +451,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     className={inputCls}
                     aria-label={fillableField?.label}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
 
@@ -421,7 +474,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     error={hasError}
                     aria-label={fillableField?.label}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -450,7 +503,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     className={ratingTokenClass(theme) || undefined}
                     aria-label={fillableField?.label}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -479,7 +532,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     className={sliderTokenClass(theme) || undefined}
                     aria-label={fillableField?.label}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -509,7 +562,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     className={imageChoiceTokenClass(theme) || undefined}
                     aria-label={fillableField?.label}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -533,7 +586,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     error={hasError}
                     aria-label={fillableField?.label}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -560,7 +613,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     error={hasError}
                     aria-label={fillableField?.label}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -574,8 +627,11 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     name={cf.name}
                     ref={cf.ref}
                     onBlur={cf.onBlur}
+                    {...a11y}
+                    id={ids.control}
                     value={cf.value ?? ''}
                     type="number"
+                    inputMode="decimal"
                     prefixText={fillableField?.prefix}
                     suffixText={fillableField?.suffix}
                     invalid={hasError}
@@ -589,7 +645,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     className={inputCls}
                     onChange={(e) => cf.onChange(e.target.value === '' ? '' : Number(e.target.value))}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -599,7 +655,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
               return (
                 <div>
                   <Select value={cf.value ?? ''} onValueChange={cf.onChange} disabled={!isInteractive}>
-                    <SelectTrigger onBlur={cf.onBlur} className={selectCls}>
+                    <SelectTrigger id={ids.control} {...a11y} onBlur={cf.onBlur} className={selectCls}>
                       <SelectValue placeholder={fillableField?.placeholder || 'Select an option…'} />
                     </SelectTrigger>
                     <SelectContent style={theme.portalStyle}>
@@ -608,7 +664,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                       ))}
                     </SelectContent>
                   </Select>
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
 
@@ -622,10 +678,16 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     onValueChange={(val) => isInteractive && cf.onChange(val)}
                     disabled={!isInteractive}
                     className="space-y-2"
+                    aria-labelledby={fillableField?.label ? ids.label : undefined}
+                    {...a11y}
                   >
                     {options.map((option, i) => (
                       <div key={i} className="flex items-center gap-2.5">
                         <RadioGroupItem
+                          // The first option is the field's focus target, and leaving any option marks it
+                          // touched, so page validation can show the inline error (it focuses then blurs fields)
+                          ref={i === 0 ? cf.ref : undefined}
+                          onBlur={cf.onBlur}
                           value={option}
                           id={`${field.id}-radio-${i}`}
                           className={radioTokenClass(theme)}
@@ -641,7 +703,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                       </div>
                     ))}
                   </RadioGroup>
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -652,15 +714,24 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
               const selected: string[] = cf.value ?? [];
               return (
                 <div>
-                  <div className="space-y-2">
+                  <div
+                    role="group"
+                    className="space-y-2"
+                    aria-labelledby={fillableField?.label ? ids.label : undefined}
+                    aria-describedby={describedBy}
+                  >
                     {options.map((option, i) => {
                       const checked = selected.includes(option);
                       return (
                         <div key={i} className="flex items-center gap-2.5">
                           <Checkbox
+                            // Same as radio: a focus target and blur handler so page validation can mark it touched
+                            ref={i === 0 ? cf.ref : undefined}
+                            onBlur={cf.onBlur}
                             id={`${field.id}-cb-${i}`}
                             className={checkboxTokenClass(theme)}
                             checked={checked}
+                            aria-invalid={hasError || undefined}
                             onCheckedChange={(val) => {
                               if (!isInteractive) return;
                               const next = val
@@ -681,7 +752,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                       );
                     })}
                   </div>
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -709,7 +780,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     contentClassName={calendarTokenClass(theme)}
                     contentStyle={theme.portalStyle}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -733,7 +804,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     isInteractive={isInteractive}
                     hasError={hasError}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </>
               );
             }
@@ -755,7 +826,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     error={hasError}
                     aria-label={fillableField?.label}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -783,7 +854,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     error={hasError}
                     aria-label={fillableField?.label}
                   />
-                  {hasError && <ErrorMessage message={fieldState.error!.message!} />}
+                  {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
             }
@@ -796,7 +867,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
 
       {/* ── Hint ── */}
       {fillableField?.hint && (
-        <p className="text-xs mt-1.5" style={{ color: '#655d67' }}>{fillableField.hint}</p>
+        <p id={ids.hint} className="text-xs mt-1.5" style={{ color: '#655d67' }}>{fillableField.hint}</p>
       )}
     </div>
   );

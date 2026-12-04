@@ -79,6 +79,9 @@ export interface FormRendererProps {
    * `/embed/:shortUrl`; undefined everywhere else.
    */
   embedded?: boolean;
+  /** Message for a failed submit; the pages screen shows it right above its Submit button. */
+  submitError?: string;
+  onDismissSubmitError?: () => void;
 }
 
 export const FormRenderer: React.FC<FormRendererProps> = ({
@@ -105,6 +108,8 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   quizResultLabels,
   resultLink,
   embedded,
+  submitError,
+  onDismissSubmitError,
 }) => {
   const { getFormattedResponses } = useFormResponseUtils();
   const store = useFormResponseStore();
@@ -217,7 +222,9 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
     getHiddenFieldIds,
     requiredOverrides,
     getRequiredOverrides,
-  }), [formSchema, mode, onFormSubmit, onResponseUpdate, formId, responseId, responseCopySettings, onResponseCopyConsentChange, onPageChange, hiddenFieldIds, hiddenPageIds, getHiddenFieldIds, requiredOverrides, getRequiredOverrides]);
+    submitError,
+    onDismissSubmitError,
+  }), [formSchema, mode, onFormSubmit, onResponseUpdate, formId, responseId, responseCopySettings, onResponseCopyConsentChange, onPageChange, hiddenFieldIds, hiddenPageIds, getHiddenFieldIds, requiredOverrides, getRequiredOverrides, submitError, onDismissSubmitError]);
 
   return (
     <FormResponseContext.Provider value={contextValue}>

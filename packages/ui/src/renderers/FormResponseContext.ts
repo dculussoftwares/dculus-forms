@@ -30,6 +30,9 @@ export interface FormResponseContextValue {
   // Conditional required/unrequired overrides (v2)
   requiredOverrides: ReadonlyMap<string, boolean>;
   getRequiredOverrides: () => ReadonlyMap<string, boolean>;
+  /** A failed submit, shown next to the Submit button. */
+  submitError?: string;
+  onDismissSubmitError?: () => void;
 }
 
 export const FormResponseContext = createContext<FormResponseContextValue | null>(null);

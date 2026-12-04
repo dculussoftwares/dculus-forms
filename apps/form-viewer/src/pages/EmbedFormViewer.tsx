@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { useQuery } from '@apollo/client/react';
 import FormViewer from './FormViewer';
@@ -67,6 +67,14 @@ const EmbedFormViewer: React.FC = () => {
   const contentRef = useRef<HTMLDivElement>(null);
   const bridgeRef = useRef<EmbedBridge | null>(null);
   const [bridgeReady, setBridgeReady] = useState(false);
+  // The page the respondent last saw. A move to a different one asks the host to
+  // scroll the frame back into view (the host only does so when it's above the fold).
+  const shownPageRef = useRef<string | null>(null);
+  const handlePageNavigated = useCallback((pageId: string) => {
+    const previous = shownPageRef.current;
+    shownPageRef.current = pageId;
+    if (previous !== null && previous !== pageId) bridgeRef.current?.sendScroll();
+  }, []);
 
   const { data, loading } = useQuery(GET_FORM_BY_SHORT_URL, {
     variables: { shortUrl: shortUrl || '' },
@@ -160,6 +168,7 @@ const EmbedFormViewer: React.FC = () => {
       <FormViewer
         embedded
         trackAnalytics={!params.isPreview}
+        onPageNavigated={handlePageNavigated}
         // The bridge also schedules the lightbox's delayed self-dismiss from
         // here, when the host asked for one (`close=1`).
         onSubmitted={() => bridgeRef.current?.sendSubmit()}
