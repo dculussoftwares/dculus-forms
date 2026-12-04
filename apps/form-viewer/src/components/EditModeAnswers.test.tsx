@@ -86,6 +86,8 @@ describe('editing a response', () => {
     expect(useFormResponseStore.getState().getPageResponses('p1')).toEqual({ name: 'Ada' });
   });
 
+  // The guard itself is proven in packages/ui groupAnswersByPage.test.ts: here the page's
+  // form replaces the store copy with its registered fields on mount, which hides the key.
   it('ignores answers keyed by prototype names', () => {
     renderEdit(JSON.parse('{"name":"Ada","__proto__":{"polluted":true}}'));
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
