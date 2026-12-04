@@ -10,6 +10,8 @@ export const saveProgressLabels = {
   saveFailed: "Couldn't save your progress. Retrying…",
   saveStopped: "Progress can't be saved for this form right now",
   restored: (date: string) => `Welcome back. We restored the answers you saved on ${date}.`,
+  restoredOnDevice: (date: string) => `Welcome back. We restored the answers you left on this device on ${date}.`,
+  filesNotKeptOnDevice: 'Files are not kept on this device, so re-attach any uploads before submitting.',
   filesNotSaved: 'Files are not saved with your progress, so re-attach any uploads before submitting.',
   startOver: 'Start over',
   startOverConfirm: 'Clear your saved answers and start this form again?',

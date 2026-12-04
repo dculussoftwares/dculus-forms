@@ -23,6 +23,8 @@ import { EDIT_MY_RESPONSE, GET_FORM_BY_SHORT_URL, SUBMIT_RESPONSE, type MyRespon
 import { useFormAnalytics } from '../hooks/useFormAnalytics';
 import { useFormSubmissionAnalytics } from '../hooks/useFormSubmissionAnalytics';
 import { useBotChallenge } from '../hooks/useBotChallenge';
+import { useDeviceDraft } from '../hooks/useDeviceDraft';
+import { readDeviceDraft } from '../lib/deviceDraft';
 import { BotChallengeError, botErrorFromGraphQL, graphQLErrorCode, isBotChallengeError } from '../lib/turnstile';
 import { getCdnEndpoint, getUploadUrl } from '../lib/config';
 import { buildCompletionTimeInput } from '../lib/completionTime';
@@ -385,16 +387,45 @@ const FormViewer: React.FC<FormViewerProps> = ({
     seededDefaults: prefill.seededDefaults,
   });
   const seedDraft = responseDraft.seed;
+
+  // Set once the link's answers (or this browser's kept ones) are in the store.
+  const [prefilledFormId, setPrefilledFormId] = useState<string | null>(null);
+  const prefillFormId = formSchema ? (loadedForm?.id ?? null) : null;
+  const isPrefillReady = !prefillFormId || prefilledFormId === prefillFormId;
+
+  // Respondents who aren't signed in keep their answers in this browser instead
+  // (lib/deviceDraft.ts). Off where the owner turned save-and-resume off.
+  const deviceDraftsActive =
+    !!formSchema &&
+    loadedForm?.accessStatus === 'OPEN' &&
+    !loadedForm?.closedReason &&
+    !draftSessionKey &&
+    isSaveProgressEnabled(loadedForm?.settings) &&
+    isPrefillReady &&
+    view === 'form' &&
+    !needsReauth &&
+    submissionState !== 'submitting' &&
+    submissionState !== 'success';
+  const deviceDraft = useDeviceDraft({
+    formId: loadedForm?.id ?? '',
+    enabled: deviceDraftsActive,
+    baseline: prefill.baseline,
+    seededDefaults: prefill.seededDefaults,
+  });
+  const { setCurrentPage: setDevicePage, discard: discardDeviceDraft, seedPage: seedDevicePage } = deviceDraft;
+  // When the answers restored from this browser were saved; null hides the notice.
+  const [deviceRestoredAt, setDeviceRestoredAt] = useState<string | null>(null);
   // Whether the draft remembers which page the respondent is on
   const tracksDraftPage = !!draftSessionKey && view === 'form' && submissionState !== 'success';
   const setDraftPage = responseDraft.setCurrentPage;
-  const handlePageChange = useMemo(() => {
-    if (!tracksDraftPage && !onPageNavigated) return undefined;
-    return (pageId: string) => {
+  const handlePageChange = useCallback(
+    (pageId: string) => {
       if (tracksDraftPage) setDraftPage(pageId);
+      else setDevicePage(pageId);
       onPageNavigated?.(pageId);
-    };
-  }, [tracksDraftPage, setDraftPage, onPageNavigated]);
+    },
+    [tracksDraftPage, setDraftPage, setDevicePage, onPageNavigated]
+  );
   const flushDraft = responseDraft.flush;
   // Answers carried over from before sign-in are not on the server yet.
   const [hasUnsavedAnswers, setHasUnsavedAnswers] = useState(false);
@@ -410,6 +441,11 @@ const FormViewer: React.FC<FormViewerProps> = ({
     // or stashed across Google's redirect.
     const carryOver = carryOverAnswersRef.current;
     carryOverAnswersRef.current = false;
+    // Signing in from the form takes the answers on screen into the account.
+    if (carryOver) {
+      discardDeviceDraft();
+      setDeviceRestoredAt(null);
+    }
     const stashed = takePendingAnswers(loadedForm.id);
     const unsaved = { ...stashed, ...(carryOver ? readCurrentAnswers() : {}) };
     // Carried-over answers are everything that was on screen, cleared link values included
@@ -419,19 +455,34 @@ const FormViewer: React.FC<FormViewerProps> = ({
     setHasUnsavedAnswers(Object.keys(unsaved).length > 0);
     setRestoredAt(draft?.updatedAt ?? null);
     setRestoredSessionKey(draftSessionKey);
-  }, [draftSessionKey, restoredSessionKey, loadedForm, applyDraftToStore, seedDraft]);
+  }, [draftSessionKey, restoredSessionKey, loadedForm, applyDraftToStore, seedDraft, discardDeviceDraft]);
 
   // Forms without drafts get the link's answers once, before FormRenderer mounts
   // (with drafts, the restore above applies them). Never re-run for the same
   // form: a later sign-out must not wipe the answers already typed.
-  const [prefilledFormId, setPrefilledFormId] = useState<string | null>(null);
-  const prefillFormId = formSchema ? (loadedForm?.id ?? null) : null;
-  const isPrefillReady = !prefillFormId || prefilledFormId === prefillFormId;
+  // Answers this browser kept from an earlier visit are restored here too.
   useLayoutEffect(() => {
     if (!prefillFormId || !formSchema || prefilledFormId === prefillFormId) return;
-    if (!draftSessionKey) seedPrefillIntoStore(formSchema, prefill);
+    if (!draftSessionKey) {
+      const kept = isSaveProgressEnabled(loadedForm?.settings) ? readDeviceDraft(prefillFormId) : null;
+      if (kept) {
+        applyDraftToStore({
+          data: kept.answers,
+          currentPageId: kept.currentPageId,
+          version: 0,
+          startedAt: kept.savedAt,
+          updatedAt: kept.savedAt,
+        });
+        // A started-at from the server draft would skew completion time; this one is only local.
+        draftStartedAtRef.current = null;
+        seedDevicePage(kept.currentPageId);
+        setDeviceRestoredAt(kept.savedAt);
+      } else {
+        seedPrefillIntoStore(formSchema, prefill);
+      }
+    }
     setPrefilledFormId(prefillFormId);
-  }, [prefillFormId, prefilledFormId, formSchema, prefill, draftSessionKey]);
+  }, [prefillFormId, prefilledFormId, formSchema, prefill, draftSessionKey, loadedForm, applyDraftToStore, seedDevicePage]);
 
   /** Empties the answers, then puts back the ones the form link carries. */
   const resetToPrefill = () => {
@@ -619,6 +670,8 @@ const FormViewer: React.FC<FormViewerProps> = ({
       // Product analytics (OpenPanel): ids only, never answers.
       trackEvent('form_submitted', { form_id: formId });
       clearPendingAnswers(formId);
+      discardDeviceDraft();
+      setDeviceRestoredAt(null);
       // The server deleted the draft along with storing the response.
       seedDraft(null);
       draftStartedAtRef.current = null;
@@ -857,6 +910,15 @@ const FormViewer: React.FC<FormViewerProps> = ({
     setRestoredAt(null);
   };
 
+  // "Start over" on answers restored from this browser: forget them and reopen the form as the link opens it.
+  const handleDeviceStartOver = async () => {
+    discardDeviceDraft();
+    resetToPrefill();
+    setResumePageId(undefined);
+    setRendererKey((key) => key + 1);
+    setDeviceRestoredAt(null);
+  };
+
   // Respondent self-service (identity-gated forms): load the submitted
   // answers into the form and reopen it from its first page. A new response
   // in progress is saved as a draft first, and comes back on cancel.
@@ -1027,6 +1089,20 @@ const FormViewer: React.FC<FormViewerProps> = ({
           onKeepMine={responseDraft.keepMine}
           onUseOther={responseDraft.acceptOther}
           onDismiss={() => setRestoredAt(null)}
+        />
+      )}
+
+      {!showDraftUi && deviceDraftsActive && (
+        <DraftNotice
+          source="device"
+          restoredAt={deviceRestoredAt}
+          hasFileFields={hasFileFields}
+          conflict={null}
+          embedded={embedded}
+          onStartOver={handleDeviceStartOver}
+          onKeepMine={() => undefined}
+          onUseOther={() => undefined}
+          onDismiss={() => setDeviceRestoredAt(null)}
         />
       )}
 
