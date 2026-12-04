@@ -131,10 +131,11 @@ export function isBotProtectionEnabled(
   return settings?.botProtection?.enabled === true;
 }
 
+// Only what the checks below read, so a partial copy (a query result) passes too.
 type RespondentSettings = Pick<
   FormSettings,
-  'accessControl' | 'collectRespondentEmail' | 'oneResponsePerRespondent' | 'allowRespondentEdit' | 'quiz'
->;
+  'accessControl' | 'collectRespondentEmail' | 'oneResponsePerRespondent' | 'allowRespondentEdit'
+> & { quiz?: Pick<NonNullable<FormSettings['quiz']>, 'enabled'> };
 
 /** True when each signed-in respondent may submit this form only once. */
 export function isOneResponsePerRespondent(settings: RespondentSettings | undefined | null): boolean {

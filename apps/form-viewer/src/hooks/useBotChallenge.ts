@@ -157,6 +157,7 @@ export function useBotChallenge({ formId, enabled }: Options): BotChallenge {
 
   const exchangeToken = useCallback(
     async (token: string): Promise<string | null> => {
+      if (!formId) throw new BotChallengeError('failed');
       const { data, error } = await client.mutate({
         mutation: VERIFY_BOT_CHALLENGE,
         variables: { formId, token },
@@ -165,7 +166,7 @@ export function useBotChallenge({ formId, enabled }: Options): BotChallenge {
       const result = data?.verifyBotChallenge;
       // The server wants no pass (protection was switched off meanwhile).
       if (!result?.botPass) return null;
-      passRef.current = { formId, value: result.botPass, expiresAt: Date.parse(result.expiresAt) };
+      passRef.current = { formId, value: result.botPass, expiresAt: Date.parse(result.expiresAt ?? '') };
       return result.botPass;
     },
     [client, formId]

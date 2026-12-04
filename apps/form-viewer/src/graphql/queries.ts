@@ -1,12 +1,30 @@
 import { gql } from '@apollo/client';
 import type { TypedDocumentNode } from '@apollo/client';
+import type {
+  DiscardResponseDraftMutation,
+  DiscardResponseDraftMutationVariables,
+  EditMyResponseMutation,
+  EditMyResponseMutationVariables,
+  GetFormByShortUrlQuery,
+  GetFormByShortUrlQueryVariables,
+  MyQuizResultQuery,
+  MyQuizResultQueryVariables,
+  MyResponseFieldsFragment,
+  ResponseDraftFieldsFragment,
+  SaveResponseDraftMutation,
+  SaveResponseDraftMutationVariables,
+  SubmitResponseMutation,
+  SubmitResponseMutationVariables,
+  VerifyBotChallengeMutation,
+  VerifyBotChallengeMutationVariables,
+} from './types.generated';
 
-export interface MyResponseData {
-  id: string;
-  data: Record<string, unknown>;
-  submittedAt: string;
-  canEdit: boolean;
-}
+// Result and variable types come from types.generated.ts (`pnpm codegen`),
+// generated from the backend schema and these documents.
+
+export type MyResponseData = MyResponseFieldsFragment;
+/** The form as the viewer loads it; null when the short URL matches no form. */
+export type ViewerForm = NonNullable<GetFormByShortUrlQuery['formByShortUrl']>;
 
 const MY_RESPONSE_FIELDS = gql`
   fragment MyResponseFields on MyResponse {
@@ -17,8 +35,7 @@ const MY_RESPONSE_FIELDS = gql`
   }
 `;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const GET_FORM_BY_SHORT_URL: TypedDocumentNode<any, any> = gql`
+export const GET_FORM_BY_SHORT_URL: TypedDocumentNode<GetFormByShortUrlQuery, GetFormByShortUrlQueryVariables> = gql`
   query GetFormByShortUrl($shortUrl: String!) {
     formByShortUrl(shortUrl: $shortUrl) {
       id
@@ -110,8 +127,7 @@ export const GET_FORM_BY_SHORT_URL: TypedDocumentNode<any, any> = gql`
   ${MY_RESPONSE_FIELDS}
 `;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const SUBMIT_RESPONSE: TypedDocumentNode<any, any> = gql`
+export const SUBMIT_RESPONSE: TypedDocumentNode<SubmitResponseMutation, SubmitResponseMutationVariables> = gql`
   mutation SubmitResponse($input: SubmitResponseInput!) {
     submitResponse(input: $input) {
       id
@@ -147,8 +163,7 @@ export const SUBMIT_RESPONSE: TypedDocumentNode<any, any> = gql`
 // respondent never has. Returns null when the caller never submitted this
 // form, or the form isn't a quiz — QuizResultPage treats both the same way
 // (nothing to show yet).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const MY_QUIZ_RESULT: TypedDocumentNode<any, any> = gql`
+export const MY_QUIZ_RESULT: TypedDocumentNode<MyQuizResultQuery, MyQuizResultQueryVariables> = gql`
   query MyQuizResult($formId: ID!) {
     myQuizResult(formId: $formId) {
       released
@@ -182,26 +197,9 @@ const RESPONSE_DRAFT_FIELDS = gql`
   }
 `;
 
-export interface ResponseDraftData {
-  data: Record<string, unknown>;
-  currentPageId: string | null;
-  version: number;
-  startedAt: string;
-  updatedAt: string;
-}
-
-export interface SaveResponseDraftResult {
-  saveResponseDraft: { conflict: boolean; draft: ResponseDraftData | null };
-}
-
-export interface SaveResponseDraftVariables {
-  input: {
-    formId: string;
-    data: Record<string, unknown>;
-    currentPageId: string | null;
-    baseVersion: number | null;
-  };
-}
+export type ResponseDraftData = ResponseDraftFieldsFragment;
+export type SaveResponseDraftResult = SaveResponseDraftMutation;
+export type SaveResponseDraftVariables = SaveResponseDraftMutationVariables;
 
 export const SAVE_RESPONSE_DRAFT: TypedDocumentNode<SaveResponseDraftResult, SaveResponseDraftVariables> = gql`
   mutation SaveResponseDraft($input: SaveResponseDraftInput!) {
@@ -216,18 +214,15 @@ export const SAVE_RESPONSE_DRAFT: TypedDocumentNode<SaveResponseDraftResult, Sav
 `;
 
 export const DISCARD_RESPONSE_DRAFT: TypedDocumentNode<
-  { discardResponseDraft: boolean },
-  { formId: string }
+  DiscardResponseDraftMutation,
+  DiscardResponseDraftMutationVariables
 > = gql`
   mutation DiscardResponseDraft($formId: ID!) {
     discardResponseDraft(formId: $formId)
   }
 `;
 
-export const EDIT_MY_RESPONSE: TypedDocumentNode<
-  { editMyResponse: MyResponseData },
-  { input: { formId: string; data: Record<string, unknown> } }
-> = gql`
+export const EDIT_MY_RESPONSE: TypedDocumentNode<EditMyResponseMutation, EditMyResponseMutationVariables> = gql`
   mutation EditMyResponse($input: EditMyResponseInput!) {
     editMyResponse(input: $input) {
       ...MyResponseFields
@@ -236,8 +231,10 @@ export const EDIT_MY_RESPONSE: TypedDocumentNode<
   ${MY_RESPONSE_FIELDS}
 `;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const VERIFY_BOT_CHALLENGE: TypedDocumentNode<any, any> = gql`
+export const VERIFY_BOT_CHALLENGE: TypedDocumentNode<
+  VerifyBotChallengeMutation,
+  VerifyBotChallengeMutationVariables
+> = gql`
   mutation VerifyBotChallenge($formId: ID!, $token: String!) {
     verifyBotChallenge(formId: $formId, token: $token) {
       botPass

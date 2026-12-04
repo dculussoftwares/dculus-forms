@@ -2,32 +2,27 @@ import React, { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffe
 import { useParams } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { CombinedGraphQLErrors } from '@apollo/client';
-import { Button, FormRenderer, useFormResponseStore, LoadingSpinner } from '@dculus/ui';
+import { Button, FormRenderer, LoadingSpinner, useFormResponseStore } from '@dculus/ui';
 import {
   deserializeFormSchema,
   extractEmailFields,
   FieldType,
-  FILE_UPLOAD_MAX_FILE_SIZE_MB,
-  FileUploadField,
-  fileUploadLimits,
-  SIGNATURE_MAX_FILE_SIZE_MB,
-  SIGNATURE_MIME_TYPE,
-  isFileTypeAllowed,
   isOneResponsePerRespondent,
   isBotProtectionEnabled,
   isRespondentEditEnabled,
   isSaveProgressEnabled,
 } from '@dculus/types';
-import type { RespondentGradeView } from '@dculus/types';
 import { RendererMode, trackEvent } from '@dculus/utils';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { EDIT_MY_RESPONSE, GET_FORM_BY_SHORT_URL, SUBMIT_RESPONSE, type MyResponseData } from '../graphql/queries';
 import { useFormAnalytics } from '../hooks/useFormAnalytics';
 import { useFormSubmissionAnalytics } from '../hooks/useFormSubmissionAnalytics';
 import { useBotChallenge } from '../hooks/useBotChallenge';
+import { useSubmitState } from '../hooks/useSubmitState';
 import { useDeviceDraft } from '../hooks/useDeviceDraft';
 import { readDeviceDraft } from '../lib/deviceDraft';
-import { BotChallengeError, botErrorFromGraphQL, graphQLErrorCode, isBotChallengeError } from '../lib/turnstile';
+import { withoutNulls } from '../lib/withoutNulls';
+import { botErrorFromGraphQL, graphQLErrorCode, isBotChallengeError } from '../lib/turnstile';
 import { getCdnEndpoint, getUploadUrl } from '../lib/config';
 import { buildCompletionTimeInput } from '../lib/completionTime';
 import { getFormErrorMessage, isSubmissionLimitError, isAccessControlError } from '../lib/formError';
@@ -51,169 +46,17 @@ import { buildPageResponses, resolveResumePageId, type DraftData, type PageRespo
 import { clearPendingAnswers, readCurrentAnswers, readCurrentFileAnswers, takePendingAnswers } from '../lib/pendingAnswers';
 import { EMPTY_PREFILL, mergePrefillWithDraft, readViewerPrefill, seedPrefillIntoStore } from '../lib/prefill';
 import AlreadyRespondedScreen from '../components/AlreadyRespondedScreen';
+import FormStatusScreen, { VIEWPORT_HEIGHT } from '../components/FormStatusScreen';
 import MyResponseNotice from '../components/MyResponseNotice';
 import MyResponseSummary from '../components/MyResponseSummary';
 import { myResponseLabels } from '../locales/myResponse';
 import { formatDate } from '../lib/dateFormat';
+import { hasPendingFiles, uploadFormResponseFile, uploadPendingFiles, validateFiles } from '../lib/uploads';
+import { NETWORK_FAILURE_MESSAGE, isNetworkFailure, withSubmissionTimeout } from '../lib/submission';
 
-const SUBMISSION_TIMEOUT_MS = 30_000;
-/**
- * The window's height. `100vh` on mobile browsers is the height with the
- * address bar hidden, so a full-height form overflows by the bar and the
- * footer's Submit button hides beneath it; `100dvh` follows the visible area.
- */
-const VIEWPORT_HEIGHT = 'h-screen supports-[height:100dvh]:h-dvh';
-const MAX_FILE_SIZE_BYTES = FILE_UPLOAD_MAX_FILE_SIZE_MB * 1024 * 1024; // matches the backend cap for respondent uploads
 
-function validateFiles(
-  responses: Record<string, unknown>,
-  formSchema: ReturnType<typeof deserializeFormSchema>
-): string | null {
-  // Build field-level limits from the schema
-  const fieldLimits: Record<string, { maxMb: number; mimeTypes: string[] }> = {};
-  for (const page of formSchema.pages) {
-    for (const field of page.fields) {
-      if (field.type === FieldType.FILE_UPLOAD_FIELD) {
-        // The same limits the file picker applies, so a file it accepted is never refused here.
-        const { maxMb, allowedMimeTypes } = fileUploadLimits(field as FileUploadField);
-        fieldLimits[field.id] = { maxMb, mimeTypes: allowedMimeTypes };
-      } else if (field.type === FieldType.SIGNATURE_FIELD) {
-        // The drawn signature is always a small PNG
-        fieldLimits[field.id] = { maxMb: SIGNATURE_MAX_FILE_SIZE_MB, mimeTypes: [SIGNATURE_MIME_TYPE] };
-      }
-    }
-  }
-
-  for (const [fieldId, value] of Object.entries(responses)) {
-    if (!Array.isArray(value)) continue;
-    const limits = fieldLimits[fieldId];
-    const maxBytes = limits ? limits.maxMb * 1024 * 1024 : MAX_FILE_SIZE_BYTES;
-    for (const file of value.filter((item): item is File => item instanceof File)) {
-      if (file.size > maxBytes) {
-        return `File "${file.name}" exceeds the maximum allowed size of ${limits?.maxMb ?? FILE_UPLOAD_MAX_FILE_SIZE_MB} MB.`;
-      }
-      if (limits?.mimeTypes.length && !isFileTypeAllowed(file.type, limits.mimeTypes)) {
-        return `File "${file.name}" has an unsupported type. Allowed: ${limits.mimeTypes.join(', ')}.`;
-      }
-    }
-  }
-  return null;
-}
-
-/** Turns an upload rejection into a message a respondent can act on. */
-function describeUploadFailure(
-  file: File,
-  status: number,
-  body: { error?: string; code?: string }
-): string {
-  const name = `"${file.name}"`;
-  if (status === 413 || body.code === 'FILE_TOO_LARGE') {
-    return `${name} is too large. Files can be at most ${FILE_UPLOAD_MAX_FILE_SIZE_MB} MB. Please choose a smaller file.`;
-  }
-  if (status === 429 || body.code === 'RATE_LIMITED') {
-    return 'Too many uploads in a short time. Please wait a minute and try again.';
-  }
-  if (body.code === 'UPLOAD_BUSY' || status === 503) {
-    return 'Uploads are busy right now. Please try again in a moment.';
-  }
-  if (status === 403) {
-    return body.error ?? `${name} could not be uploaded because this form is not accepting submissions.`;
-  }
-  return body.error ?? `Could not upload ${name} (error ${status}). Please try again.`;
-}
-
-/**
- * Upload a single File to the backend REST endpoint and return its R2 storage key.
- */
-async function uploadFormResponseFile(
-  file: File,
-  formId: string,
-  uploadUrl: string,
-  botPass: string | null
-): Promise<string> {
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('type', 'FormResponse');
-  formData.append('formId', formId);
-
-  // Query params let the backend authorize and size-check before buffering the file.
-  const query = new URLSearchParams({ type: 'FormResponse', formId });
-  // A query param (not a header) keeps the request free of a CORS preflight.
-  if (botPass) query.set('botPass', botPass);
-  let response: Response;
-  try {
-    // Cookies let the backend apply the form's sign-in / email-domain rules to the upload.
-    response = await fetch(`${uploadUrl}?${query.toString()}`, {
-      method: 'POST',
-      body: formData,
-      credentials: 'include',
-    });
-  } catch {
-    throw new Error(
-      `Could not upload "${file.name}". Please check your connection and try again.`
-    );
-  }
-
-  if (!response.ok) {
-    let body: { error?: string; code?: string } = {};
-    try {
-      body = await response.json();
-    } catch {
-      /* non-JSON body (for example a proxy rejecting an oversized request) */
-    }
-    if (body.code === GRAPHQL_ERROR_CODES.BOT_CHECK_REQUIRED) throw new BotChallengeError('required');
-    throw new Error(describeUploadFailure(file, response.status, body));
-  }
-
-  const data = (await response.json()) as { key: string };
-  return data.key;
-}
-
-/**
- * Uploads every File still in the answers (picked files normally upload when
- * picked; this catches one still on its way or one that failed) and swaps it
- * for its storage key.
- * A file field can mix new Files with keys already stored on a response
- * that is being edited; those keys pass through untouched.
- */
-async function uploadPendingFiles(
-  responses: Record<string, unknown>,
-  upload: (file: File) => Promise<string>
-): Promise<Record<string, unknown>> {
-  const processed: Record<string, unknown> = { ...responses };
-  for (const [fieldId, value] of Object.entries(responses)) {
-    if (!Array.isArray(value) || !value.some((item) => item instanceof File)) continue;
-    processed[fieldId] = await Promise.all(value.map((item) => (item instanceof File ? upload(item) : item)));
-  }
-  return processed;
-}
-
-function hasPendingFiles(responses: Record<string, unknown>): boolean {
-  return Object.values(responses).some((value) => Array.isArray(value) && value.some((item) => item instanceof File));
-}
-
-const NETWORK_FAILURE_MESSAGE =
-  "We couldn't reach the server. Check your connection and try again — your answers are still here.";
-
-/** A request that never got a response (offline, DNS, CORS), as opposed to one the server rejected. */
-function isNetworkFailure(error: unknown): boolean {
-  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-  return (
-    cause instanceof TypeError &&
-    /failed to fetch|networkerror|load failed|network request failed/i.test(cause.message)
-  );
-}
-
-function withSubmissionTimeout<T>(request: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error('Request timed out. Please check your connection and try again.')),
-      SUBMISSION_TIMEOUT_MS
-    );
-  });
-  return Promise.race([request, timeout]).finally(() => clearTimeout(timer));
-}
+const isResponseCopyMode = (mode: string): mode is 'always' | 'respondentChoice' =>
+  mode === 'always' || mode === 'respondentChoice';
 
 /** What the signed-in respondent is looking at: the form, their response, or an edit of it. */
 type RespondentView = 'form' | 'review' | 'edit';
@@ -252,19 +95,11 @@ const FormViewer: React.FC<FormViewerProps> = ({
 }) => {
   const { shortUrl } = useParams<{ shortUrl: string }>();
   const cdnEndpoint = getCdnEndpoint();
-  // Ref-based guard prevents double-submit even if React batches state updates slowly
-  const isSubmittingRef = useRef(false);
-  const [submissionState, setSubmissionState] = useState<
-    'idle' | 'submitting' | 'success' | 'error'
-  >('idle');
-  const [submissionMessage, setSubmissionMessage] = useState<string>('');
-  const [thankYouData, setThankYouData] = useState<{
-    message: string;
-    copyEmail?: string;
-    grade?: RespondentGradeView;
-    /** The respondent saved changes to an earlier response, not a new one. */
-    edited?: boolean;
-  } | null>(null);
+  // The submit lifecycle (idle → submitting → error | success) with its double-submit guard.
+  const submit = useSubmitState();
+  const submissionState = submit.state.status;
+  const submissionMessage = submit.state.status === 'error' ? submit.state.message : '';
+  const thankYouData = submit.state.status === 'success' ? submit.state.thankYou : null;
   const [hasStartedForm, setHasStartedForm] = useState<boolean>(false);
   const [sendResponseCopy, setSendResponseCopy] = useState<boolean>(false);
   // Set when a submit fails with SIGN_IN_REQUIRED/EMAIL_DOMAIN_NOT_ALLOWED
@@ -272,13 +107,11 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // of the still-mounted FormRenderer so in-progress answers survive.
   const [needsReauth, setNeedsReauth] = useState<boolean>(false);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { loading, error, data, refetch } = useQuery(GET_FORM_BY_SHORT_URL, {
     variables: { shortUrl: shortUrl || '' },
     skip: !shortUrl,
   });
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [submitResponse] = useMutation(SUBMIT_RESPONSE);
   const [editMyResponse] = useMutation(EDIT_MY_RESPONSE);
 
@@ -316,9 +149,12 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // draft is applied to the response store once per form + account, before
   // FormRenderer mounts, so every page initialises from the restored answers.
   const loadedForm = data?.formByShortUrl;
+  // GraphQL's nulls as the absent values the shared settings helpers expect.
+  const rawSettings = loadedForm?.settings;
+  const formSettings = useMemo(() => withoutNulls(rawSettings ?? undefined), [rawSettings]);
   // Bot protection only matters once the respondent can actually see the form.
   const botProtected =
-    !!formSchema && loadedForm?.accessStatus === 'OPEN' && isBotProtectionEnabled(loadedForm?.settings);
+    !!formSchema && loadedForm?.accessStatus === 'OPEN' && isBotProtectionEnabled(formSettings);
   const botChallenge = useBotChallenge({ formId: loadedForm?.id, enabled: botProtected });
   const { ensurePass: ensureBotPass, invalidate: invalidateBotPass } = botChallenge;
 
@@ -433,7 +269,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     loadedForm?.accessStatus === 'OPEN' &&
     !loadedForm?.closedReason &&
     !draftSessionKey &&
-    isSaveProgressEnabled(loadedForm?.settings) &&
+    isSaveProgressEnabled(formSettings) &&
     isPrefillReady &&
     view === 'form' &&
     !needsReauth &&
@@ -468,7 +304,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   const carryOverAnswersRef = useRef(false);
 
   useLayoutEffect(() => {
-    if (!draftSessionKey || restoredSessionKey === draftSessionKey) return;
+    if (!draftSessionKey || !loadedForm || restoredSessionKey === draftSessionKey) return;
     const draft = (loadedForm?.myDraft as ResponseDraft | null) ?? null;
     // Typed before signing in: still in the store after an in-page sign-in,
     // or stashed across Google's redirect.
@@ -498,7 +334,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   useLayoutEffect(() => {
     if (!prefillFormId || !formSchema || prefilledFormId === prefillFormId) return;
     if (!draftSessionKey) {
-      const kept = isSaveProgressEnabled(loadedForm?.settings) ? readDeviceDraft(prefillFormId) : null;
+      const kept = isSaveProgressEnabled(formSettings) ? readDeviceDraft(prefillFormId) : null;
       if (kept) {
         applyDraftToStore({
           data: kept.answers,
@@ -516,7 +352,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
       }
     }
     setPrefilledFormId(prefillFormId);
-  }, [prefillFormId, prefilledFormId, formSchema, prefill, draftSessionKey, loadedForm, applyDraftToStore, seedDevicePage]);
+  }, [prefillFormId, prefilledFormId, formSchema, prefill, draftSessionKey, loadedForm, formSettings, applyDraftToStore, seedDevicePage]);
 
   /** Empties the answers, then puts back the ones the form link carries. */
   const resetToPrefill = () => {
@@ -546,7 +382,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // "Send me a copy of my responses" — only offered when the form owner enabled
   // it AND the configured recipient field still exists on the form (it could
   // have been deleted/renamed since the setting was saved).
-  const responseCopyRawSettings = data?.formByShortUrl?.settings?.responseCopy;
+  const responseCopyRawSettings = formSettings?.responseCopy;
   const responseCopyEmailFieldId: string | undefined = responseCopyRawSettings?.emailFieldId;
   const responseCopySettings = useMemo(() => {
     if (!responseCopyRawSettings?.enabled || !responseCopyEmailFieldId || !formSchema) return undefined;
@@ -554,7 +390,10 @@ const FormViewer: React.FC<FormViewerProps> = ({
       (f) => f.id === responseCopyEmailFieldId
     );
     if (!hasConfiguredEmailField) return undefined;
-    return { enabled: true as const, mode: responseCopyRawSettings.mode };
+    const { mode } = responseCopyRawSettings;
+    // The schema types the mode as a String; a value the renderer doesn't know offers nothing.
+    if (!isResponseCopyMode(mode)) return undefined;
+    return { enabled: true as const, mode };
   }, [responseCopyRawSettings, responseCopyEmailFieldId, formSchema]);
 
   // Handle first form interaction to track start time
@@ -570,10 +409,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     responses: Record<string, unknown>
   ) => {
     // Synchronous guard — prevents double-submit even before React re-renders
-    if (isSubmittingRef.current) return;
-    isSubmittingRef.current = true;
-    setSubmissionState('submitting');
-    setSubmissionMessage('');
+    if (!submit.begin()) return;
     // An autosave still on the wire could otherwise land after the submit
     // deletes the draft and recreate it.
     await responseDraft.settle();
@@ -583,9 +419,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
       if (formSchema != null) {
         const fileError = validateFiles(responses, formSchema);
         if (fileError) {
-          setSubmissionState('error');
-          setSubmissionMessage(fileError);
-          isSubmittingRef.current = false;
+          submit.fail(fileError);
           return;
         }
       }
@@ -605,8 +439,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
         if (!edited) throw new Error('Your changes could not be saved. Please try again.');
         setMyResponseOverride(edited);
         setView('form');
-        setSubmissionState('success');
-        setThankYouData({ message: `<p>${myResponseLabels.changesSaved}</p>`, edited: true });
+        submit.succeed({ message: `<p>${myResponseLabels.changesSaved}</p>`, edited: true });
         return;
       }
 
@@ -683,11 +516,10 @@ const FormViewer: React.FC<FormViewerProps> = ({
           id: submitted.id,
           data: submitted.data,
           submittedAt: submitted.submittedAt,
-          canEdit: isRespondentEditEnabled(loadedForm.settings),
+          canEdit: isRespondentEditEnabled(formSettings),
         });
       }
 
-      setSubmissionState('success');
       // Product analytics (OpenPanel): ids only, never answers.
       trackEvent('form_submitted', { form_id: formId });
       clearPendingAnswers(formId);
@@ -697,7 +529,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
       seedDraft(null);
       draftStartedAtRef.current = null;
       setRestoredAt(null);
-      setThankYouData({
+      submit.succeed({
         message: thankYouMessage,
         // Optimistic client-side note only — the actual email send is async/
         // fire-and-forget server-side, so there's no real delivery confirmation here.
@@ -707,7 +539,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
             : undefined,
         // Absent for every non-quiz form — `grade` is only populated when the
         // server graded this submission synchronously (epic #289, D3).
-        grade: grade ?? undefined,
+        grade: withoutNulls(grade ?? undefined),
       });
       // Ids only — the host page learns *that* a submission happened, never
       // what was submitted. Guarded separately: the response is already
@@ -718,7 +550,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
       } catch (notifyError) {
         console.warn('onSubmitted callback failed:', notifyError);
       }
-      // Leave isSubmittingRef true on success — form is done, no re-submit needed
+      // The submit guard stays closed after a success — the form is done.
     } catch (err: unknown) {
       console.error('Form submission error:', err);
 
@@ -731,17 +563,15 @@ const FormViewer: React.FC<FormViewerProps> = ({
         // shown regardless, and a failed sign-out just means the respondent
         // re-authenticates over a still-live session.
         void signOut().catch(() => {});
-        setSubmissionState('idle');
+        submit.reset();
         setNeedsReauth(true);
-        isSubmittingRef.current = false;
         return;
       }
 
       if (errorCode === GRAPHQL_ERROR_CODES.ALREADY_RESPONDED) {
         // Submitted from another tab or device: re-fetch so the
         // already-responded screen (with that response) takes over.
-        isSubmittingRef.current = false;
-        setSubmissionState('idle');
+        submit.reset();
         setMyResponseOverride(undefined);
         await refetch();
         return;
@@ -751,84 +581,60 @@ const FormViewer: React.FC<FormViewerProps> = ({
       if (botError) {
         // The owner may have switched protection on after this page loaded.
         if (botError.kind === 'required' && !botProtected) void refetch();
-        setSubmissionState('error');
-        setSubmissionMessage(botError.message);
-        isSubmittingRef.current = false;
+        submit.fail(botError.message);
         return;
       }
 
-      setSubmissionState('error');
-      setSubmissionMessage(
+      // Opens the guard again, so the respondent can retry.
+      submit.fail(
         isNetworkFailure(err)
           ? NETWORK_FAILURE_MESSAGE
           : (err instanceof Error ? err.message : null) ||
               'An error occurred while submitting the form. Please try again.'
       );
-      isSubmittingRef.current = false; // allow retry on error
     }
   };
 
-  if (loading) {
-    return (
-      <div
-        className={embedded ? 'w-full min-h-[240px] flex items-center justify-center' : `${VIEWPORT_HEIGHT} w-full`}
-        data-testid="form-viewer-loading"
-      >
-        <LoadingSpinner fullScreen={!embedded} size="md" />
-      </div>
-    );
-  }
+  if (loading) return <FormStatusScreen kind="loading" embedded={embedded} />;
 
   if (error) {
     const errorCode = (CombinedGraphQLErrors.is(error) ? error.errors[0]?.extensions?.code : undefined) as string | undefined;
     const limitError = isSubmissionLimitError(errorCode);
 
     return (
-      <div
-        className={`w-full flex items-center justify-center ${embedded ? 'min-h-[240px]' : VIEWPORT_HEIGHT}`}
-        data-testid="form-viewer-error"
-      >
-        <div className="text-center p-4 sm:p-8">
-          <h1 className="text-2xl font-bold text-destructive mb-2">
-            {limitError ? 'Form Unavailable' : 'Form Not Found'}
-          </h1>
-          <p
-            className="text-muted-foreground mb-4"
-            data-testid="form-viewer-error-message"
-          >
-            {getFormErrorMessage(errorCode)}
-          </p>
-        </div>
-      </div>
+      <FormStatusScreen
+        kind="message"
+        tone="error"
+        title={limitError ? 'Form Unavailable' : 'Form Not Found'}
+        message={getFormErrorMessage(errorCode)}
+        messageTestId="form-viewer-error-message"
+        embedded={embedded}
+      />
     );
   }
 
   if (!data?.formByShortUrl) {
     return (
-      <div className={`w-full flex items-center justify-center ${embedded ? 'min-h-[240px]' : VIEWPORT_HEIGHT}`} data-testid="form-viewer-error">
-        <div className="text-center p-4 sm:p-8">
-          <h1 className="text-2xl font-bold text-foreground mb-2">
-            Form Not Found
-          </h1>
-          <p className="text-muted-foreground">
-            The form you're looking for doesn't exist.
-          </p>
-        </div>
-      </div>
+      <FormStatusScreen
+        kind="message"
+        title="Form Not Found"
+        message="The form you're looking for doesn't exist."
+        embedded={embedded}
+      />
     );
   }
 
   const form = data.formByShortUrl;
-  const allowedDomains = form.settings?.accessControl?.allowedDomains;
+  const allowedDomains = formSettings?.accessControl?.allowedDomains;
 
   // Native Quiz (epic #289, Story 16/#320, D9): a persistent "check back
   // later" link only makes sense when the grade is deferred (not shown
   // instantly here) AND there's a respondent identity to key a later lookup
   // off (`myQuizResult` matches on `respondentUserId`, which is only ever
   // set for identity-gated forms — see accessControlEnforcement.ts).
-  const quizSettings = form.settings?.quiz;
+  const quizSettings = formSettings?.quiz;
   const requiresIdentity =
-    !!form.settings?.accessControl?.enabled || !!form.settings?.collectRespondentEmail;
+    !!formSettings?.accessControl?.enabled || !!formSettings?.collectRespondentEmail;
   const resultLink =
     quizSettings?.enabled && quizSettings.gradeRelease !== 'immediate' && requiresIdentity
       ? {
@@ -869,16 +675,12 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // Check if form schema exists
   if (!form.formSchemaPublic) {
     return (
-      <div className={`w-full flex items-center justify-center ${embedded ? 'min-h-[240px]' : VIEWPORT_HEIGHT}`} data-testid="form-viewer-error">
-        <div className="text-center p-4 sm:p-8">
-          <h1 className="text-2xl font-bold text-foreground mb-2">
-            Form Not Ready
-          </h1>
-          <p className="text-muted-foreground">
-            This form is not yet configured. Please try again later.
-          </p>
-        </div>
-      </div>
+      <FormStatusScreen
+        kind="message"
+        title="Form Not Ready"
+        message="This form is not yet configured. Please try again later."
+        embedded={embedded}
+      />
     );
   }
 
@@ -892,9 +694,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   const handleSubmitAnother = () => {
     resetToPrefill();
     setResumePageId(undefined);
-    isSubmittingRef.current = false;
-    setSubmissionState('idle');
-    setThankYouData(null);
+    submit.reset();
     setHasStartedForm(false);
     // Require a fresh opt-in on the next response rather than carrying over
     // the previous one silently.
@@ -913,9 +713,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     seedDraft(null);
     setRestoredSessionKey(null);
     setRestoredAt(null);
-    isSubmittingRef.current = false;
-    setSubmissionState('idle');
-    setThankYouData(null);
+    submit.reset();
     setHasStartedForm(false);
     setSendResponseCopy(false);
     setNeedsReauth(false);
@@ -947,8 +745,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     if (!myResponse || !formSchema) return;
     // Never replace a new response in progress unless it is safely saved.
     if (draftSessionKey && !(await responseDraft.flush())) {
-      setSubmissionState('error');
-      setSubmissionMessage(myResponseLabels.saveBeforeEditFailed);
+      submit.fail(myResponseLabels.saveBeforeEditFailed);
       return;
     }
     const store = useFormResponseStore.getState();
@@ -960,9 +757,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     }
     setResumePageId(undefined);
     setRendererKey((key) => key + 1);
-    isSubmittingRef.current = false;
-    setSubmissionState('idle');
-    setThankYouData(null);
+    submit.reset();
     setView('edit');
   };
 
@@ -976,11 +771,11 @@ const FormViewer: React.FC<FormViewerProps> = ({
     }
     setResumePageId(undefined);
     setRendererKey((key) => key + 1);
-    setSubmissionState('idle');
+    submit.reset();
     setView('form');
   };
 
-  const onePerRespondent = isOneResponsePerRespondent(form.settings);
+  const onePerRespondent = isOneResponsePerRespondent(formSettings);
   const onEditResponse = myResponse?.canEdit ? handleStartEditing : undefined;
   const isClosed = !!form.closedReason;
   const isAlreadyResponded =
@@ -998,7 +793,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     !isClosed &&
     view === 'form' &&
     submissionState !== 'success' &&
-    isSaveProgressEnabled(form.settings);
+    isSaveProgressEnabled(formSettings);
 
   // Mirrors the screen choice in the render below
   const showsFormRenderer = !(view === 'review' && myResponse) && !(isAlreadyResponded && myResponse);
@@ -1044,16 +839,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     setNeedsReauth(false);
   };
 
-  if (!isDraftReady || !isPrefillReady) {
-    return (
-      <div
-        className={embedded ? 'w-full min-h-[240px] flex items-center justify-center' : `${VIEWPORT_HEIGHT} w-full`}
-        data-testid="form-viewer-loading"
-      >
-        <LoadingSpinner fullScreen={!embedded} size="md" />
-      </div>
-    );
-  }
+  if (!isDraftReady || !isPrefillReady) return <FormStatusScreen kind="loading" embedded={embedded} />;
 
   // Render the form in fullscreen mode. After a successful submission, the
   // layout's thank-you screen is shown by forcing `screenOverride` — FormRenderer
@@ -1150,7 +936,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
             </div>
             <div className="ml-auto">
               <Button
-                onClick={() => setSubmissionState('idle')}
+                onClick={submit.reset}
                 variant="ghost"
                 className="text-destructive hover:text-destructive/80 h-auto p-0"
                 aria-label="Dismiss"
@@ -1223,7 +1009,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
           resultLink={resultLink}
           submitError={submissionState === 'error' ? submissionMessage : undefined}
           onUploadFile={uploadResponseFile}
-          onDismissSubmitError={() => setSubmissionState('idle')}
+          onDismissSubmitError={submit.reset}
         />
       )}
 
