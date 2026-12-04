@@ -98,14 +98,17 @@ export function groupAnswersByPage(
     }
   }
   const fallbackPageId = formSchema?.pages?.[0]?.id ?? 'default';
-  const pages: Record<string, Record<string, unknown>> = {};
+  // Built in Maps and turned into objects with fromEntries, which defines own
+  // properties: no assignment can ever reach Object.prototype.
+  const pages = new Map<string, Map<string, unknown>>();
   for (const [fieldId, value] of Object.entries(data)) {
     const pageId = pageOfField.get(fieldId) ?? fallbackPageId;
     if (UNSAFE_KEYS.has(fieldId) || UNSAFE_KEYS.has(pageId)) continue;
-    if (!Object.prototype.hasOwnProperty.call(pages, pageId)) pages[pageId] = {};
-    pages[pageId][fieldId] = value;
+    let answers = pages.get(pageId);
+    if (!answers) pages.set(pageId, (answers = new Map()));
+    answers.set(fieldId, value);
   }
-  return pages;
+  return Object.fromEntries([...pages].map(([pageId, answers]) => [pageId, Object.fromEntries(answers)]));
 }
 
 export const FormRenderer: React.FC<FormRendererProps> = ({
