@@ -441,12 +441,13 @@ const FormViewer: React.FC<FormViewerProps> = ({
     // or stashed across Google's redirect.
     const carryOver = carryOverAnswersRef.current;
     carryOverAnswersRef.current = false;
-    // Signing in from the form takes the answers on screen into the account.
-    if (carryOver) {
+    const stashed = takePendingAnswers(loadedForm.id);
+    // Signing in from the form (in the page, or through a redirect that stashed
+    // them) takes the answers into the account: none stay behind on the device.
+    if (carryOver || Object.keys(stashed).length > 0) {
       discardDeviceDraft();
       setDeviceRestoredAt(null);
     }
-    const stashed = takePendingAnswers(loadedForm.id);
     const unsaved = { ...stashed, ...(carryOver ? readCurrentAnswers() : {}) };
     // Carried-over answers are everything that was on screen, cleared link values included
     const unsavedIsComplete = carryOver || Object.keys(stashed).length > 0;

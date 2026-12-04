@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useFormResponseStore } from '@dculus/ui';
 import { draftDataKey, type DraftData } from '../lib/draftData';
 import { readCurrentAnswers } from '../lib/pendingAnswers';
@@ -26,28 +26,44 @@ interface UseDeviceDraftOptions {
 export function useDeviceDraft({ formId, enabled, baseline, seededDefaults }: UseDeviceDraftOptions) {
   const pageIdRef = useRef<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingRef = useRef(false);
   const optionsRef = useRef({ formId, baseline, seededDefaults });
   optionsRef.current = { formId, baseline, seededDefaults };
+  // A change waiting to be written, tied to the form whose answers changed:
+  // a save never lands under another form's id.
+  const pendingRef = useRef<typeof optionsRef.current | null>(null);
 
   const write = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
-    if (!pendingRef.current) return;
-    pendingRef.current = false;
-    const { formId: id, baseline: base, seededDefaults: defaults } = optionsRef.current;
-    if (!id) return;
+    const pending = pendingRef.current;
+    if (!pending) return;
+    pendingRef.current = null;
+    const { formId: id, baseline: base, seededDefaults: defaults } = pending;
     const answers = readCurrentAnswers();
     const progressed = draftDataKey(withoutSeededDefaults(answers, defaults, base)) !== draftDataKey(base);
+    // Progress can be an empty set: a link's prefilled answer the respondent cleared.
     if (progressed) writeDeviceDraft(id, answers, pageIdRef.current);
     else clearDeviceDraft(id);
   }, []);
 
   const schedule = useCallback(() => {
-    pendingRef.current = true;
+    const current = optionsRef.current;
+    if (!current.formId) return;
+    // The store now holds this form's answers, so a change still waiting for
+    // another form can no longer be read back: drop it rather than misfile it.
+    if (pendingRef.current?.formId !== current.formId) pendingRef.current = current;
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(write, DEVICE_DRAFT_DEBOUNCE_MS);
   }, [write]);
+
+  // Moving to another form: write the last form's waiting change before the
+  // new form's answers replace it in the store (FormViewer restores in a later layout effect).
+  const lastFormIdRef = useRef(formId);
+  useLayoutEffect(() => {
+    if (lastFormIdRef.current === formId) return;
+    lastFormIdRef.current = formId;
+    if (pendingRef.current && pendingRef.current.formId !== formId) write();
+  }, [formId, write]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -71,8 +87,8 @@ export function useDeviceDraft({ formId, enabled, baseline, seededDefaults }: Us
     (pageId: string) => {
       if (pageIdRef.current === pageId) return;
       pageIdRef.current = pageId;
-      if (enabled) {
-        pendingRef.current = true;
+      if (enabled && optionsRef.current.formId) {
+        pendingRef.current = optionsRef.current;
         write();
       }
     },
@@ -83,7 +99,7 @@ export function useDeviceDraft({ formId, enabled, baseline, seededDefaults }: Us
   const discard = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
-    pendingRef.current = false;
+    pendingRef.current = null;
     pageIdRef.current = null;
     if (optionsRef.current.formId) clearDeviceDraft(optionsRef.current.formId);
   }, []);

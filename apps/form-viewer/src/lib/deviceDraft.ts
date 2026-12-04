@@ -35,11 +35,8 @@ export function readDeviceDraft(formId: string, now = Date.now()): DeviceDraft |
       clearDeviceDraft(formId);
       return null;
     }
+    // May be empty: the respondent cleared what the form link filled in.
     const pruned = pruneDraftData(answers as DraftData);
-    if (Object.keys(pruned).length === 0) {
-      clearDeviceDraft(formId);
-      return null;
-    }
     return {
       answers: pruned,
       currentPageId: typeof parsed?.currentPageId === 'string' ? parsed.currentPageId : null,
@@ -50,13 +47,13 @@ export function readDeviceDraft(formId: string, now = Date.now()): DeviceDraft |
   }
 }
 
-/** Saves the answers; an empty set removes the saved copy instead. */
+/**
+ * Saves the answers. An empty set is saved too: it records that the
+ * respondent cleared answers the form link filled in (the caller decides
+ * whether there is any progress worth keeping).
+ */
 export function writeDeviceDraft(formId: string, answers: DraftData, currentPageId: string | null, now = Date.now()): void {
   try {
-    if (Object.keys(answers).length === 0) {
-      clearDeviceDraft(formId);
-      return;
-    }
     const draft: DeviceDraft = { answers, currentPageId, savedAt: new Date(now).toISOString() };
     localStorage.setItem(storageKey(formId), JSON.stringify(draft));
   } catch {

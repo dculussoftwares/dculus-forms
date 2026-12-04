@@ -74,6 +74,28 @@ describe('useDeviceDraft', () => {
     expect(readDeviceDraft('form-1')).toBeNull();
   });
 
+  it("keeps the clearing of a link's prefilled answer", async () => {
+    setup({ baseline: { ref: 'newsletter' } });
+    type('ref', 'newsletter');
+    await wait();
+    expect(readDeviceDraft('form-1')).toBeNull();
+    type('ref', '');
+    await wait();
+    expect(readDeviceDraft('form-1')?.answers).toEqual({});
+  });
+
+  it('files a waiting change under the form it was made on', async () => {
+    const { rerender } = renderHook(
+      (props: { formId: string }) =>
+        useDeviceDraft({ formId: props.formId, enabled: true, baseline: {}, seededDefaults: {} }),
+      { initialProps: { formId: 'form-1' } }
+    );
+    type('name', 'Ada');
+    rerender({ formId: 'form-2' });
+    expect(readDeviceDraft('form-1')?.answers).toEqual({ name: 'Ada' });
+    expect(readDeviceDraft('form-2')).toBeNull();
+  });
+
   it('removes the copy once the answers are cleared again', async () => {
     setup();
     type('name', 'Ada');

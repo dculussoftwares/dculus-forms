@@ -21,10 +21,9 @@ describe('device drafts', () => {
     expect(readDeviceDraft('form-2', NOW)).toBeNull();
   });
 
-  it('removes the copy when there is nothing left to keep', () => {
-    writeDeviceDraft('form-1', { name: 'Ada' }, null, NOW);
-    writeDeviceDraft('form-1', {}, null, NOW);
-    expect(localStorage.getItem(KEY)).toBeNull();
+  it('keeps an empty set, which records cleared link answers', () => {
+    writeDeviceDraft('form-1', {}, 'p1', NOW);
+    expect(readDeviceDraft('form-1', NOW)).toEqual({ answers: {}, currentPageId: 'p1', savedAt: new Date(NOW).toISOString() });
   });
 
   it('forgets answers older than the limit', () => {
