@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useCallback, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useCallback, useState } from 'react';
 import type { FormSchema, FormLayout, RespondentGradeView } from '@dculus/types';
 import { LayoutRenderer } from './LayoutRenderer';
 import type { LayoutScreen } from '../types';
@@ -6,6 +6,7 @@ import type { QuizResultScreenLabels } from './QuizResultScreen';
 import { RendererMode } from '@dculus/utils';
 import { useFormResponseStore, useFormResponseUtils } from '../stores/useFormResponseStore';
 import { useConditionalVisibility } from '../hooks/useConditionalVisibility';
+import { groupAnswersByPage } from './groupAnswersByPage';
 import {
   FormResponseContext,
   type FormResponseContextValue,
@@ -84,6 +85,7 @@ export interface FormRendererProps {
   onDismissSubmitError?: () => void;
 }
 
+
 export const FormRenderer: React.FC<FormRendererProps> = ({
   formSchema,
   cdnEndpoint,
@@ -112,84 +114,32 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   onDismissSubmitError,
 }) => {
   const { getFormattedResponses } = useFormResponseUtils();
-  const store = useFormResponseStore();
-  const [initializationKey, setInitializationKey] = useState<string>('');
   const { hiddenFieldIds, hiddenPageIds, getHiddenFieldIds, requiredOverrides, getRequiredOverrides } =
     useConditionalVisibility(formSchema);
 
-  // Initialize form with existing response data when in EDIT mode - SYNCHRONOUSLY
-  useMemo(() => {
-    // Only initialize in EDIT mode with valid data
+  // EDIT mode loads the existing answers into the store. Each page's form reads its
+  // defaults from the store once, on mount, so the pages render only after the load.
+  // The load runs in a layout effect (not during render): writing to a shared store
+  // while rendering breaks under StrictMode and concurrent rendering.
+  const editDataKey = useMemo(() => {
     if (mode !== RendererMode.EDIT || !existingResponseData || Object.keys(existingResponseData).length === 0) {
-      return false;
+      return null;
     }
+    return `${JSON.stringify(existingResponseData)}-${formSchema?.pages?.length || 0}`;
+  }, [mode, existingResponseData, formSchema?.pages?.length]);
+  const [loadedEditDataKey, setLoadedEditDataKey] = useState<string | null>(null);
 
-    // Create a unique key for this initialization to prevent re-running
-    const currentKey = `${mode}-${JSON.stringify(existingResponseData)}-${formSchema?.pages?.length || 0}`;
-
-    if (currentKey !== initializationKey) {
-      if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') console.log('FormRenderer - Synchronously initializing with existing data:', existingResponseData);
-
-      // Clear existing responses first
-      store.clearAllResponses();
-
-      if (formSchema?.pages) {
-        // Create a mapping of fieldId to pageId
-        const fieldToPageMap: Record<string, string> = {};
-        formSchema.pages.forEach((page: any) => {
-          page.fields?.forEach((field: any) => {
-            if (field.id) {
-              fieldToPageMap[field.id] = page.id;
-            }
-          });
-        });
-
-        if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') console.log('FormRenderer - Field to page mapping:', fieldToPageMap);
-        if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') console.log('FormRenderer - Existing response data fields:', Object.keys(existingResponseData));
-
-        // Build page responses object
-        const pageResponses: Record<string, Record<string, any>> = {};
-
-        Object.entries(existingResponseData).forEach(([fieldId, value]) => {
-          // Prevent prototype pollution by checking fieldId is not a prototype property
-          if (fieldId === '__proto__' || fieldId === 'constructor' || fieldId === 'prototype') {
-            console.warn('FormRenderer - Skipping potentially dangerous field ID:', fieldId);
-            return;
-          }
-          const pageId = fieldToPageMap[fieldId] || formSchema.pages[0]?.id || 'default';
-          // Also check pageId for prototype pollution
-          if (pageId === '__proto__' || pageId === 'constructor' || pageId === 'prototype') {
-            console.warn('FormRenderer - Skipping potentially dangerous page ID:', pageId);
-            return;
-          }
-          if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') console.log(`FormRenderer - Mapping field ${fieldId} to page ${pageId}`);
-          if (!Object.prototype.hasOwnProperty.call(pageResponses, pageId)) {
-            pageResponses[pageId] = {};
-          }
-          pageResponses[pageId][fieldId] = value;
-        });
-
-        if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') console.log('FormRenderer - Final page responses:', pageResponses);
-
-        // Set all page responses SYNCHRONOUSLY before render
-        Object.entries(pageResponses).forEach(([pageId, responses]) => {
-          if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') console.log(`FormRenderer - Setting page ${pageId} responses:`, responses);
-          store.setPageResponses(pageId, responses);
-        });
-      } else {
-        // Fallback: put all fields in a default page
-        store.setPageResponses('default', existingResponseData);
-      }
-
-      if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') console.log('FormRenderer - Synchronous initialization completed');
-
-      // Update the key to prevent re-running
-      setInitializationKey(currentKey);
-      return true;
+  useLayoutEffect(() => {
+    if (editDataKey === null || editDataKey === loadedEditDataKey || !existingResponseData) return;
+    const { clearAllResponses, setPageResponses } = useFormResponseStore.getState();
+    clearAllResponses();
+    for (const [pageId, responses] of Object.entries(groupAnswersByPage(formSchema, existingResponseData))) {
+      setPageResponses(pageId, responses);
     }
+    setLoadedEditDataKey(editDataKey);
+  }, [editDataKey, loadedEditDataKey, existingResponseData, formSchema]);
 
-    return initializationKey === currentKey;
-  }, [mode, existingResponseData, formSchema, store, initializationKey]);
+  const answersReady = editDataKey === null || editDataKey === loadedEditDataKey;
 
   // Memoize callback to prevent unnecessary re-subscriptions
   const handleResponseChange = useCallback(() => {
@@ -228,7 +178,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
 
   return (
     <FormResponseContext.Provider value={contextValue}>
-      <LayoutRenderer
+      {answersReady && <LayoutRenderer
         layoutCode={formSchema?.layout.code ?? 'L9'}
         layout={formSchema?.layout}
         pages={formSchema?.pages ?? []}
@@ -245,7 +195,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
         quizResultLabels={quizResultLabels}
         resultLink={resultLink}
         embedded={embedded}
-      />
+      />}
     </FormResponseContext.Provider>
   );
 };

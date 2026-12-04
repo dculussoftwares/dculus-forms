@@ -11,9 +11,8 @@ import { Controller, Control, FieldValues, Path } from 'react-hook-form';
 import {
   FormField,
   FieldType,
-  FILE_UPLOAD_DEFAULT_MAX_FILES,
-  FILE_UPLOAD_DEFAULT_MAX_FILE_SIZE_MB,
-  FILE_UPLOAD_MAX_FILE_SIZE_MB,
+  FileUploadField,
+  fileUploadLimits,
   FillableFormField,
   TextFieldValidation,
   RichTextFormField,
@@ -787,20 +786,16 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
 
             /* ─── File upload ─── */
             case FieldType.FILE_UPLOAD_FIELD: {
-              const fuf = field as any;
-              const maxMb: number = Math.min(
-                fuf.maxFileSizeMb || FILE_UPLOAD_DEFAULT_MAX_FILE_SIZE_MB,
-                FILE_UPLOAD_MAX_FILE_SIZE_MB
-              );
+              const limits = fileUploadLimits(field as FileUploadField);
               return (
                 <>
                   <FileUploadInput
                     fieldId={field.id}
                     value={cf.value}
                     onChange={cf.onChange}
-                    maxFiles={fuf.maxFiles || FILE_UPLOAD_DEFAULT_MAX_FILES}
-                    maxMb={maxMb}
-                    allowedMimeTypes={fuf.allowedMimeTypes || []}
+                    maxFiles={limits.maxFiles}
+                    maxMb={limits.maxMb}
+                    allowedMimeTypes={limits.allowedMimeTypes}
                     isInteractive={isInteractive}
                     hasError={hasError}
                   />

@@ -706,6 +706,23 @@ export const FILE_UPLOAD_DEFAULT_MAX_FILE_SIZE_MB = 5;
 export const FILE_UPLOAD_MAX_FILE_SIZE_MB = 25;
 
 /**
+ * The limits a file upload field applies to a respondent's files, with the
+ * defaults filled in. The picker and the check before submit both use this,
+ * so a file the picker accepts is never refused later.
+ */
+export function fileUploadLimits(field: {
+  maxFiles?: number;
+  maxFileSizeMb?: number;
+  allowedMimeTypes?: string[];
+}): { maxFiles: number; maxMb: number; allowedMimeTypes: string[] } {
+  return {
+    maxFiles: field.maxFiles || FILE_UPLOAD_DEFAULT_MAX_FILES,
+    maxMb: Math.min(field.maxFileSizeMb || FILE_UPLOAD_DEFAULT_MAX_FILE_SIZE_MB, FILE_UPLOAD_MAX_FILE_SIZE_MB),
+    allowedMimeTypes: field.allowedMimeTypes ?? [],
+  };
+}
+
+/**
  * Matches a file's MIME type against the field's allowed list, which may hold
  * exact types ("application/pdf") or wildcards ("image/*").
  */
