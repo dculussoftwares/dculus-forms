@@ -8,6 +8,8 @@ import {
   extractEmailFields,
   FieldType,
   FILE_UPLOAD_MAX_FILE_SIZE_MB,
+  FileUploadField,
+  fileUploadLimits,
   SIGNATURE_MAX_FILE_SIZE_MB,
   SIGNATURE_MIME_TYPE,
   isFileTypeAllowed,
@@ -70,11 +72,9 @@ function validateFiles(
   for (const page of formSchema.pages) {
     for (const field of page.fields) {
       if (field.type === FieldType.FILE_UPLOAD_FIELD) {
-        const f = field as { maxFileSizeMb?: number; allowedMimeTypes?: string[] } & typeof field;
-        fieldLimits[field.id] = {
-          maxMb: Math.min(f.maxFileSizeMb ?? FILE_UPLOAD_MAX_FILE_SIZE_MB, FILE_UPLOAD_MAX_FILE_SIZE_MB),
-          mimeTypes: f.allowedMimeTypes ?? [],
-        };
+        // The same limits the file picker applies, so a file it accepted is never refused here.
+        const { maxMb, allowedMimeTypes } = fileUploadLimits(field as FileUploadField);
+        fieldLimits[field.id] = { maxMb, mimeTypes: allowedMimeTypes };
       } else if (field.type === FieldType.SIGNATURE_FIELD) {
         // The drawn signature is always a small PNG
         fieldLimits[field.id] = { maxMb: SIGNATURE_MAX_FILE_SIZE_MB, mimeTypes: [SIGNATURE_MIME_TYPE] };
