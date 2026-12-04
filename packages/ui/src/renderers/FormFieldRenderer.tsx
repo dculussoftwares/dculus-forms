@@ -684,6 +684,10 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     {options.map((option, i) => (
                       <div key={i} className="flex items-center gap-2.5">
                         <RadioGroupItem
+                          // The first option is the field's focus target, and leaving any option marks it
+                          // touched, so page validation can show the inline error (it focuses then blurs fields)
+                          ref={i === 0 ? cf.ref : undefined}
+                          onBlur={cf.onBlur}
                           value={option}
                           id={`${field.id}-radio-${i}`}
                           className={radioTokenClass(theme)}
@@ -721,6 +725,9 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                       return (
                         <div key={i} className="flex items-center gap-2.5">
                           <Checkbox
+                            // Same as radio: a focus target and blur handler so page validation can mark it touched
+                            ref={i === 0 ? cf.ref : undefined}
+                            onBlur={cf.onBlur}
                             id={`${field.id}-cb-${i}`}
                             className={checkboxTokenClass(theme)}
                             checked={checked}
