@@ -103,7 +103,22 @@ describe('page navigation', () => {
     });
 
     await waitFor(() => expect(pageIndex()).toBe('1'));
-    expect(document.activeElement).toBe(screen.getByTestId('viewer-page'));
+    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Page 2 of 2' }));
+  });
+
+  it('commits the answer by blurring it before moving on', async () => {
+    renderForm();
+    const name = screen.getByLabelText(/Your name/);
+    fireEvent.change(name, { target: { value: 'Ada' } });
+    const onBlur = vi.fn();
+    name.addEventListener('blur', onBlur);
+    name.focus();
+
+    await act(async () => {
+      fireEvent.keyDown(name, { key: 'Enter' });
+    });
+
+    expect(onBlur).toHaveBeenCalled();
   });
 
   it('keeps Enter for new lines in a long answer', async () => {

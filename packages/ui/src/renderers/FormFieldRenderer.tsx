@@ -724,6 +724,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                             id={`${field.id}-cb-${i}`}
                             className={checkboxTokenClass(theme)}
                             checked={checked}
+                            aria-invalid={hasError || undefined}
                             onCheckedChange={(val) => {
                               if (!isInteractive) return;
                               const next = val

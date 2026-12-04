@@ -55,7 +55,7 @@ const ENTER_ADVANCES_INPUT_TYPES = new Set([
  * checkboxes, radios and comboboxes (country pickers, autocompletes) keep
  * their own Enter behaviour.
  */
-const enterAdvancesFrom = (target: EventTarget | null): boolean => {
+const enterAdvancesFrom = (target: EventTarget | null): target is HTMLInputElement => {
   if (!(target instanceof HTMLInputElement)) return false;
   if (!ENTER_ADVANCES_INPUT_TYPES.has(target.type)) return false;
   if (target.getAttribute('role') === 'combobox' || target.getAttribute('aria-expanded') === 'true') return false;
@@ -380,6 +380,8 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
     if (!enterAdvancesFrom(event.target)) return;
     event.preventDefault();
+    // Blur first so the field commits what was typed (a phone number commits on blur) before validation
+    event.target.blur();
     void goToNextPage();
   };
 
@@ -390,6 +392,8 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
   return (
     <div
       ref={rootRef}
+      // A named group, so the focus it receives on a page change announces the page position
+      role="group"
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       aria-label={visiblePages.length > 1 ? `Page ${currentPageIndex + 1} of ${visiblePages.length}` : undefined}
