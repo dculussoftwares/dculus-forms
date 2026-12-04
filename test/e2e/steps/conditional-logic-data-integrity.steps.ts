@@ -187,6 +187,9 @@ When(
     await expect(
       this.viewerPage.getByText('stripped-file.txt', { exact: true })
     ).toBeVisible({ timeout: 5_000 });
+    // A picked file uploads straight away; wait until that attempt settles
+    // (it fails where the runner has no bucket) so it is never counted later.
+    await expect(this.viewerPage.locator('[data-upload-status="uploading"]')).toHaveCount(0, { timeout: 15_000 });
   }
 );
 

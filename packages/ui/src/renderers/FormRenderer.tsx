@@ -83,6 +83,8 @@ export interface FormRendererProps {
   /** Message for a failed submit; the pages screen shows it right above its Submit button. */
   submitError?: string;
   onDismissSubmitError?: () => void;
+  /** Uploads a picked file and resolves with its storage key (see FormResponseContextValue.uploadFile). */
+  onUploadFile?: (file: File, fieldId: string) => Promise<string>;
 }
 
 
@@ -112,6 +114,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   embedded,
   submitError,
   onDismissSubmitError,
+  onUploadFile,
 }) => {
   const { getFormattedResponses } = useFormResponseUtils();
   const { hiddenFieldIds, hiddenPageIds, getHiddenFieldIds, requiredOverrides, getRequiredOverrides } =
@@ -174,7 +177,8 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
     getRequiredOverrides,
     submitError,
     onDismissSubmitError,
-  }), [formSchema, mode, onFormSubmit, onResponseUpdate, formId, responseId, responseCopySettings, onResponseCopyConsentChange, onPageChange, hiddenFieldIds, hiddenPageIds, getHiddenFieldIds, requiredOverrides, getRequiredOverrides, submitError, onDismissSubmitError]);
+    uploadFile: onUploadFile,
+  }), [formSchema, mode, onFormSubmit, onResponseUpdate, formId, responseId, responseCopySettings, onResponseCopyConsentChange, onPageChange, hiddenFieldIds, hiddenPageIds, getHiddenFieldIds, requiredOverrides, getRequiredOverrides, submitError, onDismissSubmitError, onUploadFile]);
 
   return (
     <FormResponseContext.Provider value={contextValue}>

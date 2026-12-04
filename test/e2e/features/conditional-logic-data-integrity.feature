@@ -5,24 +5,25 @@ Feature: Conditional logic submit-strip data integrity
   # the surfaces where stripped data matters beyond the response row itself:
   # file uploads, direct-GraphQL bypass, edit tracking, and response copy.
 
-  # A FileUpload field hidden at submit time must not only be stripped from
-  # the stored response — its File objects must never reach the /upload REST
-  # endpoint at all (uploads happen after the client-side strip gate).
-  Scenario: Hidden file upload field is stripped and never hits the upload endpoint
+  # A FileUpload field hidden at submit time must be stripped from the stored
+  # response, and submit must not upload its file. (A picked file uploads as
+  # soon as it is picked; one that never reaches a response is deleted later
+  # by the server's unused-upload sweep.)
+  Scenario: Hidden file upload field is stripped and is not uploaded at submit
     Given I sign in with valid credentials
     When I create a form via GraphQL with a conditionally hidden file upload field
     And I publish the form
     Then the form should be published
     When I get the form short URL
     And I navigate to the form viewer with the short URL
-    And I start recording viewer upload requests
     Then the viewer field "Attachment" should be hidden
     When I choose viewer radio option "Yes" for "Attach a file?"
     Then the viewer field "Attachment" should be visible
     When I attach a text file to the "strip-file" upload field in the viewer
     And I choose viewer radio option "No" for "Attach a file?"
     Then the viewer field "Attachment" should be hidden
-    When I submit the conditional logic form in the viewer
+    When I start recording viewer upload requests
+    And I submit the conditional logic form in the viewer
     Then no viewer upload request should have been recorded
     And the stored response should include values for "strip-attach"
     And the stored response should not include values for "strip-file"

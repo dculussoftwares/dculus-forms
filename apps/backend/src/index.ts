@@ -50,6 +50,7 @@ import { startPeriodicCleanup, tempFilesMockStore } from './services/temporaryFi
 import { cleanupOldAnalytics } from './services/analyticsService.js';
 import { runDataRetention } from './services/dataRetentionService.js';
 import { deleteExpiredDrafts } from './services/responseDraftService.js';
+import { sweepUnusedResponseUploads } from './services/responseUploadSweep.js';
 import { logger } from './lib/logger.js';
 import { deriveGraphQLErrorCode, sanitizeFormattedError } from './lib/graphqlErrors.js';
 import { randomUUID } from 'node:crypto';
@@ -550,10 +551,11 @@ async function startServer() {
     // P3-06: Start periodic 30-min cleanup (also runs immediately on startup)
     startPeriodicCleanup();
 
-    // Run analytics and expired-draft cleanup daily (every 24h)
+    // Run analytics, expired-draft and unused-upload cleanup daily (every 24h)
     setInterval(() => {
       cleanupOldAnalytics().catch(err => logger.warn('Analytics cleanup failed:', err));
       deleteExpiredDrafts().catch(err => logger.warn('Response draft cleanup failed:', err));
+      sweepUnusedResponseUploads().catch(err => logger.warn('Response upload sweep failed:', err));
       runDataRetention().catch(err => logger.warn('Data retention job failed:', err));
     }, 24 * 60 * 60 * 1000).unref(); // .unref() so it doesn't prevent process exit
   });

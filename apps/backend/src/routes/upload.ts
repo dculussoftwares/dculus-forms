@@ -12,6 +12,7 @@ import { uploadFile } from '../services/fileUploadService.js';
 import { prisma } from '../lib/prisma.js';
 import { randomUUID } from 'crypto';
 import { logger } from '../lib/logger.js';
+import { recordPendingResponseUpload } from '../services/responseUploadSweep.js';
 import { auth } from '../lib/better-auth.js';
 import { fromNodeHeaders } from 'better-auth/node';
 import { resolveFreshUser } from '../middleware/better-auth-middleware.js';
@@ -473,6 +474,11 @@ router.post('/upload', preflight, receiveFile, async (req, res) => {
           mimeType: result.mimeType,
         },
       });
+    }
+
+    // Respondent files upload when picked; one that never reaches a response is swept later.
+    if (formId && type === 'FormResponse') {
+      await recordPendingResponseUpload(result.key, formId);
     }
 
     res.json(result);

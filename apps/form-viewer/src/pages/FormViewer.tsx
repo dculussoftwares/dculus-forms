@@ -170,22 +170,20 @@ async function uploadFormResponseFile(
 }
 
 /**
- * Uploads every new File in the answers and swaps it for its storage key.
+ * Uploads every File still in the answers (picked files normally upload when
+ * picked; this catches one still on its way or one that failed) and swaps it
+ * for its storage key.
  * A file field can mix new Files with keys already stored on a response
  * that is being edited; those keys pass through untouched.
  */
 async function uploadPendingFiles(
   responses: Record<string, unknown>,
-  formId: string,
-  botPass: string | null
+  upload: (file: File) => Promise<string>
 ): Promise<Record<string, unknown>> {
-  const uploadUrl = getUploadUrl();
   const processed: Record<string, unknown> = { ...responses };
   for (const [fieldId, value] of Object.entries(responses)) {
     if (!Array.isArray(value) || !value.some((item) => item instanceof File)) continue;
-    processed[fieldId] = await Promise.all(
-      value.map((item) => (item instanceof File ? uploadFormResponseFile(item, formId, uploadUrl, botPass) : item))
-    );
+    processed[fieldId] = await Promise.all(value.map((item) => (item instanceof File ? upload(item) : item)));
   }
   return processed;
 }
@@ -322,6 +320,41 @@ const FormViewer: React.FC<FormViewerProps> = ({
   const botProtected =
     !!formSchema && loadedForm?.accessStatus === 'OPEN' && isBotProtectionEnabled(loadedForm?.settings);
   const botChallenge = useBotChallenge({ formId: loadedForm?.id, enabled: botProtected });
+  const { ensurePass: ensureBotPass, invalidate: invalidateBotPass } = botChallenge;
+
+  // The pass is reused by every upload and the submit; one retry covers a
+  // pass the server no longer accepts (expired, or another instance).
+  const withBotPass = useCallback(
+    async <T,>(run: (botPass: string | null) => Promise<T>): Promise<T> => {
+      try {
+        return await run(await ensureBotPass());
+      } catch (error) {
+        const botError = isBotChallengeError(error) ? error : botErrorFromGraphQL(error);
+        if (botError?.kind !== 'required') throw error;
+        invalidateBotPass();
+        return run(await ensureBotPass());
+      }
+    },
+    [ensureBotPass, invalidateBotPass]
+  );
+
+  // One upload per picked File: the file field starts it when the file is
+  // picked, and a submit before it finishes waits for the same upload. A
+  // failed upload is forgotten, so trying again starts a new one.
+  const uploadsRef = useRef(new WeakMap<File, Promise<string>>());
+  const loadedFormId = loadedForm?.id;
+  const uploadResponseFile = useCallback(
+    (file: File): Promise<string> => {
+      const started = uploadsRef.current.get(file);
+      if (started) return started;
+      if (!loadedFormId) return Promise.reject(new Error(`Could not upload "${file.name}". Please try again.`));
+      const upload = withBotPass((botPass) => uploadFormResponseFile(file, loadedFormId, getUploadUrl(), botPass));
+      uploadsRef.current.set(file, upload);
+      upload.catch(() => uploadsRef.current.delete(file));
+      return upload;
+    },
+    [loadedFormId, withBotPass]
+  );
   const trapRef = useRef<HTMLInputElement | null>(null);
   const myResponse: MyResponseData | null =
     myResponseOverride !== undefined ? myResponseOverride : (loadedForm?.myResponse ?? null);
@@ -557,24 +590,11 @@ const FormViewer: React.FC<FormViewerProps> = ({
         }
       }
 
-      // The pass is reused by every upload and the submit; one retry covers a
-      // pass the server no longer accepts (expired, or another instance).
-      const withBotPass = async <T,>(run: (botPass: string | null) => Promise<T>): Promise<T> => {
-        try {
-          return await run(await botChallenge.ensurePass());
-        } catch (error) {
-          const botError = isBotChallengeError(error) ? error : botErrorFromGraphQL(error);
-          if (botError?.kind !== 'required') throw error;
-          botChallenge.invalidate();
-          return run(await botChallenge.ensurePass());
-        }
-      };
-
       // Editing an existing response needs no bot pass unless a new file is uploaded.
       const processedResponses =
         view === 'edit' && !hasPendingFiles(responses)
           ? responses
-          : await withBotPass((botPass) => uploadPendingFiles(responses, formId, botPass));
+          : await uploadPendingFiles(responses, uploadResponseFile);
 
       if (view === 'edit') {
         const result = await withSubmissionTimeout(
@@ -1202,6 +1222,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
           quizResultLabels={quizResultLabels}
           resultLink={resultLink}
           submitError={submissionState === 'error' ? submissionMessage : undefined}
+          onUploadFile={uploadResponseFile}
           onDismissSubmitError={() => setSubmissionState('idle')}
         />
       )}

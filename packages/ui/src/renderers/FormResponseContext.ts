@@ -33,6 +33,12 @@ export interface FormResponseContextValue {
   /** A failed submit, shown next to the Submit button. */
   submitError?: string;
   onDismissSubmitError?: () => void;
+  /**
+   * Uploads a respondent's file as soon as it is picked and resolves with its
+   * storage key, which then replaces the File in the answer. Absent: files stay
+   * as Files and the host uploads them at submit.
+   */
+  uploadFile?: (file: File, fieldId: string) => Promise<string>;
 }
 
 export const FormResponseContext = createContext<FormResponseContextValue | null>(null);

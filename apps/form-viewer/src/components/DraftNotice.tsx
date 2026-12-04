@@ -121,11 +121,7 @@ export default function DraftNotice({
             ? labels.startOverConfirm
             : (source === 'device' ? labels.restoredOnDevice : labels.restored)(formatDate(restoredAt!))}
         </p>
-        {!confirming && hasFileFields && (
-          <p className="text-xs opacity-80">
-            {source === 'device' ? labels.filesNotKeptOnDevice : labels.filesNotSaved}
-          </p>
-        )}
+        {!confirming && hasFileFields && <p className="text-xs opacity-80">{labels.filesNotSaved}</p>}
       </div>
       {confirming ? (
         <div className="flex gap-2">
