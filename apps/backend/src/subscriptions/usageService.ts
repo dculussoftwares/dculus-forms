@@ -9,7 +9,8 @@ import { SubscriptionEventType } from './types.js';
 import type { FormViewedEvent, FormSubmittedEvent, EmailSentEvent } from './types.js';
 import { logger } from '../lib/logger.js';
 import { isLocalDatabase } from '../lib/prisma.js';
-import type { PlanLimits } from '../lib/planLimits.js';
+import { UNLIMITED_PLAN_LIMITS, type PlanLimits } from '../lib/planLimits.js';
+import { isBillingEnabled } from '../lib/edition.js';
 import { subscriptionRepository } from '../repositories/subscriptionRepository.js';
 import { createGraphQLError } from '../lib/graphqlErrors.js';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
@@ -35,6 +36,8 @@ const prisma = new PrismaClient({ adapter });
  * Imported lazily because chargebeeService itself imports this module.
  */
 const getFloorLimits = async (): Promise<PlanLimits | null> => {
+  // Self-hosted instances have no Chargebee and no plan caps.
+  if (!isBillingEnabled()) return UNLIMITED_PLAN_LIMITS;
   try {
     const { getPlanLimits } = await import('../services/chargebeeService.js');
     return await getPlanLimits('free');
@@ -153,6 +156,12 @@ export const reserveSubmissionSlot = async (
       'Form submission limit exceeded for this organization subscription plan',
       GRAPHQL_ERROR_CODES.SUBMISSION_LIMIT_EXCEEDED
     );
+
+  if (!isBillingEnabled()) {
+    // Self-hosted: still count submissions, never cap them.
+    await subscriptionRepository.reserveSubmissionSlot(organizationId, null);
+    return { tracked: true };
+  }
 
   if (subscription.status === 'past_due') {
     throw limitExceeded();
@@ -302,6 +311,11 @@ export const checkUsageExceeded = async (
   submissionsExceeded: boolean;
   emailsExceeded: boolean;
 }> => {
+  // Self-hosted: no plan caps, whatever limits an imported row may still carry.
+  if (!isBillingEnabled()) {
+    return { viewsExceeded: false, submissionsExceeded: false, emailsExceeded: false };
+  }
+
   const subscription = await subscriptionRepository.findByOrganizationPublic(organizationId);
 
   if (!subscription) {
@@ -360,6 +374,10 @@ export const checkUsageExceeded = async (
 export const getRemainingEmailQuota = async (
   organizationId: string
 ): Promise<{ remaining: number | null; exceeded: boolean }> => {
+  if (!isBillingEnabled()) {
+    return { remaining: null, exceeded: false };
+  }
+
   const subscription = await subscriptionRepository.findByOrganizationPublic(organizationId);
 
   if (!subscription) {

@@ -4,6 +4,7 @@ import { useQuery } from '@apollo/client/react';
 import { cn } from '@dculus/utils';
 import { AI_TOKEN_USAGE } from '../../graphql/aiChat';
 import { useTranslation } from '../../hooks/useTranslation';
+import { isSelfHostedEdition } from '../../lib/edition';
 
 interface Props {
   organizationId: string;
@@ -15,6 +16,8 @@ const AITokenMeter: React.FC<Props> = ({ organizationId }) => {
     variables: { organizationId },
     pollInterval: 30_000,
     fetchPolicy: 'cache-and-network',
+    // Self-hosted instances have no AI-credit cap, so there is nothing to meter.
+    skip: isSelfHostedEdition(),
   });
 
   const usage = data?.aiTokenUsage;

@@ -1,0 +1,142 @@
+# Dculus Forms — self-hosted (single organization, no billing).
+#
+#   cp .env.example .env    # then fill it in
+#   docker compose up -d
+#
+# Services: Postgres, RustFS (S3-compatible file storage), the backend, and a
+# Caddy web server that serves the two web apps and proxies the API. Caddy gets
+# HTTPS certificates automatically when the *_ADDRESS values are real domains.
+# Full guide: docs/self-hosting.md
+
+name: dculus-forms
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dculus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: dculus_forms
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dculus -d dculus_forms"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # S3-compatible file storage (RustFS, Apache-2.0). Any S3 service works instead:
+  # see "Using another S3 service" in docs/self-hosting.md.
+  storage:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      # The web apps fetch() some files (e.g. PDF previews), which needs CORS.
+      RUSTFS_CORS_ALLOWED_ORIGINS: ${APP_URL},${VIEWER_URL}
+    volumes:
+      - storage_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: creates the buckets (safe to re-run). The public bucket (logos,
+  # backgrounds, avatars) is readable anonymously; the private one (response
+  # files, exports) is reachable only through short-lived signed URLs.
+  storage-init:
+    image: amazon/aws-cli:2.43.2
+    depends_on:
+      storage:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: >
+      /bin/sh -c "
+      set -e;
+      for bucket in dculus-public dculus-private; do
+        aws --endpoint-url http://storage:9000 s3api head-bucket --bucket $$bucket 2>/dev/null ||
+        aws --endpoint-url http://storage:9000 s3api create-bucket --bucket $$bucket;
+      done;
+      aws --endpoint-url http://storage:9000 s3api put-bucket-policy --bucket dculus-public --policy
+      '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::dculus-public/*\"]}]}'
+      "
+    restart: "no"
+
+  backend:
+    image: ghcr.io/dculussoftwares/dculus-forms-backend:${DCULUS_VERSION:?set DCULUS_VERSION in .env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
+    environment:
+      DCULUS_EDITION: selfhosted
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: postgresql://dculus:${POSTGRES_PASSWORD}@postgres:5432/dculus_forms
+      DIRECT_URL: postgresql://dculus:${POSTGRES_PASSWORD}@postgres:5432/dculus_forms
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
+      BETTER_AUTH_URL: ${API_URL:?set API_URL in .env}
+      FORM_APP_URL: ${APP_URL:?set APP_URL in .env}
+      FRONTEND_URL: ${APP_URL}
+      FORM_VIEWER_URL: ${VIEWER_URL:?set VIEWER_URL in .env}
+      CORS_ORIGINS: ${APP_URL},${VIEWER_URL}
+      # Caddy is the only proxy in front of the backend.
+      TRUST_PROXY_HOPS: "1"
+      # Storage (the bundled RustFS)
+      PUBLIC_S3_ENDPOINT: http://storage:9000
+      PUBLIC_S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      PUBLIC_S3_SECRET_KEY: ${S3_SECRET_KEY}
+      PUBLIC_S3_BUCKET_NAME: dculus-public
+      PRIVATE_S3_BUCKET_NAME: dculus-private
+      PUBLIC_S3_CDN_URL: ${STORAGE_URL:?set STORAGE_URL in .env}/dculus-public
+      S3_FORCE_PATH_STYLE: "true"
+      # Signed download links are issued for storage:9000; browsers fetch them via Caddy.
+      S3_PRESIGNED_URL_ORIGIN: ${STORAGE_URL}
+      # Email (SMTP) — required: sign-up and sign-in codes, invitations, password resets.
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      # Single-organization options (see docs/self-hosting.md)
+      SELF_HOSTED_AUTO_JOIN_DOMAINS: ${SELF_HOSTED_AUTO_JOIN_DOMAINS:-}
+
+  web:
+    build:
+      context: ./web
+      args:
+        DCULUS_VERSION: ${DCULUS_VERSION}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      # The localhost trial adds ports 3000/3001/4000/9000 via docker-compose.localhost.yml.
+    environment:
+      APP_ADDRESS: ${APP_ADDRESS:?set APP_ADDRESS in .env}
+      VIEWER_ADDRESS: ${VIEWER_ADDRESS:?set VIEWER_ADDRESS in .env}
+      API_ADDRESS: ${API_ADDRESS:?set API_ADDRESS in .env}
+      STORAGE_ADDRESS: ${STORAGE_ADDRESS:?set STORAGE_ADDRESS in .env}
+      API_URL: ${API_URL}
+      VIEWER_URL: ${VIEWER_URL}
+      STORAGE_URL: ${STORAGE_URL}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  postgres_data:
+  storage_data:
+  caddy_data:
+  caddy_config:

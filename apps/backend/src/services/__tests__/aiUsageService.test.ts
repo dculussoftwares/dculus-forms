@@ -745,5 +745,37 @@ describe('aiUsageService', () => {
 
       expect(result.resetAt).toBe(currentPeriodEnd.toISOString());
     });
+
+    it('reports an unlimited allowance as the largest GraphQL Int instead of Infinity', async () => {
+      vi.mocked(prisma.subscription.findUnique).mockResolvedValue({
+        planId: 'enterprise',
+        aiCreditsLimit: null,
+      } as any);
+      vi.mocked(prisma.aIUsage.findFirst).mockResolvedValue(null as any);
+
+      const result = await getAITokenUsage('org-unlimited');
+
+      expect(result.creditsLimit).toBe(2_147_483_647);
+      expect(result.limit).toBe(2_147_483_647);
+    });
+
+    it('self-hosted: unlimited without asking Chargebee', async () => {
+      process.env.DCULUS_EDITION = 'selfhosted';
+      try {
+        vi.mocked(prisma.subscription.findUnique).mockResolvedValue({
+          planId: 'selfhosted',
+          aiCreditsLimit: null,
+        } as any);
+        vi.mocked(prisma.aIUsage.findFirst).mockResolvedValue(null as any);
+        vi.mocked(getPlanLimits).mockClear();
+
+        const result = await getAITokenUsage('org-self-hosted');
+
+        expect(result.creditsLimit).toBe(2_147_483_647);
+        expect(getPlanLimits).not.toHaveBeenCalled();
+      } finally {
+        delete process.env.DCULUS_EDITION;
+      }
+    });
   });
 });

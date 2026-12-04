@@ -10,11 +10,13 @@ import { nanoid } from 'nanoid';
 import { createGraphQLError } from '#graphql-errors';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { logger } from '../../lib/logger.js';
-import {
-  createChargebeeCustomer,
-  createFreeSubscription,
-} from '../../services/chargebeeService.js';
+import { provisionOrganizationSubscription } from '../../services/subscriptionProvisioning.js';
 import * as organizationService from '../../services/organizationService.js';
+import {
+  isSingleOrganizationViolation,
+  mayCreateOrganization,
+  withOrganizationCreationLock,
+} from '../../lib/selfHostedOrganization.js';
 
 export const betterAuthResolvers = {
   User: {
@@ -109,42 +111,56 @@ export const betterAuthResolvers = {
       const organizationId = nanoid();
       const memberId = nanoid();
 
-      // Create organization first
-      const organization = await organizationService.createOrganizationRecord({
-        data: {
-          id: organizationId,
-          name,
-          slug: name
-            .toLowerCase()
-            .replace(/\s+/g, '-')
-            .replace(/[^a-z0-9-]/g, ''),
-          logo: null,
-        },
-      });
-
-      // Create membership separately
-      await organizationService.createMembership({
-        data: {
-          id: memberId,
-          organizationId: organization.id,
-          userId: context.auth.user!.id,
-          role: 'owner',
-        },
-      });
+      // Organization and owner membership are written together (never an ownerless org).
+      // Self-hosted: the check and the insert run under the creation lock.
+      let organization: Awaited<ReturnType<typeof organizationService.createOrganizationWithOwner>>;
+      try {
+        organization = await withOrganizationCreationLock(async () => {
+          if (!(await mayCreateOrganization())) {
+            throw createGraphQLError(
+              'This instance already has an organization. Ask an administrator to invite you.',
+              GRAPHQL_ERROR_CODES.FORBIDDEN
+            );
+          }
+          return organizationService.createOrganizationWithOwner({
+          organization: {
+            id: organizationId,
+            name,
+            slug: name
+              .toLowerCase()
+              .replace(/\s+/g, '-')
+              .replace(/[^a-z0-9-]/g, ''),
+            logo: null,
+          },
+          member: {
+            id: memberId,
+            userId: context.auth.user!.id,
+            role: 'owner',
+          },
+          });
+        });
+      } catch (error) {
+        // Self-hosted: a concurrent first sign-up won the single-organization index.
+        if (isSingleOrganizationViolation(error)) {
+          throw createGraphQLError(
+            'This instance already has an organization. Ask an administrator to invite you.',
+            GRAPHQL_ERROR_CODES.FORBIDDEN
+          );
+        }
+        throw error;
+      }
 
       // Auto-create free subscription for new organization
       try {
-        logger.info('[Organization] Creating Chargebee customer and free subscription...');
+        logger.info('[Organization] Creating subscription...');
 
-        const customerId = await createChargebeeCustomer(
-          organization.id,
-          organization.name,
-          context.auth.user!.email
-        );
+        await provisionOrganizationSubscription({
+          organizationId: organization.id,
+          organizationName: organization.name,
+          ownerEmail: context.auth.user!.email,
+        });
 
-        await createFreeSubscription(organization.id, customerId);
-
-        logger.info(`[Organization] ✅ Created free subscription for "${organization.name}"`);
+        logger.info(`[Organization] ✅ Created subscription for "${organization.name}"`);
       } catch (error: any) {
         logger.error('[Organization] ⚠️  Failed to create subscription:', error.message);
         // Capture in Sentry so the failure is visible in production monitoring.

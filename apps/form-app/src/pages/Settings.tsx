@@ -6,6 +6,7 @@ import { ProfileSettings } from '../components/settings/ProfileSettings';
 import { MembersSettings } from '../components/settings/MembersSettings';
 import { BillingSettings } from '../components/settings/BillingSettings';
 import { useTranslation } from '../hooks/useTranslation';
+import { isBillingUiEnabled } from '../lib/edition';
 
 const REDIRECT_MAP: Record<string, string> = {
   account: 'profile',
@@ -13,7 +14,7 @@ const REDIRECT_MAP: Record<string, string> = {
   subscription: 'billing',
 };
 
-const VALID_SECTIONS = new Set(['profile', 'members', 'billing']);
+const VALID_SECTIONS = new Set(['profile', 'members', ...(isBillingUiEnabled() ? ['billing'] : [])]);
 
 const Settings: React.FC = () => {
   const { section } = useParams<{ section?: string }>();
@@ -42,7 +43,7 @@ const Settings: React.FC = () => {
         <div className="flex-1 overflow-y-auto py-1 px-4 sm:pl-0 sm:pr-6">
           {resolvedSection === 'profile' && <ProfileSettings />}
           {resolvedSection === 'members' && <MembersSettings />}
-          {resolvedSection === 'billing' && <BillingSettings />}
+          {resolvedSection === 'billing' && VALID_SECTIONS.has('billing') && <BillingSettings />}
           {!VALID_SECTIONS.has(resolvedSection) && <ProfileSettings />}
         </div>
       </div>

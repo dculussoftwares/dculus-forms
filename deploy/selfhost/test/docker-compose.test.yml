@@ -1,0 +1,47 @@
+# Test-only override for the self-hosted stack (CI: .github/workflows/selfhost-stack.yml).
+# - backend: an image built from this checkout (tag from DCULUS_VERSION, never pulled)
+# - web: this checkout's frontend builds (test/srv) instead of a release download,
+#   with the real Caddyfile and entrypoint
+# - mailpit: SMTP with STARTTLS (throwaway certificate the backend trusts), so the
+#   production mail path (TLS required, login) is exercised
+services:
+  web:
+    build:
+      context: .
+      dockerfile: test/web.Dockerfile
+  backend:
+    pull_policy: never
+    depends_on:
+      test-certs:
+        condition: service_completed_successfully
+    environment:
+      NODE_EXTRA_CA_CERTS: /certs/cert.pem
+    volumes:
+      - test_certs:/certs:ro
+  test-certs:
+    image: alpine:3.22
+    entrypoint: >
+      /bin/sh -c "
+      [ -f /certs/cert.pem ] || (apk add --no-cache openssl >/dev/null &&
+      openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=mailpit -addext subjectAltName=DNS:mailpit -keyout /certs/key.pem -out /certs/cert.pem &&
+      chmod 644 /certs/key.pem /certs/cert.pem)
+      "
+    volumes:
+      - test_certs:/certs
+    restart: "no"
+  mailpit:
+    image: axllent/mailpit:v1.27
+    depends_on:
+      test-certs:
+        condition: service_completed_successfully
+    environment:
+      MP_SMTP_TLS_CERT: /certs/cert.pem
+      MP_SMTP_TLS_KEY: /certs/key.pem
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+    volumes:
+      - test_certs:/certs:ro
+    ports:
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  test_certs:

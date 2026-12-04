@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import type { Readable } from 'stream';
 import { contentDisposition } from '../lib/contentDisposition.js';
 import { s3Config } from '../lib/env.js';
+import { toBrowserPresignedUrl } from '../lib/presignedUrl.js';
 import { logger } from '../lib/logger.js';
 import * as Sentry from '@sentry/node';
 
@@ -12,6 +13,7 @@ import * as Sentry from '@sentry/node';
 const s3Client = new S3Client({
   region: 'auto',
   endpoint: s3Config.endpoint,
+  forcePathStyle: s3Config.forcePathStyle,
   credentials: {
     accessKeyId: s3Config.accessKey,
     secretAccessKey: s3Config.secretKey,
@@ -76,9 +78,11 @@ export async function uploadTemporaryFile(
     });
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const downloadUrl = await getSignedUrl(s3Client as any, getCommand as any, {
-      expiresIn: 5 * 60 * 60, // 5 hours in seconds
-    });
+    const downloadUrl = toBrowserPresignedUrl(
+      await getSignedUrl(s3Client as any, getCommand as any, {
+        expiresIn: 5 * 60 * 60, // 5 hours in seconds
+      })
+    );
 
     return {
       downloadUrl,
@@ -161,7 +165,9 @@ export async function getTemporaryFileDownloadUrl(
     ResponseContentDisposition: contentDisposition('attachment', filename),
   });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return getSignedUrl(s3Client as any, command as any, { expiresIn: expiresInSeconds });
+  return toBrowserPresignedUrl(
+    await getSignedUrl(s3Client as any, command as any, { expiresIn: expiresInSeconds })
+  );
 }
 
 /**

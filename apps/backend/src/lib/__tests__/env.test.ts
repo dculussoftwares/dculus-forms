@@ -169,3 +169,31 @@ describe('env config', () => {
     });
   });
 });
+
+describe('parsePresignedUrlOrigin', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    process.env = { ...ORIGINAL_ENV, NODE_ENV: 'test' };
+  });
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+  });
+
+  it('is disabled when unset or empty', async () => {
+    const { parsePresignedUrlOrigin } = await import('../env.js');
+    expect(parsePresignedUrlOrigin(undefined)).toBeUndefined();
+    expect(parsePresignedUrlOrigin('  ')).toBeUndefined();
+  });
+
+  it('accepts an http(s) origin and drops any path', async () => {
+    const { parsePresignedUrlOrigin } = await import('../env.js');
+    expect(parsePresignedUrlOrigin('https://files.example.com/')).toBe('https://files.example.com');
+    expect(parsePresignedUrlOrigin('http://localhost:9000')).toBe('http://localhost:9000');
+  });
+
+  it('rejects a value that is not an http(s) origin at startup', async () => {
+    const { parsePresignedUrlOrigin } = await import('../env.js');
+    expect(() => parsePresignedUrlOrigin('files.example.com')).toThrow(/S3_PRESIGNED_URL_ORIGIN/);
+    expect(() => parsePresignedUrlOrigin('ftp://files.example.com')).toThrow(/S3_PRESIGNED_URL_ORIGIN/);
+  });
+});

@@ -20,6 +20,7 @@ import InviteAcceptance from './pages/InviteAcceptance';
 import { Pricing } from './pages/Pricing';
 import { CheckoutSuccess } from './pages/subscription/success';
 import { CheckoutCancel } from './pages/subscription/cancel';
+import { isBillingUiEnabled } from './lib/edition';
 
 // Heavy pages — lazy-loaded to reduce initial bundle size (P2-20)
 const CollaborativeFormBuilder = lazy(() =>
@@ -70,9 +71,10 @@ function App() {
           <Route path="/oauth/callback" element={<OAuthCallback />} />
           <Route path="/oauth/google/sheets" element={<OAuthGoogleSheetsCallback />} />
           <Route path="/invite/:invitationId" element={<InviteAcceptance />} />
-          <Route path="/pricing" element={<Pricing />} />
-          <Route path="/subscription/success" element={<CheckoutSuccess />} />
-          <Route path="/subscription/cancel" element={<CheckoutCancel />} />
+          {/* Billing pages exist only in the cloud edition; self-hosted falls through to the app. */}
+          {isBillingUiEnabled() && <Route path="/pricing" element={<Pricing />} />}
+          {isBillingUiEnabled() && <Route path="/subscription/success" element={<CheckoutSuccess />} />}
+          {isBillingUiEnabled() && <Route path="/subscription/cancel" element={<CheckoutCancel />} />}
 
           {/* Protected routes — lazy-loaded heavy pages wrapped in Suspense (P2-20) */}
           <Route path="/*" element={

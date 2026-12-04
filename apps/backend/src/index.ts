@@ -25,6 +25,8 @@ import { useServer } from 'graphql-ws/use/ws';
 import { healthRouter } from './routes/health.js';
 import { uploadRouter } from './routes/upload.js';
 import { chargebeeWebhookRouter } from './routes/chargebee-webhooks.js';
+import { getEdition, isBillingEnabled } from './lib/edition.js';
+import { ensureSingleOrganizationIndex, organizationCreationLockMiddleware } from './lib/selfHostedOrganization.js';
 import { pixabayRouter } from './routes/pixabay.js';
 import { pexelsRouter } from './routes/pexels.js';
 import { ogRouter } from './routes/og.js';
@@ -208,6 +210,8 @@ app.use(morgan(':method :url :status :res[content-length] - :response-time ms', 
 }));
 
 // Mount Better Auth handler AFTER CORS middleware — with rate limiting on auth routes
+// Self-hosted: one organization creation at a time (see withOrganizationCreationLock).
+app.post('/api/auth/organization/create', organizationCreationLockMiddleware);
 app.all('/api/auth/*', authLimiter, toNodeHandler(auth));
 
 // Bridges form-viewer's respondent Google sign-in across sites. This route is
@@ -290,7 +294,10 @@ app.use('/health', healthRouter);
 // Public link-preview images and gallery thumbnails (no auth).
 app.use('/', ogRouter);
 app.use('/', uploadLimiter, uploadRouter);
-app.use('/api', chargebeeWebhookRouter);
+// Chargebee webhooks exist only in the cloud edition.
+if (isBillingEnabled()) {
+  app.use('/api', chargebeeWebhookRouter);
+}
 app.use('/api/ai', graphqlLimiter, aiChatRouter);
 app.use('/api', pixabayRouter);
 app.use('/api', pexelsRouter);
@@ -397,6 +404,9 @@ async function startServer() {
   logger.info('🔁 Initializing automation triggers...');
   initializeAutomationTriggers();
   logger.info('✅ Automation triggers initialized');
+
+  logger.info(`🏷️  Edition: ${getEdition()}${isBillingEnabled() ? '' : ' (billing disabled)'}`);
+  await ensureSingleOrganizationIndex();
 
   // Initialize subscription system
   logger.info('💳 Initializing subscription system...');

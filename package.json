@@ -148,7 +148,7 @@
       "nodemailer": "^10.1.4",
       "drizzle-orm": ">=0.45.2",
       "tar": ">=7.5.11",
-      "dompurify": "^3.4.17",
+      "dompurify": "^3.5.0",
       "postcss": "8.5.23",
       "undici": "^7.30.1",
       "body-parser@<1.21.0": "1.20.9",
