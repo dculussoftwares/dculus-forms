@@ -8,6 +8,7 @@ import { carrySheetColumns } from '../../plugins/core/sheetColumns.js';
 import type { PluginConfig } from '../../plugins/core/types.js';
 import { provisionSheetPlugin, syncSheetPluginName } from '../../plugins/core/provision.js';
 import * as pluginService from '../../services/pluginService.js';
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
 import { mergeMaskedConfig, redactPluginConfig, redactRunOutput } from '../../lib/secretRedaction.js';
 import { assertOutboundUrlAllowed, UnsafeUrlError } from '../../lib/urlGuard.js';
 import { isActiveEmailField } from '../../lib/recipientField.js';
@@ -251,6 +252,11 @@ export const pluginsResolvers = {
         config: mergeMaskedConfig(undefined, input.config),
       });
 
+      trackOrgEvent('integration_added', accessCheck.form.organizationId, {
+        profileId: context.auth.user!.id,
+        properties: { form_id: input.formId, plugin_type: input.type, enabled: input.enabled ?? true },
+      });
+
       const provisioned = await provisionSheetPlugin(plugin.id);
       return provisioned ? ((await pluginService.getPluginById(plugin.id)) ?? plugin) : plugin;
     },
@@ -354,6 +360,10 @@ export const pluginsResolvers = {
 
       // Delete plugin (deliveries will cascade delete)
       await pluginService.deletePlugin(id);
+      trackOrgEvent('integration_removed', accessCheck.form.organizationId, {
+        profileId: context.auth.user!.id,
+        properties: { form_id: plugin.formId, plugin_type: plugin.type },
+      });
 
       return { success: true, message: 'Plugin deleted successfully' };
     },
@@ -422,7 +432,16 @@ export const pluginsResolvers = {
         throw createGraphQLError('Access denied: You need OWNER access to backfill this plugin', GRAPHQL_ERROR_CODES.NO_ACCESS);
       }
 
-      return startBackfill(pluginId);
+      const job = await startBackfill(pluginId);
+      trackOrgEvent('integration_backfill_run', accessCheck.form.organizationId, {
+        profileId: context.auth.user!.id,
+        properties: {
+          form_id: plugin.formId,
+          plugin_type: plugin.type,
+          response_count: (job as { totalCount?: number } | null)?.totalCount,
+        },
+      });
+      return job;
     },
 
     /**

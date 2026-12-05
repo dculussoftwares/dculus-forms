@@ -126,6 +126,7 @@ export async function sendResponseCopyIfEnabled({
       responseId: response.id,
       deserializedSchema: schema,
       responseData: respondentData,
+      analyticsTrigger: 'respondent_copy',
     });
 
     if (pdfAttachment) {
@@ -157,6 +158,7 @@ export async function sendResponseCopyIfEnabled({
     html,
     attachments: attachment ? [attachment] : undefined,
     fromName: brand?.senderName,
+    analytics: { kind: 'respondent_copy', organizationId: form.organizationId },
   });
 
   logger.info('Response copy email sent', { formId: form.id, responseId: response.id });

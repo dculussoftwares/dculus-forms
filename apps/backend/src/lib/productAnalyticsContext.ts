@@ -49,6 +49,26 @@ export function trackOrgEvent(name: ProductEventName, organizationId: string | n
   });
 }
 
+/**
+ * Like `trackOrgEvent` for code that only knows the form: the organization (and its plan) are
+ * looked up deferred. Dropped when the form no longer exists.
+ */
+export function trackFormEvent(name: ProductEventName, formId: string, options: Omit<OrgEventOptions, 'plan'> = {}): void {
+  trackServerEventDeferred(name, async () => {
+    const form = await prisma.form.findUnique({ where: { id: formId }, select: { organizationId: true } });
+    if (!form) return null;
+    const [plan, extra] = await Promise.all([
+      getOrganizationPlan(form.organizationId),
+      options.extra ? options.extra() : Promise.resolve({}),
+    ]);
+    if (extra === null) return null;
+    return {
+      profileId: options.profileId,
+      properties: { organization_id: form.organizationId, plan, form_id: formId, ...options.properties, ...extra },
+    };
+  });
+}
+
 /** True when the organization has exactly one live (not deleted) form. */
 export async function isOnlyLiveForm(organizationId: string): Promise<boolean> {
   const count = await prisma.form.count({ where: { organizationId, deletedAt: null }, take: 2 });

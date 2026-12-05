@@ -1,3 +1,4 @@
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
 import { createGraphQLError } from '#graphql-errors';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { deserializeFormSchema } from '@dculus/types';
@@ -198,7 +199,7 @@ export const pdfTemplatesResolvers = {
 
       const storedTemplate = stripBasePdf(input.template, hasUploadedPdf);
 
-      return createTemplate({
+      const created = await createTemplate({
         id: generateId(),
         formId: input.formId,
         name: input.name.trim(),
@@ -210,6 +211,11 @@ export const pdfTemplatesResolvers = {
           : 1,
         createdById: context.auth.user!.id,
       });
+      trackOrgEvent('pdf_template_created', accessCheck.form?.organizationId, {
+        profileId: context.auth.user!.id,
+        properties: { form_id: input.formId, base: hasUploadedPdf ? 'uploaded_pdf' : 'blank', page_count: created.pageCount },
+      });
+      return created;
     },
 
     /**
@@ -355,6 +361,10 @@ export const pdfTemplatesResolvers = {
         });
 
         const filename = buildPdfFilename(template.name, responseId);
+        trackOrgEvent('pdf_generated', accessCheck.form?.organizationId, {
+          profileId: context.auth.user!.id,
+          properties: { form_id: template.formId, trigger: 'manual', count: 1 },
+        });
         const temporaryFile = await uploadTemporaryFile(
           pdfBuffer,
           filename,

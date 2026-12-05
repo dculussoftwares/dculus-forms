@@ -8,6 +8,8 @@ import {
 import { SubscriptionEventType } from './types.js';
 import type { FormViewedEvent, FormSubmittedEvent, EmailSentEvent } from './types.js';
 import { logger } from '../lib/logger.js';
+import { trackOrgEvent } from '../lib/productAnalyticsContext.js';
+import { usageThresholdCrossed } from '../lib/productAnalyticsEvents.js';
 import { isLocalDatabase } from '../lib/prisma.js';
 import { UNLIMITED_PLAN_LIMITS, type PlanLimits } from '../lib/planLimits.js';
 import { isBillingEnabled } from '../lib/edition.js';
@@ -280,6 +282,16 @@ const checkUsageLimits = (
   // Unlimited usage - no limits to check
   if (limit === null) {
     return;
+  }
+
+  // Product analytics: counters move by one and reset each billing period, so a threshold is
+  // crossed exactly once per limit per period (submissions read the counter after an atomic
+  // reserve, so a burst can at worst repeat or skip a crossing).
+  const crossed = usageThresholdCrossed(current - 1, current, limit);
+  if (crossed !== null) {
+    trackOrgEvent('limit_reached', organizationId, {
+      properties: { limit: usageType, percent: crossed, used: current, cap: limit, form_id: formId },
+    });
   }
 
   // Calculate usage percentage
