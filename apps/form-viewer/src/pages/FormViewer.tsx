@@ -940,7 +940,8 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // stays mounted rather than being swapped for a separate component, so the
   // thank-you screen inherits the same layout's theme/spacing/background.
   return (
-    <div
+    // The page's main landmark, so screen-reader users can jump straight to the form.
+    <main
       className={embedded ? 'w-full relative' : `${VIEWPORT_HEIGHT} w-full flex flex-col`}
       data-testid="form-viewer-renderer"
     >
@@ -1116,6 +1117,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
             formTitle={form.title}
             allowedDomains={allowedDomains}
             onSignedIn={handleReauthenticated}
+            landmark={false}
           />
         </div>
       )}
@@ -1154,7 +1156,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 };
 
