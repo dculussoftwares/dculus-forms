@@ -33,23 +33,23 @@ export interface ResponseFileRecord {
 }
 
 /**
- * Stores a respondent upload's file record and its sweep record together, so
- * every stored object can be collected if it is never used. If they cannot be
- * stored, the object is deleted and the error rethrown: the respondent sees a
- * failed upload and tries again, instead of a file nothing would ever clean up.
+ * Records a respondent upload: first the sweep record, so every stored object
+ * can be collected if it is never used, then its `form_file` row. If the sweep
+ * record cannot be stored, the object is deleted and the error rethrown (the
+ * respondent sees a failed upload and tries again). If only the `form_file` row
+ * fails, the sweep record is already there, so the object is still collected.
+ * No transaction: under load, waiting for one made uploads fail for nothing.
  */
 export async function recordResponseUpload(file: ResponseFileRecord): Promise<void> {
   try {
-    await prisma.$transaction([
-      prisma.formFile.create({ data: file }),
-      prisma.pendingResponseUpload.create({ data: { key: file.key, formId: file.formId } }),
-    ]);
+    await prisma.pendingResponseUpload.create({ data: { key: file.key, formId: file.formId } });
   } catch (error) {
     await deleteFile(file.key).catch((deleteError: unknown) => {
       logger.error(`Could not delete unrecorded response upload ${file.key}:`, deleteError);
     });
     throw error;
   }
+  await prisma.formFile.create({ data: file });
 }
 
 /** Whether any stored answer (response, draft or edit history of the form) mentions the key. */
