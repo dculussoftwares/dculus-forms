@@ -213,6 +213,21 @@ model Response {
   @@map("response")
 }
 
+// A respondent's file, uploaded when it was picked rather than at submit, so it
+// may never end up in a response (the form was abandoned, the file removed or
+// replaced). responseUploadSweep deletes the object once the row is older than
+// any draft can live and no response, draft or edit history mentions the key.
+// No relation to Form on purpose: a row outlives its form so the file is still
+// cleaned up, and form duplication must never copy these.
+model PendingResponseUpload {
+  key       String   @id // files/form-response/{formId}/...
+  formId    String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("pending_response_upload")
+}
+
 // Save-and-resume: a signed-in respondent's in-progress answers, one per
 // (form, user). Deliberately a separate table rather than a status on
 // Response so analytics, usage counters, plugins, quiz grading and exports

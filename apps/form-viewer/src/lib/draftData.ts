@@ -53,11 +53,14 @@ export const containsFile = (value: unknown) =>
 export function pruneDraftData(responses: Record<string, unknown>): DraftData {
   const pruned: DraftData = {};
   for (const [fieldId, value] of Object.entries(responses)) {
-    if (isEmptyAnswer(value) || containsFile(value)) continue;
+    if (isEmptyAnswer(value)) continue;
     if (Array.isArray(value)) {
-      if (value.every(isPrimitiveAnswer)) pruned[fieldId] = value;
+      // A file field holds the keys of uploaded files and the Files still uploading; only keys keep.
+      const kept = containsFile(value) ? value.filter((item) => !(item instanceof File)) : value;
+      if (kept.length > 0 && kept.every(isPrimitiveAnswer)) pruned[fieldId] = kept;
       continue;
     }
+    if (containsFile(value)) continue;
     if (isPrimitiveAnswer(value)) pruned[fieldId] = value;
     else if (isMatrixAnswerShape(value)) pruned[fieldId] = value;
     // An address answer is an object of text parts
@@ -73,6 +76,8 @@ export function draftDataKey(data: DraftData): string {
   return JSON.stringify(Object.keys(data).sort().map((key) => [key, data[key]]));
 }
 
+const isResponseFileKey = (key: string) => key.startsWith('files/form-response/') && !key.includes('..');
+
 const hasOptions = (field: FormField): field is FormField & { options: string[] } =>
   Array.isArray((field as { options?: unknown }).options);
 
@@ -84,9 +89,12 @@ const hasOptions = (field: FormField): field is FormField & { options: string[] 
 function restoreAnswer(field: FormField, value: unknown, keepFiles: boolean): unknown {
   switch (field.type) {
     case FieldType.FILE_UPLOAD_FIELD: {
-      // Stored upload keys. Drafts never hold any: files only upload at submit.
-      if (!keepFiles || !Array.isArray(value)) return undefined;
-      const keys = value.filter((item): item is string => typeof item === 'string');
+      // Keys of stored uploads: a submitted response's, or a draft's (files upload when picked).
+      // The server checks each key belongs to the form when the answers are submitted.
+      if (!Array.isArray(value)) return undefined;
+      const keys = value.filter(
+        (item): item is string => typeof item === 'string' && (keepFiles || isResponseFileKey(item))
+      );
       return keys.length > 0 ? keys : undefined;
     }
     case FieldType.SIGNATURE_FIELD:
@@ -156,8 +164,9 @@ function restoreAnswer(field: FormField, value: unknown, keepFiles: boolean): un
 /**
  * Maps flat saved answers (a draft, or a submitted response being edited)
  * back onto the form's pages in the shape `useFormResponseStore.setPageResponses`
- * takes, dropping anything stale. `keepFiles` restores stored upload keys,
- * which only a submitted response has.
+ * takes, dropping anything stale. `keepFiles` (a submitted response) keeps
+ * every stored key, signatures included; a draft keeps only file upload keys
+ * in the respondent file path, since files upload when picked.
  */
 export function buildPageResponses(
   schema: FormSchema,

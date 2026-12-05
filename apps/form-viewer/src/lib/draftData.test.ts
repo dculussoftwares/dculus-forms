@@ -42,6 +42,13 @@ describe('pruneDraftData', () => {
     ).toEqual({ name: 'Ada', tags: ['a'], age: 36 });
   });
 
+  it('keeps the keys of uploaded files and drops the files still uploading', () => {
+    const file = new File(['x'], 'cv.pdf');
+    expect(pruneDraftData({ cv: ['files/form-response/f1/a.pdf', file] })).toEqual({
+      cv: ['files/form-response/f1/a.pdf'],
+    });
+  });
+
   it('prunes an untouched form to nothing', () => {
     expect(pruneDraftData({ name: '', tags: [] })).toEqual({});
   });
@@ -80,6 +87,12 @@ describe('buildPageResponses', () => {
       p1: { cv: ['forms/f1/cv.pdf'] },
     });
     expect(buildPageResponses(schema, { cv: [{ not: 'a key' }] }, { keepFiles: true })).toEqual({});
+  });
+
+  it("restores a draft's uploaded file keys, and nothing else that claims to be a file", () => {
+    const key = 'files/form-response/f1/1764000000000-0b4c1b8e-6f8e-4c55-9f6c-1d2b3c4d5e6f-cv.pdf';
+    expect(buildPageResponses(schema, { cv: [key] })).toEqual({ p1: { cv: [key] } });
+    expect(buildPageResponses(schema, { cv: ['forms/f1/cv.pdf', 'files/form-response/../x'] })).toEqual({});
   });
 
   it('drops scalar answers whose field changed between text and number', () => {

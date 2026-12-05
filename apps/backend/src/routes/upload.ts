@@ -12,6 +12,7 @@ import { uploadFile } from '../services/fileUploadService.js';
 import { prisma } from '../lib/prisma.js';
 import { randomUUID } from 'crypto';
 import { logger } from '../lib/logger.js';
+import { recordResponseUpload } from '../services/responseUploadSweep.js';
 import { auth } from '../lib/better-auth.js';
 import { fromNodeHeaders } from 'better-auth/node';
 import { resolveFreshUser } from '../middleware/better-auth-middleware.js';
@@ -461,18 +462,22 @@ router.post('/upload', preflight, receiveFile, async (req, res) => {
 
     // Record form-scoped uploads so their original name, size and type stay known
     if (formId && (type === 'FormBackground' || type === 'FormResponse')) {
-      await prisma.formFile.create({
-        data: {
-          id: randomUUID(),
-          key: result.key,
-          type: result.type,
-          formId: formId,
-          originalName: result.originalName,
-          url: result.url,
-          size: result.size,
-          mimeType: result.mimeType,
-        },
-      });
+      const record = {
+        id: randomUUID(),
+        key: result.key,
+        type: result.type,
+        formId: formId,
+        originalName: result.originalName,
+        url: result.url,
+        size: result.size,
+        mimeType: result.mimeType,
+      };
+      if (type === 'FormResponse') {
+        // Respondent files upload when picked; one that never reaches a response is swept later.
+        await recordResponseUpload(record);
+      } else {
+        await prisma.formFile.create({ data: record });
+      }
     }
 
     res.json(result);

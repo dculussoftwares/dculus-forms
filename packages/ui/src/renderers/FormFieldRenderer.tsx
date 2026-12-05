@@ -6,7 +6,7 @@
  * a single visual source of truth: change a component once, both builder
  * and viewer update together.
  */
-import React, { useMemo } from 'react';
+import React, { useContext, useMemo } from 'react';
 import { Controller, Control, FieldValues, Path } from 'react-hook-form';
 import {
   FormField,
@@ -42,6 +42,7 @@ import {
   useFormTheme,
 } from '../layouts/shared/tokens';
 import { FileUploadInput } from './FileUploadInput';
+import { FormResponseContext } from './FormResponseContext';
 import { LexicalRichTextEditor } from '../rich-text-editor/LexicalRichTextEditor';
 import { hasRecallInHtml, useRecallHtml, useRecallText } from '../hooks/useRecall';
 import {
@@ -195,6 +196,8 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
   requiredOverride,
 }) => {
   const theme = useFormTheme();
+  // Absent outside a FormRenderer (builder previews); the file field then keeps picked Files.
+  const uploadFile = useContext(FormResponseContext)?.uploadFile;
   // Layout containers render through GridRenderer; the fillable heuristic below would treat them as inputs
   if (isLayoutField(field)) return null;
   // A hidden field is never shown; its value is seeded from the form link and kept in the page's form state
@@ -796,6 +799,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     maxFiles={limits.maxFiles}
                     maxMb={limits.maxMb}
                     allowedMimeTypes={limits.allowedMimeTypes}
+                    uploadFile={isInteractive ? uploadFile : undefined}
                     isInteractive={isInteractive}
                     hasError={hasError}
                   />
