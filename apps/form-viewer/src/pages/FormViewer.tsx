@@ -20,6 +20,7 @@ import { useFormSubmissionAnalytics } from '../hooks/useFormSubmissionAnalytics'
 import { useBotChallenge } from '../hooks/useBotChallenge';
 import { useSubmitState } from '../hooks/useSubmitState';
 import { useConnectionRetry } from '../hooks/useConnectionRetry';
+import { useSubmissionKey } from '../hooks/useSubmissionKey';
 import { useDeviceDraft } from '../hooks/useDeviceDraft';
 import { readDeviceDraft } from '../lib/deviceDraft';
 import { withoutNulls } from '../lib/withoutNulls';
@@ -56,10 +57,9 @@ import { formatDate } from '../lib/dateFormat';
 import { hasPendingFiles, uploadFormResponseFile, uploadPendingFiles, validateFiles } from '../lib/uploads';
 import {
   NETWORK_FAILURE_MESSAGE,
-  createSubmissionKey,
   isBrowserOffline,
-  isConnectionFailure,
   isNetworkFailure,
+  isUnansweredSubmit,
   withSubmissionTimeout,
 } from '../lib/submission';
 
@@ -106,10 +106,10 @@ const FormViewer: React.FC<FormViewerProps> = ({
   const cdnEndpoint = getCdnEndpoint();
   // The submit lifecycle (idle → submitting → waiting | error | success) with its double-submit guard.
   const submit = useSubmitState();
-  // Idempotency key of the submit attempt in progress: kept through every
-  // retry after a lost connection (the server may already have stored the
-  // response), dropped once the server answers either way.
-  const submissionKeyRef = useRef<string | null>(null);
+  // Idempotency key of the submit attempt in progress, kept in this tab across
+  // retries and reloads (the server may already have stored the response),
+  // dropped once the server answers either way or the respondent starts over.
+  const submissionKey = useSubmissionKey();
   // The answers of the submit waiting for the connection, for the retry.
   const pendingSubmitRef = useRef<{ formId: string; responses: Record<string, unknown> } | null>(null);
   const submissionState = submit.state.status;
@@ -501,9 +501,8 @@ const FormViewer: React.FC<FormViewerProps> = ({
         sendResponseCopy && (!responseCopyEmailFieldId || Boolean(copyRecipientEmail));
 
       const trap = trapRef.current?.value;
-      // One key per submit attempt, reused by every retry of it.
-      submissionKeyRef.current ??= createSubmissionKey();
-      const submissionKey = submissionKeyRef.current;
+      // One key per submit attempt, reused by every retry of it, also after a reload.
+      const attemptKey = submissionKey.take(formId);
       // The timeout covers each network request, not the wait for a bot challenge.
       const result = await withBotPass(async (botPass) => {
           const response = await withSubmissionTimeout(submitResponse({
@@ -512,7 +511,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
                 formId,
                 data: processedResponses,
                 sendResponseCopy: effectiveSendResponseCopy,
-                submissionKey,
+                submissionKey: attemptKey,
                 ...(botPass && { botPass }),
                 ...(trap && { trap }),
                 ...(analyticsData && {
@@ -548,7 +547,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
         });
       }
 
-      submissionKeyRef.current = null;
+      submissionKey.clear(formId);
       pendingSubmitRef.current = null;
       // Product analytics (OpenPanel): ids only, never answers.
       trackEvent('form_submitted', { form_id: formId });
@@ -589,12 +588,12 @@ const FormViewer: React.FC<FormViewerProps> = ({
       // No answer from the server (offline, dropped connection, timeout):
       // the response may or may not be stored, so wait and retry with the
       // same submission key. Respondent edits keep the plain error below.
-      if (view !== 'edit' && !errorCode && (isConnectionFailure(err) || isBrowserOffline())) {
+      if (view !== 'edit' && isUnansweredSubmit(err, errorCode)) {
         submit.wait();
         return;
       }
       // The server answered, so this attempt is over: the next submit is a new one.
-      submissionKeyRef.current = null;
+      if (view !== 'edit') submissionKey.clear(formId);
       pendingSubmitRef.current = null;
 
       if (isAccessControlError(errorCode)) {
@@ -742,6 +741,8 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // with the server's dual-format (legacy date vs. precise datetime) parsing.
 
   const handleSubmitAnother = () => {
+    // The next response is a new attempt (the last one's key went on success).
+    submissionKey.clear(loadedForm?.id);
     resetToPrefill();
     setResumePageId(undefined);
     submit.reset();
@@ -764,7 +765,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     setRestoredSessionKey(null);
     setRestoredAt(null);
     // A submit still waiting for the connection belonged to the previous account.
-    submissionKeyRef.current = null;
+    submissionKey.clear(loadedForm?.id);
     pendingSubmitRef.current = null;
     submit.reset();
     setHasStartedForm(false);
@@ -779,12 +780,19 @@ const FormViewer: React.FC<FormViewerProps> = ({
   // the form empty from its first screen.
   const handleStartOver = async () => {
     await responseDraft.discard(() => replaceAnswers(null));
+    submissionKey.clear(loadedForm?.id);
+    pendingSubmitRef.current = null;
+    if (submissionState === 'waiting') submit.reset();
     setRestoredAt(null);
   };
 
   // "Start over" on answers restored from this browser: forget them and reopen the form as the link opens it.
   const handleDeviceStartOver = async () => {
     discardDeviceDraft();
+    // Starting over is a new response: never resend the one that was waiting.
+    submissionKey.clear(loadedForm?.id);
+    pendingSubmitRef.current = null;
+    if (submissionState === 'waiting') submit.reset();
     resetToPrefill();
     setResumePageId(undefined);
     setRendererKey((key) => key + 1);

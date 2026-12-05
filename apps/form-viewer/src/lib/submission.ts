@@ -55,6 +55,16 @@ export function isConnectionFailure(error: unknown): boolean {
   );
 }
 
+/**
+ * Whether a failed submit is still in progress: no answer from the server
+ * (lost connection, timeout, browser offline), so it waits and retries with
+ * the same submission key. An error with a GraphQL code is the server's
+ * answer: the attempt is over and its key is dropped.
+ */
+export function isUnansweredSubmit(error: unknown, graphQLErrorCode: string | undefined): boolean {
+  return !graphQLErrorCode && (isConnectionFailure(error) || isBrowserOffline());
+}
+
 /** Whether the browser says it has no network at all. Unknown counts as online. */
 export function isBrowserOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
