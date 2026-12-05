@@ -1,6 +1,6 @@
 import React from 'react';
 import type { FormDesignTokens, FormRadius } from '@dculus/types';
-import { cn, getFontStack, getGoogleFontsHref, hexToRgba, mixWithWhite, readableOn } from '@dculus/utils';
+import { cn, contrastRatio, getFontStack, getGoogleFontsHref, hexToRgba, mixWithWhite, readableOn } from '@dculus/utils';
 import type { LayoutStyles } from '../../renderers/PageRenderer';
 
 /**
@@ -50,6 +50,63 @@ const UNBRANDED: ResolvedFormTheme = {
   hasSurface: false,
 };
 
+/** WCAG 2.1 AA minimum for normal-size text. */
+export const MIN_TEXT_CONTRAST = 4.5;
+
+/** Card background the renderer sits on when no surface colour is set. */
+const LIGHT_CARD_BG = '#ffffff';
+/** `dark:bg-gray-800`, the darkest card background the layouts use in dark mode. */
+const DARK_CARD_BG = '#1f2937';
+/** `text-gray-500`, the muted text colour the renderer uses on a white card. */
+const MUTED_TEXT = '#6b7280';
+
+const HEX6 = /^#[0-9a-f]{6}$/i;
+
+const toHex = (channels: number[]) =>
+  `#${channels.map((c) => Math.round(Math.min(255, Math.max(0, c))).toString(16).padStart(2, '0')).join('')}`;
+
+const channelsOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** `hex` blended toward `target` by `ratio` (0..1), as "#rrggbb". */
+const mixHex = (hex: string, target: string, ratio: number) => {
+  const from = channelsOf(hex);
+  const to = channelsOf(target);
+  return toHex(from.map((c, i) => c + (to[i] - c) * ratio));
+};
+
+/**
+ * Text colour for the brand-colour button face: white or near-black, whichever
+ * contrasts more (the long-standing choice), falling back to pure black for the
+ * mid-tones where neither reaches 4.5:1 (near-black tops out around 4.35:1).
+ */
+export function onPrimaryColor(primary: string): string {
+  const preferred = readableOn(primary);
+  if (contrastRatio(primary, preferred) >= MIN_TEXT_CONTRAST) return preferred;
+  return contrastRatio(primary, '#000000') >= contrastRatio(primary, '#ffffff') ? '#000000' : '#ffffff';
+}
+
+/**
+ * `color` unchanged if it already reaches `min` contrast against every
+ * background, otherwise the smallest step toward black (light backgrounds) or
+ * white (dark backgrounds) that does. Keeps the hue as far as it can.
+ */
+export function ensureContrast(color: string, backgrounds: string[], min = MIN_TEXT_CONTRAST): string {
+  if (!HEX6.test(color)) return color;
+  const bgs = backgrounds.filter((bg) => HEX6.test(bg));
+  if (bgs.length === 0) return color;
+  const passes = (candidate: string) => bgs.every((bg) => contrastRatio(candidate, bg) >= min);
+  if (passes(color)) return color;
+  // Move away from the backgrounds: toward black if they are light, white if dark
+  const darkest = Math.min(...bgs.map((bg) => contrastRatio(bg, '#000000')));
+  const lightest = Math.min(...bgs.map((bg) => contrastRatio(bg, '#ffffff')));
+  const target = darkest >= lightest ? '#000000' : '#ffffff';
+  for (let step = 1; step <= 20; step += 1) {
+    const candidate = mixHex(color, target, step / 20);
+    if (passes(candidate)) return candidate;
+  }
+  return target;
+}
+
 const HEADING_FONT_CLASS =
   '[&_h1]:font-[family-name:var(--df-font-heading)] [&_h2]:font-[family-name:var(--df-font-heading)] [&_h3]:font-[family-name:var(--df-font-heading)]';
 
@@ -63,16 +120,32 @@ export function resolveFormTheme(
   const hasPrimary = !!tokens.primaryColor;
   const hasSurface = !!tokens.surfaceColor && scheme === 'light';
 
+  // What text sits on inside the form card: the surface colour, else the layout's own card
+  const cardBg = hasSurface && tokens.surfaceColor ? tokens.surfaceColor : scheme === 'dark' ? DARK_CARD_BG : LIGHT_CARD_BG;
+
   if (tokens.primaryColor) {
     vars['--df-primary'] = tokens.primaryColor;
-    vars['--df-on-primary'] = readableOn(tokens.primaryColor);
+    vars['--df-on-primary'] = onPrimaryColor(tokens.primaryColor);
     vars['--df-primary-soft'] =
       scheme === 'dark'
         ? hexToRgba(tokens.primaryColor, 0.2)
         : mixWithWhite(tokens.primaryColor, 0.88);
     vars['--df-ring'] = hexToRgba(tokens.primaryColor, 0.35);
+    // Brand colour used as text, resolved per background: one colour cannot always pass both
+    // (a black surface beside the near-white soft tint). --df-primary-text sits on the card
+    // (outline buttons, links), --df-primary-soft-text on the soft tint (soft buttons, outline hover).
+    const softBg =
+      scheme === 'dark'
+        ? mixHex(DARK_CARD_BG, tokens.primaryColor, 0.2)
+        : mixHex(tokens.primaryColor, '#ffffff', 0.88);
+    vars['--df-primary-text'] = ensureContrast(tokens.primaryColor, [cardBg]);
+    vars['--df-primary-soft-text'] = ensureContrast(tokens.primaryColor, [softBg]);
   }
-  if (hasSurface && tokens.surfaceColor) vars['--df-surface'] = tokens.surfaceColor;
+  if (hasSurface && tokens.surfaceColor) {
+    vars['--df-surface'] = tokens.surfaceColor;
+    // Muted text (hints, page counter, scale labels) keeps 4.5:1 on a custom surface
+    vars['--df-muted'] = ensureContrast(MUTED_TEXT, [tokens.surfaceColor]);
+  }
   if (tokens.radius) vars['--df-radius'] = RADIUS_VALUE[tokens.radius];
   if (tokens.headingFont) vars['--df-font-heading'] = getFontStack(tokens.headingFont);
   if (tokens.bodyFont) vars['--df-font-body'] = getFontStack(tokens.bodyFont);
@@ -169,11 +242,11 @@ export function buttonTokenClass(theme: ResolvedFormTheme): string {
   if (theme.hasPrimary) {
     if (buttonStyle === 'outline') {
       classes.push(
-        'bg-transparent border-2 border-[color:var(--df-primary)] text-[color:var(--df-primary)] hover:bg-[var(--df-primary-soft)]'
+        'bg-transparent border-2 border-[color:var(--df-primary)] text-[color:var(--df-primary-text)] hover:bg-[var(--df-primary-soft)] hover:text-[color:var(--df-primary-soft-text)]'
       );
     } else if (buttonStyle === 'soft') {
       classes.push(
-        'bg-[var(--df-primary-soft)] text-[color:var(--df-primary)] hover:bg-[var(--df-primary-soft)] hover:brightness-95'
+        'bg-[var(--df-primary-soft)] text-[color:var(--df-primary-soft-text)] hover:bg-[var(--df-primary-soft)] hover:brightness-95'
       );
     } else {
       classes.push(
@@ -201,6 +274,23 @@ export function surfaceTokenClass(theme: ResolvedFormTheme): string {
 export function themedSurfaceClass(base: string, theme: ResolvedFormTheme): string {
   const extra = surfaceTokenClass(theme);
   return extra ? cn(base, extra) : base;
+}
+
+/**
+ * Attribute that marks muted text painted directly on the form card (hints,
+ * page counter, scale captions). Only marked text is re-coloured: a control
+ * that paints its own background (a ranking badge on `bg-muted`) keeps its
+ * own foreground, since `--df-muted` is measured against the surface only.
+ */
+export const CARD_MUTED_TEXT_ATTR = 'data-df-muted';
+
+/**
+ * Re-colours marked card text to `--df-muted` when a custom surface colour
+ * could push it under 4.5:1. Empty without a surface colour.
+ */
+export function mutedTextTokenClass(theme: ResolvedFormTheme): string {
+  if (!theme.hasSurface) return '';
+  return '[&_[data-df-muted]]:text-[color:var(--df-muted)]';
 }
 
 /** Classes for a checked checkbox, with literal strings so Tailwind emits them. */

@@ -23,6 +23,10 @@ export interface ImageChoiceInputProps {
   name?: string;
   'aria-labelledby'?: string;
   'aria-label'?: string;
+  /** Ids of the hint and error text that describe this answer. */
+  'aria-describedby'?: string;
+  /** Whether an answer is required (spoken by screen readers). */
+  'aria-required'?: boolean;
   className?: string;
 }
 
@@ -78,6 +82,8 @@ export const ImageChoiceInput = React.forwardRef<HTMLDivElement, ImageChoiceInpu
       className,
       'aria-labelledby': ariaLabelledBy,
       'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-required': ariaRequired,
     },
     ref
   ) => {
@@ -156,6 +162,9 @@ export const ImageChoiceInput = React.forwardRef<HTMLDivElement, ImageChoiceInpu
         aria-label={ariaLabelledBy ? undefined : ariaLabel ?? 'Image choices'}
         aria-disabled={disabled || undefined}
         aria-invalid={error || undefined}
+        // aria-required is only valid on the radiogroup; a multi-pick group says it in its label
+        aria-required={!multiple && ariaRequired ? true : undefined}
+        aria-describedby={ariaDescribedBy}
         data-name={name}
         onBlur={handleBlur}
         // Programmatically focusable so form validation can focus (then blur) the group to mark it touched

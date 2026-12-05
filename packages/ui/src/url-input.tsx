@@ -17,6 +17,10 @@ export interface UrlInputProps {
   className?: string;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  /** Ids of the hint and error text that describe this answer. */
+  'aria-describedby'?: string;
+  /** Whether an answer is required (spoken by screen readers). */
+  'aria-required'?: boolean;
 }
 
 /**
@@ -41,6 +45,8 @@ export const UrlInput = React.forwardRef<HTMLInputElement, UrlInputProps>(
       className,
       'aria-label': ariaLabel,
       'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
+      'aria-required': ariaRequired,
     },
     ref
   ) => {
@@ -81,6 +87,9 @@ export const UrlInput = React.forwardRef<HTMLInputElement, UrlInputProps>(
         className={className}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        aria-required={ariaRequired || undefined}
+        aria-invalid={error || undefined}
       />
     );
   }

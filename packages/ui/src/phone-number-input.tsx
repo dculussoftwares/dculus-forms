@@ -217,6 +217,9 @@ export interface PhoneNumberInputProps {
   error?: boolean;
   id?: string;
   name?: string;
+  /** Ids of the hint and error text that describe the number. */
+  'aria-describedby'?: string;
+  'aria-required'?: boolean;
 }
 
 /** Reformats raw/pasted input text under the given country, returning the
@@ -257,6 +260,8 @@ export const PhoneNumberInput = React.forwardRef<
       error,
       id,
       name,
+      'aria-describedby': ariaDescribedBy,
+      'aria-required': ariaRequired,
     },
     ref
   ) => {
@@ -389,6 +394,9 @@ export const PhoneNumberInput = React.forwardRef<
           onBlur={handleBlur}
           placeholder={placeholder || 'Phone number'}
           disabled={disabled}
+          aria-invalid={error || undefined}
+          aria-describedby={ariaDescribedBy}
+          aria-required={ariaRequired || undefined}
           className={cn(
             'flex-1',
             controlClassName,

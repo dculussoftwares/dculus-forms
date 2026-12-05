@@ -60,6 +60,7 @@ const SuccessIcon: React.FC = () => {
     >
       <svg
         className={cn('w-8 h-8 text-primary', theme.hasPrimary && 'text-[color:var(--df-primary)]')}
+        aria-hidden="true"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
@@ -143,8 +144,24 @@ export const ThankYouScreen: React.FC<ThankYouScreenProps> = ({
 
   const isBuilder = mode === RendererMode.BUILDER;
 
+  // The Submit button that was just pressed is gone, which drops keyboard focus to the
+  // page body. Bring it here so screen readers read the confirmation and Tab continues
+  // from it. Only when focus was lost: never take it from where the respondent put it.
+  const rootRef = useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (isBuilder || typeof document === 'undefined') return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    rootRef.current?.focus({ preventScroll: true });
+  }, [isBuilder]);
+
   return (
-    <div className="text-center p-4 sm:p-8 max-w-2xl mx-auto" data-testid="thank-you-display">
+    <div
+      ref={rootRef}
+      tabIndex={-1}
+      className="text-center p-4 sm:p-8 max-w-2xl mx-auto outline-none"
+      data-testid="thank-you-display"
+    >
       {gradeResult ? (
         <QuizResultScreen gradeResult={gradeResult} labels={quizResultLabels} className="mb-6" />
       ) : (
@@ -253,7 +270,7 @@ export const ThankYouScreen: React.FC<ThankYouScreenProps> = ({
             href={resultLink.href}
             className={cn(
               'mt-3 inline-block text-xs font-medium text-primary hover:underline',
-              theme.hasPrimary && 'text-[color:var(--df-primary)]'
+              theme.hasPrimary && 'text-[color:var(--df-primary-text)]'
             )}
             data-testid="thank-you-result-link-open"
           >

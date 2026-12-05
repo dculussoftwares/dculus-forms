@@ -38,6 +38,8 @@ export interface TimeInputProps {
   labels?: Partial<TimeInputLabels>;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  /** Ids of the hint and error text that describe this answer. */
+  'aria-describedby'?: string;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -73,6 +75,7 @@ export const TimeInput = React.forwardRef<HTMLSelectElement, TimeInputProps>(
       labels,
       'aria-label': ariaLabel,
       'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
     },
     ref
   ) => {
@@ -137,6 +140,7 @@ export const TimeInput = React.forwardRef<HTMLSelectElement, TimeInputProps>(
         aria-label={ariaLabelledBy ? undefined : ariaLabel ?? 'Time'}
         aria-labelledby={ariaLabelledBy}
         aria-invalid={error || undefined}
+        aria-describedby={ariaDescribedBy}
         data-name={name}
         onBlur={handleBlur}
         className={cn(

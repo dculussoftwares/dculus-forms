@@ -26,6 +26,10 @@ export interface RatingInputProps {
   /** Id of the element labelling the group (usually the field label). */
   'aria-labelledby'?: string;
   'aria-label'?: string;
+  /** Ids of the hint and error text that describe this answer. */
+  'aria-describedby'?: string;
+  /** Whether an answer is required (spoken by screen readers). */
+  'aria-required'?: boolean;
   className?: string;
 }
 
@@ -55,6 +59,8 @@ export const RatingInput = React.forwardRef<HTMLDivElement, RatingInputProps>(
       className,
       'aria-labelledby': ariaLabelledBy,
       'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-required': ariaRequired,
     },
     ref
   ) => {
@@ -140,11 +146,16 @@ export const RatingInput = React.forwardRef<HTMLDivElement, RatingInputProps>(
           aria-label={ariaLabelledBy ? undefined : ariaLabel ?? 'Rating'}
           aria-disabled={disabled || undefined}
           aria-invalid={error || undefined}
+          aria-required={ariaRequired || undefined}
+          aria-describedby={ariaDescribedBy}
           data-name={name}
+          // Programmatically focusable so a failed "next" can focus (then blur) it to mark it
+          // touched and show its inline error; Tab still lands on the stars themselves
+          tabIndex={-1}
           onBlur={handleBlur}
           onMouseLeave={() => setHovered(null)}
           className={cn(
-            'flex flex-wrap items-center',
+            'flex flex-wrap items-center outline-none',
             isStars ? 'gap-0.5' : 'gap-1.5',
             error && 'rounded-md ring-1 ring-[#ce5d55] ring-offset-2'
           )}
@@ -209,7 +220,7 @@ export const RatingInput = React.forwardRef<HTMLDivElement, RatingInputProps>(
           })}
         </div>
         {(lowLabel || highLabel) && (
-          <div className="flex justify-between gap-4 text-xs text-muted-foreground">
+          <div data-df-muted="" className="flex justify-between gap-4 text-xs text-muted-foreground">
             <span className="min-w-0 break-words text-left">{lowLabel}</span>
             <span className="min-w-0 break-words text-right">{highLabel}</span>
           </div>

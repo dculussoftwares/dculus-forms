@@ -33,6 +33,8 @@ export interface SliderInputProps {
   name?: string;
   'aria-labelledby'?: string;
   'aria-label'?: string;
+  /** Ids of the hint and error text that describe this answer. */
+  'aria-describedby'?: string;
   /** Visible text for the widget's own strings (this package has no i18n). */
   labels?: Partial<SliderInputLabels>;
   className?: string;
@@ -64,6 +66,7 @@ export const SliderInput = React.forwardRef<HTMLInputElement, SliderInputProps>(
       labels,
       'aria-labelledby': ariaLabelledBy,
       'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
     },
     ref
   ) => {
@@ -124,6 +127,7 @@ export const SliderInput = React.forwardRef<HTMLInputElement, SliderInputProps>(
               <button
                 type="button"
                 onClick={() => onChange?.('')}
+                data-df-muted=""
                 className="rounded text-sm text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {text.clear}
@@ -144,6 +148,8 @@ export const SliderInput = React.forwardRef<HTMLInputElement, SliderInputProps>(
           aria-label={ariaLabelledBy ? undefined : ariaLabel}
           aria-labelledby={ariaLabelledBy}
           aria-valuetext={answered ? display : text.noAnswer}
+          aria-invalid={error || undefined}
+          aria-describedby={ariaDescribedBy}
           data-answered={answered ? 'true' : 'false'}
           onChange={(event) => commit(event.target.value)}
           // A press on the thumb itself fires no change event; still count it as an answer
@@ -163,7 +169,7 @@ export const SliderInput = React.forwardRef<HTMLInputElement, SliderInputProps>(
             disabled && 'cursor-not-allowed opacity-50'
           )}
         />
-        <div className="flex min-w-0 justify-between gap-3 text-xs text-muted-foreground">
+        <div data-df-muted="" className="flex min-w-0 justify-between gap-3 text-xs text-muted-foreground">
           <span className="min-w-0 break-words">{lowLabel || formatSliderValue(config.minValue)}</span>
           <span className="min-w-0 break-words text-right">{highLabel || formatSliderValue(config.maxValue)}</span>
         </div>

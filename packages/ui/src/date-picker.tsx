@@ -23,6 +23,15 @@ interface DatePickerProps {
   id?: string
   /** HTML name attribute for the hidden input (for form submission) */
   name?: string
+  /** id for the visible calendar button, so a `<label htmlFor>` can name it */
+  triggerId?: string
+  /** Names the calendar button (e.g. the field label); its own text, the picked date, is appended */
+  "aria-labelledby"?: string
+  "aria-describedby"?: string
+  /** Ref to the calendar button, so form validation can focus it */
+  triggerRef?: React.Ref<HTMLButtonElement>
+  /** Called when focus leaves the calendar button, except into its own popup */
+  onBlur?: () => void
 }
 
 /**
@@ -53,7 +62,22 @@ export function DatePicker({
   error = false,
   id,
   name,
+  triggerId,
+  "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
+  triggerRef,
+  onBlur,
 }: DatePickerProps) {
+  const triggerElement = React.useRef<HTMLButtonElement | null>(null)
+  const setTriggerRef = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      triggerElement.current = node
+      if (typeof triggerRef === "function") triggerRef(node)
+      else if (triggerRef) (triggerRef as React.MutableRefObject<HTMLButtonElement | null>).current = node
+    },
+    [triggerRef]
+  )
+
   const handleClear = (e: React.MouseEvent) => {
     e.stopPropagation()
     onDateChange?.(undefined)
@@ -69,6 +93,8 @@ export function DatePicker({
       onDateChange?.(undefined)
     }
   }
+
+  const valueId = triggerId ? `${triggerId}-value` : undefined
 
   // Format using local date parts — toISOString() would shift the day in non-UTC timezones
   const dateValue = date ? format(date, 'yyyy-MM-dd') : ''
@@ -98,12 +124,34 @@ export function DatePicker({
               className
             )}
             disabled={disabled}
+            ref={setTriggerRef}
+            onBlur={(event) => {
+              // Opening the calendar moves focus into it; that is not leaving the field
+              if (event.currentTarget.getAttribute("aria-expanded") === "true") return
+              onBlur?.()
+            }}
+            id={triggerId}
+            // "Start date, Pick a date": the label first, then the picked date or placeholder
+            aria-labelledby={ariaLabelledBy && valueId ? `${ariaLabelledBy} ${valueId}` : ariaLabelledBy}
+            aria-describedby={ariaDescribedBy}
+            aria-invalid={error ? true : undefined}
           >
-            <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
-            {date ? format(date, "PPP") : <span>{placeholder}</span>}
+            <CalendarIcon className="mr-2 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span id={valueId}>{date ? format(date, "PPP") : placeholder}</span>
           </Button>
         </PopoverTrigger>
-        <PopoverContent className={cn("w-auto p-0", contentClassName)} style={contentStyle}>
+        <PopoverContent
+          className={cn("w-auto p-0", contentClassName)}
+          style={contentStyle}
+          // Leaving the field while the calendar is open (a click or focus elsewhere) closes it
+          // without focus coming back to the button, so the button's own blur never runs.
+          // A click on the button itself only toggles the calendar; focus stays in the field.
+          onInteractOutside={(event) => {
+            const target = event.detail.originalEvent.target
+            if (target instanceof Node && triggerElement.current?.contains(target)) return
+            onBlur?.()
+          }}
+        >
           <Calendar
             mode="single"
             captionLayout="dropdown"
@@ -133,7 +181,7 @@ export function DatePicker({
           className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800"
           aria-label="Clear date"
         >
-          <X className="h-4 w-4" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       )}
     </div>

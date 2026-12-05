@@ -216,6 +216,41 @@ function EditablePlugin({ editable }: { editable: boolean }) {
   return null;
 }
 
+/**
+ * Read-only content is shown without a role (see ContentEditable below), so the
+ * text-box attributes Lexical still puts on its root (aria-readonly,
+ * aria-autocomplete) would be invalid ARIA there. Strips them, and again
+ * whenever Lexical re-applies them, while the editor is not editable.
+ */
+function ReadOnlyAriaPlugin() {
+  const [editor] = useLexicalComposerContext();
+
+  useEffect(() => {
+    let observer: MutationObserver | null = null;
+    const unregister = editor.registerRootListener((root) => {
+      observer?.disconnect();
+      observer = null;
+      if (!root) return;
+      const strip = () => {
+        if (editor.isEditable()) return;
+        root.removeAttribute('aria-readonly');
+        root.removeAttribute('aria-autocomplete');
+      };
+      strip();
+      if (typeof MutationObserver !== 'undefined') {
+        observer = new MutationObserver(strip);
+        observer.observe(root, { attributes: true, attributeFilter: ['aria-readonly', 'aria-autocomplete'] });
+      }
+    });
+    return () => {
+      unregister();
+      observer?.disconnect();
+    };
+  }, [editor]);
+
+  return null;
+}
+
 // Works around a focus-tracking bug in lexical-beautiful-mentions: if the editor's
 // root element receives focus before that library's own FOCUS_COMMAND listener has
 // registered (e.g. AutoFocusPlugin's mount-time focus racing the listener under React
@@ -435,6 +470,10 @@ export const LexicalRichTextEditor: React.FC<LexicalRichTextEditorProps> = ({
               <ContentEditable
                 className="editor-input min-h-32 p-4 outline-none resize-y"
                 style={{ minHeight: '128px' }}
+                // Read-only content (rich text fields, intro and thank-you messages) is plain
+                // text to a screen reader, not an unnamed, read-only text box. Null drops the
+                // role; undefined would fall back to Lexical's default 'textbox'.
+                role={editable ? undefined : (null as unknown as string)}
               />
             }
             placeholder={
@@ -454,6 +493,7 @@ export const LexicalRichTextEditor: React.FC<LexicalRichTextEditorProps> = ({
           lastEmittedValueRef={lastEmittedValueRef}
         />
         <EditablePlugin editable={editable} />
+        {!editable && <ReadOnlyAriaPlugin />}
         <FocusResyncPlugin />
         <HistoryPlugin />
         <AutoFocusPlugin />

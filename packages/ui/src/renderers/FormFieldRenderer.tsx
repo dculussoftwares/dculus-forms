@@ -107,6 +107,8 @@ const LABELLED_BY_FOR = new Set<string>([
   FieldType.URL_FIELD,
   FieldType.PHONE_NUMBER_FIELD,
   FieldType.SELECT_FIELD,
+  // The calendar button carries the field id; buttons are labelable too
+  FieldType.DATE_FIELD,
 ]);
 
 /** DOM ids tying a field's label, hint and error message to its control. */
@@ -129,14 +131,19 @@ const ErrorMessage: React.FC<{ message: string; id?: string }> = ({ message, id 
   </p>
 );
 
+/** Hint and counter text colour; `--df-muted` keeps 4.5:1 on a custom surface colour. */
+const MUTED_TEXT_COLOR = '#655d67';
+const mutedColor = (hasSurface: boolean) => (hasSurface ? 'var(--df-muted)' : MUTED_TEXT_COLOR);
+
 /* ── Char count ── */
 
 const CharCount: React.FC<{ current: number; min?: number; max?: number }> = ({ current, min, max }) => {
+  const theme = useFormTheme();
   const over = max && current > max;
   const under = min && current < min;
   return (
     <div className="flex justify-end mt-1">
-      <span className="text-[10px]" style={{ color: over || under ? '#ce5d55' : '#655d67' }}>
+      <span className="text-[10px]" style={{ color: over || under ? '#ce5d55' : mutedColor(theme.hasSurface) }}>
         {current}{max ? `/${max}` : ''}{min && !max ? ` (min ${min})` : ''}
       </span>
     </div>
@@ -293,6 +300,15 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
             'aria-required': isRequired || undefined,
             'aria-describedby': describedBy,
           };
+          /*
+           * Composite controls (rating, matrix, ranking…) are named by the visible label, so
+           * screen readers hear the same "(required)" it carries, and described by the hint
+           * and error. Each widget applies aria-required only where its role allows it.
+           */
+          const groupA11y = {
+            'aria-labelledby': fillableField?.label ? ids.label : undefined,
+            'aria-describedby': describedBy,
+          };
           /* Error className — appended to Input/Textarea/SelectTrigger for consistent red border */
           const errCls = hasError ? 'border-[#ce5d55] focus-visible:border-[#ce5d55]' : '';
           /* Design-token classes sit before errCls so the semantic red border wins */
@@ -394,6 +410,8 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     placeholder={fillableField?.placeholder || 'Phone number'}
                     disabled={!isInteractive}
                     error={hasError}
+                    aria-describedby={describedBy}
+                    aria-required={isRequired || undefined}
                     controlClassName={inputTokenClass(theme, 'input')}
                     contentStyle={theme.portalStyle}
                   />
@@ -427,7 +445,8 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     disabled={!isInteractive}
                     error={hasError}
                     className={rf.ratingStyle !== 'stars' ? ratingTokenClass(theme) || undefined : undefined}
-                    aria-label={fillableField?.label}
+                    {...groupA11y}
+                    aria-required={isRequired || undefined}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
@@ -451,7 +470,8 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     disabled={!isInteractive}
                     error={hasError}
                     className={inputCls}
-                    aria-label={fillableField?.label}
+                    aria-describedby={describedBy}
+                    aria-required={isRequired || undefined}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
@@ -474,7 +494,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     timeFormat={tf.timeFormat}
                     disabled={!isInteractive}
                     error={hasError}
-                    aria-label={fillableField?.label}
+                    {...groupA11y}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
@@ -503,7 +523,8 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     disabled={!isInteractive}
                     error={hasError}
                     className={ratingTokenClass(theme) || undefined}
-                    aria-label={fillableField?.label}
+                    {...groupA11y}
+                    aria-required={isRequired || undefined}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
@@ -532,7 +553,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     disabled={!isInteractive}
                     error={hasError}
                     className={sliderTokenClass(theme) || undefined}
-                    aria-label={fillableField?.label}
+                    {...groupA11y}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
@@ -562,7 +583,8 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     disabled={!isInteractive}
                     error={hasError}
                     className={imageChoiceTokenClass(theme) || undefined}
-                    aria-label={fillableField?.label}
+                    {...groupA11y}
+                    aria-required={isRequired || undefined}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
@@ -586,7 +608,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     defaultCountry={config.defaultCountry}
                     disabled={!isInteractive}
                     error={hasError}
-                    aria-label={fillableField?.label}
+                    {...groupA11y}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
@@ -613,7 +635,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     allowClear={!isRequired}
                     disabled={!isInteractive}
                     error={hasError}
-                    aria-label={fillableField?.label}
+                    {...groupA11y}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
@@ -781,6 +803,12 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     className={inputTokenClass(theme, 'input')}
                     contentClassName={calendarTokenClass(theme)}
                     contentStyle={theme.portalStyle}
+                    triggerId={ids.control}
+                    // Focusable and blurrable by page validation, so a failed "next" shows the inline error
+                    triggerRef={cf.ref}
+                    onBlur={cf.onBlur}
+                    aria-labelledby={fillableField?.label ? ids.label : undefined}
+                    aria-describedby={describedBy}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
@@ -824,7 +852,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     allowTyped={sf.allowTyped}
                     disabled={!isInteractive}
                     error={hasError}
-                    aria-label={fillableField?.label}
+                    {...groupA11y}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
@@ -852,7 +880,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     allowClear={!isRequired}
                     disabled={!isInteractive}
                     error={hasError}
-                    aria-label={fillableField?.label}
+                    {...groupA11y}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
@@ -867,7 +895,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
 
       {/* ── Hint ── */}
       {fillableField?.hint && (
-        <p id={ids.hint} className="text-xs mt-1.5" style={{ color: '#655d67' }}>{fillableField.hint}</p>
+        <p id={ids.hint} className="text-xs mt-1.5" style={{ color: mutedColor(theme.hasSurface) }}>{fillableField.hint}</p>
       )}
     </div>
   );

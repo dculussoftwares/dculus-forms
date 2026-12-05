@@ -37,8 +37,11 @@ before the feature existed.
 
 | Variable | Meaning |
 |---|---|
-| `--df-primary` / `--df-on-primary` | Brand colour and an auto-picked readable foreground |
+| `--df-primary` / `--df-on-primary` | Brand colour and an auto-picked readable foreground (white or near-black, pure black when neither reaches 4.5:1) |
+| `--df-primary-text` | Brand colour as text on the card (outline buttons, links), darkened or lightened until it reaches 4.5:1 |
+| `--df-primary-soft-text` | Brand colour as text on the soft tint (soft buttons, outline hover), at 4.5:1 or more; resolved separately because one colour cannot always pass both |
 | `--df-surface` | Page card background (light scheme only) |
+| `--df-muted` | Muted text (hints, page counter, scale labels) on a custom surface, at 4.5:1 or more; only set with `surfaceColor`. Applies only to text marked `data-df-muted` (text painted on the card), never to controls with their own fill |
 | `--df-font-heading` / `--df-font-body` | Font stacks |
 | `--df-radius` | Corner radius for controls |
 
@@ -59,6 +62,13 @@ Rules that must hold:
 `BrandStyleControls` warns when the brand colour fails WCAG AA against white or
 the auto foreground and offers a "Darken" fix (`darkenToContrast`). It is advisory;
 it does not block saving.
+
+The renderer also corrects text contrast itself, at the token-to-variable step
+(`resolveFormTheme`, tested in `tokens.test.ts`): `--df-on-primary` always reaches
+4.5:1 on the brand colour, `--df-primary-text` and `--df-primary-soft-text` replace the raw brand
+colour wherever it is used as text, and `--df-muted` (applied through `mutedTextTokenClass` and the
+field hint colour) keeps muted text readable on a custom surface. The brand colour
+itself is never changed for fills and borders.
 
 ## Where it is consumed
 

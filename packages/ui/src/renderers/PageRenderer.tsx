@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useId, useMemo } from 'react';
 import { FieldType, FormPage, evaluateConditions, isLayoutField, stripHiddenResponses } from '@dculus/types';
 import { normalizeUrlAnswers } from './normalizeUrlAnswers';
 import { RendererMode, cn } from '@dculus/utils';
@@ -10,6 +10,7 @@ import { RecallText } from '../hooks/useRecall';
 import { Checkbox } from '../checkbox';
 import { Loader2 } from 'lucide-react';
 import {
+  mutedTextTokenClass,
   themedButtonClass,
   themedSurfaceClass,
   useFormTheme,
@@ -82,8 +83,10 @@ const revealTopOf = (element: HTMLElement) => {
   if (above < 0) window.scrollTo({ top: Math.max(0, window.scrollY + above - GAP) });
 };
 
-const FOCUSABLE_SELECTOR =
-  'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** Controls a respondent can tab to: skips disabled ones, roving-tabindex siblings and hidden mirror inputs. */
+const FOCUSABLE_SELECTOR = ['input:not([type="hidden"])', 'textarea', 'select', 'button', '[tabindex]']
+  .map((selector) => `${selector}:not([disabled]):not([tabindex="-1"]):not([aria-hidden="true"])`)
+  .join(', ');
 
 /** Moves focus to a field's first control and centres it, for the error summary's links. */
 const focusField = (root: HTMLElement | null, fieldId: string) => {
@@ -147,6 +150,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     onDismissSubmitError,
   } = useFormResponseContext();
   const rootRef = useRef<HTMLDivElement>(null);
+  const pageLabelId = `${useId()}-page-label`;
 
   // Conditional logic: navigation, progress, and submit-vs-OK all operate on
   // the visible pages only (strategy doc §7). Computed before currentPageIndex's
@@ -311,11 +315,15 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
         const isValid = await currentPageFormRef.current.validate();
 
         if (!isValid) {
-          if (currentPageFormRef.current.showAllValidationErrors) {
+          if (currentPageFormRef.current?.showAllValidationErrors) {
             await currentPageFormRef.current.showAllValidationErrors();
           }
 
-          const validationState = currentPageFormRef.current.getValidationState();
+          // Read the handle again after the awaits: its validation state is from the latest
+          // render. If the page unmounted meanwhile (form closed mid-check), there is nothing to show.
+          const pageForm = currentPageFormRef.current;
+          if (!pageForm) return;
+          const validationState = pageForm.getValidationState();
           const fieldOrder = currentPage.fields.map((field) => field.id);
           const errorItems: PageErrorItem[] = Object.entries(validationState.errors)
             .map(([fieldId, error]) => ({
@@ -385,6 +393,10 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     void goToNextPage();
   };
 
+  // Empty unless a custom surface colour is set, so unbranded forms keep their class string
+  const mutedClass = mutedTextTokenClass(theme);
+  const showsPageTitle = showPageNavigation && currentPage?.showPageName !== false && !!currentPage?.title;
+
   const progressPercent = visiblePages.length > 0
     ? Math.round(((currentPageIndex + 1) / visiblePages.length) * 100)
     : 0;
@@ -392,15 +404,28 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
   return (
     <div
       ref={rootRef}
-      // A named group, so the focus it receives on a page change announces the page position
+      // A named group, so the focus it receives on a page change announces "Page 2 of 4: <title>"
       role="group"
       tabIndex={-1}
       onKeyDown={handleKeyDown}
-      aria-label={visiblePages.length > 1 ? `Page ${currentPageIndex + 1} of ${visiblePages.length}` : undefined}
-      className={`flex flex-col min-h-full outline-none ${className}`}
+      aria-labelledby={visiblePages.length > 1 ? pageLabelId : undefined}
+      className={`flex flex-col min-h-full outline-none ${mutedClass ? `${mutedClass} ` : ''}${className}`}
       data-testid="viewer-page"
       data-page-index={currentPageIndex}
     >
+      {/* The group's spoken name; hidden, since the counter and title below already show it */}
+      {visiblePages.length > 1 && (
+        <span id={pageLabelId} hidden>
+          {`Page ${currentPageIndex + 1} of ${visiblePages.length}`}
+          {showsPageTitle && currentPage && (
+            <>
+              {': '}
+              <RecallText text={currentPage.title} location={{ kind: 'page', pageId: currentPage.id }} />
+            </>
+          )}
+        </span>
+      )}
+
       {/* Progress bar + page counter */}
       {showPageNavigation && visiblePages.length > 1 && (
         <div className="flex items-center gap-3 mb-4 sm:mb-8">
@@ -411,6 +436,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
             />
           </div>
           <span
+            data-df-muted=""
             className="text-xs text-gray-500 dark:text-gray-400 tabular-nums flex-shrink-0"
             data-testid="viewer-page-indicator"
           >
@@ -420,9 +446,10 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
       )}
 
       {/* Page title */}
-      {showPageNavigation && currentPage?.showPageName !== false && currentPage?.title && (
+      {showsPageTitle && (
         <div className="mb-4 sm:mb-8">
-          <h3
+          {/* h2: the layout's intro or form title is the h1 */}
+          <h2
             className="text-3xl font-bold text-gray-900 dark:text-white tracking-tight"
             data-testid="viewer-page-title"
           >
@@ -430,7 +457,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
               text={currentPage?.title}
               location={currentPage ? { kind: 'page', pageId: currentPage.id } : undefined}
             />
-          </h3>
+          </h2>
         </div>
       )}
 
@@ -450,9 +477,9 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
               />
             </svg>
             <div>
-              <h3 className="text-sm font-semibold text-red-800 dark:text-red-400">
+              <h2 className="text-sm font-semibold text-red-800 dark:text-red-400">
                 Please fix the following errors to continue
-              </h3>
+              </h2>
               <ul className="mt-1.5 text-sm text-red-700 dark:text-red-300 list-disc list-inside space-y-0.5">
                 {validationErrors.map((error, index) => (
                   <li key={`${error.fieldId}-${index}`}>
@@ -564,6 +591,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
                 data-testid="viewer-prev-button"
                 onClick={goToPrevPage}
                 disabled={isNavigating || !navigationState.canGoPrevious}
+                data-df-muted=""
                 className="flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-0 disabled:pointer-events-none"
               >
                 <svg className="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -599,12 +627,12 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
                     className={themedButtonClass(CTA_BUTTON_CLASS, theme)}
                   >
                     OK
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
                     </svg>
                   </button>
                 )}
-                <span className="hidden sm:inline text-xs text-gray-500 dark:text-gray-400 mr-1" aria-hidden="true">press Enter ↵</span>
+                <span data-df-muted="" className="hidden sm:inline text-xs text-gray-500 dark:text-gray-400 mr-1" aria-hidden="true">press Enter ↵</span>
               </div>
             </div>
           </div>
