@@ -202,6 +202,37 @@ describe('describeChargebeeEvent', () => {
     expect(event.properties).toMatchObject({ organization_id: 'o1', amount: 499, currency: 'INR', __revenue: 49900, plan: 'starter' });
   });
 
+  it('reports a plan change applied by payment_succeeded alongside the payment', () => {
+    const events = describeChargebeeEvent(
+      { event_type: 'payment_succeeded', content: { subscription, transaction: { amount: 49900 } } },
+      sync({ previousPlanId: 'starter', planId: 'advanced' })
+    );
+    expect(names(events)).toEqual(['payment_succeeded', 'subscription_upgraded']);
+    expect(events[1].properties).toMatchObject({ plan: 'advanced', previous_plan: 'starter' });
+    expect(
+      names(
+        describeChargebeeEvent(
+          { event_type: 'payment_succeeded', content: { subscription, transaction: { amount: 49900 } } },
+          sync({ previousPlanId: 'starter', planId: 'starter' })
+        )
+      )
+    ).toEqual(['payment_succeeded']);
+  });
+
+  it('falls back to item_price_id for the plan when item_id is missing', () => {
+    const [event] = describeChargebeeEvent(
+      {
+        event_type: 'payment_failed',
+        content: {
+          subscription: { customer_id: 'org_o1', subscription_items: [{ item_price_id: 'Pro-Plus-USD-Monthly' }] },
+          transaction: { amount: 100 },
+        },
+      },
+      undefined
+    );
+    expect(event.properties).toMatchObject({ plan: 'pro-plus', period: 'monthly' });
+  });
+
   it('skips zero-amount payments', () => {
     expect(
       describeChargebeeEvent({ event_type: 'payment_succeeded', content: { subscription, transaction: { amount: 0 } } }, undefined)
@@ -226,6 +257,15 @@ describe('describeChargebeeEvent', () => {
     );
     expect(event).toMatchObject({ name: 'refund_issued', properties: { organization_id: 'o9', amount: 10, currency: 'USD' } });
     expect(describeChargebeeEvent({ event_type: 'payment_refunded', content: {} }, undefined)).toEqual([]);
+  });
+
+  it('does not count a refund that has only been initiated', () => {
+    expect(
+      describeChargebeeEvent(
+        { event_type: 'refund_initiated', content: { transaction: { amount: 1000, customer_id: 'org_o9' } } },
+        undefined
+      )
+    ).toEqual([]);
   });
 
   it('ignores unrelated events', () => {

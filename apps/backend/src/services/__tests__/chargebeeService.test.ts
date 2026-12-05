@@ -34,6 +34,7 @@ import { subscriptionRepository, organizationRepository } from '../../repositori
 import { logger } from '../../lib/logger.js';
 import { invalidateAIBudgetCache } from '../aiUsageService.js';
 import * as Sentry from '@sentry/node';
+import { trackServerEvent } from '../../lib/productAnalytics.js';
 
 // Mock dependencies
 vi.mock('chargebee', () => {
@@ -102,6 +103,10 @@ vi.mock('../../lib/prisma.js', async (importOriginal) => {
   };
 });
 vi.mock('../emailService.js', () => ({ sendEmail: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../lib/productAnalytics.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/productAnalytics.js')>()),
+  trackServerEvent: vi.fn(),
+}));
 
 const Chargebee = await import('chargebee') as any;
 const mockChargebee = Chargebee.__mockChargebee;
@@ -1217,6 +1222,38 @@ describe('Chargebee Service', () => {
         'org-123',
         expect.objectContaining({ planId: 'starter', status: 'active' }),
         expect.any(Object)
+      );
+    });
+
+    it('reports a subscription that already ended as a cancellation, not a plan change', async () => {
+      const live = {
+        id: 'sub_123',
+        customer_id: 'org_org-123',
+        status: 'cancelled',
+        subscription_items: [{ item_type: 'plan', item_id: 'starter', item_price_id: 'starter-usd-monthly' }],
+        current_term_start: 1704067200,
+        current_term_end: 1706745600,
+      };
+      mockChargebee.hostedPage.retrieve.mockResolvedValue({
+        hosted_page: { id: 'hp_123', state: 'succeeded', content: { subscription: live } },
+      });
+      mockChargebee.subscription.retrieve.mockResolvedValue({ subscription: live });
+      mockChargebee.hostedPage.acknowledge.mockResolvedValue({});
+      vi.mocked(subscriptionRepository.findUnique).mockResolvedValue({
+        organizationId: 'org-123',
+        chargebeeSubscriptionId: 'sub_123',
+        planId: 'starter',
+        status: 'active',
+      } as any);
+      vi.mocked(subscriptionRepository.upsertForOrganization).mockResolvedValue({} as any);
+
+      await syncFromHostedPage('hp_123', 'org-123');
+
+      expect(trackServerEvent).toHaveBeenCalledWith(
+        'subscription_cancelled',
+        expect.objectContaining({
+          properties: expect.objectContaining({ cancel_type: 'ended', chargebee_event: 'checkout_redirect_sync' }),
+        })
       );
     });
 

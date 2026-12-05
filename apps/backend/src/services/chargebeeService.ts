@@ -1097,9 +1097,12 @@ export const syncFromHostedPage = async (
 
   const sync = await syncSubscriptionFromWebhook(liveSubscription, { allowTakeover: true });
   // The checkout redirect can apply a plan change before its webhook arrives; whichever lands
-  // first sees the change, so each change is reported once.
+  // first sees the change, so each change is reported once. If the live subscription has already
+  // ended, describe it as a cancellation: the later cancellation webhook sees `cancelled` already
+  // stored and would not report it.
+  const redirectEventType = sync?.status === 'cancelled' ? 'subscription_cancelled' : 'subscription_changed';
   for (const described of describeChargebeeEvent(
-    { event_type: 'subscription_changed', content: { subscription: liveSubscription } },
+    { event_type: redirectEventType, content: { subscription: liveSubscription } },
     sync
   )) {
     trackServerEvent(described.name, {

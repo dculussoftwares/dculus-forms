@@ -170,9 +170,19 @@ function billingPeriod(subscription: any): string | undefined {
   return match ? match[1].toLowerCase() : undefined;
 }
 
+const CHARGEBEE_PRICE_SUFFIX = /-(usd|inr)-(monthly|yearly)$/;
+
+/**
+ * Plan id of a subscription: `item_id`, else `item_price_id` with its `-{currency}-{period}` suffix
+ * stripped (the same fallback `syncSubscriptionFromWebhook` uses).
+ */
 function planFromSubscription(subscription: any): string | undefined {
-  const itemId = planItem(subscription)?.item_id;
-  return typeof itemId === 'string' && itemId ? itemId.toLowerCase() : undefined;
+  const item = planItem(subscription);
+  const itemId = item?.item_id;
+  if (typeof itemId === 'string' && itemId) return itemId.toLowerCase();
+  const priceId = item?.item_price_id;
+  if (typeof priceId !== 'string' || !priceId) return undefined;
+  return priceId.toLowerCase().replace(CHARGEBEE_PRICE_SUFFIX, '') || undefined;
 }
 
 /** Chargebee amounts are in the currency's smallest unit (cents/paise). */
@@ -221,9 +231,15 @@ export function describeChargebeeEvent(event: any, sync: SubscriptionSyncResult 
   if (eventType === 'payment_succeeded') {
     const minor = typeof transaction?.amount === 'number' ? transaction.amount : invoice?.amount_paid;
     const amount = majorUnits(minor);
-    if (!amount || amount <= 0) return [];
+    if (!amount || amount <= 0) return planChangeEvents(base, sync, mrr);
     // `__revenue` is OpenPanel's revenue property (smallest currency unit, like its revenue() helper).
-    return [{ name: 'payment_succeeded', properties: { ...base, amount, mrr, __revenue: minor as number } }];
+    const payment: DescribedEvent = {
+      name: 'payment_succeeded',
+      properties: { ...base, amount, mrr, __revenue: minor as number },
+    };
+    // payment_succeeded syncs the subscription it carries, so it can be the webhook that applies a
+    // plan change; a later subscription_changed then sees no change. Report the change here.
+    return [payment, ...planChangeEvents(base, sync, mrr)];
   }
 
   if (eventType === 'payment_failed') {
@@ -236,7 +252,9 @@ export function describeChargebeeEvent(event: any, sync: SubscriptionSyncResult 
     ];
   }
 
-  if (eventType === 'payment_refunded' || eventType === 'refund_initiated') {
+  // Only a completed refund counts: `refund_initiated` can still fail at the gateway, and the same
+  // refund later arrives as `payment_refunded` under a different event id.
+  if (eventType === 'payment_refunded') {
     const amount = majorUnits(transaction?.amount ?? content.credit_note?.total);
     if (!amount) return [];
     return [{ name: 'refund_issued', properties: { ...base, amount } }];
@@ -244,13 +262,7 @@ export function describeChargebeeEvent(event: any, sync: SubscriptionSyncResult 
 
   if (!eventType.startsWith('subscription_') || !sync) return [];
 
-  const lifecycle: ProductEventProperties = {
-    ...base,
-    plan: sync.planId,
-    previous_plan: sync.previousPlanId ?? undefined,
-    status: sync.status,
-    mrr,
-  };
+  const lifecycle = lifecycleProperties(base, sync, mrr);
 
   if (eventType === 'subscription_cancellation_scheduled') {
     return [{ name: 'subscription_cancelled', properties: { ...lifecycle, cancel_type: 'scheduled' } }];
@@ -272,6 +284,25 @@ export function describeChargebeeEvent(event: any, sync: SubscriptionSyncResult 
     return [{ name: 'subscription_reactivated', properties: lifecycle }];
   }
 
+  return planChangeEvents(base, sync, mrr);
+}
+
+function lifecycleProperties(
+  base: ProductEventProperties,
+  sync: SubscriptionSyncResult,
+  mrr: number | undefined
+): ProductEventProperties {
+  return { ...base, plan: sync.planId, previous_plan: sync.previousPlanId ?? undefined, status: sync.status, mrr };
+}
+
+/** The plan-change event (started/upgraded/downgraded) a sync applied, if any. */
+function planChangeEvents(
+  base: ProductEventProperties,
+  sync: SubscriptionSyncResult | null | undefined,
+  mrr: number | undefined
+): DescribedEvent[] {
+  if (!sync) return [];
+  const lifecycle = lifecycleProperties(base, sync, mrr);
   const change = describePlanChange(sync.previousPlanId, sync.planId);
   if (change === 'started') {
     return [{ name: 'subscription_started', properties: { ...lifecycle, mrr_delta: mrr } }];
