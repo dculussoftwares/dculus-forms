@@ -504,6 +504,8 @@ jobs:
       PUBLIC_S3_BUCKET_NAME: test-public
       PRIVATE_S3_BUCKET_NAME: test-private
       PUBLIC_S3_CDN_URL: http://localhost:9000
+      # No bucket behind the stub: the upload-on-pick E2E answers its held uploads itself
+      E2E_STUB_UPLOADS: "true"
       # E2E credentials
       E2E_EMAIL: e2e@dculus-ci.test
       E2E_PASSWORD: E2eCiTest123!
