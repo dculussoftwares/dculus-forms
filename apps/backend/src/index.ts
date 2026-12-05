@@ -49,6 +49,7 @@ import { initializeAutomationTriggers, initializeAutomationScheduleTrigger } fro
 import { startPeriodicCleanup, tempFilesMockStore } from './services/temporaryFileService.js';
 import { cleanupOldAnalytics } from './services/analyticsService.js';
 import { runDataRetention } from './services/dataRetentionService.js';
+import { initializeProductAnalyticsSnapshot } from './services/productAnalyticsSnapshot.js';
 import { deleteExpiredDrafts } from './services/responseDraftService.js';
 import { sweepUnusedResponseUploads } from './services/responseUploadSweep.js';
 import { logger } from './lib/logger.js';
@@ -424,6 +425,11 @@ async function startServer() {
   logger.info('⏰ Initializing automation schedule trigger...');
   await initializeAutomationScheduleTrigger();
   logger.info('✅ Automation schedule trigger initialized');
+
+  // Daily org_daily_snapshot product event (pg-boss cron). Analytics must never block boot.
+  await initializeProductAnalyticsSnapshot().catch((error) =>
+    logger.warn('Product analytics snapshot could not be scheduled:', error)
+  );
 
   await server.start();
 
