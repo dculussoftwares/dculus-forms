@@ -7,7 +7,7 @@ import { GET_SUBSCRIPTION, SYNC_CHECKOUT_SESSION } from '../../graphql/subscript
 import { useTranslation } from '../../hooks/useTranslation';
 import { usePlanTiers, usePlanLimitLines } from '../../hooks/usePlanTiers';
 import { getPlanDisplayName } from '../../lib/planTiers';
-import { trackCheckoutCompleted } from '../../lib/upgradeAnalytics';
+import { checkoutCompletion, trackCheckoutCompleted, type CheckoutSyncState } from '../../lib/upgradeAnalytics';
 
 const POLLING_TIMEOUT_MS = 60000;
 
@@ -43,23 +43,30 @@ export const CheckoutSuccess = () => {
   // the hosted page hasn't finished processing yet, the poll above still
   // catches the eventual webhook-driven sync.
   const hostedPageId = searchParams.get('id');
-  const [syncCheckoutSession] = useMutation(SYNC_CHECKOUT_SESSION, {
-    onCompleted: (result) => {
-      // Refetch right away when the sync landed, instead of leaving the
-      // page waiting up to 3s for the next poll tick.
-      if (result?.syncCheckoutSession?.synced) {
-        refetch();
-      }
-    },
-  });
+  const [syncCheckoutSession] = useMutation(SYNC_CHECKOUT_SESSION);
+  // Whether this checkout's hosted page was synced (analytics: only then is the plan shown known
+  // to be this checkout's result, not the plan the organization had before).
+  const [checkoutSync, setCheckoutSync] = useState<CheckoutSyncState>(hostedPageId ? 'pending' : 'unsynced');
   const hasSyncedRef = useRef(false);
   useEffect(() => {
     if (!hostedPageId || hasSyncedRef.current) return;
     hasSyncedRef.current = true;
-    syncCheckoutSession({ variables: { hostedPageId } }).catch(() => {
-      // Swallow — polling remains the safety net.
-    });
-  }, [hostedPageId, syncCheckoutSession]);
+    syncCheckoutSession({ variables: { hostedPageId } })
+      .then(async (result) => {
+        // Refetch right away when the sync landed, instead of leaving the
+        // page waiting up to 3s for the next poll tick.
+        if (result.data?.syncCheckoutSession?.synced) {
+          await refetch();
+          setCheckoutSync('synced');
+        } else {
+          setCheckoutSync('unsynced');
+        }
+      })
+      .catch(() => {
+        // Swallow — polling remains the safety net.
+        setCheckoutSync('unsynced');
+      });
+  }, [hostedPageId, syncCheckoutSession, refetch]);
 
   useEffect(() => {
     // Stop confetti after 3 seconds
@@ -94,13 +101,30 @@ export const CheckoutSuccess = () => {
     return () => clearTimeout(timer);
   }, [upgradeConfirmed, stopPolling]);
 
-  // checkout_completed once per visit: when the paid plan is confirmed, or when we gave up waiting.
+  // The first subscription seen on this page. A later change (plan or status) is this checkout
+  // landing; an unchanged paid plan may still be the plan from before the checkout.
+  const initialSubscriptionKey = useRef<string | null>(null);
+  const subscriptionKey = subscription ? `${subscription.planId}|${subscription.status}` : null;
+  if (initialSubscriptionKey.current === null && subscriptionKey) initialSubscriptionKey.current = subscriptionKey;
+  const reflectsCheckout =
+    checkoutSync === 'synced' || (subscriptionKey !== null && subscriptionKey !== initialSubscriptionKey.current);
+
+  // checkout_completed once per visit: when this checkout's plan is confirmed, or when we gave up
+  // waiting. `new_plan` is only sent when the plan is known to come from this checkout.
   const completionTracked = useRef(false);
   useEffect(() => {
-    if (completionTracked.current || (!upgradeConfirmed && !timedOut)) return;
+    if (completionTracked.current) return;
+    const completion = checkoutCompletion({
+      paidActive: upgradeConfirmed,
+      planId: subscription?.planId,
+      reflectsCheckout,
+      syncState: checkoutSync,
+      timedOut,
+    });
+    if (!completion) return;
     completionTracked.current = true;
-    trackCheckoutCompleted({ confirmed: upgradeConfirmed, plan: subscription?.planId });
-  }, [upgradeConfirmed, timedOut, subscription?.planId]);
+    trackCheckoutCompleted(completion);
+  }, [upgradeConfirmed, subscription?.planId, reflectsCheckout, checkoutSync, timedOut]);
 
   // Stop polling on unmount only — a cleanup keyed on subscription changes
   // would cancel polling on the first poll result, before activation is seen.

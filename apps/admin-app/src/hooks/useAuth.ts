@@ -74,7 +74,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   // Product analytics: profile = internal user id, with email/name on the profile only.
-  // Admins belong to no customer organization, so only their admin role is recorded.
+  // Admins belong to no customer organization, so only their platform role is recorded. It goes in
+  // `platform_role`, not `role`: form-app writes the organization role to `role` on the same profile.
   const identifiedUserId = useRef<string | null>(null);
   useEffect(() => {
     if (isLoading) return;
@@ -82,7 +83,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       identifyUser(user.id, {
         email: user.email,
         ...splitDisplayName(user.name),
-        properties: { role: user.role ?? undefined, app_user_type: 'admin' },
+        properties: { platform_role: user.role ?? undefined, app_user_type: 'admin' },
       });
       identifiedUserId.current = user.id;
     } else if (!user && identifiedUserId.current) {

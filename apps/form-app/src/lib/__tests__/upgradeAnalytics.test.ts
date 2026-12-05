@@ -2,6 +2,7 @@ jest.mock('@dculus/utils', () => ({ trackEvent: jest.fn() }));
 
 import { trackEvent } from '@dculus/utils';
 import {
+  checkoutCompletion,
   pricingPath,
   pricingSourceFromSearch,
   trackCheckoutCompleted,
@@ -42,5 +43,29 @@ describe('upgradeAnalytics', () => {
     });
     expect(trackEvent).toHaveBeenNthCalledWith(3, 'checkout_completed', { confirmed: true, new_plan: 'starter' });
     expect(trackEvent).toHaveBeenNthCalledWith(4, 'paywall_shown', { gate: 'ai_credits', surface: 'ai_editor' });
+  });
+
+  describe('checkoutCompletion', () => {
+    const base = { paidActive: false, planId: 'starter', reflectsCheckout: false, syncState: 'pending' as const, timedOut: false };
+
+    it('waits while the old paid plan is showing and the hosted-page sync is still running', () => {
+      expect(checkoutCompletion({ ...base, paidActive: true })).toBeNull();
+      expect(checkoutCompletion(base)).toBeNull();
+    });
+
+    it('reports the new plan once the subscription reflects this checkout', () => {
+      expect(checkoutCompletion({ ...base, paidActive: true, planId: 'advanced', reflectsCheckout: true })).toEqual({
+        confirmed: true,
+        plan: 'advanced',
+      });
+    });
+
+    it('omits the plan when a paid plan is active but this checkout could not be confirmed', () => {
+      expect(checkoutCompletion({ ...base, paidActive: true, syncState: 'unsynced' })).toEqual({ confirmed: true });
+    });
+
+    it('reports an unconfirmed checkout when the wait timed out', () => {
+      expect(checkoutCompletion({ ...base, timedOut: true, syncState: 'unsynced' })).toEqual({ confirmed: false });
+    });
   });
 });

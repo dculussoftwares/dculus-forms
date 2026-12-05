@@ -25,15 +25,16 @@ export const Pricing = () => {
   const { t } = useTranslation('pricing');
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, activeOrganization } = useAuthContext();
+  const { user, activeOrganization, isAnalyticsReady } = useAuthContext();
 
-  // Once per visit; `?source=` says which link brought the visitor here.
+  // Once per visit; `?source=` says which link brought the visitor here. Waits for the session
+  // (and, when signed in, the organization and plan) so the event carries organization_id/plan.
   const pricingViewTracked = useRef(false);
   useEffect(() => {
-    if (pricingViewTracked.current) return;
+    if (pricingViewTracked.current || !isAnalyticsReady) return;
     pricingViewTracked.current = true;
     trackPricingViewed(pricingSourceFromSearch(location.search), 'pricing_page');
-  }, [location.search]);
+  }, [isAnalyticsReady, location.search]);
   // The backend only lets organization owners start checkout
   const canManageBilling =
     activeOrganization?.members?.find((m: any) => m.user.id === user?.id)?.role === 'owner';

@@ -60,6 +60,30 @@ export function trackCheckoutCompleted(details: { confirmed: boolean; plan?: str
   trackEvent('checkout_completed', { confirmed: details.confirmed, new_plan: details.plan });
 }
 
+/** Hosted-page sync on the checkout success page: still running, applied, or failed/not possible. */
+export type CheckoutSyncState = 'pending' | 'synced' | 'unsynced';
+
+/**
+ * What `checkout_completed` should report on the success page, or null to keep waiting.
+ * - The paid plan is active and known to come from this checkout (hosted page synced, or the
+ *   subscription changed while the page watched): confirmed, with the new plan.
+ * - The wait timed out: not confirmed, no plan.
+ * - A paid plan is active but the hosted-page sync could not confirm it (it may be the plan from
+ *   before an upgrade): confirmed, without a plan rather than a possibly wrong one.
+ */
+export function checkoutCompletion(input: {
+  paidActive: boolean;
+  planId?: string;
+  reflectsCheckout: boolean;
+  syncState: CheckoutSyncState;
+  timedOut: boolean;
+}): { confirmed: boolean; plan?: string } | null {
+  if (input.paidActive && input.reflectsCheckout) return { confirmed: true, plan: input.planId };
+  if (input.timedOut) return { confirmed: false };
+  if (input.paidActive && input.syncState === 'unsynced') return { confirmed: true };
+  return null;
+}
+
 export function trackCheckoutCancelled(): void {
   trackEvent('checkout_cancelled');
 }

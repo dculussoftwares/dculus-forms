@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router';
 import { Button, Card } from '@dculus/ui';
 import { XCircle, ArrowLeft, TrendingUp, HelpCircle } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { pricingPath, trackCheckoutCancelled } from '../../lib/upgradeAnalytics';
 
 export const CheckoutCancel = () => {
@@ -10,7 +10,11 @@ export const CheckoutCancel = () => {
   const navigate = useNavigate();
   const [showUpgrade, setShowUpgrade] = useState(false);
 
+  // Once per visit: the ref survives StrictMode's development-only second effect run.
+  const cancelTracked = useRef(false);
   useEffect(() => {
+    if (cancelTracked.current) return;
+    cancelTracked.current = true;
     trackCheckoutCancelled();
   }, []);
 

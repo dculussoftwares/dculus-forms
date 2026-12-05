@@ -44,6 +44,11 @@ interface AuthContextType {
   activeOrganization: Organization | null;
   /** True while the active-organization query has not answered yet. */
   isOrganizationLoading: boolean;
+  /**
+   * Product analytics context (user, organization_id, plan) is applied, or there is no signed-in
+   * user. Events sent on mount wait for it so they carry the organization and plan.
+   */
+  isAnalyticsReady: boolean;
   organizationError: string | null;
   organizationErrorCode: GraphQLErrorCode | null;
   refetchOrganization: () => void;
@@ -93,7 +98,12 @@ export const AuthProvider = ({
 
   // Product analytics: profile = internal user id (email/name on the profile only), plus
   // organization_id/plan on every frontend event; cleared on sign-out.
-  useProductAnalyticsIdentity(session?.user ?? null, orgData?.activeOrganization ?? null, isPending);
+  const isAnalyticsReady = useProductAnalyticsIdentity(
+    session?.user ?? null,
+    orgData?.activeOrganization ?? null,
+    isPending,
+    !!session?.user && orgLoading
+  );
 
   // Handle organization query errors
   useEffect(() => {
@@ -132,6 +142,7 @@ export const AuthProvider = ({
     isAuthenticated: !!session?.user,
     activeOrganization: orgData?.activeOrganization || null,
     isOrganizationLoading: !!session?.user && orgLoading,
+    isAnalyticsReady,
     organizationError,
     organizationErrorCode,
     refetchOrganization: refetchOrg,
