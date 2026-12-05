@@ -69,10 +69,12 @@ export const tagResolvers = {
       const access = await checkFormAccess(context.auth.user!.id, response.formId, PermissionLevel.EDITOR);
       if (!access.hasAccess) throw createGraphQLError('Access denied', GRAPHQL_ERROR_CODES.NO_ACCESS);
       const assigned = await addTagToResponse(responseId, tagId, response.formId);
-      trackOrgEvent('response_tagged', access.form?.organizationId, {
-        profileId: context.auth.user!.id,
-        properties: { form_id: response.formId, source: 'manual' },
-      });
+      if (assigned) {
+        trackOrgEvent('response_tagged', access.form?.organizationId, {
+          profileId: context.auth.user!.id,
+          properties: { form_id: response.formId, source: 'manual' },
+        });
+      }
       return assigned;
     },
 

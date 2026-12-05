@@ -725,10 +725,12 @@ export const formsResolvers = {
       }
 
       const deleted = await deleteForm(id, context.auth.user!.id);
-      trackOrgEvent('form_deleted', accessCheck.form.organizationId, {
-        profileId: context.auth.user!.id,
-        properties: { form_id: id, was_published: Boolean(accessCheck.form.isPublished) },
-      });
+      if (deleted) {
+        trackOrgEvent('form_deleted', accessCheck.form.organizationId, {
+          profileId: context.auth.user!.id,
+          properties: { form_id: id, was_published: Boolean(accessCheck.form.isPublished) },
+        });
+      }
       return deleted;
     },
     regenerateShortUrl: async (_: any, { id }: { id: string }, context: { auth: BetterAuthContext }) => {

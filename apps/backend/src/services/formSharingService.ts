@@ -356,7 +356,7 @@ export const shareForm = async (
     properties: {
       form_id: input.formId,
       scope: input.sharingScope,
-      default_permission: input.defaultPermission,
+      default_permission: updatedForm.defaultPermission,
       member_count: input.userPermissions?.length ?? 0,
     },
   });
