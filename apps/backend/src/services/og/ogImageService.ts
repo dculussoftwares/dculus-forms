@@ -44,6 +44,13 @@ class Lru<V> {
     this.map.set(key, value);
     if (this.map.size > this.max) this.map.delete(this.map.keys().next().value as string);
   }
+  /** The value without marking it recently used. */
+  peek(key: string): V | undefined {
+    return this.map.get(key);
+  }
+  delete(key: string): void {
+    this.map.delete(key);
+  }
 }
 
 const images = new Lru<Buffer>(MAX_CACHE);
@@ -243,7 +250,10 @@ const loadLogo = (key: string | undefined): Promise<string | undefined> => {
     }
   })();
   logos.set(key, pending);
-  pending.then((v) => v === undefined && logos.set(key, Promise.resolve(undefined)));
+  // Failures are not cached: the next image render retries once the CDN recovers
+  void pending.then((v) => {
+    if (v === undefined && logos.peek(key) === pending) logos.delete(key);
+  });
   return pending;
 };
 

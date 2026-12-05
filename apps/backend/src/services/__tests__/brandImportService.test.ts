@@ -76,6 +76,13 @@ describe('brandImportService helpers', () => {
       ])
     ).toEqual({ heading: 'lora', body: 'inter' });
   });
+
+  it('scans large brace-free CSS in linear time', () => {
+    const css = `/*${'x'.repeat(200_000)}*/ h2{color:red;font-family:Lora} body{font-family:Inter}`;
+    const started = Date.now();
+    expect(rankFonts(css, [])).toEqual({ heading: 'lora', body: 'lora' });
+    expect(Date.now() - started).toBeLessThan(200);
+  });
 });
 
 describe('importBrandFromWebsite', () => {

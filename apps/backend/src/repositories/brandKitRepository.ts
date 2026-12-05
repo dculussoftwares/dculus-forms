@@ -47,6 +47,65 @@ export const createBrandKitRepository = (context?: RepositoryContext) => {
       },
     });
 
+  /**
+   * Creates a kit within the organisation's limit. The organisation row is
+   * locked for the transaction, so concurrent creates cannot both pass the
+   * limit or both become the first (default) kit. Returns null at the limit.
+   */
+  const createWithinLimit = (
+    organizationId: string,
+    data: BrandKitWriteData,
+    updatedById: string | null,
+    options: { makeDefault: boolean; max: number }
+  ) =>
+    prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "organization" WHERE id = ${organizationId} FOR UPDATE`;
+      const count = await tx.organizationBrandKit.count({ where: { organizationId } });
+      if (count >= options.max) return null;
+      const isDefault = count === 0 || options.makeDefault;
+      if (isDefault) {
+        await tx.organizationBrandKit.updateMany({ where: { organizationId, isDefault: true }, data: { isDefault: false } });
+      }
+      return tx.organizationBrandKit.create({
+        data: {
+          organizationId,
+          name: data.name ?? 'Brand kit',
+          tokens: data.tokens ?? { version: 1 },
+          thankYouContent: data.thankYouContent ?? null,
+          emailSenderName: data.emailSenderName ?? null,
+          sourceUrl: data.sourceUrl ?? null,
+          isDefault,
+          updatedById,
+        },
+      });
+    });
+
+  /**
+   * Deletes a kit; when no default is left, the oldest remaining kit becomes
+   * the default (decided after the delete, so a concurrent "make default"
+   * cannot leave the organisation without one). Returns the kits left.
+   */
+  const deleteAndKeepDefault = (organizationId: string, id: string) =>
+    prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "organization" WHERE id = ${organizationId} FOR UPDATE`;
+      await tx.organizationBrandKit.delete({ where: { id } });
+      const remaining = await tx.organizationBrandKit.findMany({
+        where: { organizationId },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+        select: { id: true, isDefault: true },
+      });
+      if (remaining.length > 0 && !remaining[0].isDefault) {
+        await tx.organizationBrandKit.update({ where: { id: remaining[0].id }, data: { isDefault: true } });
+      }
+      return remaining.length;
+    });
+
+  const getFormKitId = async (formId: string) =>
+    (await prisma.form.findUnique({ where: { id: formId }, select: { brandKitId: true } }))?.brandKitId ?? null;
+
+  const countLinkedFormsForKit = (brandKitId: string) =>
+    prisma.form.count({ where: { brandKitId, deletedAt: null } });
+
   const update = (id: string, data: BrandKitWriteData, updatedById: string | null) =>
     prisma.organizationBrandKit.update({ where: { id }, data: { ...data, updatedById } });
 
@@ -94,6 +153,10 @@ export const createBrandKitRepository = (context?: RepositoryContext) => {
     findById,
     findDefault,
     create,
+    createWithinLimit,
+    deleteAndKeepDefault,
+    getFormKitId,
+    countLinkedFormsForKit,
     update,
     setDefault,
     deleteById,

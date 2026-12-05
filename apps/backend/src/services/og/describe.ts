@@ -3,7 +3,7 @@
  * gallery card shows: the respondent-facing headline, the first questions, counts.
  * Pure — no I/O — so it is unit-tested directly.
  */
-import { stripRecallTokens } from '@dculus/types';
+import { sanitizeDesignTokens, stripRecallTokens } from '@dculus/types';
 import { mentionSpansToRecallTokens } from '@dculus/utils';
 
 export type MockFieldKind = 'text' | 'long' | 'choice' | 'multi' | 'select' | 'file' | 'date' | 'phone' | 'rating';
@@ -31,7 +31,7 @@ export interface SchemaSummary {
   tint?: string;
   /** `layout.tokens.primaryColor`, when the form is branded. */
   brand?: string;
-  /** `layout.tokens.logoKey` (brand kit logo), when set. */
+  /** Brand kit logo key (the dark variant for dark forms), when set. */
   logoKey?: string;
   dark: boolean;
 }
@@ -145,9 +145,10 @@ export const describeSchema = (schema: any): SchemaSummary => {
 
   const primary = layout.tokens?.primaryColor;
   const brand = typeof primary === 'string' && HEX.test(primary) ? primary.toLowerCase() : undefined;
-  const rawLogo = layout.tokens?.logoKey;
-  const logoKey =
-    typeof rawLogo === 'string' && /^files\/organization-logo\/[\w-]+\/[\w.-]+$/.test(rawLogo) ? rawLogo : undefined;
+  // Shared token validation (org-logo path, raster extension, length); dark forms
+  // use the dark logo like the viewer does, falling back to the regular one
+  const brandTokens = sanitizeDesignTokens(layout.tokens);
+  const logoKey = (theme === 'dark' ? brandTokens?.logoDarkKey : undefined) ?? brandTokens?.logoKey;
 
   return {
     layoutCode: typeof layout.code === 'string' ? layout.code : 'L1',

@@ -32,7 +32,10 @@ export function buildFromHeader(configuredFrom: string, fromName?: string | null
   // eslint-disable-next-line no-control-regex -- control characters are stripped on purpose
   const name = (fromName ?? '').replace(/[\u0000-\u001f\u007f<>"\\]/g, '').trim().slice(0, 60);
   if (!name) return configuredFrom;
-  const address = /<([^>]+)>/.exec(configuredFrom)?.[1]?.trim() ?? configuredFrom.trim();
+  // The address is the last <...> span: a quoted display name may contain "<" itself
+  const trimmed = configuredFrom.trim();
+  const match = /<([^<>]+)>\s*$/.exec(trimmed);
+  const address = match?.[1]?.trim() ?? trimmed;
   return { name: `${name} via Dculus Forms`, address };
 }
 

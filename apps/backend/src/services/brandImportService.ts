@@ -17,6 +17,8 @@ import { downloadFileBuffer, uploadFile } from './fileUploadService.js';
  * timeout); redirects are followed by hand so each hop is validated again.
  */
 
+/** Font detection reads at most this much CSS. */
+const MAX_CSS_SCAN_CHARS = 500_000;
 const MAX_REDIRECTS = 4;
 const HTML_MAX_BYTES = 1.5 * 1024 * 1024;
 const CSS_MAX_BYTES = 400 * 1024;
@@ -214,12 +216,23 @@ export function rankFonts(css: string, googleFontHrefs: string[]): { heading: Fo
       // ignore malformed links
     }
   }
-  for (const match of css.matchAll(/([^{}]*)\{[^}]*?font-family\s*:\s*([^;}]+)/gi)) {
-    const selector = match[1];
-    const first = match[2].split(',')[0];
-    const id = matchFont(first);
-    bump(id, 1);
-    if (!heading && id && /\bh[1-3]\b/i.test(selector)) heading = id;
+  // Walks the rules with indexOf (linear): a backtracking regex over the whole
+  // stylesheet is quadratic on long runs without braces (big comments, minified data)
+  let cursor = 0;
+  const source = css.slice(0, MAX_CSS_SCAN_CHARS);
+  while (cursor < source.length) {
+    const open = source.indexOf('{', cursor);
+    if (open === -1) break;
+    const close = source.indexOf('}', open);
+    const end = close === -1 ? source.length : close;
+    const selector = source.slice(Math.max(cursor, open - 300), open);
+    const family = /font-family\s*:\s*([^;}]+)/i.exec(source.slice(open + 1, end));
+    if (family) {
+      const id = matchFont(family[1].split(',')[0]);
+      bump(id, 1);
+      if (!heading && id && /\bh[1-3]\b/i.test(selector)) heading = id;
+    }
+    cursor = end + 1;
   }
   const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
   const body = ranked[0] ?? null;
@@ -398,7 +411,8 @@ export async function importBrandFromWebsite(rawUrl: string): Promise<WebsiteBra
     sourceUrl: page.url,
     siteName: siteNameOf($),
     colors: colors.slice(0, 8),
-    suggestedPrimary: pickPrimary(colors.map((c) => c.hex)),
+    // From the swatches the dialog shows, so the suggestion is always selectable
+    suggestedPrimary: pickPrimary(colors.slice(0, 8).map((c) => c.hex)),
     headingFont: fonts.heading,
     bodyFont: fonts.body,
     logoCandidates: logoCandidatesOf($, base, siteNameOf($)),

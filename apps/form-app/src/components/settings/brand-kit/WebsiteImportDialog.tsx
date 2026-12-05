@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@apollo/client/react';
 import { Check, Globe, Loader2 } from 'lucide-react';
 import type { FormDesignTokens, FormFontId } from '@dculus/types';
@@ -16,6 +16,14 @@ import {
 } from '@dculus/ui';
 import { FONT_CATALOG, cn, trackEvent } from '@dculus/utils';
 import { IMPORT_BRAND_FROM_WEBSITE, IMPORT_BRAND_LOGO } from '../../../graphql/brandKit';
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+};
 
 interface WebsiteImport {
   sourceUrl: string;
@@ -40,7 +48,8 @@ interface WebsiteImportDialogProps {
   organizationId: string;
   /** "create" makes a new kit, "apply" fills the kit being edited. */
   mode: 'create' | 'apply';
-  onImported: (brand: ImportedBrand) => Promise<void> | void;
+  /** Resolve to false when the brand could not be used (the dialog then stays open). */
+  onImported: (brand: ImportedBrand) => Promise<boolean | void> | boolean | void;
   t: (key: string, options?: { values?: Record<string, string | number> }) => string;
 }
 
@@ -66,14 +75,17 @@ export const WebsiteImportDialog: React.FC<WebsiteImportDialogProps> = ({
   const [applying, setApplying] = useState(false);
 
   const [readWebsite, { loading: reading }] = useMutation<{ importBrandFromWebsite: WebsiteImport }>(
-    IMPORT_BRAND_FROM_WEBSITE
+    IMPORT_BRAND_FROM_WEBSITE, { errorPolicy: 'none' }
   );
   const [importLogo] = useMutation<{ importBrandLogo: { key: string; suggestedPrimary: string | null } }>(
-    IMPORT_BRAND_LOGO
+    IMPORT_BRAND_LOGO, { errorPolicy: 'none' }
   );
 
+  // Each read and each close gets a new id; a late response for an older one is dropped
+  const requestId = useRef(0);
   useEffect(() => {
     if (!open) {
+      requestId.current += 1;
       setResult(null);
       setPrimary(null);
       setLogo(null);
@@ -84,8 +96,10 @@ export const WebsiteImportDialog: React.FC<WebsiteImportDialogProps> = ({
   const read = async (event?: React.FormEvent) => {
     event?.preventDefault();
     if (!url.trim()) return;
+    const id = ++requestId.current;
     try {
       const { data } = await readWebsite({ variables: { organizationId, url: url.trim() } });
+      if (id !== requestId.current) return;
       const found = data?.importBrandFromWebsite ?? null;
       setResult(found);
       setPrimary(found?.suggestedPrimary ?? null);
@@ -93,6 +107,7 @@ export const WebsiteImportDialog: React.FC<WebsiteImportDialogProps> = ({
       setBrokenLogos(new Set());
       trackEvent('brand_kit_website_read', { colors: found?.colors.length ?? 0, logos: found?.logoCandidates.length ?? 0 });
     } catch (error) {
+      if (id !== requestId.current) return;
       toastError(t('import.error'), error instanceof Error ? error.message : '');
     }
   };
@@ -116,9 +131,12 @@ export const WebsiteImportDialog: React.FC<WebsiteImportDialogProps> = ({
         }
       }
       if (chosenPrimary) tokens.primaryColor = chosenPrimary;
-      await onImported({ name: result.siteName, sourceUrl: result.sourceUrl, tokens });
+      // false (or a throw) means the parent could not use it: keep the choices open to retry
+      if ((await onImported({ name: result.siteName, sourceUrl: result.sourceUrl, tokens })) === false) return;
       trackEvent('brand_kit_website_imported', { mode, logo: !!tokens.logoKey });
       onOpenChange(false);
+    } catch {
+      // The parent already showed the error; keep the dialog and its choices
     } finally {
       setApplying(false);
     }
@@ -204,12 +222,13 @@ export const WebsiteImportDialog: React.FC<WebsiteImportDialogProps> = ({
               <h3 className="text-sm font-medium">{t('import.logos')}</h3>
               {logos.length ? (
                 <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('import.logos')}>
-                  {logos.map((candidate) => (
+                  {logos.map((candidate, index) => (
                     <button
                       key={candidate}
                       type="button"
                       role="radio"
                       aria-checked={logo === candidate}
+                      aria-label={t('import.logoOption', { values: { number: index + 1, host: hostOf(candidate) } })}
                       onClick={() => setLogo(candidate)}
                       className={cn(
                         'flex h-20 items-center justify-center rounded-lg border bg-white p-2',

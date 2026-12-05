@@ -392,7 +392,12 @@ export function loadBrandLogoDataUrl(key: string): Promise<string | null> {
     if (oldest !== undefined) brandLogoCache.delete(oldest);
   }
   const value = fetchBrandLogoDataUrl(key);
-  brandLogoCache.set(key, { expiresAt: now + BRAND_LOGO_CACHE_TTL_MS, value });
+  const entry = { expiresAt: now + BRAND_LOGO_CACHE_TTL_MS, value };
+  brandLogoCache.set(key, entry);
+  // A failed download is shared by concurrent callers but not cached: the next PDF retries
+  void value.then((dataUrl) => {
+    if (dataUrl === null && brandLogoCache.get(key) === entry) brandLogoCache.delete(key);
+  });
   return value;
 }
 

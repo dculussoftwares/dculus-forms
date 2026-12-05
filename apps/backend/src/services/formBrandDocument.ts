@@ -18,38 +18,54 @@ import { getHocuspocusServer } from './collaborationConnections.js';
 /** Returns the new tokens, `undefined` to remove them, or `false` to leave the form alone. */
 export type TokensUpdater = (current: FormDesignTokens | undefined) => FormDesignTokens | undefined | false;
 
-const applyToDoc = (doc: Y.Doc, update: TokensUpdater): { changed: boolean; next?: FormDesignTokens } => {
+/**
+ * - `changed`: the document now holds the new tokens.
+ * - `unchanged`: the document already held them.
+ * - `skipped`: the updater returned `false`.
+ * - `missing`: the form has no document (or no layout) to write to.
+ * - `failed`: the write threw; nothing can be assumed about the document.
+ */
+export type TokensWriteResult = 'changed' | 'unchanged' | 'skipped' | 'missing' | 'failed';
+
+/** The document follows the requested tokens (written now or already). */
+export const isApplied = (result: TokensWriteResult) => result === 'changed' || result === 'unchanged';
+
+const applyToDoc = (doc: Y.Doc, update: TokensUpdater): { result: TokensWriteResult; next?: FormDesignTokens } => {
   const formSchemaMap = doc.getMap('formSchema');
   const layout = formSchemaMap.get('layout');
-  if (!(layout instanceof Y.Map)) return { changed: false };
+  if (!(layout instanceof Y.Map)) return { result: 'missing' };
   const current = sanitizeDesignTokens(layout.get('tokens'));
-  const result = update(current);
-  if (result === false) return { changed: false };
-  const next = sanitizeDesignTokens(result);
-  if (JSON.stringify(next ?? null) === JSON.stringify(current ?? null)) return { changed: false, next };
+  const requested = update(current);
+  if (requested === false) return { result: 'skipped' };
+  const next = sanitizeDesignTokens(requested);
+  if (JSON.stringify(next ?? null) === JSON.stringify(current ?? null)) return { result: 'unchanged', next };
   if (next) layout.set('tokens', next);
   else layout.delete('tokens');
-  return { changed: true, next };
+  return { result: 'changed', next };
 };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
 
 const patchSchemaColumn = async (formId: string, next: FormDesignTokens | undefined) => {
   const form = await prisma.form.findUnique({ where: { id: formId }, select: { formSchema: true } });
-  const schema = form?.formSchema as Record<string, any> | null;
-  if (!schema || typeof schema !== 'object' || !schema.layout) return;
-  const layout = { ...schema.layout };
+  const schema = form?.formSchema;
+  if (!isRecord(schema) || !isRecord(schema.layout)) return;
+  const layout: Record<string, unknown> = { ...schema.layout };
+  if (JSON.stringify(layout.tokens ?? null) === JSON.stringify(next ?? null)) return;
   if (next) layout.tokens = next;
   else delete layout.tokens;
-  await prisma.form.update({ where: { id: formId }, data: { formSchema: { ...schema, layout } } });
+  await prisma.form.update({ where: { id: formId }, data: { formSchema: { ...schema, layout } as object } });
 };
 
 /**
- * Rewrites one form's tokens. Never throws: a form whose document cannot be
- * updated is logged and reported as unchanged, so one broken form cannot stop
- * a kit update from reaching the others.
+ * Rewrites one form's tokens. Never throws: the outcome says whether the
+ * document now follows the request, so callers only record a link that holds.
+ * Callers that also write `Form.brandKitId` run inside `withFormBrandLock`.
  */
-export async function updateFormTokens(formId: string, update: TokensUpdater): Promise<boolean> {
+export async function updateFormTokens(formId: string, update: TokensUpdater): Promise<TokensWriteResult> {
   try {
-    let outcome: { changed: boolean; next?: FormDesignTokens } = { changed: false };
+    let outcome: { result: TokensWriteResult; next?: FormDesignTokens } = { result: 'missing' };
     const server = getHocuspocusServer();
     if (server) {
       const connection = await server.openDirectConnection(formId, { brandKitSync: true });
@@ -67,7 +83,7 @@ export async function updateFormTokens(formId: string, update: TokensUpdater): P
         try {
           Y.applyUpdate(doc, new Uint8Array(stored.state));
           outcome = applyToDoc(doc, update);
-          if (outcome.changed) {
+          if (outcome.result === 'changed') {
             await collaborativeDocumentRepository.saveDocumentState(
               formId,
               Buffer.from(Y.encodeStateAsUpdate(doc)),
@@ -79,24 +95,54 @@ export async function updateFormTokens(formId: string, update: TokensUpdater): P
         }
       }
     }
-    if (outcome.changed) await patchSchemaColumn(formId, outcome.next);
-    return outcome.changed;
+    // Also when unchanged: a retry repairs a fallback copy a failed earlier patch left behind
+    if (isApplied(outcome.result)) await patchSchemaColumn(formId, outcome.next);
+    return outcome.result;
   } catch (error) {
     logger.error(`[BrandKit] Failed to update tokens for form ${formId}:`, error);
-    return false;
+    return 'failed';
   }
 }
 
-/** Runs `task` over `items` with at most `limit` in flight. */
+const formBrandQueues = new Map<string, Promise<unknown>>();
+
+/**
+ * Runs brand writes of one form one at a time (document + `brandKitId`
+ * column), so two kit switches or a switch and a lock restore cannot
+ * interleave and leave the document and the column on different kits.
+ * In-process: the collaboration server for a form runs in one process.
+ */
+export function withFormBrandLock<T>(formId: string, task: () => Promise<T>): Promise<T> {
+  const previous = formBrandQueues.get(formId) ?? Promise.resolve();
+  const run = previous.then(task, task);
+  const settled = run.catch(() => undefined);
+  formBrandQueues.set(formId, settled);
+  void settled.then(() => {
+    if (formBrandQueues.get(formId) === settled) formBrandQueues.delete(formId);
+  });
+  return run;
+}
+
+/**
+ * Runs `task` over `items` with at most `limit` in flight. When a task fails,
+ * the tasks already started still finish before the first error is thrown,
+ * so a caller never retries while an earlier attempt is still writing.
+ */
 export async function mapWithConcurrency<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length);
   let next = 0;
+  let failure: { error: unknown } | null = null;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
+    while (next < items.length && !failure) {
       const index = next++;
-      results[index] = await task(items[index]);
+      try {
+        results[index] = await task(items[index]);
+      } catch (error) {
+        failure ??= { error };
+      }
     }
   });
   await Promise.all(workers);
+  if (failure) throw (failure as { error: unknown }).error;
   return results;
 }

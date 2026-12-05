@@ -131,9 +131,12 @@ function generateS3Key(
   const baseName = path.basename(originalName, extension);
 
   // Sanitize filename
+  // Capped: the timestamp + uuid already make the key unique, and brand logo
+  // keys must fit the 300-character design-token bound
   const sanitizedBaseName = baseName
     .replace(/[^a-zA-Z0-9-_]/g, '-')
-    .toLowerCase();
+    .toLowerCase()
+    .slice(0, 80);
 
   // Create unique filename
   const uniqueFilename = `${timestamp}-${uuid}-${sanitizedBaseName}${extension}`;

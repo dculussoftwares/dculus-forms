@@ -85,7 +85,10 @@ const textOn = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   const luminance = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  return luminance > 0.4 ? '#111111' : '#ffffff';
+  // Whichever of white / near-black has the higher WCAG contrast on the colour
+  const contrastWhite = 1.05 / (luminance + 0.05);
+  const contrastDark = (luminance + 0.05) / (0.0052 + 0.05); // #111111 (relative luminance ~0.0052)
+  return contrastDark >= contrastWhite ? '#111111' : '#ffffff';
 };
 
 function renderHeader(brand: EmailBrand | null | undefined): string {

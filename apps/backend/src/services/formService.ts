@@ -1,4 +1,4 @@
-import { applyBrandToNewFormSchema } from './brandKitService.js';
+import { applyBrandToNewFormSchema, isBrandLocked } from './brandKitService.js';
 import {
   Form as IForm,
   FormSchema,
@@ -161,7 +161,13 @@ export const createForm = async (
       useDefaultKit: options.useDefaultBrandKit,
     }));
   } catch (error) {
+    // A locked brand must not be bypassed by a failed lookup: only an organisation
+    // confirmed to be unlocked gets the form without its brand kit.
+    const locked = await isBrandLocked(formData.organizationId).catch(() => true);
+    if (locked) throw error;
     logger.error('Failed to apply the brand kit to a new form; creating it unbranded', error);
+    const layout = (schemaToInitialize as { layout?: { tokens?: { kitId?: string } } } | undefined)?.layout;
+    if (layout?.tokens?.kitId) delete layout.tokens.kitId;
   }
 
   // P2-03: Wrap form creation and owner permission in a single transaction so a

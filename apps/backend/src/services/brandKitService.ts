@@ -14,7 +14,14 @@ import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { createGraphQLError } from '#graphql-errors';
 import { brandKitRepository } from '../repositories/index.js';
 import { logger } from '../lib/logger.js';
-import { mapWithConcurrency, updateFormTokens } from './formBrandDocument.js';
+import {
+  isApplied,
+  mapWithConcurrency,
+  updateFormTokens,
+  withFormBrandLock,
+  type TokensUpdater,
+  type TokensWriteResult,
+} from './formBrandDocument.js';
 
 /**
  * Organisation brand kits (all free, in every edition).
@@ -126,37 +133,59 @@ export const createBrandKit = async (
   input: BrandKitInput & { makeDefault?: boolean | null }
 ) => {
   assertOwner(memberRole);
-  const count = await brandKitRepository.countByOrganization(organizationId);
-  if (count >= MAX_BRAND_KITS_PER_ORG) {
-    throw badInput(`An organization can have at most ${MAX_BRAND_KITS_PER_ORG} brand kits`);
-  }
   const data = toWriteData({ name: input.name ?? 'Brand kit', ...input });
-  const kit = await brandKitRepository.create(organizationId, { ...data, isDefault: count === 0 }, userId);
-  if (input.makeDefault && count > 0) {
-    await brandKitRepository.setDefault(organizationId, kit.id);
-    return { ...kit, isDefault: true };
-  }
+  const kit = await brandKitRepository.createWithinLimit(organizationId, data, userId, {
+    makeDefault: Boolean(input.makeDefault),
+    max: MAX_BRAND_KITS_PER_ORG,
+  });
+  if (!kit) throw badInput(`An organization can have at most ${MAX_BRAND_KITS_PER_ORG} brand kits`);
   return kit;
 };
+
+/**
+ * Writes a form's tokens and then its `brandKitId` column, one form at a time.
+ * `kitIdFor` picks the column value from the write's outcome (`undefined`
+ * leaves the column alone), so a link is only recorded when the document
+ * really follows it.
+ */
+const writeFormBrand = (
+  formId: string,
+  update: TokensUpdater,
+  kitIdFor: (result: TokensWriteResult) => string | null | undefined
+): Promise<TokensWriteResult> =>
+  withFormBrandLock(formId, async () => {
+    const result = await updateFormTokens(formId, update);
+    const kitId = kitIdFor(result);
+    if (kitId !== undefined) await brandKitRepository.setFormKit(formId, kitId);
+    return result;
+  });
+
+const linkFailed = () =>
+  createGraphQLError(
+    "The form's design could not be updated. Try again in a moment.",
+    GRAPHQL_ERROR_CODES.INTERNAL_SERVER_ERROR
+  );
 
 /** Pushes the kit's tokens into every form that follows it. Returns how many forms changed. */
 export const syncBrandKitToForms = async (kit: KitRecord): Promise<number> => {
   const formIds = await brandKitRepository.listLinkedFormIds(kit.id);
   const linked = linkTokensToKit(kitTokensOf(kit), kit.id);
-  const results = await mapWithConcurrency(formIds, SYNC_CONCURRENCY, async (formId) => {
+  const results = await mapWithConcurrency(formIds, SYNC_CONCURRENCY, (formId) => {
     let detached = false;
-    const changed = await updateFormTokens(formId, (current) => {
-      // The form was customised in the builder since it was linked: it is a copy now
-      if (current?.kitId !== kit.id) {
-        detached = true;
-        return false;
-      }
-      return linked;
-    });
-    if (detached) await brandKitRepository.setFormKit(formId, null);
-    return changed;
+    return writeFormBrand(
+      formId,
+      (current) => {
+        // The form was customised in the builder since it was linked: it is a copy now
+        if (current?.kitId !== kit.id) {
+          detached = true;
+          return false;
+        }
+        return linked;
+      },
+      () => (detached ? null : undefined)
+    );
   });
-  return results.filter(Boolean).length;
+  return results.filter((result) => result === 'changed').length;
 };
 
 export const updateBrandKit = async (
@@ -188,13 +217,19 @@ export const setDefaultBrandKit = async (kit: KitRecord, memberRole: string | nu
 export const deleteBrandKit = async (kit: KitRecord, memberRole: string | null | undefined): Promise<boolean> => {
   assertOwner(memberRole);
   const formIds = await brandKitRepository.listLinkedFormIds(kit.id);
-  await mapWithConcurrency(formIds, SYNC_CONCURRENCY, (formId) =>
-    updateFormTokens(formId, (current) => (current?.kitId === kit.id ? unlinkTokens(current) : false))
+  const results = await mapWithConcurrency(formIds, SYNC_CONCURRENCY, (formId) =>
+    writeFormBrand(
+      formId,
+      (current) => (current?.kitId === kit.id ? unlinkTokens(current) : false),
+      (result) => (result === 'failed' ? undefined : null)
+    )
   );
-  await brandKitRepository.deleteById(kit.id);
-  if (kit.isDefault) {
-    const next = await brandKitRepository.findDefault(kit.organizationId);
-    if (next && !next.isDefault) await brandKitRepository.setDefault(kit.organizationId, next.id);
+  // Keep the kit (and the links) while a form still names it, so deleting again can finish the job
+  if (results.includes('failed')) throw linkFailed();
+  const remaining = await brandKitRepository.deleteAndKeepDefault(kit.organizationId, kit.id);
+  // A locked brand with no kit left would have nothing to enforce: unlock it
+  if (remaining === 0 && (await brandKitRepository.isOrganizationLocked(kit.organizationId))) {
+    await brandKitRepository.setOrganizationLocked(kit.organizationId, false);
   }
   return true;
 };
@@ -207,21 +242,31 @@ export const setFormBrandKit = async (params: {
   memberRole: string | null | undefined;
 }) => {
   const { formId, formOrganizationId, kitId, memberRole } = params;
-  if (!kitId) {
-    if (memberRole !== 'owner' && (await brandKitRepository.isOrganizationLocked(formOrganizationId))) {
+  if (memberRole !== 'owner' && (await brandKitRepository.isOrganizationLocked(formOrganizationId))) {
+    // Locked brand: a non-owner may only bring an unlinked form back to the default kit
+    const currentKitId = await brandKitRepository.getFormKitId(formId);
+    const defaultKit = await brandKitRepository.findDefault(formOrganizationId);
+    const allowed = kitId !== null && kitId === (currentKitId ?? defaultKit?.id);
+    if (!allowed) {
       throw createGraphQLError(
-        'The organization brand is locked: only the owner can stop a form following the brand kit',
+        "The organization brand is locked: only the owner can change a form's brand kit",
         GRAPHQL_ERROR_CODES.NO_ACCESS
       );
     }
-    await updateFormTokens(formId, (current) => unlinkTokens(current));
-    await brandKitRepository.setFormKit(formId, null);
+  }
+  if (!kitId) {
+    const result = await writeFormBrand(formId, (current) => unlinkTokens(current), (r) =>
+      r === 'failed' ? undefined : null
+    );
+    if (result === 'failed') throw linkFailed();
     return null;
   }
   const kit = await getBrandKitById(kitId);
   if (kit.organizationId !== formOrganizationId) throw notFound();
-  await updateFormTokens(formId, () => linkTokensToKit(kitTokensOf(kit), kit.id));
-  await brandKitRepository.setFormKit(formId, kit.id);
+  const result = await writeFormBrand(formId, () => linkTokensToKit(kitTokensOf(kit), kit.id), (r) =>
+    isApplied(r) ? kit.id : undefined
+  );
+  if (!isApplied(result)) throw linkFailed();
   return kit;
 };
 
@@ -236,11 +281,10 @@ export const applyBrandKitToForms = async (
   const allowed = new Set(orgForms.map((f) => f.id));
   const targets = [...new Set(formIds)].filter((id) => allowed.has(id));
   const linked = linkTokensToKit(kitTokensOf(kit), kit.id);
-  await mapWithConcurrency(targets, SYNC_CONCURRENCY, async (formId) => {
-    await updateFormTokens(formId, () => linked);
-    await brandKitRepository.setFormKit(formId, kit.id);
-  });
-  return targets.length;
+  const results = await mapWithConcurrency(targets, SYNC_CONCURRENCY, (formId) =>
+    writeFormBrand(formId, () => linked, (result) => (isApplied(result) ? kit.id : undefined))
+  );
+  return results.filter(isApplied).length;
 };
 
 export const listBrandKitForms = (organizationId: string) => brandKitRepository.listOrganizationForms(organizationId);

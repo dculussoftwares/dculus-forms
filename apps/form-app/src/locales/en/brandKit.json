@@ -24,7 +24,7 @@
     "on": "Brand is locked",
     "confirmTitle": "Lock the brand?",
     "confirmDescription": "Forms that don't follow a kit yet keep their own look unless you apply the default kit to them now.",
-    "lockAndApply": "Lock and apply the default kit to all forms",
+    "lockAndApply": "Lock, and link forms without a kit to the default kit",
     "lockOnly": "Lock only",
     "cancel": "Cancel",
     "locked": "Brand locked",
@@ -71,7 +71,8 @@
     "defaultSet": "This kit is now the default",
     "error": "Couldn't update the brand kit",
     "uploadError": "Couldn't upload the image",
-    "created": "Brand kit created"
+    "created": "Brand kit created",
+    "senderNameEmptyHint": "Leave empty to keep the usual Dculus Forms sender."
   },
   "preview": {
     "title": "Preview",
@@ -80,7 +81,7 @@
   },
   "import": {
     "title": "Import from your website",
-    "description": "We read your site's colours, fonts and logo. Nothing is shared and you can change everything afterwards.",
+    "description": "We read your site's colours, fonts and logo. Logo previews load from the site's own servers. You can change everything afterwards.",
     "urlLabel": "Website address",
     "urlPlaceholder": "acme.com",
     "fetch": "Read website",
@@ -101,7 +102,8 @@
     "applying": "Importing…",
     "error": "Couldn't read that website",
     "logoError": "We couldn't use that logo; the rest was imported",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "logoOption": "Logo {{number}} from {{host}}"
   },
   "applyForms": {
     "title": "Apply “{{name}}” to forms",

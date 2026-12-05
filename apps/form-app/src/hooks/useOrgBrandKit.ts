@@ -61,16 +61,18 @@ export function useOrgBrandKit() {
     variables: { organizationId },
     skip: !organizationId,
   });
-  const refetchQueries = [GET_ORGANIZATION_BRAND_SETTINGS];
+  // errorPolicy 'none': the client default ('all') resolves failed mutations,
+  // which would let callers report success for a rejected change
+  const mutationOptions = { refetchQueries: [GET_ORGANIZATION_BRAND_SETTINGS], errorPolicy: 'none' as const };
   const [createMutation, { loading: creating }] = useMutation<{ createOrganizationBrandKit: { id: string } }>(
     CREATE_ORGANIZATION_BRAND_KIT,
-    { refetchQueries }
+    mutationOptions
   );
-  const [updateMutation, { loading: updating }] = useMutation(UPDATE_ORGANIZATION_BRAND_KIT, { refetchQueries });
-  const [deleteMutation, { loading: deleting }] = useMutation(DELETE_ORGANIZATION_BRAND_KIT, { refetchQueries });
-  const [defaultMutation] = useMutation(SET_DEFAULT_BRAND_KIT, { refetchQueries });
-  const [lockMutation, { loading: locking }] = useMutation(SET_ORGANIZATION_BRAND_LOCK, { refetchQueries });
-  const [formKitMutation, { loading: linking }] = useMutation(SET_FORM_BRAND_KIT, { refetchQueries });
+  const [updateMutation, { loading: updating }] = useMutation(UPDATE_ORGANIZATION_BRAND_KIT, mutationOptions);
+  const [deleteMutation, { loading: deleting }] = useMutation(DELETE_ORGANIZATION_BRAND_KIT, mutationOptions);
+  const [defaultMutation] = useMutation(SET_DEFAULT_BRAND_KIT, mutationOptions);
+  const [lockMutation, { loading: locking }] = useMutation(SET_ORGANIZATION_BRAND_LOCK, mutationOptions);
+  const [formKitMutation, { loading: linking }] = useMutation(SET_FORM_BRAND_KIT, mutationOptions);
 
   const kits: BrandKit[] = useMemo(
     () =>

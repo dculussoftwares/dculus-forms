@@ -13,7 +13,6 @@ import {
   toastSuccess,
 } from '@dculus/ui';
 import { cn, trackEvent } from '@dculus/utils';
-import { useAuthContext } from '../../../contexts/AuthContext';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { useOrgBrandKit, type BrandKit } from '../../../hooks/useOrgBrandKit';
 import { BrandKitEditor } from './BrandKitEditor';
@@ -71,7 +70,6 @@ const KitChip: React.FC<{
 /** Settings → Brand kit: an organisation's kits, the brand lock and the kit editor. */
 export function BrandKitSettings() {
   const { t } = useTranslation('brandKit');
-  const { activeOrganization } = useAuthContext();
   const {
     organizationId,
     isOwner,
@@ -104,26 +102,30 @@ export function BrandKitSettings() {
     );
   }
 
-  const newKit = async (input: Parameters<typeof createKit>[0] = {}) => {
+  /** Creates a kit; resolves to false (after showing the error) when it could not be created. */
+  const newKit = async (input: Parameters<typeof createKit>[0] = {}): Promise<boolean> => {
     setCreating(true);
     try {
       const id = await createKit({ ...input, name: input.name || t('page.title') });
       if (id) setSelectedId(id);
       trackEvent('brand_kit_created', { source: input.sourceUrl ? 'website' : 'scratch' });
       toastSuccess(t('editor.created'));
+      return true;
     } catch (error) {
       toastError(t('editor.error'), error instanceof Error ? error.message : '');
+      return false;
     } finally {
       setCreating(false);
     }
   };
 
   const createFromImport = async (brand: ImportedBrand) => {
-    await newKit({
+    const created = await newKit({
       name: brand.name ?? undefined,
       sourceUrl: brand.sourceUrl,
       tokens: { version: 1, ...brand.tokens },
     });
+    return created;
   };
 
   const changeLock = async (next: boolean, applyToUnlinkedForms = false) => {
@@ -224,7 +226,6 @@ export function BrandKitSettings() {
               kits={kits}
               organizationId={organizationId}
               canEdit={isOwner}
-              orgName={activeOrganization?.name ?? ''}
               onSave={(input) => updateKit(selected.id, input)}
               onDelete={() => deleteKit(selected.id)}
               onMakeDefault={() => setDefaultKit(selected.id)}

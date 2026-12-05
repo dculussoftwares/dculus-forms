@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { FormDesignTokens } from '@dculus/types';
 
 vi.mock('../../repositories/index.js', () => ({
   brandKitRepository: {
@@ -7,6 +8,10 @@ vi.mock('../../repositories/index.js', () => ({
     findById: vi.fn(),
     findDefault: vi.fn(),
     create: vi.fn(),
+    createWithinLimit: vi.fn(),
+    deleteAndKeepDefault: vi.fn(),
+    getFormKitId: vi.fn(),
+    countLinkedFormsForKit: vi.fn(),
     update: vi.fn(),
     setDefault: vi.fn(),
     deleteById: vi.fn(),
@@ -19,16 +24,25 @@ vi.mock('../../repositories/index.js', () => ({
   },
 }));
 
-// Each form "document" is a tokens value the updater receives
-const documents = new Map<string, any>();
+// Each form "document" is a tokens value the updater receives; forms in
+// `failing` throw, forms in `missing` have no document
+type Tokens = FormDesignTokens | undefined;
+const documents = new Map<string, Tokens>();
+const missing = new Set<string>();
+const failing = new Set<string>();
 vi.mock('../formBrandDocument.js', () => ({
-  updateFormTokens: vi.fn(async (formId: string, update: (current: any) => any) => {
+  updateFormTokens: vi.fn(async (formId: string, update: (current: Tokens) => Tokens | false) => {
+    if (failing.has(formId)) return 'failed';
+    if (missing.has(formId)) return 'missing';
     const next = update(documents.get(formId));
-    if (next === false) return false;
+    if (next === false) return 'skipped';
+    if (JSON.stringify(next) === JSON.stringify(documents.get(formId))) return 'unchanged';
     documents.set(formId, next);
-    return true;
+    return 'changed';
   }),
-  mapWithConcurrency: async (items: any[], _limit: number, task: (item: any) => Promise<any>) =>
+  isApplied: (result: string) => result === 'changed' || result === 'unchanged',
+  withFormBrandLock: <T,>(_formId: string, task: () => Promise<T>) => task(),
+  mapWithConcurrency: async <T, R>(items: T[], _limit: number, task: (item: T) => Promise<R>) =>
     Promise.all(items.map(task)),
 }));
 
@@ -58,12 +72,15 @@ const kit = (overrides: Record<string, unknown> = {}) =>
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
-  }) as any;
+  }) as Awaited<ReturnType<typeof repo.findById>> & {};
 
 describe('brandKitService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     documents.clear();
+    missing.clear();
+    failing.clear();
+    repo.isOrganizationLocked.mockResolvedValue(false);
   });
 
   describe('createBrandKit', () => {
@@ -73,42 +90,41 @@ describe('brandKitService', () => {
       });
     });
 
-    it('sanitizes tokens, never stores a kitId, and makes the first kit the default', async () => {
-      repo.countByOrganization.mockResolvedValue(0);
-      repo.create.mockResolvedValue(kit());
+    it('sanitizes tokens, never stores a kitId, and passes the default choice and limit', async () => {
+      repo.createWithinLimit.mockResolvedValue(kit());
       await createBrandKit('org-1', 'user-1', 'owner', {
         name: '  Acme  ',
-        tokens: { primaryColor: '#112233', surfaceColor: 'nope', kitId: 'kit_99999999', evil: 1 },
+        tokens: { primaryColor: '#112233', surfaceColor: 'nope', kitId: 'kit_99999999', evil: 1 } as never,
+        makeDefault: true,
       });
-      expect(repo.create).toHaveBeenCalledWith(
+      expect(repo.createWithinLimit).toHaveBeenCalledWith(
         'org-1',
-        expect.objectContaining({ name: 'Acme', tokens: { version: 1, primaryColor: '#112233' }, isDefault: true }),
-        'user-1'
+        expect.objectContaining({ name: 'Acme', tokens: { version: 1, primaryColor: '#112233' } }),
+        'user-1',
+        { makeDefault: true, max: 20 }
       );
     });
 
     it('rejects a logo key outside the brand image folder', async () => {
-      repo.countByOrganization.mockResolvedValue(1);
-      repo.create.mockResolvedValue(kit());
+      repo.createWithinLimit.mockResolvedValue(kit());
       await createBrandKit('org-1', 'user-1', 'owner', {
-        tokens: { logoKey: 'https://evil.example/logo.png', primaryColor: '#112233' },
+        tokens: { version: 1, logoKey: 'https://evil.example/logo.png', primaryColor: '#112233' },
       });
-      expect(repo.create.mock.calls[0][1].tokens).toEqual({ version: 1, primaryColor: '#112233' });
-      expect(repo.create.mock.calls[0][1].isDefault).toBe(false);
+      expect(repo.createWithinLimit.mock.calls[0][1].tokens).toEqual({ version: 1, primaryColor: '#112233' });
+      expect(repo.createWithinLimit.mock.calls[0][3]).toEqual({ makeDefault: false, max: 20 });
     });
 
     it('stops at the per-organisation limit', async () => {
-      repo.countByOrganization.mockResolvedValue(20);
+      repo.createWithinLimit.mockResolvedValue(null);
       await expect(createBrandKit('org-1', 'user-1', 'owner', {})).rejects.toMatchObject({
         extensions: { code: 'BAD_USER_INPUT' },
       });
     });
 
     it('strips header-breaking characters from the email sender name', async () => {
-      repo.countByOrganization.mockResolvedValue(1);
-      repo.create.mockResolvedValue(kit());
+      repo.createWithinLimit.mockResolvedValue(kit());
       await createBrandKit('org-1', 'user-1', 'owner', { emailSenderName: 'Acme\r\nBcc: x@y.z <evil>' });
-      expect(repo.create.mock.calls[0][1].emailSenderName).toBe('AcmeBcc: x@y.z evil');
+      expect(repo.createWithinLimit.mock.calls[0][1].emailSenderName).toBe('AcmeBcc: x@y.z evil');
     });
   });
 
@@ -135,16 +151,36 @@ describe('brandKitService', () => {
   });
 
   describe('deleteBrandKit', () => {
-    it('leaves linked forms with a copy of the look and promotes another default', async () => {
+    it('leaves linked forms with a copy of the look, then deletes the kit keeping a default', async () => {
       repo.listLinkedFormIds.mockResolvedValue(['form-a']);
       documents.set('form-a', { version: 1, primaryColor: '#112233', kitId: 'kit_00000001' });
-      repo.findDefault.mockResolvedValue(kit({ id: 'kit_00000002', isDefault: false }));
+      repo.deleteAndKeepDefault.mockResolvedValue(1);
 
       await deleteBrandKit(kit(), 'owner');
 
       expect(documents.get('form-a')).toEqual({ version: 1, primaryColor: '#112233' });
-      expect(repo.deleteById).toHaveBeenCalledWith('kit_00000001');
-      expect(repo.setDefault).toHaveBeenCalledWith('org-1', 'kit_00000002');
+      expect(repo.setFormKit).toHaveBeenCalledWith('form-a', null);
+      expect(repo.deleteAndKeepDefault).toHaveBeenCalledWith('org-1', 'kit_00000001');
+    });
+
+    it('keeps the kit when a linked form could not be detached', async () => {
+      repo.listLinkedFormIds.mockResolvedValue(['form-a', 'form-b']);
+      documents.set('form-a', { version: 1, kitId: 'kit_00000001', primaryColor: '#112233' });
+      failing.add('form-b');
+
+      await expect(deleteBrandKit(kit(), 'owner')).rejects.toMatchObject({
+        extensions: { code: 'INTERNAL_SERVER_ERROR' },
+      });
+      expect(repo.deleteAndKeepDefault).not.toHaveBeenCalled();
+      expect(repo.setFormKit).not.toHaveBeenCalledWith('form-b', null);
+    });
+
+    it('unlocks the brand when the last kit is deleted', async () => {
+      repo.listLinkedFormIds.mockResolvedValue([]);
+      repo.deleteAndKeepDefault.mockResolvedValue(0);
+      repo.isOrganizationLocked.mockResolvedValue(true);
+      await deleteBrandKit(kit(), 'owner');
+      expect(repo.setOrganizationLocked).toHaveBeenCalledWith('org-1', false);
     });
   });
 
@@ -158,9 +194,29 @@ describe('brandKitService', () => {
 
     it('does not let a member unlink a form while the brand is locked', async () => {
       repo.isOrganizationLocked.mockResolvedValue(true);
+      repo.getFormKitId.mockResolvedValue('kit_00000001');
       await expect(
         setFormBrandKit({ formId: 'form-a', formOrganizationId: 'org-1', kitId: null, memberRole: 'member' })
       ).rejects.toMatchObject({ extensions: { code: 'NO_ACCESS' } });
+    });
+
+    it('does not let a member switch kits while the brand is locked', async () => {
+      repo.isOrganizationLocked.mockResolvedValue(true);
+      repo.getFormKitId.mockResolvedValue('kit_00000001');
+      repo.findDefault.mockResolvedValue(kit());
+      await expect(
+        setFormBrandKit({ formId: 'form-a', formOrganizationId: 'org-1', kitId: 'kit_00000002', memberRole: 'member' })
+      ).rejects.toMatchObject({ extensions: { code: 'NO_ACCESS' } });
+      expect(repo.setFormKit).not.toHaveBeenCalled();
+    });
+
+    it('lets a member bring an unlinked form back to the default kit while locked', async () => {
+      repo.isOrganizationLocked.mockResolvedValue(true);
+      repo.getFormKitId.mockResolvedValue(null);
+      repo.findDefault.mockResolvedValue(kit());
+      repo.findById.mockResolvedValue(kit());
+      await setFormBrandKit({ formId: 'form-a', formOrganizationId: 'org-1', kitId: 'kit_00000001', memberRole: 'member' });
+      expect(repo.setFormKit).toHaveBeenCalledWith('form-a', 'kit_00000001');
     });
 
     it('links a form to the kit tokens', async () => {
@@ -168,6 +224,15 @@ describe('brandKitService', () => {
       await setFormBrandKit({ formId: 'form-a', formOrganizationId: 'org-1', kitId: 'kit_00000001', memberRole: 'member' });
       expect(documents.get('form-a')).toEqual({ version: 1, primaryColor: '#112233', kitId: 'kit_00000001' });
       expect(repo.setFormKit).toHaveBeenCalledWith('form-a', 'kit_00000001');
+    });
+
+    it('does not record a link when the form has no document to update', async () => {
+      repo.findById.mockResolvedValue(kit());
+      missing.add('form-a');
+      await expect(
+        setFormBrandKit({ formId: 'form-a', formOrganizationId: 'org-1', kitId: 'kit_00000001', memberRole: 'owner' })
+      ).rejects.toMatchObject({ extensions: { code: 'INTERNAL_SERVER_ERROR' } });
+      expect(repo.setFormKit).not.toHaveBeenCalled();
     });
   });
 
@@ -184,7 +249,7 @@ describe('brandKitService', () => {
       repo.listOrganizationForms.mockResolvedValue([
         { id: 'form-a', brandKitId: null },
         { id: 'form-b', brandKitId: 'kit_00000001' },
-      ] as any);
+      ] as Awaited<ReturnType<typeof repo.listOrganizationForms>>);
       await setBrandLock('org-1', 'owner', true, true);
       expect(repo.setFormKit).toHaveBeenCalledTimes(1);
       expect(repo.setFormKit).toHaveBeenCalledWith('form-a', 'kit_00000001');

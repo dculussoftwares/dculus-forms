@@ -23,6 +23,11 @@ describe('branded email layout', () => {
     expect(html).toContain('using Dculus Forms');
   });
 
+  it('picks the brand name colour by contrast', () => {
+    expect(renderEmailLayout({ ...base, brand: { name: 'Acme', primaryColor: '#a9a9a9' } })).toMatch(/color:#111111/);
+    expect(renderEmailLayout({ ...base, brand: { name: 'Acme', primaryColor: '#1d4ed8' } })).toMatch(/color:#ffffff/);
+  });
+
   it('uses the brand colour band without a logo and ignores invalid colours', () => {
     expect(renderEmailLayout({ ...base, brand: { name: 'Acme', primaryColor: '#fde047' } })).toContain(
       'background-color:#fde047'
@@ -40,6 +45,13 @@ describe('buildFromHeader', () => {
     expect(buildFromHeader('Dculus <no-reply@dculus.com>', 'Acme')).toEqual({
       name: 'Acme via Dculus Forms',
       address: 'no-reply@dculus.com',
+    });
+  });
+
+  it('takes the address from the last angle brackets', () => {
+    expect(buildFromHeader('"Dculus <Support>" <no-reply@example.com>', 'Acme')).toEqual({
+      name: 'Acme via Dculus Forms',
+      address: 'no-reply@example.com',
     });
   });
 

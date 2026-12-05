@@ -37,16 +37,22 @@ export const OrgBrandKitCard: React.FC<OrgBrandKitCardProps> = ({ formId, formTi
   const followedKit = tokens?.kitId ? kits.find((kit) => kit.id === tokens.kitId) : undefined;
   const [choice, setChoice] = useState<string | undefined>(followedKit?.id ?? defaultKit?.id);
   useEffect(() => setChoice(followedKit?.id ?? defaultKit?.id), [followedKit?.id, defaultKit?.id]);
+  // Under a brand lock non-owners may only bring the form back to the default kit
+  useEffect(() => {
+    if (locked && !isOwner && !followedKit && defaultKit) setChoice(defaultKit.id);
+  }, [locked, isOwner, followedKit, defaultKit]);
 
   if (loading) return null;
 
-  const run = async (action: () => Promise<unknown>, success: string, event: string) => {
+  const run = async (action: () => Promise<unknown>, success: string, event: string): Promise<boolean> => {
     try {
       await action();
       trackEvent(event, {});
       toastSuccess(success);
+      return true;
     } catch (error) {
       toastError(t('orgBrand.error'), error instanceof Error ? error.message : '');
+      return false;
     }
   };
 
@@ -115,10 +121,18 @@ export const OrgBrandKitCard: React.FC<OrgBrandKitCardProps> = ({ formId, formTi
                 setChoice(id);
                 // Switching between kits takes effect right away for a form that already follows one
                 if (followedKit && id !== followedKit.id) {
-                  void run(() => setFormKit(formId, id), t('orgBrand.linked', { values: { name: kitName(id) } }), 'org_brand_switched');
+                  const previous = followedKit.id;
+                  void run(
+                    () => setFormKit(formId, id),
+                    t('orgBrand.linked', { values: { name: kitName(id) } }),
+                    'org_brand_switched'
+                  ).then((ok) => {
+                    if (!ok) setChoice(previous);
+                  });
                 }
               }}
-              disabled={!canEditLayout || busy}
+              // Locked brand: only owners choose kits (others can only follow the default)
+              disabled={!canEditLayout || busy || lockedForMe}
             >
               <SelectTrigger className="h-8 flex-1 text-xs" aria-label={t('orgBrand.switchLabel')} data-testid="org-brand-select">
                 <SelectValue />

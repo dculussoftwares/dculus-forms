@@ -1,3 +1,4 @@
+import { brandKitRepository } from '../../repositories/index.js';
 import { sanitizeDesignTokens } from '@dculus/types';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { createGraphQLError } from '#graphql-errors';
@@ -188,6 +189,7 @@ export const brandKitResolvers = {
     logoUrl: (kit: BrandKitRecord) => tokenUrl(kit, 'logoKey'),
     logoDarkUrl: (kit: BrandKitRecord) => tokenUrl(kit, 'logoDarkKey'),
     markUrl: (kit: BrandKitRecord) => tokenUrl(kit, 'markKey'),
-    linkedFormCount: (kit: BrandKitRecord) => kit.linkedFormCount ?? 0,
+    // Lists carry the count already; single-kit queries (the default kit) count on demand
+    linkedFormCount: (kit: BrandKitRecord) => kit.linkedFormCount ?? brandKitRepository.countLinkedFormsForKit(kit.id),
   },
 };

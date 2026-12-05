@@ -763,12 +763,14 @@ export class CollaborationManager {
         textColor: layoutMap.get('textColor') || DEFAULT_LAYOUT.textColor,
         spacing: layoutMap.get('spacing') || DEFAULT_LAYOUT.spacing,
         code: layoutMap.get('code') || DEFAULT_LAYOUT.code,
-        content: layoutMap.get('content') || DEFAULT_LAYOUT.content,
-        thankYouContent: layoutMap.get('thankYouContent') || DEFAULT_LAYOUT.thankYouContent,
+        content: layoutMap.get('content') ?? DEFAULT_LAYOUT.content,
+        thankYouContent: layoutMap.get('thankYouContent') ?? DEFAULT_LAYOUT.thankYouContent,
         customBackGroundColor:
           layoutMap.get('customBackGroundColor') || DEFAULT_LAYOUT.customBackGroundColor,
+        // `??` for text a user can clear: with the layout observer this readback runs
+        // while they type, and `||` would put the default back into an emptied field
         customCTAButtonName:
-          layoutMap.get('customCTAButtonName') || DEFAULT_LAYOUT.customCTAButtonName,
+          layoutMap.get('customCTAButtonName') ?? DEFAULT_LAYOUT.customCTAButtonName,
         backgroundImageKey: layoutMap.get('backgroundImageKey') || DEFAULT_LAYOUT.backgroundImageKey,
         backgroundVideoKey: layoutMap.get('backgroundVideoKey') || DEFAULT_LAYOUT.backgroundVideoKey,
         backgroundDominantColor:

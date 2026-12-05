@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { useLazyQuery } from '@apollo/client/react';
 import { Globe, Loader2, Star, Trash2, Users } from 'lucide-react';
 import type { FormDesignTokens, FormLayout } from '@dculus/types';
@@ -73,7 +73,6 @@ interface BrandKitEditorProps {
   kits: BrandKit[];
   organizationId: string;
   canEdit: boolean;
-  orgName: string;
   onSave: (input: BrandKitInput) => Promise<void>;
   onDelete: () => Promise<void>;
   onMakeDefault: () => Promise<void>;
@@ -85,7 +84,6 @@ export const BrandKitEditor: React.FC<BrandKitEditorProps> = ({
   kits,
   organizationId,
   canEdit,
-  orgName,
   onSave,
   onDelete,
   onMakeDefault,
@@ -98,9 +96,13 @@ export const BrandKitEditor: React.FC<BrandKitEditorProps> = ({
   const [importOpen, setImportOpen] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
   const [logoColors, setLogoColors] = useState<string[]>([]);
+  const currentLogo = useRef<string | undefined>(kit.tokens?.logoKey);
 
-  // Reset when another kit is selected or the saved kit changes underneath
-  const savedDraft = useMemo(() => draftOf(kit), [kit]);
+  // Reset when another kit is selected or its saved content changes. Keyed on the
+  // content, not the object: a refetch that only changes the linked-form count
+  // must not wipe unsaved edits.
+  const savedKey = JSON.stringify([kit.id, kit.name, kit.tokens, kit.thankYouContent, kit.emailSenderName, kit.sourceUrl]);
+  const savedDraft = useMemo(() => draftOf(kit), [savedKey]);
   useEffect(() => setDraft(savedDraft), [savedDraft]);
   useEffect(() => setLogoColors([]), [kit.id]);
 
@@ -119,11 +121,13 @@ export const BrandKitEditor: React.FC<BrandKitEditorProps> = ({
       return { ...prev, tokens: next as unknown as FormDesignTokens };
     });
     if (key === 'logoKey') {
+      currentLogo.current = value;
       setLogoColors([]);
       if (value) {
         try {
           const { data } = await loadPalette({ variables: { organizationId, key: value } });
-          setLogoColors(data?.brandLogoPalette?.colors ?? []);
+          // Ignore colours of a logo that was removed or replaced meanwhile
+          if (currentLogo.current === value) setLogoColors(data?.brandLogoPalette?.colors ?? []);
         } catch {
           // Colours are a convenience; the upload itself succeeded
         }
@@ -159,7 +163,10 @@ export const BrandKitEditor: React.FC<BrandKitEditorProps> = ({
         name: draft.name.trim() || kit.name,
         tokens: draft.tokens,
         emailSenderName: draft.emailSenderName.trim() || null,
-        thankYouContent: thankYouTextToHtml(draft.thankYouText),
+        // Only when edited: the stored HTML can hold headings or links this plain-text field cannot show
+        ...(draft.thankYouText !== savedDraft.thankYouText
+          ? { thankYouContent: thankYouTextToHtml(draft.thankYouText) }
+          : {}),
         sourceUrl: draft.sourceUrl,
       });
       toastSuccess(kit.linkedFormCount > 0 ? t('editor.savedWithForms') : t('editor.saved'));
@@ -341,7 +348,9 @@ export const BrandKitEditor: React.FC<BrandKitEditorProps> = ({
               data-testid="brand-kit-sender"
             />
             <p className="text-xs text-muted-foreground">
-              {t('editor.senderNameHint', { values: { name: draft.emailSenderName.trim() || orgName } })}
+              {draft.emailSenderName.trim()
+                ? t('editor.senderNameHint', { values: { name: draft.emailSenderName.trim() } })
+                : t('editor.senderNameEmptyHint')}
             </p>
           </div>
           <div className="space-y-2">

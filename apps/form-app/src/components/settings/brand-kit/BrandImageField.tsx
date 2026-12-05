@@ -79,6 +79,8 @@ export const BrandImageField: React.FC<BrandImageFieldProps> = ({
             size="sm"
             disabled={disabled || uploading}
             onClick={() => inputRef.current?.click()}
+            // Three of these fields share the action names: say which image each acts on
+            aria-label={`${uploading ? t('editor.uploading') : value ? t('editor.replace') : t('editor.upload')}: ${label}`}
           >
             {uploading ? (
               <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
@@ -88,7 +90,14 @@ export const BrandImageField: React.FC<BrandImageFieldProps> = ({
             {uploading ? t('editor.uploading') : value ? t('editor.replace') : t('editor.upload')}
           </Button>
           {value && (
-            <Button type="button" variant="ghost" size="sm" disabled={disabled || uploading} onClick={() => onChange(undefined)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={disabled || uploading}
+              onClick={() => onChange(undefined)}
+              aria-label={`${t('editor.remove')}: ${label}`}
+            >
               <Trash2 className="mr-1.5 h-3.5 w-3.5" />
               {t('editor.remove')}
             </Button>

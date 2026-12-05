@@ -55,7 +55,7 @@ export const ApplyKitToFormsDialog: React.FC<ApplyKitToFormsDialogProps> = ({
   });
   const [applyMutation, { loading: applying }] = useMutation<{ applyBrandKitToForms: number }>(
     APPLY_BRAND_KIT_TO_FORMS,
-    { refetchQueries: [GET_ORGANIZATION_BRAND_SETTINGS, GET_BRAND_KIT_FORMS] }
+    { refetchQueries: [GET_ORGANIZATION_BRAND_SETTINGS, GET_BRAND_KIT_FORMS], errorPolicy: 'none' }
   );
   const forms = useMemo(() => data?.brandKitForms ?? [], [data]);
   const kitNames = useMemo(() => new Map(kits.map((k) => [k.id, k.name])), [kits]);
