@@ -316,7 +316,7 @@ export const templatesResolvers = {
           isPublished: false,
           organizationId: args.organizationId,
           createdById: user.id,
-        }, formSchema); // Initialize YJS document with modified schema
+        }, formSchema, { useDefaultBrandKit: true }); // Initialize YJS document with modified schema
 
         // Now that the form row exists, persist FormFile records for any copied assets
         if (copiedImageAsset) {

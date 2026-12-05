@@ -44,6 +44,13 @@ class Lru<V> {
     this.map.set(key, value);
     if (this.map.size > this.max) this.map.delete(this.map.keys().next().value as string);
   }
+  /** The value without marking it recently used. */
+  peek(key: string): V | undefined {
+    return this.map.get(key);
+  }
+  delete(key: string): void {
+    this.map.delete(key);
+  }
 }
 
 const images = new Lru<Buffer>(MAX_CACHE);
@@ -219,13 +226,47 @@ export const getFormShareMeta = async (shortUrl: string): Promise<FormShareMeta 
   };
 };
 
+const logos = new Lru<Promise<string | undefined>>(100);
+
+/** Brand logo as a small PNG data URI (transparency kept, unlike photos). */
+const loadLogo = (key: string | undefined): Promise<string | undefined> => {
+  if (!key) return Promise.resolve(undefined);
+  const hit = logos.get(key);
+  if (hit) return hit;
+  const pending = (async () => {
+    const url = constructCdnUrl(key);
+    if (!url) return undefined;
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const png = await sharp(Buffer.from(await res.arrayBuffer()))
+        .resize({ height: 112, width: 480, fit: 'inside', withoutEnlargement: true })
+        .png()
+        .toBuffer();
+      return `data:image/png;base64,${png.toString('base64')}`;
+    } catch (error) {
+      logger.warn(`OG: could not load logo ${key}: ${(error as Error).message}`);
+      return undefined;
+    }
+  })();
+  logos.set(key, pending);
+  // Failures are not cached: the next image render retries once the CDN recovers
+  void pending.then((v) => {
+    if (v === undefined && logos.peek(key) === pending) logos.delete(key);
+  });
+  return pending;
+};
+
 export const renderFormShareImage = async (shortUrl: string): Promise<Buffer | null> => {
   const form = await loadPublishedForm(shortUrl);
   if (!form) return null;
   return cached(`f:${shortUrl}:${formVersion(form)}`, async () => {
-    const src = await loadPhoto(form.summary.backgroundImageKey, 1200);
+    const [src, logo] = await Promise.all([
+      loadPhoto(form.summary.backgroundImageKey, 1200),
+      loadLogo(form.summary.logoKey),
+    ]);
     return renderPng(
-      formShare({ summary: form.summary, title: form.title, description: form.description, photo: src }),
+      formShare({ summary: form.summary, title: form.title, description: form.description, photo: src, logo }),
       SHARE_SIZE
     );
   });

@@ -1,4 +1,5 @@
 import { Hocuspocus } from '@hocuspocus/server';
+import { brandSnapshotOf, reconcileFormBrand } from './brandLockGuard.js';
 import { Database } from '@hocuspocus/extension-database';
 import * as Y from 'yjs';
 import {
@@ -29,6 +30,39 @@ import { registerHocuspocusServer } from './collaborationConnections.js';
 
 // Debounce configuration for metadata updates
 const METADATA_UPDATE_DEBOUNCE_MS = 5000; // 5 seconds
+// Debounced brand-kit reconciliation per document (see brandLockGuard.ts)
+const brandReconcileTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+// Brand tokens as last seen per document, and who changed them since the last reconcile
+const brandSnapshots = new Map<string, string>();
+const brandAuthors = new Map<string, string>();
+
+// Reconciles in flight, so an unload can wait for one that already left its timer
+const brandReconcileRuns = new Map<string, Promise<boolean>>();
+
+const runBrandReconcile = (documentName: string, document: Y.Doc): Promise<boolean> => {
+  const pending = brandReconcileTimeouts.get(documentName);
+  if (pending) clearTimeout(pending);
+  brandReconcileTimeouts.delete(documentName);
+  const author = brandAuthors.get(documentName);
+  brandAuthors.delete(documentName);
+  const run = reconcileFormBrand(documentName, document, author);
+  brandReconcileRuns.set(documentName, run);
+  void run.finally(() => {
+    if (brandReconcileRuns.get(documentName) === run) brandReconcileRuns.delete(documentName);
+  });
+  return run;
+};
+
+/** Finishes any pending or running brand reconcile; true when it changed the document. */
+export const flushBrandReconcile = async (documentName: string, document: Y.Doc): Promise<boolean> => {
+  const running = brandReconcileRuns.get(documentName);
+  const ranChanges = running ? await running : false;
+  const pendingChanges = brandReconcileTimeouts.has(documentName)
+    ? await runBrandReconcile(documentName, document)
+    : false;
+  return ranChanges || pendingChanges;
+};
+const BRAND_RECONCILE_DEBOUNCE_MS = 1500;
 const metadataUpdateTimeouts = new Map<string, NodeJS.Timeout>();
 
 // Helper function to validate user session and form access.
@@ -302,6 +336,31 @@ export const createHocuspocusServer = () => {
       });
       logger.info(`🔌 User disconnected from document: "${documentName}"`);
     },
+    afterLoadDocument: async ({ documentName, document }) => {
+      brandSnapshots.set(documentName, brandSnapshotOf(document));
+    },
+    // A brand change made just before the last editor left must still be
+    // reconciled, against the live document and persisted, before it unloads.
+    beforeUnloadDocument: async ({ documentName, document }) => {
+      if (!brandReconcileTimeouts.has(documentName) && !brandReconcileRuns.has(documentName)) return;
+      try {
+        const changed = await flushBrandReconcile(documentName, document);
+        if (changed) {
+          await collaborativeDocumentRepository.saveDocumentState(
+            documentName,
+            Buffer.from(Y.encodeStateAsUpdate(document)),
+            (name) => `collab-${name}`
+          );
+        }
+      } catch (error) {
+        // Never block the unload; the next brand edit reconciles again
+        logger.error(`[BrandKit] Failed to flush the brand reconcile of ${documentName}:`, error);
+      }
+    },
+    afterUnloadDocument: async ({ documentName }) => {
+      brandSnapshots.delete(documentName);
+      brandAuthors.delete(documentName);
+    },
     onChange: async ({ documentName, document, context }) => {
       // Check if user has edit permissions before processing changes
       const userContext = context?.user;
@@ -315,6 +374,24 @@ export const createHocuspocusServer = () => {
       logger.info(
         `📝 [onChange] Processing changes for form ${documentName} by user ${userContext?.email || 'unknown'} (${userContext?.permission || 'unknown'})`
       );
+
+      // Brand kit link + brand lock: only when this change touched the brand tokens.
+      // The author is the user whose change altered the brand, so a later unrelated
+      // edit by someone else (an owner, say) cannot authorise it.
+      const brandSnapshot = brandSnapshotOf(document);
+      if (brandSnapshot !== brandSnapshots.get(documentName)) {
+        brandSnapshots.set(documentName, brandSnapshot);
+        if (userContext?.id && !context?.brandKitSync) {
+          // The latest brand change wins: an owner overriding a non-owner's change is kept
+          brandAuthors.set(documentName, userContext.id);
+          const pending = brandReconcileTimeouts.get(documentName);
+          if (pending) clearTimeout(pending);
+          brandReconcileTimeouts.set(
+            documentName,
+            setTimeout(() => void runBrandReconcile(documentName, document), BRAND_RECONCILE_DEBOUNCE_MS)
+          );
+        }
+      }
 
       // Debounce metadata updates to handle frequent collaborative changes
       if (!metadataUpdateTimeouts.has(documentName)) {

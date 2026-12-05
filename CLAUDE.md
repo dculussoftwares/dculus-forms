@@ -47,6 +47,8 @@ The backend uses a layered pattern: **Resolvers → Services → Repositories �
 **Services** (`apps/backend/src/services/`):
 - `analyticsService.ts` — form view/submission tracking
 - `chargebeeService.ts` — Chargebee billing integration
+- `brandKitService.ts` — organisation brand kits (several per org, one default; free in every edition). A form follows a kit when `layout.tokens.kitId` is set (mirrored in `Form.brandKitId`); saving a kit pushes its tokens into each linked form's Y.js document via `formBrandDocument.ts`, so viewer/OG/PDF/renderer never resolve the link. `brandLockGuard.ts` (debounced in Hocuspocus `onChange`) mirrors the link and, when `Organization.brandLocked` is on, restores the kit look for non-owners
+- `brandImportService.ts` — no-AI brand import: website colours/fonts/logo via `cheerio` (through `safeFetch`, redirects re-validated) and logo palettes via `sharp` + `node-vibrant`; logos are stored as PNG under `OrganizationLogo`
 - `emailService.ts` — transactional email (invite, OTP, reset password)
 - `fieldAnalyticsService.ts` + `fieldAnalytics/` — per-field response analytics processors (text, number, selection, checkbox, date, email, file upload)
 - `fileUploadService.ts` — S3/R2 upload/presigned URL logic

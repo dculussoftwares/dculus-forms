@@ -20,6 +20,7 @@ import {
   barcodes,
 } from '@pdfme/schemas';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
+import sharp from 'sharp';
 import {
   FieldType,
   formatAddressValue,
@@ -45,6 +46,7 @@ import {
   normalizeUrlValue,
   resolveLabelForDisplay,
   SIGNATURE_MAX_FILE_BYTES,
+  sanitizeDesignTokens,
 } from '@dculus/types';
 import { substitutePlaceholdersPlainText, createFieldLabelsMap } from '@dculus/utils';
 import { downloadFileBuffer } from './fileUploadService.js';
@@ -326,6 +328,111 @@ export async function resolveBoundSignatureImages(
     }
   }
   return images;
+}
+
+/**
+ * Brand bindings — an `image` element carrying `dculusBrand: 'logo'` shows the
+ * form's current brand logo (`layout.tokens.logoKey`), resolved at generation
+ * time so a brand kit change reaches future PDFs without editing the template.
+ * The element's `content` is display-only (the designer keeps the logo URL or a
+ * placeholder there) and never reaches the generator.
+ */
+export const DCULUS_BRAND_KEY = 'dculusBrand';
+export const BRAND_LOGO = 'logo';
+
+export const isBrandLogoSchema = (schema: any): boolean =>
+  schema?.type === 'image' && schema?.[DCULUS_BRAND_KEY] === BRAND_LOGO;
+
+/** The form's brand logo key, only when it is a valid public org-logo key. */
+export function getFormBrandLogoKey(deserializedSchema: any): string | undefined {
+  return sanitizeDesignTokens(deserializedSchema?.layout?.tokens)?.logoKey;
+}
+
+const BRAND_LOGO_MAX_SOURCE_BYTES = 10 * 1024 * 1024;
+const BRAND_LOGO_MAX_EDGE_PX = 1200;
+const BRAND_LOGO_CACHE_TTL_MS = 10 * 60 * 1000;
+const BRAND_LOGO_CACHE_MAX_ENTRIES = 100;
+// key -> in-flight or settled PNG data URL (null = unusable image). Logo keys are
+// per-upload, so a key's bytes never change; the TTL only bounds memory and retries.
+const brandLogoCache = new Map<string, { expiresAt: number; value: Promise<string | null> }>();
+
+export function _resetBrandLogoCacheForTesting(): void {
+  brandLogoCache.clear();
+}
+
+async function fetchBrandLogoDataUrl(key: string): Promise<string | null> {
+  try {
+    const source = await downloadFileBuffer(key);
+    if (source.length > BRAND_LOGO_MAX_SOURCE_BYTES) {
+      logger.warn(`PDF: skipped brand logo ${key}: larger than ${BRAND_LOGO_MAX_SOURCE_BYTES} bytes`);
+      return null;
+    }
+    // pdfme embeds PNG/JPEG only: normalise any webp/gif/jpeg upload to a bounded PNG (keeps transparency)
+    const png = await sharp(source, { animated: false })
+      .rotate()
+      .resize(BRAND_LOGO_MAX_EDGE_PX, BRAND_LOGO_MAX_EDGE_PX, { fit: 'inside', withoutEnlargement: true })
+      .png()
+      .toBuffer();
+    return `data:image/png;base64,${png.toString('base64')}`;
+  } catch (error) {
+    logger.warn(`PDF: could not load brand logo ${key}:`, error);
+    return null;
+  }
+}
+
+/** Brand logo as a PNG data URL, cached per key (concurrent callers share one download). */
+export function loadBrandLogoDataUrl(key: string): Promise<string | null> {
+  const now = Date.now();
+  const cached = brandLogoCache.get(key);
+  if (cached && cached.expiresAt > now) return cached.value;
+  if (cached) brandLogoCache.delete(key);
+  if (brandLogoCache.size >= BRAND_LOGO_CACHE_MAX_ENTRIES) {
+    // Oldest insertion first
+    const oldest = brandLogoCache.keys().next().value;
+    if (oldest !== undefined) brandLogoCache.delete(oldest);
+  }
+  const value = fetchBrandLogoDataUrl(key);
+  const entry = { expiresAt: now + BRAND_LOGO_CACHE_TTL_MS, value };
+  brandLogoCache.set(key, entry);
+  // A failed download is shared by concurrent callers but not cached: the next PDF retries
+  void value.then((dataUrl) => {
+    if (dataUrl === null && brandLogoCache.get(key) === entry) brandLogoCache.delete(key);
+  });
+  return value;
+}
+
+/**
+ * Brand images the template needs (`{ logo: dataUrl }`). Nothing is fetched when
+ * the template has no brand element; a form without a usable logo yields `{}` so
+ * those elements render blank.
+ */
+export async function resolveBrandImages(
+  template: Template,
+  deserializedSchema: any
+): Promise<Record<string, string>> {
+  const wantsLogo = ((template.schemas ?? []) as any[][]).some((page) => (page ?? []).some(isBrandLogoSchema));
+  if (!wantsLogo) return {};
+  const key = getFormBrandLogoKey(deserializedSchema);
+  if (!key) return {};
+  const logo = await loadBrandLogoDataUrl(key);
+  return logo ? { [BRAND_LOGO]: logo } : {};
+}
+
+/**
+ * Brand elements always render from inputs: drop their display-only content and
+ * any readOnly/required flag set in the designer, so a stale URL can never reach
+ * the generator and a form without a logo never fails a required check.
+ */
+export function prepareBrandElements(template: Template): Template {
+  let changed = false;
+  const schemas = ((template.schemas ?? []) as any[][]).map((page) =>
+    (page ?? []).map((schema) => {
+      if (!isBrandLogoSchema(schema)) return schema;
+      changed = true;
+      return { ...schema, content: '', readOnly: false, required: false };
+    })
+  );
+  return changed ? ({ ...template, schemas } as Template) : template;
 }
 
 /**
@@ -723,6 +830,9 @@ export async function hydrateTemplate(
  *    {{…}} convention as the email plugin / thank-you page, but plain
  *    text — no HTML escaping).
  *
+ * Brand logo elements (`image` + `dculusBrand: 'logo'`) take the form's logo
+ * from `brandImages`, or '' (blank) when the form has none.
+ *
  * readOnly elements render from their own content and must not appear in
  * inputs.
  */
@@ -730,11 +840,16 @@ export function buildTemplateInputs(
   template: Template,
   substitutionValues: Record<string, string>,
   fieldLabels: Record<string, string>,
-  imageValues: Record<string, string> = {}
+  imageValues: Record<string, string> = {},
+  brandImages: Record<string, string> = {}
 ): Record<string, string> {
   const inputs: Record<string, string> = {};
   for (const page of (template.schemas ?? []) as any[][]) {
     for (const schema of page ?? []) {
+      if (schema?.name && isBrandLogoSchema(schema)) {
+        inputs[schema.name] = brandImages[BRAND_LOGO] ?? '';
+        continue;
+      }
       if (!schema?.name || schema.readOnly) continue;
       let content = typeof schema.content === 'string' ? schema.content : '';
       const boundFieldId =
@@ -792,15 +907,17 @@ export function buildTemplateInputs(
  * re-downloading it on every response.
  */
 export async function renderPdfForResponse(
-  template: Template,
+  storedTemplate: Template,
   deserializedSchema: any,
   responseData: Record<string, any>,
   fonts: Font
 ): Promise<Buffer> {
+  const template = prepareBrandElements(storedTemplate);
   const substitutionValues = buildSubstitutionValues(deserializedSchema, responseData);
   const fieldLabels = createFieldLabelsMap(deserializedSchema);
   const imageValues = await resolveBoundSignatureImages(template, deserializedSchema, responseData);
-  const inputs = buildTemplateInputs(template, substitutionValues, fieldLabels, imageValues);
+  const brandImages = await resolveBrandImages(template, deserializedSchema);
+  const inputs = buildTemplateInputs(template, substitutionValues, fieldLabels, imageValues, brandImages);
 
   try {
     const pdf = await generate({

@@ -23,6 +23,8 @@ export interface SafeFetchResponse {
   headers: http.IncomingHttpHeaders;
   /** At most `maxResponseBytes` of the body, decoded as UTF-8. */
   body: string;
+  /** The same bytes, undecoded (images and other binary bodies). */
+  bodyBuffer: Buffer;
   truncated: boolean;
 }
 
@@ -73,14 +75,17 @@ export const safeFetch = async (rawUrl: string, options: SafeFetchOptions = {}):
       let received = 0;
       let truncated = false;
 
-      const finish = () =>
+      const finish = () => {
+        const bodyBuffer = Buffer.concat(chunks);
         resolve({
           status: res.statusCode ?? 0,
           statusText: res.statusMessage ?? '',
           headers: res.headers,
-          body: Buffer.concat(chunks).toString('utf8'),
+          body: bodyBuffer.toString('utf8'),
+          bodyBuffer,
           truncated,
         });
+      };
 
       // A 3xx is a result, not an instruction: its body is never needed.
       if ((res.statusCode ?? 0) >= 300 && (res.statusCode ?? 0) < 400) {

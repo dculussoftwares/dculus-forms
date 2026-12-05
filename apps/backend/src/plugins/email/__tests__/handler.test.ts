@@ -6,6 +6,7 @@ import type { ValidatedEmailConfig } from '../types.js';
 // Mock dependencies. FillableFormField/TextInputField are kept REAL (via importOriginal) — the
 // handler's digest-table builder does `field instanceof FillableFormField`, which needs the
 // genuine class, not a mock stub.
+vi.mock('../../../services/formEmailBrand.js', () => ({ getFormEmailBrand: vi.fn(async () => null) }));
 vi.mock('@dculus/types', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@dculus/types')>();
   return {

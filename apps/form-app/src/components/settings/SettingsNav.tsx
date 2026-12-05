@@ -19,6 +19,7 @@ export function SettingsNav() {
   const navItems = [
     { to: 'profile', label: t('nav.profile') },
     { to: 'members', label: t('nav.members') },
+    { to: 'brand', label: t('nav.brand') },
     ...(isBillingUiEnabled() ? [{ to: 'billing', label: t('nav.billing') }] : []),
   ];
 
@@ -61,6 +62,7 @@ export function SettingsNav() {
           {t('nav.sectionOrganization')}
         </p>
         <NavItem to="members" label={t('nav.members')} resolvedSection={resolvedSection} navigate={navigate} />
+        <NavItem to="brand" label={t('nav.brand')} resolvedSection={resolvedSection} navigate={navigate} />
         {isBillingUiEnabled() && (
           <NavItem to="billing" label={t('nav.billing')} resolvedSection={resolvedSection} navigate={navigate} />
         )}

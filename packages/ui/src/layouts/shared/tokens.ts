@@ -37,6 +37,8 @@ export interface ResolvedFormTheme {
   hasPrimary: boolean;
   /** `surfaceColor` is set and the scheme is light. */
   hasSurface: boolean;
+  /** Brand kit logo for the current scheme, as a URL (set by LayoutRenderer, which knows the CDN). */
+  logoUrl?: string;
 }
 
 const UNBRANDED: ResolvedFormTheme = {
@@ -171,6 +173,12 @@ export function resolveFormTheme(
 }
 
 export const FormThemeContext = React.createContext<ResolvedFormTheme>(UNBRANDED);
+
+/** Logo key for the scheme: the dark variant on dark backgrounds when there is one. */
+export function brandLogoKey(tokens: FormDesignTokens | undefined, scheme: 'light' | 'dark'): string | undefined {
+  if (!tokens) return undefined;
+  return (scheme === 'dark' ? tokens.logoDarkKey : undefined) ?? tokens.logoKey;
+}
 
 export const useFormTheme = (): ResolvedFormTheme => React.useContext(FormThemeContext);
 

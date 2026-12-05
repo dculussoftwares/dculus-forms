@@ -96,6 +96,8 @@
   "palette": {
     "text": "Text",
     "image": "Image",
+    "brandLogo": "Brand logo",
+    "brandLogoHint": "Shows this form's brand logo. Updates when the brand kit changes.",
     "line": "Line",
     "rectangle": "Rectangle",
     "ellipse": "Ellipse",

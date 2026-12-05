@@ -5,6 +5,7 @@ import { LexicalRichTextEditor } from '../../rich-text-editor/LexicalRichTextEdi
 import { hasRecallInHtml, useRecallHtml } from '../../hooks/useRecall';
 import { RICH_TEXT_DARK_FIX } from './theme';
 import { themedButtonClass, useFormTheme } from './tokens';
+import { BrandLogo } from './BrandLogo';
 
 /**
  * The intro screen's editable rich-text headline + the builder's edit / save /
@@ -174,12 +175,16 @@ const RecalledIntroRichText: React.FC<IntroEditorProps> = (props) => (
   />
 );
 
-export const IntroEditor: React.FC<IntroEditorProps> = (props) =>
-  props.mode !== RendererMode.BUILDER && hasRecallInHtml(props.editing.tempContent) ? (
-    <RecalledIntroRichText {...props} />
-  ) : (
-    <IntroRichText {...props} value={props.editing.tempContent} />
-  );
+export const IntroEditor: React.FC<IntroEditorProps> = (props) => (
+  <>
+    <BrandLogo />
+    {props.mode !== RendererMode.BUILDER && hasRecallInHtml(props.editing.tempContent) ? (
+      <RecalledIntroRichText {...props} />
+    ) : (
+      <IntroRichText {...props} value={props.editing.tempContent} />
+    )}
+  </>
+);
 
 /** Themed intro call-to-action. Colour follows the app's `primary` token so it
  *  matches the in-form Submit button instead of a per-layout hardcode. */

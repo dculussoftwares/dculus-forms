@@ -7,6 +7,7 @@ import { checkUsageExceeded } from '../../subscriptions/usageService.js';
 import { logger } from '../../lib/logger.js';
 
 vi.mock('../emailService.js');
+vi.mock('../formEmailBrand.js', () => ({ getFormEmailBrand: vi.fn(async () => null) }));
 vi.mock('../pdfTemplateService.js');
 vi.mock('../../lib/prisma.js', () => ({ prisma: {} }));
 vi.mock('../../subscriptions/usageService.js', () => ({ checkUsageExceeded: vi.fn() }));

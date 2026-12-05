@@ -251,6 +251,15 @@ export interface FormDesignTokens {
   radius?: FormRadius;
   inputStyle?: FormInputStyle;
   buttonStyle?: FormButtonStyle;
+  /**
+   * Organisation brand kit this form follows. While set, the server rewrites the
+   * other tokens whenever the kit changes; removing it turns the form into a copy.
+   */
+  kitId?: string;
+  /** Public-bucket keys (files/organization-logo/...) of the brand logo and square mark. */
+  logoKey?: string;
+  logoDarkKey?: string;
+  markKey?: string;
 }
 
 export interface FormLayout {
@@ -2029,6 +2038,7 @@ export * from './plugins.js';
 // modules here import back from index.ts, and that cycle leaves the barrel
 // partially initialised under CommonJS test runners.
 export * from './embed.js';
+export * from './brandKit.js';
 
 // Readable names for accepted file types, and the file upload help line (leaf module)
 export * from './fileTypeLabels.js';

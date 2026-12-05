@@ -7,6 +7,7 @@ import { resolveResponsePdfAttachment } from '../../services/pdfTemplateService.
 import { isActiveEmailField } from '../../lib/recipientField.js';
 import { checkUsageExceeded, getRemainingEmailQuota } from '../../subscriptions/usageService.js';
 import { emitEmailSent } from '../../subscriptions/events.js';
+import { getFormEmailBrand } from '../../services/formEmailBrand.js';
 import { buildFieldColumns, collectAnsweredIds, collectSchemaFields } from '../core/sheetColumns.js';
 
 /** One response embedded in a digest node's output (see services/automation/types.ts DigestResponseSummary). */
@@ -272,6 +273,7 @@ async function sendPerResponseDigestEmails(
   let lastError: string | undefined;
   let quotaExhausted = false;
 
+  const senderName = (await getFormEmailBrand(event.formId))?.senderName;
   for (const digestResponse of digestResponses) {
     if (sentCount >= remainingQuota) {
       quotaExhausted = true;
@@ -301,7 +303,7 @@ async function sendPerResponseDigestEmails(
 
       const emailBody = substituteMentions(config.message, responseData, fieldLabels, formSchema);
 
-      await context.sendEmail({ to: recipient, subject: config.subject, html: emailBody });
+      await context.sendEmail({ to: recipient, subject: config.subject, html: emailBody, fromName: senderName });
       emitEmailSent(event.organizationId, event.formId, 'plugin');
       sentCount += 1;
     } catch (err: any) {
@@ -527,6 +529,7 @@ export const emailHandler: PluginHandler = async (plugin, event, context) => {
       subject: config.subject,
       html: emailBody,
       attachments,
+      fromName: (await getFormEmailBrand(event.formId))?.senderName,
     });
 
     context.logger.info('Email sent successfully', {

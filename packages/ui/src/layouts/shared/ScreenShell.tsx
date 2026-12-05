@@ -1,6 +1,7 @@
 import React from 'react';
 import type { FormLayout } from '@dculus/types';
 import { BackgroundLayers } from './surface';
+import { BrandLogo } from './BrandLogo';
 
 /**
  * Shared wrapper for the `pages` and `thank-you` screens. Previously every
@@ -58,7 +59,18 @@ export const LayoutScreenShell: React.FC<{
       ref={paneRef}
       className={`${paneClass} relative z-10 px-3 sm:px-8 ${paddingY} ${center ? 'flex' : ''}`}
     >
-      {center ? <div className="m-auto w-full">{children}</div> : children}
+      {center ? (
+        <div className="m-auto w-full">
+          <BrandLogo className="justify-center" />
+          {children}
+        </div>
+      ) : (
+        <>
+          {/* Centred: card widths differ between layouts, so a left edge would rarely line up */}
+          <BrandLogo className="justify-center" />
+          {children}
+        </>
+      )}
     </div>
   </div>
 );

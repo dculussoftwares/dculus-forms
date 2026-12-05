@@ -1,5 +1,5 @@
 import { escapeHtml } from '@dculus/utils';
-import { renderEmailLayout, renderParagraph, EMAIL_THEME } from './emailLayout.js';
+import { renderEmailLayout, renderParagraph, EMAIL_THEME, type EmailBrand } from './emailLayout.js';
 
 export interface ResponseCopyQaRow {
   label: string;
@@ -11,6 +11,8 @@ export interface ResponseCopyEmailData {
   /** True when the answers are attached as a PDF, so the Q&A table is omitted. */
   hasAttachment: boolean;
   qaRows: ResponseCopyQaRow[];
+  /** Brand of the form (its brand kit), when it has one. */
+  brand?: EmailBrand | null;
 }
 
 const FONT_STACK =
@@ -52,5 +54,6 @@ export function generateResponseCopyEmailHtml(data: ResponseCopyEmailData): stri
     heading: 'Thanks for your response!',
     subtitle: `This is a copy of your submission to <strong style="color:${EMAIL_THEME.body};">${formTitle}</strong>.`,
     bodyHtml,
+    brand: data.brand,
   });
 }

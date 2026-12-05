@@ -574,15 +574,43 @@ export class CollaborationManager {
       if (event.keysChanged.has('conditions')) {
         this.setupConditionsObserver();
       }
+      if (event.keysChanged.has('layout')) {
+        this.setupLayoutObserver();
+      }
     };
 
     formSchemaMap.observe(formSchemaObserver);
     this.observerCleanups.push(() =>
       formSchemaMap.unobserve(formSchemaObserver)
     );
+    this.observerCleanups.push(() => {
+      this.layoutObserverCleanup?.();
+      this.layoutObserverCleanup = null;
+    });
 
     this.setupPageObservers();
     this.setupConditionsObserver();
+    this.setupLayoutObserver();
+  }
+
+  private layoutObserverCleanup: (() => void) | null = null;
+
+  // Layout keys (theme, tokens, background…) are set inside the nested layout
+  // map, which the formSchema observer above does not see. Without this, a
+  // collaborator's style change, or a brand kit update pushed by the server,
+  // only appeared after a reload.
+  private setupLayoutObserver(): void {
+    if (!this.ydoc) return;
+
+    this.layoutObserverCleanup?.();
+    this.layoutObserverCleanup = null;
+
+    const layoutMap = this.ydoc.getMap('formSchema').get('layout');
+    if (!(layoutMap instanceof Y.Map)) return;
+
+    const layoutObserver = () => this.scheduleUpdateFromYJS();
+    layoutMap.observe(layoutObserver);
+    this.layoutObserverCleanup = () => layoutMap.unobserve(layoutObserver);
   }
 
   private conditionsObserverCleanup: (() => void) | null = null;
@@ -735,12 +763,14 @@ export class CollaborationManager {
         textColor: layoutMap.get('textColor') || DEFAULT_LAYOUT.textColor,
         spacing: layoutMap.get('spacing') || DEFAULT_LAYOUT.spacing,
         code: layoutMap.get('code') || DEFAULT_LAYOUT.code,
-        content: layoutMap.get('content') || DEFAULT_LAYOUT.content,
-        thankYouContent: layoutMap.get('thankYouContent') || DEFAULT_LAYOUT.thankYouContent,
+        content: layoutMap.get('content') ?? DEFAULT_LAYOUT.content,
+        thankYouContent: layoutMap.get('thankYouContent') ?? DEFAULT_LAYOUT.thankYouContent,
         customBackGroundColor:
           layoutMap.get('customBackGroundColor') || DEFAULT_LAYOUT.customBackGroundColor,
+        // `??` for text a user can clear: with the layout observer this readback runs
+        // while they type, and `||` would put the default back into an emptied field
         customCTAButtonName:
-          layoutMap.get('customCTAButtonName') || DEFAULT_LAYOUT.customCTAButtonName,
+          layoutMap.get('customCTAButtonName') ?? DEFAULT_LAYOUT.customCTAButtonName,
         backgroundImageKey: layoutMap.get('backgroundImageKey') || DEFAULT_LAYOUT.backgroundImageKey,
         backgroundVideoKey: layoutMap.get('backgroundVideoKey') || DEFAULT_LAYOUT.backgroundVideoKey,
         backgroundDominantColor:

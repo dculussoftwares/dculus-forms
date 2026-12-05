@@ -485,9 +485,11 @@ export interface FormShareInput {
   title: string;
   description?: string;
   photo?: string;
+  /** Brand kit logo as a data URI. */
+  logo?: string;
 }
 
-export const formShare = ({ summary, title, description, photo: src }: FormShareInput): OgNode => {
+export const formShare = ({ summary, title, description, photo: src, logo }: FormShareInput): OgNode => {
   const { width, height } = SHARE_SIZE;
   const headingText = truncate(title, 80);
   const sub = description ?? summary.intro;
@@ -513,7 +515,12 @@ export const formShare = ({ summary, title, description, photo: src }: FormShare
         justifyContent: 'space-between',
         padding: '60px 0 56px 72px',
       },
-      pill('Form', true),
+      logo
+        ? box(
+            { alignSelf: 'flex-start', backgroundColor: C.white, borderRadius: 16, padding: '12px 18px' },
+            img(logo, { height: 56, maxWidth: 280, objectFit: 'contain' })
+          )
+        : pill('Form', true),
       box(
         { flexDirection: 'column', gap: 22 },
         text(headingText, titleStyle(headingText, true)),
