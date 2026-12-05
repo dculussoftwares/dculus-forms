@@ -1,0 +1,151 @@
+# Product analytics tracking plan (OpenPanel)
+
+Product analytics go to a self-hosted OpenPanel instance. They are separate from the in-app form
+analytics (`FormViewAnalytics`, `FormSubmissionAnalytics`) that customers see.
+
+- **Backend** (`apps/backend/src/lib/productAnalytics.ts`): `trackServerEvent` (fire-and-forget),
+  `trackServerEventDeferred` (properties that need a query; the builder only runs when analytics is
+  enabled and never on the request's await chain), `sendServerEvent` (awaitable, never rejects; used by
+  the daily snapshot). Org-scoped helpers that add `organization_id` and `plan` live in
+  `apps/backend/src/lib/productAnalyticsContext.ts` (`trackOrgEvent`, `trackFormEvent`). Pure property
+  builders live in `apps/backend/src/lib/productAnalyticsEvents.ts`.
+- **Browser** (`packages/utils/src/openpanel.ts`): `initOpenPanel`, `trackEvent`, `identifyUser`,
+  `setAnalyticsContext`, `clearAnalyticsUser`, `isAnalyticsEnabled`. Upgrade-intent helpers in
+  `apps/form-app/src/lib/upgradeAnalytics.ts`.
+- Disabled (a no-op) when `OPENPANEL_CLIENT_ID`/`OPENPANEL_CLIENT_SECRET` (backend) or
+  `VITE_OPENPANEL_CLIENT_ID` (frontend) is unset. Every server event carries `environment`.
+
+## Rules
+
+1. **The backend is the source of truth for data changes** (a form created, a response submitted, a
+   subscription changed). The frontend only tracks browser intent (pages seen, buttons clicked,
+   prompts shown). Each event is sent from exactly one place.
+2. Event names are `object_action`, snake_case, and must be added to the `ProductEventName` union.
+3. Tracking is fire-and-forget: it never throws into, or slows down, the request that caused it.
+4. Server events carry `organization_id` and `plan` where cheap. Hot paths (response submission,
+   AI usage) do not add a plan lookup per call.
+
+## Identity and PII
+
+- The OpenPanel profile id is the **internal user id**. The frontend identifies a signed-in product
+  user (form-app: `useProductAnalyticsIdentity`; admin-app: `useAuth`) with `email`, `firstName`,
+  `lastName` and profile properties `organization_id`, `organization_name`, `role`, `plan`
+  (admin-app: `role`, `app_user_type: admin`). On sign-out the profile is cleared and the global
+  properties removed.
+- form-app sets `organization_id` and `plan` as global properties, so every browser event has them.
+- **Email and name only ever go on the profile**, through the frontend `identify` call. They are never
+  event properties. The backend never identifies; it only attaches `profileId` to events.
+- **Respondents are never identified**, and respondent-triggered events (`response_submitted`,
+  `response_draft_saved`, respondent `response_edited`) have no `profileId`.
+- **Response answers are never sent.** Page URLs are stripped of query strings, fragments and
+  invitation ids (`sanitizeAnalyticsUrl`).
+
+## Events
+
+Columns: event, source file, properties (besides `organization_id`/`plan`, which org events carry).
+
+### Acquisition and activation (backend)
+
+| Event | Source | Properties |
+| --- | --- | --- |
+| `user_signed_up` | `lib/better-auth.ts` (user create hook) | `method` (`email`, `email_otp`, `magic_link`, `google`, `microsoft`, `admin`, `other`), `email_verified` |
+| `email_verified` | `lib/better-auth.ts` (`afterEmailVerification`) | — |
+| `organization_created` | `lib/better-auth.ts` | `organization_id` |
+| `member_invited` | `lib/better-auth.ts` (`afterCreateInvitation`) | `role` |
+| `invitation_accepted` | `lib/better-auth.ts` (`afterAcceptInvitation`) | `role` |
+| `form_created` | `graphql/resolvers/forms.ts` | `form_id`, `source` (`template`/`quiz`/`blank`/`ai`), `field_count`, `template_id`, `quiz`, `is_first` |
+| `template_used` | `graphql/resolvers/forms.ts` | `form_id`, `template_id`, `slug`, `category`, `is_public` |
+| `form_published` | `graphql/resolvers/forms.ts` | `form_id`, `has_brand_kit`, `is_first` |
+| `first_response_received` | `graphql/resolvers/responses.ts` | `form_id`, `hours_since_form_created` (preview responses ignored) |
+
+### Forms and responses (backend)
+
+| Event | Source | Properties |
+| --- | --- | --- |
+| `form_unpublished` | `graphql/resolvers/forms.ts` | `form_id` |
+| `form_deleted` | `graphql/resolvers/forms.ts` | `form_id`, `was_published` |
+| `form_shared` | `services/formSharingService.ts` | `form_id`, `scope`, `default_permission`, `member_count` |
+| `response_submitted` | `graphql/resolvers/responses.ts` | `form_id`, `organization_id`, `is_preview` (no plan: hot path) |
+| `response_draft_saved` | `graphql/resolvers/responseDrafts.ts` | `form_id` (first save of a draft only) |
+| `response_edited` | `graphql/resolvers/responses.ts`, `services/myResponseService.ts` | `form_id`, `editor` (`owner`/`respondent`) |
+| `responses_exported` | `graphql/resolvers/unifiedExport.ts` | `form_id`, `format`, `row_count`, `filtered`, `selected_only` |
+
+### Features (backend)
+
+| Event | Source | Properties |
+| --- | --- | --- |
+| `automation_created` | `graphql/resolvers/automations.ts` | `automation_id`, `form_id`, `trigger_type`, `template`, `node_count`, `action_count`, `action_types` |
+| `automation_activated` / `automation_paused` | `graphql/resolvers/automations.ts`, `services/automation/runOutcome.ts` | `automation_id`, `trigger_type`, graph stats, `via`, `reason` (`user`/`auto_failures`) |
+| `automation_run_finished` | `services/automation/runOutcome.ts` | `automation_id`, `trigger_type`, `status`, `duration_ms`, `steps`, `is_test` |
+| `integration_added` / `integration_removed` | `graphql/resolvers/plugins.ts` | `form_id`, `plugin_type`, `enabled` |
+| `integration_backfill_run` | `graphql/resolvers/plugins.ts` | `form_id`, `plugin_type`, `response_count` |
+| `pdf_template_created` | `graphql/resolvers/pdfTemplates.ts` | `form_id`, `base` (`uploaded_pdf`/`blank`), `page_count` |
+| `pdf_generated` | `graphql/resolvers/pdfTemplates.ts`, `services/pdfTemplateService.ts`, `services/pdfGenerationJobService.ts` | `form_id`, `trigger` (`manual`/`email_attachment`/`respondent_copy`/`generator`), `count`, `failed` |
+| `quiz_enabled` | `graphql/resolvers/forms.ts` | `form_id`, `grade_release` (only on off → on) |
+| `response_tagged` | `graphql/resolvers/tags.ts` | `form_id`, `source: manual` |
+| `ai_credits_used` | `services/aiUsageService.ts` | `credits`, `tokens`, `tier` |
+| `email_sent` | `services/emailService.ts` (observer, wired in `index.ts` to `trackEmailSentEvent`) | `kind` (`form_notification`, `automation`, `respondent_copy`, `invitation`, `otp`, `password_reset`, `magic_link`, `automation_failure`, `form_published`, `other`), `status` (`sent`/`failed`). Never the recipient or content. |
+
+### Limits and revenue (backend)
+
+| Event | Source | Properties |
+| --- | --- | --- |
+| `limit_reached` | `subscriptions/usageService.ts`, `services/aiUsageService.ts`, `services/automationService.ts` | `limit` (`views`/`submissions`/`emails`/`ai_credits`/`automations`), `percent` (80 or 100), `used`, `cap`. Fires once when usage **crosses** a threshold, not on every request above it. |
+| `subscription_started` | `routes/chargebee-webhooks.ts`, `services/chargebeeService.ts` | `plan`, `previous_plan`, `status`, `period`, `currency`, `mrr`, `mrr_delta`, `chargebee_event` |
+| `subscription_upgraded` / `subscription_downgraded` | same | as above without `mrr_delta`; rank `free < starter < advanced < enterprise` |
+| `subscription_cancelled` | same | as above + `cancel_type` (`scheduled` when cancellation is scheduled, `ended` when it takes effect; both fire, filter by `cancel_type`) |
+| `subscription_reactivated` | same | as above |
+| `payment_succeeded` | `routes/chargebee-webhooks.ts` | `amount` (major units), `mrr`, `currency`, `period`, `__revenue` (minor units, OpenPanel revenue) |
+| `payment_failed` | `routes/chargebee-webhooks.ts` | `amount`, `attempt` |
+| `refund_issued` | `routes/chargebee-webhooks.ts` | `amount` (needs `payment_refunded` enabled in the Chargebee webhook settings) |
+
+Billing events are sent only after the webhook was processed successfully and was not a duplicate.
+`subscription_changed` was removed in favour of the events above.
+
+### Daily snapshot (backend)
+
+`org_daily_snapshot`, one per organization per day at 01:00 UTC, from the pg-boss queue
+`product-analytics-snapshot` (`services/productAnalyticsSnapshot.ts`). It is only scheduled when
+analytics is configured. Rows come from a fixed set of grouped queries; `buildOrgSnapshots` is pure and
+unit-tested.
+
+| Property | Meaning |
+| --- | --- |
+| `plan`, `subscription_status` | Current subscription |
+| `members` | Organization members |
+| `total_forms`, `live_forms` | Non-deleted forms; published ones |
+| `responses_1d`, `responses_30d` | Responses submitted in the last 1/30 days |
+| `views_30d` | Form views in the last 30 days |
+| `active_automations`, `automation_runs_1d`, `automation_failures_1d` | Automations with status `ACTIVE`; runs started in the last day, failed ones |
+| `active_integrations`, `integrations_<type>` | Enabled plugins, total and per type (`integrations_webhook`, `integrations_google_sheets`, …) |
+| `deliveries_failed_1d` | Failed plugin deliveries in the last day |
+| `emails_used`, `emails_limit`, `submissions_used`, `submissions_limit` | Usage vs plan limits (`null` limit = unlimited) |
+| `ai_credits_used`, `ai_credits_limit` | AI credits in the current usage period |
+| `pdf_generated_1d` | PDFs generated by generators in the last day |
+| `days_since_last_activity` | Days since the latest response, form edit, member session or org creation |
+
+### Browser events
+
+| Event | Source | Properties |
+| --- | --- | --- |
+| `pricing_viewed` | `apps/form-app/src/pages/Pricing.tsx`, `components/subscription/UpgradeModal.tsx` | `source` (`menu`/`limit_banner`/`upgrade_button`/`paywall`/`checkout_cancel`/`direct`, from `?source=`), `surface` (`pricing_page`/`upgrade_modal`) |
+| `checkout_started` | `Pricing.tsx`, `UpgradeModal.tsx`, `AddonsCard.tsx`, `BillingSettings.tsx` | `kind` (`plan`/`addon`/`enterprise`), `surface`, `target_plan`, `period`, `currency`, `addon_id` |
+| `checkout_completed` | `pages/subscription/success.tsx` | `confirmed` (paid plan seen before the wait timed out), `new_plan` |
+| `checkout_cancelled` | `pages/subscription/cancel.tsx` | — |
+| `billing_portal_opened` | `components/settings/BillingSettings.tsx` | — |
+| `paywall_shown` | `components/subscription/PaywallImpression.tsx` (in `BillingSettings.tsx`, `AITokenMeter.tsx`) | `gate` (`usage_limit`/`ai_credits`), `surface` |
+| `builder_opened` | `pages/CollaborativeFormBuilder.tsx` | — |
+| `ai_assist_used` | `hooks/useAIChat.ts` | `surface` |
+| `brand_*` | form-app brand kit and design components | per component |
+| `form_viewed`, `form_submitted` | `apps/form-viewer` | `form_id`, `embed_context` |
+
+Page views are recorded automatically (`screen_view`).
+
+## Known gaps
+
+- `user_signed_up` has no template slug: the template a visitor came from is kept in the browser until
+  the first form is created; `template_used` records it then.
+- `first_response_received.hours_since_form_created` is measured from form creation (forms have no
+  published-at timestamp).
+- `__revenue` sums mixed currencies (INR and USD); split revenue reports by `currency`.
+- `pdf_generated` does not cover single-PDF regeneration from the generator page.
