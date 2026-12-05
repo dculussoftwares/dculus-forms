@@ -11,6 +11,7 @@ import {
   FileText,
   Hash,
   Image as ImageIcon,
+  BadgeCheck,
   Link as LinkIcon,
   Clock,
   ToggleLeft,
@@ -43,6 +44,7 @@ import type { FormFieldEntry } from './fieldBinding';
 export type ElementKey =
   | 'text'
   | 'image'
+  | 'brandLogo'
   | 'line'
   | 'rectangle'
   | 'ellipse'
@@ -81,9 +83,10 @@ const FIELD_VISUALS: Partial<Record<string, FieldVisual>> = {
 
 const DEFAULT_VISUAL: FieldVisual = { icon: <Type />, bg: '#dedcde', fg: '#4c414e' };
 
-const ELEMENT_ITEMS: { key: ElementKey; labelKey: string; icon: React.ReactNode }[] = [
+const ELEMENT_ITEMS: { key: ElementKey; labelKey: string; icon: React.ReactNode; hintKey?: string }[] = [
   { key: 'text', labelKey: 'palette.text', icon: <Type /> },
   { key: 'image', labelKey: 'palette.image', icon: <ImageIcon /> },
+  { key: 'brandLogo', labelKey: 'palette.brandLogo', icon: <BadgeCheck />, hintKey: 'palette.brandLogoHint' },
   { key: 'line', labelKey: 'palette.line', icon: <Minus /> },
   { key: 'rectangle', labelKey: 'palette.rectangle', icon: <Square /> },
   { key: 'ellipse', labelKey: 'palette.ellipse', icon: <Circle /> },
@@ -324,13 +327,14 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
             {t('elementsPanel.description')}
           </p>
           <div className="space-y-0.5">
-            {ELEMENT_ITEMS.map(({ key, labelKey, icon }) => (
+            {ELEMENT_ITEMS.map(({ key, labelKey, icon, hintKey }) => (
               <PaletteRow
                 key={key}
                 dragId={`pdf-drag-element-${key}`}
                 dragData={{ kind: 'element', element: key }}
                 disabled={disabled}
                 onClick={() => onInsertElement(key)}
+                title={hintKey ? t(hintKey) : undefined}
                 testid={`pdf-designer-insert-element-${key}`}
                 className={itemClass}
               >

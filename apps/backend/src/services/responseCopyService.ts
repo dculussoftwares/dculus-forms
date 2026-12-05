@@ -17,6 +17,7 @@ import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { isSingleEmailAddress } from '../lib/emailAddress.js';
 import { sendEmail } from './emailService.js';
+import { getFormEmailBrand } from './formEmailBrand.js';
 import { resolveResponsePdfAttachment } from './pdfTemplateService.js';
 import { generateResponseCopyEmailHtml, type ResponseCopyQaRow } from '../templates/responseCopyEmail.js';
 import { checkUsageExceeded } from '../subscriptions/usageService.js';
@@ -142,10 +143,12 @@ export async function sendResponseCopyIfEnabled({
   const qaRows = attachment ? [] : buildResponseSummaryRows(schema, respondentData);
   const subject = settings.subject?.trim() || `Your response to ${form.title}`;
 
+  const brand = await getFormEmailBrand(form.id);
   const html = generateResponseCopyEmailHtml({
     formTitle: form.title,
     hasAttachment: Boolean(attachment),
     qaRows,
+    brand,
   });
 
   await sendEmail({
@@ -153,6 +156,7 @@ export async function sendResponseCopyIfEnabled({
     subject,
     html,
     attachments: attachment ? [attachment] : undefined,
+    fromName: brand?.senderName,
   });
 
   logger.info('Response copy email sent', { formId: form.id, responseId: response.id });

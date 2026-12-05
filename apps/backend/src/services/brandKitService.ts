@@ -1,48 +1,307 @@
 import type { Prisma } from '#prisma-client';
-import { sanitizeDesignTokens } from '@dculus/types';
+import {
+  BRAND_KIT_NAME_MAX,
+  BRAND_KIT_SENDER_NAME_MAX,
+  BRAND_KIT_THANK_YOU_MAX,
+  DEFAULT_THANK_YOU_CONTENT,
+  MAX_BRAND_KITS_PER_ORG,
+  linkTokensToKit,
+  sanitizeDesignTokens,
+  unlinkTokens,
+  type FormDesignTokens,
+} from '@dculus/types';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { createGraphQLError } from '#graphql-errors';
 import { brandKitRepository } from '../repositories/index.js';
+import { logger } from '../lib/logger.js';
+import { mapWithConcurrency, updateFormTokens } from './formBrandDocument.js';
 
-const assertOwner = (role: string | null | undefined): void => {
+/**
+ * Organisation brand kits (all free, in every edition).
+ *
+ * A form follows a kit when `layout.tokens.kitId` names it; `Form.brandKitId`
+ * mirrors that link so the forms to update can be found without opening every
+ * document. Saving a kit rewrites the tokens of each linked form (see
+ * formBrandDocument.ts), so renderers never resolve the link themselves.
+ */
+
+type KitRecord = NonNullable<Awaited<ReturnType<typeof brandKitRepository.findById>>>;
+
+export interface BrandKitInput {
+  name?: string | null;
+  tokens?: unknown;
+  thankYouContent?: string | null;
+  emailSenderName?: string | null;
+  sourceUrl?: string | null;
+}
+
+/** Forms updated at once when a kit changes. */
+const SYNC_CONCURRENCY = 4;
+
+const badInput = (message: string) => createGraphQLError(message, GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
+const notFound = () => createGraphQLError('Brand kit not found', GRAPHQL_ERROR_CODES.NOT_FOUND);
+
+export const assertOwner = (role: string | null | undefined): void => {
   if (role !== 'owner') {
     throw createGraphQLError(
-      'Access denied: only the organization owner can manage the brand kit',
+      'Access denied: only the organization owner can manage brand kits',
       GRAPHQL_ERROR_CODES.NO_ACCESS
     );
   }
 };
 
-export const getBrandKit = (organizationId: string) =>
-  brandKitRepository.findByOrganization(organizationId);
+/** Kit tokens as stored: sanitized, never carrying a `kitId`. */
+export const kitTokensOf = (kit: { tokens: unknown } | null | undefined): FormDesignTokens | undefined =>
+  unlinkTokens(sanitizeDesignTokens(kit?.tokens));
 
-/** `memberRole` is the caller's Member.role in the organization. */
-export const saveBrandKit = async (
+const cleanText = (value: string | null | undefined, max: number): string | null => {
+  if (value === undefined || value === null) return null;
+  // Plain text only: drop control characters and anything that could break a mail header
+  // eslint-disable-next-line no-control-regex -- control characters are stripped on purpose
+  const text = value.replace(/[\u0000-\u001f\u007f<>"]/g, '').trim();
+  return text ? text.slice(0, max) : null;
+};
+
+const cleanSourceUrl = (value: string | null | undefined): string | null => {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString().slice(0, 500) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Validates client input into repository data. Only keys present in `input` are returned. */
+const toWriteData = (input: BrandKitInput) => {
+  const data: {
+    name?: string;
+    tokens?: Prisma.InputJsonValue;
+    thankYouContent?: string | null;
+    emailSenderName?: string | null;
+    sourceUrl?: string | null;
+  } = {};
+  if (input.name !== undefined) {
+    const name = cleanText(input.name, BRAND_KIT_NAME_MAX);
+    if (!name) throw badInput('Brand kit name is required');
+    data.name = name;
+  }
+  if (input.tokens !== undefined) {
+    data.tokens = (unlinkTokens(sanitizeDesignTokens(input.tokens)) ?? { version: 1 }) as unknown as Prisma.InputJsonValue;
+  }
+  if (input.thankYouContent !== undefined) {
+    const html = input.thankYouContent?.trim() ?? '';
+    if (html.length > BRAND_KIT_THANK_YOU_MAX) throw badInput('Thank-you message is too long');
+    data.thankYouContent = html || null;
+  }
+  if (input.emailSenderName !== undefined) {
+    data.emailSenderName = cleanText(input.emailSenderName, BRAND_KIT_SENDER_NAME_MAX);
+  }
+  if (input.sourceUrl !== undefined) data.sourceUrl = cleanSourceUrl(input.sourceUrl);
+  return data;
+};
+
+export const listBrandKits = async (organizationId: string) => {
+  const [kits, counts] = await Promise.all([
+    brandKitRepository.listByOrganization(organizationId),
+    brandKitRepository.countLinkedForms(organizationId),
+  ]);
+  return kits.map((kit) => ({ ...kit, linkedFormCount: counts.get(kit.id) ?? 0 }));
+};
+
+export const getDefaultBrandKit = (organizationId: string) => brandKitRepository.findDefault(organizationId);
+
+export const getBrandKitById = async (id: string): Promise<KitRecord> => {
+  const kit = await brandKitRepository.findById(id);
+  if (!kit) throw notFound();
+  return kit;
+};
+
+export const isBrandLocked = (organizationId: string) => brandKitRepository.isOrganizationLocked(organizationId);
+
+export const createBrandKit = async (
   organizationId: string,
   userId: string,
   memberRole: string | null | undefined,
-  tokens: unknown
+  input: BrandKitInput & { makeDefault?: boolean | null }
 ) => {
   assertOwner(memberRole);
-  const sanitized = sanitizeDesignTokens(tokens);
-  if (!sanitized) {
-    throw createGraphQLError(
-      'Brand kit tokens are empty or invalid',
-      GRAPHQL_ERROR_CODES.BAD_USER_INPUT
-    );
+  const count = await brandKitRepository.countByOrganization(organizationId);
+  if (count >= MAX_BRAND_KITS_PER_ORG) {
+    throw badInput(`An organization can have at most ${MAX_BRAND_KITS_PER_ORG} brand kits`);
   }
-  return brandKitRepository.upsertForOrganization(
-    organizationId,
-    sanitized as unknown as Prisma.InputJsonValue,
-    userId
-  );
+  const data = toWriteData({ name: input.name ?? 'Brand kit', ...input });
+  const kit = await brandKitRepository.create(organizationId, { ...data, isDefault: count === 0 }, userId);
+  if (input.makeDefault && count > 0) {
+    await brandKitRepository.setDefault(organizationId, kit.id);
+    return { ...kit, isDefault: true };
+  }
+  return kit;
 };
 
-export const deleteBrandKit = async (
+/** Pushes the kit's tokens into every form that follows it. Returns how many forms changed. */
+export const syncBrandKitToForms = async (kit: KitRecord): Promise<number> => {
+  const formIds = await brandKitRepository.listLinkedFormIds(kit.id);
+  const linked = linkTokensToKit(kitTokensOf(kit), kit.id);
+  const results = await mapWithConcurrency(formIds, SYNC_CONCURRENCY, async (formId) => {
+    let detached = false;
+    const changed = await updateFormTokens(formId, (current) => {
+      // The form was customised in the builder since it was linked: it is a copy now
+      if (current?.kitId !== kit.id) {
+        detached = true;
+        return false;
+      }
+      return linked;
+    });
+    if (detached) await brandKitRepository.setFormKit(formId, null);
+    return changed;
+  });
+  return results.filter(Boolean).length;
+};
+
+export const updateBrandKit = async (
+  kit: KitRecord,
+  userId: string,
+  memberRole: string | null | undefined,
+  input: BrandKitInput
+) => {
+  assertOwner(memberRole);
+  const data = toWriteData(input);
+  const updated = await brandKitRepository.update(kit.id, data, userId);
+  if (data.tokens !== undefined) {
+    const changed = await syncBrandKitToForms(updated);
+    logger.info(`[BrandKit] Kit ${kit.id} saved; ${changed} linked form(s) updated`);
+  }
+  return updated;
+};
+
+export const setDefaultBrandKit = async (kit: KitRecord, memberRole: string | null | undefined) => {
+  assertOwner(memberRole);
+  await brandKitRepository.setDefault(kit.organizationId, kit.id);
+  return { ...kit, isDefault: true };
+};
+
+/**
+ * Deletes a kit. Forms that followed it keep its look as their own copy.
+ * The oldest remaining kit becomes the default when the default is deleted.
+ */
+export const deleteBrandKit = async (kit: KitRecord, memberRole: string | null | undefined): Promise<boolean> => {
+  assertOwner(memberRole);
+  const formIds = await brandKitRepository.listLinkedFormIds(kit.id);
+  await mapWithConcurrency(formIds, SYNC_CONCURRENCY, (formId) =>
+    updateFormTokens(formId, (current) => (current?.kitId === kit.id ? unlinkTokens(current) : false))
+  );
+  await brandKitRepository.deleteById(kit.id);
+  if (kit.isDefault) {
+    const next = await brandKitRepository.findDefault(kit.organizationId);
+    if (next && !next.isDefault) await brandKitRepository.setDefault(kit.organizationId, next.id);
+  }
+  return true;
+};
+
+/** Links one form to a kit (its tokens become the kit's), or unlinks it (`kitId` null) keeping a copy. */
+export const setFormBrandKit = async (params: {
+  formId: string;
+  formOrganizationId: string;
+  kitId: string | null;
+  memberRole: string | null | undefined;
+}) => {
+  const { formId, formOrganizationId, kitId, memberRole } = params;
+  if (!kitId) {
+    if (memberRole !== 'owner' && (await brandKitRepository.isOrganizationLocked(formOrganizationId))) {
+      throw createGraphQLError(
+        'The organization brand is locked: only the owner can stop a form following the brand kit',
+        GRAPHQL_ERROR_CODES.NO_ACCESS
+      );
+    }
+    await updateFormTokens(formId, (current) => unlinkTokens(current));
+    await brandKitRepository.setFormKit(formId, null);
+    return null;
+  }
+  const kit = await getBrandKitById(kitId);
+  if (kit.organizationId !== formOrganizationId) throw notFound();
+  await updateFormTokens(formId, () => linkTokensToKit(kitTokensOf(kit), kit.id));
+  await brandKitRepository.setFormKit(formId, kit.id);
+  return kit;
+};
+
+/** Links many forms of the kit's organisation to it. Returns how many forms are now linked. */
+export const applyBrandKitToForms = async (
+  kit: KitRecord,
+  memberRole: string | null | undefined,
+  formIds: string[]
+): Promise<number> => {
+  assertOwner(memberRole);
+  const orgForms = await brandKitRepository.listOrganizationForms(kit.organizationId);
+  const allowed = new Set(orgForms.map((f) => f.id));
+  const targets = [...new Set(formIds)].filter((id) => allowed.has(id));
+  const linked = linkTokensToKit(kitTokensOf(kit), kit.id);
+  await mapWithConcurrency(targets, SYNC_CONCURRENCY, async (formId) => {
+    await updateFormTokens(formId, () => linked);
+    await brandKitRepository.setFormKit(formId, kit.id);
+  });
+  return targets.length;
+};
+
+export const listBrandKitForms = (organizationId: string) => brandKitRepository.listOrganizationForms(organizationId);
+
+/**
+ * Turns the brand lock on or off. Turning it on can also link every form that
+ * does not follow a kit yet to the default kit.
+ */
+export const setBrandLock = async (
   organizationId: string,
-  memberRole: string | null | undefined
+  memberRole: string | null | undefined,
+  locked: boolean,
+  applyDefaultToUnlinked: boolean
 ): Promise<boolean> => {
   assertOwner(memberRole);
-  await brandKitRepository.deleteByOrganization(organizationId);
-  return true;
+  if (locked) {
+    const kit = await brandKitRepository.findDefault(organizationId);
+    if (!kit) throw badInput('Create a brand kit before locking the brand');
+    if (applyDefaultToUnlinked) {
+      const forms = await brandKitRepository.listOrganizationForms(organizationId);
+      await applyBrandKitToForms(kit, memberRole, forms.filter((f) => !f.brandKitId).map((f) => f.id));
+    }
+  }
+  await brandKitRepository.setOrganizationLocked(organizationId, locked);
+  return locked;
+};
+
+/**
+ * Brand for a form being created. Keeps a valid link from the schema (wizard,
+ * duplicate), links the default kit when asked to or when the brand is locked,
+ * and otherwise drops a stale or foreign `kitId`. Mutates and returns `schema`.
+ */
+export const applyBrandToNewFormSchema = async (
+  organizationId: string,
+  schema: any,
+  options: { useDefaultKit?: boolean } = {}
+): Promise<{ schema: any; brandKitId: string | null }> => {
+  if (!schema || typeof schema !== 'object' || !schema.layout) return { schema, brandKitId: null };
+  const layout = schema.layout;
+  const tokens = sanitizeDesignTokens(layout.tokens);
+
+  let kit: KitRecord | null = null;
+  if (tokens?.kitId) {
+    const candidate = await brandKitRepository.findById(tokens.kitId);
+    if (candidate && candidate.organizationId === organizationId) kit = candidate;
+  }
+  const locked = await brandKitRepository.isOrganizationLocked(organizationId);
+  if (!kit && (options.useDefaultKit || locked)) {
+    kit = await brandKitRepository.findDefault(organizationId);
+  }
+
+  if (kit) {
+    layout.tokens = linkTokensToKit(kitTokensOf(kit), kit.id);
+    const thankYou = layout.thankYouContent;
+    if (kit.thankYouContent && (!thankYou || thankYou === DEFAULT_THANK_YOU_CONTENT)) {
+      layout.thankYouContent = kit.thankYouContent;
+    }
+    return { schema, brandKitId: kit.id };
+  }
+  const copy = unlinkTokens(tokens);
+  if (copy) layout.tokens = copy;
+  else delete layout.tokens;
+  return { schema, brandKitId: null };
 };

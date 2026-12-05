@@ -226,7 +226,8 @@
     "sectionOrganization": "Organization",
     "profile": "Profile",
     "members": "Members",
-    "billing": "Billing & Plans"
+    "billing": "Billing & Plans",
+    "brand": "Brand kit"
   },
   "profile": {
     "title": "Profile",

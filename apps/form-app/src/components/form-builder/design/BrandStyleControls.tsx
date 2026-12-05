@@ -7,6 +7,7 @@ import type {
   FormLayout,
   FormRadius,
 } from '@dculus/types';
+import { brandImagesOf } from '@dculus/types/brandKit.js';
 import {
   Button,
   Input,
@@ -249,7 +250,9 @@ export const BrandStyleControls: React.FC<BrandStyleControlsProps> = ({
 }) => {
   const show = (section: BrandSection) => !sections || sections.includes(section);
   const tokens = layout.tokens;
-  const disabled = !canEditLayout;
+  // A form that follows a brand kit takes its style from the kit ("Customise this form" detaches it)
+  const followsKit = Boolean(tokens?.kitId);
+  const disabled = !canEditLayout || followsKit;
   const brand = tokens?.primaryColor;
   const previewColor = brand ?? PREVIEW_FALLBACK_COLOR;
 
@@ -308,7 +311,7 @@ export const BrandStyleControls: React.FC<BrandStyleControlsProps> = ({
     if (disabled) return;
     clearPreview();
     if (track) trackEvent('brand_preset_applied', { preset: preset.id, source: 'drawer' });
-    onLayoutUpdate({ tokens: { version: 1, ...preset.tokens } as FormDesignTokens });
+    onLayoutUpdate({ tokens: { version: 1, ...preset.tokens, ...brandImagesOf(tokens) } as FormDesignTokens });
   };
 
   const primaryOn = brand ? readableOn(brand) : undefined;
@@ -322,6 +325,11 @@ export const BrandStyleControls: React.FC<BrandStyleControlsProps> = ({
 
   return (
     <div className="space-y-5" data-testid="brand-style-controls">
+      {followsKit && (
+        <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground" data-testid="brand-style-kit-note">
+          {t('orgBrand.controlsLocked')}
+        </p>
+      )}
       {show('preview') && (
         <BrandPreviewCard
           tokens={previewTokens}

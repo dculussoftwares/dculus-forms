@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { linkTokensToKit } from '@dculus/types/brandKit.js';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
@@ -384,15 +385,16 @@ const CreateFormWizard: React.FC = () => {
   // Appearance step
   const [selectedLayoutCode, setSelectedLayoutCode] = useState<LayoutCode>('L1');
   const [brandTokens, setBrandTokens] = useState<FormDesignTokens | undefined>(undefined);
-  const { kitTokens: orgKitTokens } = useOrgBrandKit();
+  const { defaultKit: orgDefaultKit } = useOrgBrandKit();
   const orgKitSeeded = useRef(false);
-  // New forms start in the organisation's brand until the creator picks another look.
+  // New forms follow the organisation's default brand kit until the creator picks another look
+  // (any other look drops the `kitId`, so the form gets its own copy instead).
   useEffect(() => {
-    if (orgKitTokens && !orgKitSeeded.current) {
+    if (orgDefaultKit && !orgKitSeeded.current) {
       orgKitSeeded.current = true;
-      setBrandTokens(orgKitTokens);
+      setBrandTokens(linkTokensToKit(orgDefaultKit.tokens, orgDefaultKit.id));
     }
-  }, [orgKitTokens]);
+  }, [orgDefaultKit]);
   const [selectedMedia, setSelectedMedia] = useState<SelectedMedia | null>(null);
   const [mediaType, setMediaType] = useState<MediaType>('photo');
   const [imageTab, setImageTab] = useState<'pexels' | 'pixabay'>('pexels');

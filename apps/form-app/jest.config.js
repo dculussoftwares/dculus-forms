@@ -26,6 +26,8 @@ module.exports = {
     // `@dculus/types/quiz` is a self-contained leaf (imports only zod + a type)
     // — import it directly to dodge the circular @dculus/types barrel that
     // leaves quiz.ts's runtime consts `undefined` under jest's CJS runner.
+    // Brand kit helpers (linkTokensToKit, unlinkTokens, brandImagesOf): leaf module, same reason.
+    '^@dculus/types/brandKit(\\.js)?$': '<rootDir>/../../packages/types/src/brandKit',
     '^@dculus/types/quiz(\\.js)?$': '<rootDir>/../../packages/types/src/quiz',
     // Same circular-barrel reason: sanitizeDesignTokens is read off the barrel as undefined under CJS.
     '^@dculus/types/validation(\\.js)?$': '<rootDir>/../../packages/types/src/validation',

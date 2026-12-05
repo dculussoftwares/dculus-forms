@@ -1,4 +1,5 @@
 import React from 'react';
+import { brandImagesOf } from '@dculus/types/brandKit.js';
 import { MoreHorizontal } from 'lucide-react';
 import type { FormDesignTokens, FormLayout } from '@dculus/types';
 import { cn, trackEvent } from '@dculus/utils';
@@ -23,7 +24,7 @@ interface ThemeStripProps {
  */
 export const ThemeStrip: React.FC<ThemeStripProps> = ({
   layout,
-  canEditLayout,
+  canEditLayout: canEditLayoutProp,
   onLayoutUpdate,
   onReset,
   onMore,
@@ -32,6 +33,8 @@ export const ThemeStrip: React.FC<ThemeStripProps> = ({
   const { t } = useTranslation('designDrawer');
   const { setPreview, clearPreview } = useBrandPreviewStore();
   const tokens = layout.tokens;
+  // Forms that follow a brand kit change style from the Design drawer ("Customise this form")
+  const canEditLayout = canEditLayoutProp && !tokens?.kitId;
   const hasBrand = Boolean(tokens && Object.keys(tokens).some((k) => k !== 'version'));
   const activePreset = BRAND_PRESETS.find((p) => matchesPreset(tokens, p));
   // A theme picked from the full gallery may not be featured; keep it visible in the strip.
@@ -50,7 +53,7 @@ export const ThemeStrip: React.FC<ThemeStripProps> = ({
     if (!canEditLayout) return;
     clearPreview();
     trackEvent('brand_preset_applied', { preset: preset.id, source: 'theme_strip' });
-    onLayoutUpdate({ tokens: { version: 1, ...preset.tokens } as FormDesignTokens });
+    onLayoutUpdate({ tokens: { version: 1, ...preset.tokens, ...brandImagesOf(tokens) } as FormDesignTokens });
   };
 
   const reset = () => {

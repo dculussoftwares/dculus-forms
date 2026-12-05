@@ -96,20 +96,17 @@ export const DesignDrawer: React.FC<DesignDrawerProps> = ({
               <Label className="block text-sm font-medium text-foreground dark:text-gray-300 mb-3">
                 {t('brandStyle.label')}
               </Label>
-              <BrandStyleControls
-                layout={layout}
-                canEditLayout={canEditLayout}
-                onLayoutUpdate={onLayoutUpdate}
-                onReset={onTokensReset}
-                expandThemesSignal={focusSection === 'themes' ? themesRequest : 0}
-                t={t}
-              />
-              <OrgBrandKitCard
-                tokens={layout.tokens}
-                canEditLayout={canEditLayout}
-                onApply={(tokens) => onLayoutUpdate({ tokens })}
-                t={t}
-              />
+              <OrgBrandKitCard formId={formId} tokens={layout.tokens} canEditLayout={canEditLayout} t={t} />
+              <div className="mt-5">
+                <BrandStyleControls
+                  layout={layout}
+                  canEditLayout={canEditLayout}
+                  onLayoutUpdate={onLayoutUpdate}
+                  onReset={onTokensReset}
+                  expandThemesSignal={focusSection === 'themes' ? themesRequest : 0}
+                  t={t}
+                />
+              </div>
             </div>
 
             {/* Global background */}

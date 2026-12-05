@@ -24,6 +24,10 @@ interface BrandPreviewCardProps {
   optionLabel: string;
   primaryLabel: string;
   secondaryLabel: string;
+  /** Brand logo shown above the heading (brand kit preview). */
+  logoUrl?: string | null;
+  /** Render as the dark scheme (brand kit preview). */
+  scheme?: 'light' | 'dark';
 }
 
 /**
@@ -39,9 +43,12 @@ export const BrandPreviewCard: React.FC<BrandPreviewCardProps> = ({
   optionLabel,
   primaryLabel,
   secondaryLabel,
+  logoUrl,
+  scheme = 'light',
 }) => {
   useFormFonts(tokens);
-  const theme = useMemo(() => resolveFormTheme(tokens, 'light'), [tokens]);
+  const theme = useMemo(() => resolveFormTheme(tokens, scheme), [tokens, scheme]);
+  const dark = scheme === 'dark';
 
   const nameField = useMemo(
     () =>
@@ -76,13 +83,17 @@ export const BrandPreviewCard: React.FC<BrandPreviewCardProps> = ({
       <div
         data-testid="brand-preview-card"
         aria-hidden="true"
-        className="space-y-3 rounded-xl border border-[var(--tf-border-medium)] bg-white p-4 text-gray-900"
+        className={cn(
+          'space-y-3 rounded-xl border p-4',
+          dark ? 'dark border-gray-700 bg-gray-800 text-gray-100' : 'border-[var(--tf-border-medium)] bg-white text-gray-900'
+        )}
         style={{
           ...theme.cssVars,
           ...(theme.hasSurface ? { backgroundColor: 'var(--df-surface)' } : null),
           ...(tokens?.bodyFont ? { fontFamily: 'var(--df-font-body)' } : null),
         }}
       >
+        {logoUrl && <img src={logoUrl} alt="" className="h-8 w-auto max-w-[160px] object-contain" />}
         <h4
           className="text-base font-semibold"
           style={tokens?.headingFont ? { fontFamily: 'var(--df-font-heading)' } : undefined}
@@ -100,7 +111,7 @@ export const BrandPreviewCard: React.FC<BrandPreviewCardProps> = ({
             tabIndex={-1}
             size="sm"
             variant="ghost"
-            className={cn('text-gray-600', theme.hasPrimary && 'text-[color:var(--df-primary)]')}
+            className={cn(dark ? 'text-gray-300' : 'text-gray-600', theme.hasPrimary && 'text-[color:var(--df-primary)]')}
           >
             {secondaryLabel}
           </Button>

@@ -1,4 +1,5 @@
 import { Hocuspocus } from '@hocuspocus/server';
+import { reconcileFormBrand } from './brandLockGuard.js';
 import { Database } from '@hocuspocus/extension-database';
 import * as Y from 'yjs';
 import {
@@ -29,6 +30,9 @@ import { registerHocuspocusServer } from './collaborationConnections.js';
 
 // Debounce configuration for metadata updates
 const METADATA_UPDATE_DEBOUNCE_MS = 5000; // 5 seconds
+// Debounced brand-kit reconciliation per document (see brandLockGuard.ts)
+const brandReconcileTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+const BRAND_RECONCILE_DEBOUNCE_MS = 1500;
 const metadataUpdateTimeouts = new Map<string, NodeJS.Timeout>();
 
 // Helper function to validate user session and form access.
@@ -315,6 +319,19 @@ export const createHocuspocusServer = () => {
       logger.info(
         `📝 [onChange] Processing changes for form ${documentName} by user ${userContext?.email || 'unknown'} (${userContext?.permission || 'unknown'})`
       );
+
+      // Brand kit link + brand lock, after an editor's change (not our own kit sync)
+      if (userContext?.id && !context?.brandKitSync) {
+        const pending = brandReconcileTimeouts.get(documentName);
+        if (pending) clearTimeout(pending);
+        brandReconcileTimeouts.set(
+          documentName,
+          setTimeout(() => {
+            brandReconcileTimeouts.delete(documentName);
+            void reconcileFormBrand(documentName, document, userContext.id);
+          }, BRAND_RECONCILE_DEBOUNCE_MS)
+        );
+      }
 
       // Debounce metadata updates to handle frequent collaborative changes
       if (!metadataUpdateTimeouts.has(documentName)) {

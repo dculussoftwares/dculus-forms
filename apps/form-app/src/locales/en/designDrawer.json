@@ -142,19 +142,27 @@
     "default": "Default",
     "fromLogo": "Match my logo",
     "useColor": "Use {{color}} as brand color",
-    "noColors": "Couldn't find a brand color in that image."
+    "noColors": "Couldn't find a brand color in that image.",
+    "kit": "Brand kit: {{name}}"
   },
   "orgBrand": {
-    "title": "Organisation brand",
-    "hasKit": "Your organisation has a brand kit. Apply it to match every other form.",
-    "noKit": "Save this look as your organisation's brand so new forms can start with it.",
-    "apply": "Apply org brand",
-    "save": "Save as org brand",
-    "update": "Update org brand",
-    "remove": "Remove",
-    "saved": "Organisation brand saved",
-    "removed": "Organisation brand removed",
-    "error": "Couldn't update the organisation brand"
+    "title": "Brand kit",
+    "following": "This form follows the “{{name}}” brand kit. It updates when the kit changes.",
+    "switchLabel": "Brand kit",
+    "customise": "Customise this form",
+    "customiseHint": "Keeps the current look as this form's own and stops following the kit.",
+    "lockedHint": "Your organisation's brand is locked. Only owners can change it.",
+    "notFollowing": "Use a brand kit so this form matches your other forms and updates with them.",
+    "useKit": "Follow kit",
+    "saveAsKit": "Save this look as a new kit",
+    "newKitName": "{{title}} style",
+    "manage": "Manage brand kits",
+    "noKit": "Create a brand kit in Settings to share one look across forms.",
+    "linked": "This form now follows “{{name}}”",
+    "unlinked": "This form now has its own look",
+    "saved": "Brand kit created",
+    "error": "Couldn't update the brand kit",
+    "controlsLocked": "Colours and fonts come from the brand kit. Choose “Customise this form” to change them here."
   },
   "themeGallery": {
     "openButton": "Show all {{count}} themes",

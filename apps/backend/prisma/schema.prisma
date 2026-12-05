@@ -100,7 +100,9 @@ model Organization {
   subscription        Subscription?
   aiUsages            AIUsage[]
   aiChatConversations AIChatConversation[]
-  brandKit            OrganizationBrandKit?
+  brandKits           OrganizationBrandKit[]
+  /// When true, forms must follow a brand kit and only owners can change it
+  brandLocked         Boolean                @default(false)
 
   metadata String?
 
@@ -182,6 +184,11 @@ model Form {
   responseDrafts      ResponseDraft[]
   responseFileExports ResponseFileExport[]
 
+  /// Brand kit this form follows (mirrors layout.tokens.kitId in the Y.js document)
+  brandKitId          String?
+  brandKit            OrganizationBrandKit?     @relation(fields: [brandKitId], references: [id], onDelete: SetNull)
+
+  @@index([brandKitId])
   @@index([organizationId])
   @@index([organizationId, createdById])
   @@index([deletedAt])
@@ -967,14 +974,25 @@ model AIChatMessage {
 }
 
 model OrganizationBrandKit {
-  id             String   @id @default(cuid())
-  organizationId String   @unique
-  tokens         Json
-  updatedById    String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id              String   @id @default(cuid())
+  organizationId  String
+  name            String   @default("Brand kit")
+  isDefault       Boolean  @default(false)
+  /// FormDesignTokens (without kitId), including logoKey / logoDarkKey / markKey
+  tokens          Json
+  /// Default thank-you screen for new forms created with this kit
+  thankYouContent String?
+  /// Display name for emails sent about forms that follow this kit
+  emailSenderName String?
+  /// Website the kit was imported from, if any
+  sourceUrl       String?
+  updatedById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  forms        Form[]
 
+  @@index([organizationId])
   @@map("organization_brand_kit")
 }

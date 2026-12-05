@@ -1,4 +1,4 @@
-import { slugify } from '@dculus/utils';
+import { getImageUrl, slugify } from '@dculus/utils';
 
 /**
  * Bound-field helpers for the PDF template designer.
@@ -13,6 +13,49 @@ import { slugify } from '@dculus/utils';
  */
 
 export const DCULUS_FIELD_ID_KEY = 'dculusFieldId';
+
+/**
+ * Brand binding: an image element with `dculusBrand: 'logo'` renders the
+ * form's current brand logo (layout.tokens.logoKey), resolved by the backend
+ * at generation time. Its `content` is display-only — the logo's CDN URL, or
+ * a neutral placeholder when the form has no logo — re-synced on load.
+ * Must stay in sync with DCULUS_BRAND_KEY / BRAND_LOGO in pdfTemplateService.
+ */
+export const DCULUS_BRAND_KEY = 'dculusBrand';
+export const BRAND_LOGO = 'logo';
+const BRAND_LOGO_WIDTH_MM = 40;
+const BRAND_LOGO_HEIGHT_MM = 20;
+
+/** Neutral, text-free placeholder (dashed frame + picture glyph) for forms without a logo */
+export const BRAND_LOGO_PLACEHOLDER_SRC = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">' +
+    '<rect x="2" y="2" width="196" height="96" rx="10" fill="#f6f5f6" stroke="#b9b4ba" stroke-width="3" stroke-dasharray="10 7"/>' +
+    '<g fill="none" stroke="#857d87" stroke-width="5" stroke-linejoin="round">' +
+    '<rect x="76" y="28" width="48" height="44" rx="5"/><path d="M80 66l14-16 10 11 7-7 10 12"/></g>' +
+    '<circle cx="110" cy="40" r="5" fill="#857d87"/></svg>'
+)}`;
+
+export function isBrandLogoSchema(schema: any): boolean {
+  return schema?.type === 'image' && schema?.[DCULUS_BRAND_KEY] === BRAND_LOGO;
+}
+
+/** What a brand logo element shows on the canvas: the form's logo, else the placeholder */
+export function brandLogoDisplaySrc(logoKey: string | undefined, cdnEndpoint: string): string {
+  return (logoKey && getImageUrl(logoKey, cdnEndpoint)) || BRAND_LOGO_PLACEHOLDER_SRC;
+}
+
+export function buildBrandLogoSchema(displaySrc: string): Record<string, any> {
+  return {
+    name: 'brand_logo',
+    type: 'image',
+    content: displaySrc,
+    [DCULUS_BRAND_KEY]: BRAND_LOGO,
+    position: { x: 0, y: 0 },
+    width: BRAND_LOGO_WIDTH_MM,
+    height: BRAND_LOGO_HEIGHT_MM,
+    objectFit: 'contain',
+  };
+}
 
 /**
  * Font every bound field uses (must match TAMIL_FONT_NAME in the backend's
@@ -155,6 +198,7 @@ export function renderTextTemplateDisplay(
  *    and inline-text elements' display to their {token} template (labels
  *    drift when the form is edited after placement).
  * 2. Report elements referencing fields that no longer exist on the form.
+ * 3. Point brand logo elements at the form's current logo (`brandLogoSrc`).
  *
  * Pure/in-memory: returns the original template object when nothing changed
  * so callers can skip updateTemplate / avoid marking the template dirty.
@@ -162,7 +206,8 @@ export function renderTextTemplateDisplay(
 export function prepareTemplateSchemas(
   template: any,
   fields: FormFieldEntry[],
-  untitledLabel: string
+  untitledLabel: string,
+  brandLogoSrc: string = BRAND_LOGO_PLACEHOLDER_SRC
 ): { template: any; changed: boolean; missingFieldIds: string[] } {
   const fieldsById = new Map(fields.map((f) => [f.id, f]));
   const missingFieldIds = new Set<string>();
@@ -171,6 +216,12 @@ export function prepareTemplateSchemas(
   const schemas = (template?.schemas ?? []).map((page: any[]) =>
     (page ?? []).map((schema: any) => {
       if (!schema || typeof schema !== 'object') return schema;
+
+      if (isBrandLogoSchema(schema)) {
+        if (schema.content === brandLogoSrc) return schema;
+        changed = true;
+        return { ...schema, content: brandLogoSrc };
+      }
 
       let next = schema;
       const boundId: string | undefined =

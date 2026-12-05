@@ -30,14 +30,23 @@ import {
   toastSuccess,
   toastError,
 } from '@dculus/ui';
-import { deserializeFormSchema, FieldType, isLayoutField, resolveLabelForDisplay } from '@dculus/types';
+import {
+  deserializeFormSchema,
+  FieldType,
+  isLayoutField,
+  resolveLabelForDisplay,
+  sanitizeDesignTokens,
+} from '@dculus/types';
 import { AlertCircle, ArrowLeft, Eye, Save } from 'lucide-react';
 import { MainLayout } from '../components/MainLayout';
 import { useTranslation } from '../hooks/useTranslation';
 import { GET_FORM_BY_ID } from '../graphql/queries';
+import { getCdnEndpoint } from '../lib/config';
 import { GET_PDF_TEMPLATE, UPDATE_PDF_TEMPLATE } from '../graphql/pdfTemplates';
 import {
+  brandLogoDisplaySrc,
   buildBoundFieldSchema,
+  buildBrandLogoSchema,
   cascadePosition,
   collectSchemaNames,
   countBoundFields,
@@ -83,6 +92,7 @@ import { PreviewDialog } from '../components/pdf-designer/PreviewDialog';
  */
 
 const elementDefaultSchema = (element: ElementKey): Record<string, any> | undefined => {
+  if (element === 'brandLogo') return undefined; // built by buildBrandLogoSchema
   const plugin =
     element === 'qrcode'
       ? barcodes.qrcode
@@ -154,10 +164,25 @@ const PdfTemplateDesigner: React.FC = () => {
     }
   }, [form?.formSchema]);
 
+  // What brand logo elements show on the canvas: the form's current logo
+  // (brand kit tokens), else a neutral placeholder. Display only — the
+  // backend resolves the real logo at generation time.
+  const brandLogoSrc = useMemo(() => {
+    let logoKey: string | undefined;
+    try {
+      logoKey = sanitizeDesignTokens(deserializeFormSchema(form?.formSchema)?.layout?.tokens)?.logoKey;
+    } catch {
+      logoKey = undefined;
+    }
+    return brandLogoDisplaySrc(logoKey, getCdnEndpoint());
+  }, [form?.formSchema]);
+
   // Mount effect below intentionally has narrow deps; read the latest
   // fields through a ref instead of re-mounting the designer on schema refetch
   const formFieldsRef = useRef<FormFieldEntry[]>(formFields);
   formFieldsRef.current = formFields;
+  const brandLogoSrcRef = useRef(brandLogoSrc);
+  brandLogoSrcRef.current = brandLogoSrc;
 
   // Element palette — v6 requires non-text schema types to be passed
   // explicitly via `plugins`, which is also how we restrict the palette.
@@ -189,7 +214,8 @@ const PdfTemplateDesigner: React.FC = () => {
         const prepared = prepareTemplateSchemas(
           pdfTemplate.template ?? { schemas: [[]] },
           formFieldsRef.current,
-          t('fieldsPanel.untitledField')
+          t('fieldsPanel.untitledField'),
+          brandLogoSrcRef.current
         );
         setMissingFieldIds(prepared.missingFieldIds);
         setPlacedCounts(countBoundFields(prepared.template.schemas ?? []));
@@ -473,11 +499,15 @@ const PdfTemplateDesigner: React.FC = () => {
   // pdfme plugin's own default schema
   const insertElement = useCallback(
     (element: ElementKey, drop?: DropTarget) => {
+      if (element === 'brandLogo') {
+        placeSchema(buildBrandLogoSchema(brandLogoSrc), drop);
+        return;
+      }
       const defaultSchema = elementDefaultSchema(element);
       if (!defaultSchema) return;
       placeSchema({ ...defaultSchema, name: element }, drop);
     },
-    [placeSchema]
+    [placeSchema, brandLogoSrc]
   );
 
   // Drag-and-drop from the left panel onto the canvas
@@ -513,7 +543,10 @@ const PdfTemplateDesigner: React.FC = () => {
         });
         pendingSizeRef.current = { width: schema.width, height: schema.height };
       } else {
-        const defaultSchema = elementDefaultSchema(data.element);
+        const defaultSchema =
+          data.element === 'brandLogo'
+            ? buildBrandLogoSchema('')
+            : elementDefaultSchema(data.element);
         pendingSizeRef.current = {
           width: defaultSchema?.width ?? 40,
           height: defaultSchema?.height ?? 10,

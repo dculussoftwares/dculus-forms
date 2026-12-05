@@ -1,4 +1,5 @@
 import React, { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
+import { useBrandFavicon } from '../hooks/useBrandFavicon';
 import { useParams } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { CombinedGraphQLErrors } from '@apollo/client';
@@ -160,6 +161,9 @@ const FormViewer: React.FC<FormViewerProps> = ({
     () => (rawSchema ? deserializeFormSchema(rawSchema) : null),
     [rawSchema]
   );
+  // The brand kit's mark as the tab icon
+  useBrandFavicon(formSchema?.layout?.tokens?.markKey, cdnEndpoint);
+
   // The question each field asks, so an upload failure at submit names it.
   const fieldLabelOf = useMemo(() => {
     const labels = new Map<string, string>();

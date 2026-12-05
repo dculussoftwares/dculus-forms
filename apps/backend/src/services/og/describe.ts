@@ -31,6 +31,8 @@ export interface SchemaSummary {
   tint?: string;
   /** `layout.tokens.primaryColor`, when the form is branded. */
   brand?: string;
+  /** `layout.tokens.logoKey` (brand kit logo), when set. */
+  logoKey?: string;
   dark: boolean;
 }
 
@@ -143,6 +145,9 @@ export const describeSchema = (schema: any): SchemaSummary => {
 
   const primary = layout.tokens?.primaryColor;
   const brand = typeof primary === 'string' && HEX.test(primary) ? primary.toLowerCase() : undefined;
+  const rawLogo = layout.tokens?.logoKey;
+  const logoKey =
+    typeof rawLogo === 'string' && /^files\/organization-logo\/[\w-]+\/[\w.-]+$/.test(rawLogo) ? rawLogo : undefined;
 
   return {
     layoutCode: typeof layout.code === 'string' ? layout.code : 'L1',
@@ -159,6 +164,7 @@ export const describeSchema = (schema: any): SchemaSummary => {
         : undefined,
     tint,
     brand,
+    ...(logoKey ? { logoKey } : {}),
     dark: theme === 'dark',
   };
 };

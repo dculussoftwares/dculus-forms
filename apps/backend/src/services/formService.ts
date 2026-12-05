@@ -1,3 +1,4 @@
+import { applyBrandToNewFormSchema } from './brandKitService.js';
 import {
   Form as IForm,
   FormSchema,
@@ -108,7 +109,8 @@ export const getFormByShortUrl = async (shortUrl: string): Promise<Form | null> 
 
 export const createForm = async (
   formData: Omit<Form, 'createdAt' | 'updatedAt' | 'formSchema'>,
-  templateFormSchema?: FormSchema
+  templateFormSchema?: FormSchema,
+  options: { useDefaultBrandKit?: boolean } = {}
 ): Promise<Form> => {
   const normalizedSettings = (() => {
     if (formData.settings === undefined || formData.settings === null) {
@@ -152,6 +154,16 @@ export const createForm = async (
   // and the Hocuspocus document (primary source for the form-viewer).
   const schemaToInitialize = templateFormSchema || defaultFormSchema;
 
+  // Brand kit: keep a valid link, link the default kit when asked or when the brand is locked
+  let brandKitId: string | null = null;
+  try {
+    ({ brandKitId } = await applyBrandToNewFormSchema(formData.organizationId, schemaToInitialize, {
+      useDefaultKit: options.useDefaultBrandKit,
+    }));
+  } catch (error) {
+    logger.error('Failed to apply the brand kit to a new form; creating it unbranded', error);
+  }
+
   // P2-03: Wrap form creation and owner permission in a single transaction so a
   // failure in createOwnerPermission never leaves an orphan form without an owner,
   // and a form record is never created without a corresponding OWNER permission row.
@@ -170,6 +182,7 @@ export const createForm = async (
       organizationId: formData.organizationId,
       createdById: formData.createdById,
       settings: normalizedSettings,
+      ...(brandKitId ? { brandKitId } : {}),
     });
 
     await txRepo.createOwnerPermission({

@@ -333,6 +333,7 @@ describe('Better-Auth Resolvers', () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         metadata: null,
+        brandLocked: false,
       });
       vi.mocked(prisma.member.create).mockResolvedValue({
         id: 'generated-nano-id',
@@ -386,6 +387,7 @@ describe('Better-Auth Resolvers', () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         metadata: null,
+        brandLocked: false,
       });
       vi.mocked(prisma.member.create).mockResolvedValue({
         id: 'member-new',
@@ -427,6 +429,7 @@ describe('Better-Auth Resolvers', () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         metadata: null,
+        brandLocked: false,
       });
       vi.mocked(prisma.member.create).mockResolvedValue({
         id: 'member-new',
@@ -481,6 +484,7 @@ describe('Better-Auth Resolvers', () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         metadata: null,
+        brandLocked: false,
       });
       vi.mocked(prisma.member.create).mockResolvedValue({
         id: 'member-id',

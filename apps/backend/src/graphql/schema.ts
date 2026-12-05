@@ -335,9 +335,67 @@ export const typeDefs = gql`
   type OrganizationBrandKit {
     id: ID!
     organizationId: ID!
+    name: String!
+    isDefault: Boolean!
     tokens: JSON!
+    thankYouContent: String
+    emailSenderName: String
+    sourceUrl: String
+    logoUrl: String
+    logoDarkUrl: String
+    markUrl: String
+    linkedFormCount: Int!
     updatedAt: String!
     updatedById: ID
+  }
+
+  type OrganizationBrandSettings {
+    organizationId: ID!
+    locked: Boolean!
+    kits: [OrganizationBrandKit!]!
+  }
+
+  type BrandKitForm {
+    id: ID!
+    title: String!
+    brandKitId: ID
+    isPublished: Boolean!
+    updatedAt: String!
+  }
+
+  type ImportedBrandColor {
+    hex: String!
+    source: String!
+  }
+
+  type WebsiteBrandImport {
+    sourceUrl: String!
+    siteName: String
+    colors: [ImportedBrandColor!]!
+    suggestedPrimary: String
+    headingFont: String
+    bodyFont: String
+    logoCandidates: [String!]!
+  }
+
+  type ImportedBrandLogo {
+    key: String!
+    url: String!
+    colors: [String!]!
+    suggestedPrimary: String
+  }
+
+  type BrandLogoPalette {
+    colors: [String!]!
+    suggestedPrimary: String
+  }
+
+  input BrandKitInput {
+    name: String
+    tokens: JSON
+    thankYouContent: String
+    emailSenderName: String
+    sourceUrl: String
   }
 
   type ResponseTag {
@@ -1944,6 +2002,9 @@ export const typeDefs = gql`
 
     # Organization Brand Kit Queries
     organizationBrandKit(organizationId: ID!): OrganizationBrandKit
+    organizationBrandSettings(organizationId: ID!): OrganizationBrandSettings!
+    brandKitForms(organizationId: ID!): [BrandKitForm!]!
+    brandLogoPalette(organizationId: ID!, key: String!): BrandLogoPalette!
 
     # Response Tag Queries
     formTags(formId: ID!): [ResponseTag!]!
@@ -2248,8 +2309,15 @@ export const typeDefs = gql`
     deleteAiGeneratedResponses(formId: ID!): Int!
 
     # Organization Brand Kit Mutations
-    saveOrganizationBrandKit(organizationId: ID!, tokens: JSON!): OrganizationBrandKit!
-    deleteOrganizationBrandKit(organizationId: ID!): Boolean!
+    createOrganizationBrandKit(organizationId: ID!, input: BrandKitInput!, makeDefault: Boolean): OrganizationBrandKit!
+    updateOrganizationBrandKit(id: ID!, input: BrandKitInput!): OrganizationBrandKit!
+    deleteOrganizationBrandKit(id: ID!): Boolean!
+    setDefaultBrandKit(id: ID!): OrganizationBrandKit!
+    setOrganizationBrandLock(organizationId: ID!, locked: Boolean!, applyToUnlinkedForms: Boolean): Boolean!
+    setFormBrandKit(formId: ID!, kitId: ID): Boolean!
+    applyBrandKitToForms(id: ID!, formIds: [ID!]!): Int!
+    importBrandFromWebsite(organizationId: ID!, url: String!): WebsiteBrandImport!
+    importBrandLogo(organizationId: ID!, url: String!): ImportedBrandLogo!
 
     # Response Tag Mutations
     createTag(formId: ID!, name: String!, color: String): ResponseTag!

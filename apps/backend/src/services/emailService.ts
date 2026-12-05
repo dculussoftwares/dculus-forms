@@ -23,6 +23,17 @@ export interface EmailOptions {
   html: string;
   text?: string;
   attachments?: EmailAttachment[];
+  /** Display name for the From header ("Acme via Dculus Forms"); the address never changes. */
+  fromName?: string | null;
+}
+
+/** `EMAIL_FROM` with its display name replaced, or unchanged when no name is given. */
+export function buildFromHeader(configuredFrom: string, fromName?: string | null): string | { name: string; address: string } {
+  // eslint-disable-next-line no-control-regex -- control characters are stripped on purpose
+  const name = (fromName ?? '').replace(/[\u0000-\u001f\u007f<>"\\]/g, '').trim().slice(0, 60);
+  if (!name) return configuredFrom;
+  const address = /<([^>]+)>/.exec(configuredFrom)?.[1]?.trim() ?? configuredFrom.trim();
+  return { name: `${name} via Dculus Forms`, address };
 }
 
 export interface FormPublishedEmailData {
@@ -87,7 +98,7 @@ export async function sendEmail(options: EmailOptions): Promise<void> {
   try {
     const transporter = createTransporter();
     const mailOptions = {
-      from: emailConfig.from,
+      from: buildFromHeader(emailConfig.from, options.fromName),
       to: options.to,
       subject: options.subject,
       html: options.html,

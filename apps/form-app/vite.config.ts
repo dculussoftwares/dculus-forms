@@ -34,6 +34,10 @@ export default defineConfig({
         replacement: path.resolve(__dirname, '../../packages/types/src/quiz.ts'),
       },
       {
+        find: '@dculus/types/brandKit.js',
+        replacement: path.resolve(__dirname, '../../packages/types/src/brandKit.ts'),
+      },
+      {
         find: '@dculus/types/embed.js',
         replacement: path.resolve(__dirname, '../../packages/types/src/embed.ts'),
       },

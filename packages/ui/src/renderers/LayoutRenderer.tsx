@@ -1,10 +1,11 @@
 import React from 'react';
 import { LayoutCode } from '@dculus/types';
-import { RendererMode } from '@dculus/utils';
+import { RendererMode, getImageUrl } from '@dculus/utils';
 import { LayoutProps } from '../types';
 import { useResolvedColorScheme } from '../layouts/shared/theme';
 import {
   FormThemeContext,
+  brandLogoKey,
   useFormFonts,
   useResolvedFormTheme,
 } from '../layouts/shared/tokens';
@@ -89,7 +90,13 @@ export const LayoutRenderer: React.FC<LayoutRendererProps> = ({
   // `dark:` utilities already throughout the layouts; `--form-fg` carries the
   // custom body text colour (light mode only — see `textColorStyle`).
   const scheme = useResolvedColorScheme(layout?.theme);
-  const theme = useResolvedFormTheme(layout?.tokens, scheme);
+  const resolvedTheme = useResolvedFormTheme(layout?.tokens, scheme);
+  const logoKey = brandLogoKey(layout?.tokens, scheme);
+  // The brand logo rides on the theme context so every layout screen can show it
+  const theme = React.useMemo(
+    () => (logoKey && cdnEndpoint ? { ...resolvedTheme, logoUrl: getImageUrl(logoKey, cdnEndpoint) } : resolvedTheme),
+    [resolvedTheme, logoKey, cdnEndpoint]
+  );
   useFormFonts(layout?.tokens);
   const customFg =
     layout?.textColor && scheme === 'light'

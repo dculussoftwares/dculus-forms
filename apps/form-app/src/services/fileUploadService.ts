@@ -26,7 +26,8 @@ export class UploadError extends Error {
 export async function uploadFileHTTP(
   file: File,
   type: string,
-  formId?: string
+  formId?: string,
+  organizationId?: string
 ): Promise<UploadFileResponse> {
   const formData = new FormData();
   formData.append('file', file);
@@ -34,12 +35,18 @@ export async function uploadFileHTTP(
   if (formId) {
     formData.append('formId', formId);
   }
+  if (organizationId) {
+    formData.append('organizationId', organizationId);
+  }
 
   // type/formId go in the query string so the backend can authorize and size-check
   // before it buffers the file; the multipart fields remain for older backends.
   const query = new URLSearchParams({ type });
   if (formId) {
     query.set('formId', formId);
+  }
+  if (organizationId) {
+    query.set('organizationId', organizationId);
   }
   const uploadUrl = `${getUploadUrl()}?${query.toString()}`;
 

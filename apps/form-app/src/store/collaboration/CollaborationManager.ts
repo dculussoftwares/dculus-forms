@@ -574,15 +574,43 @@ export class CollaborationManager {
       if (event.keysChanged.has('conditions')) {
         this.setupConditionsObserver();
       }
+      if (event.keysChanged.has('layout')) {
+        this.setupLayoutObserver();
+      }
     };
 
     formSchemaMap.observe(formSchemaObserver);
     this.observerCleanups.push(() =>
       formSchemaMap.unobserve(formSchemaObserver)
     );
+    this.observerCleanups.push(() => {
+      this.layoutObserverCleanup?.();
+      this.layoutObserverCleanup = null;
+    });
 
     this.setupPageObservers();
     this.setupConditionsObserver();
+    this.setupLayoutObserver();
+  }
+
+  private layoutObserverCleanup: (() => void) | null = null;
+
+  // Layout keys (theme, tokens, background…) are set inside the nested layout
+  // map, which the formSchema observer above does not see. Without this, a
+  // collaborator's style change, or a brand kit update pushed by the server,
+  // only appeared after a reload.
+  private setupLayoutObserver(): void {
+    if (!this.ydoc) return;
+
+    this.layoutObserverCleanup?.();
+    this.layoutObserverCleanup = null;
+
+    const layoutMap = this.ydoc.getMap('formSchema').get('layout');
+    if (!(layoutMap instanceof Y.Map)) return;
+
+    const layoutObserver = () => this.scheduleUpdateFromYJS();
+    layoutMap.observe(layoutObserver);
+    this.layoutObserverCleanup = () => layoutMap.unobserve(layoutObserver);
   }
 
   private conditionsObserverCleanup: (() => void) | null = null;

@@ -736,7 +736,9 @@ describe('Templates Resolvers', () => {
         expect.objectContaining({
           pages: mockTemplate.formSchema.pages,
           layout: mockTemplate.formSchema.layout,
-        })
+        }),
+        // Forms started from a template take the organisation's default brand kit
+        { useDefaultBrandKit: true }
       );
       expect(result).toEqual(mockForm);
     });
@@ -1172,7 +1174,8 @@ describe('Templates Resolvers', () => {
         expect.objectContaining({
           description: 'Created from template: Contact Form',
         }),
-        expect.any(Object)
+        expect.any(Object),
+        { useDefaultBrandKit: true }
       );
     });
 
@@ -1228,7 +1231,8 @@ describe('Templates Resolvers', () => {
         expect.objectContaining({
           id: expect.any(String),
         }),
-        expect.any(Object)
+        expect.any(Object),
+        { useDefaultBrandKit: true }
       );
     });
   });

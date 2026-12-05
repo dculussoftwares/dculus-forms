@@ -9,6 +9,9 @@ export const registerHocuspocusServer = (server: Hocuspocus): void => {
   hocuspocusServer = server;
 };
 
+/** The running collaboration server, or null (tests, CLI scripts). */
+export const getHocuspocusServer = (): Hocuspocus | null => hocuspocusServer;
+
 /**
  * S13-01: drops every live collaboration socket for a form so each client must
  * re-run onAuthenticate (and so pick up changed/revoked permissions) to rejoin.

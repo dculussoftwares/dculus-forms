@@ -61,6 +61,50 @@ export interface EmailLayoutOptions {
   subtitle?: string;
   /** Pre-rendered, email-safe HTML for the main content. */
   bodyHtml: string;
+  /** Organisation brand (emails about a branded form); absent = the Dculus look. */
+  brand?: EmailBrand | null;
+}
+
+export interface EmailBrand {
+  /** Shown in the header (without a logo) and the footer. */
+  name: string;
+  /** Display name for the From header, when the brand kit sets one. */
+  senderName?: string | null;
+  logoUrl?: string | null;
+  /** #rrggbb */
+  primaryColor?: string | null;
+}
+
+const escapeAttr = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** Readable text colour on a brand-coloured band. */
+const textOn = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return luminance > 0.4 ? '#111111' : '#ffffff';
+};
+
+function renderHeader(brand: EmailBrand | null | undefined): string {
+  if (brand?.logoUrl) {
+    return `<td align="center" style="background-color:${EMAIL_THEME.cardBg}; padding:28px 24px; border-bottom:${
+      brand.primaryColor && HEX_COLOR.test(brand.primaryColor) ? `4px solid ${brand.primaryColor}` : `1px solid ${EMAIL_THEME.border}`
+    };">
+              <img src="${escapeAttr(brand.logoUrl)}" alt="${escapeAttr(brand.name)}" height="48" style="display:block; height:48px; width:auto; max-width:240px; border:0;">
+            </td>`;
+  }
+  if (brand) {
+    const bg = brand.primaryColor && HEX_COLOR.test(brand.primaryColor) ? brand.primaryColor : EMAIL_THEME.headerBg;
+    return `<td align="center" style="background-color:${bg}; padding:28px 24px;">
+              <span style="font-family:${FONT_STACK}; font-size:20px; font-weight:700; letter-spacing:-0.2px; color:${textOn(bg)};">${escapeAttr(brand.name)}</span>
+            </td>`;
+  }
+  return `<td align="center" style="background-color:${EMAIL_THEME.headerBg}; padding:28px 24px;">
+              <span style="font-family:${FONT_STACK}; font-size:20px; font-weight:700; letter-spacing:-0.2px; color:${EMAIL_THEME.onDark};">Dculus&nbsp;Forms</span>
+            </td>`;
 }
 
 /**
@@ -69,7 +113,7 @@ export interface EmailLayoutOptions {
  * and a neutral footer with support links.
  */
 export function renderEmailLayout(options: EmailLayoutOptions): string {
-  const { title, preheader, heading, subtitle, bodyHtml } = options;
+  const { title, preheader, heading, subtitle, bodyHtml, brand } = options;
 
   const headingHtml = heading
     ? `<h1 style="margin:0 0 8px 0; font-family:${FONT_STACK}; font-size:26px; line-height:1.25; font-weight:700; color:${EMAIL_THEME.heading};">${heading}</h1>`
@@ -115,9 +159,7 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="email-card" style="width:600px; max-width:600px; background-color:${EMAIL_THEME.cardBg}; border:1px solid ${EMAIL_THEME.border}; border-radius:14px; overflow:hidden;">
           <!-- Header band -->
           <tr>
-            <td align="center" style="background-color:${EMAIL_THEME.headerBg}; padding:28px 24px;">
-              <span style="font-family:${FONT_STACK}; font-size:20px; font-weight:700; letter-spacing:-0.2px; color:${EMAIL_THEME.onDark};">Dculus&nbsp;Forms</span>
-            </td>
+            ${renderHeader(brand)}
           </tr>
           <!-- Content -->
           <tr>
@@ -131,7 +173,11 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
           <tr>
             <td class="email-pad" style="padding:24px 40px 32px 40px; background-color:${EMAIL_THEME.footerBg}; border-top:1px solid ${EMAIL_THEME.border};">
               <p style="margin:0 0 6px 0; font-family:${FONT_STACK}; font-size:13px; line-height:1.6; color:${EMAIL_THEME.muted}; text-align:center;">
-                This email was sent from <strong style="color:${EMAIL_THEME.body};">Dculus Forms</strong>.
+                ${
+                  brand
+                    ? `This email was sent by <strong style="color:${EMAIL_THEME.body};">${escapeAttr(brand.name)}</strong> using Dculus Forms.`
+                    : `This email was sent from <strong style="color:${EMAIL_THEME.body};">Dculus Forms</strong>.`
+                }
               </p>
               <p style="margin:0; font-family:${FONT_STACK}; font-size:13px; line-height:1.6; color:${EMAIL_THEME.muted}; text-align:center;">
                 <a href="https://dculus.com" style="color:${EMAIL_THEME.green}; text-decoration:none;">Visit Dculus.com</a>

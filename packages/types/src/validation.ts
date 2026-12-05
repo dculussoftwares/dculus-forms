@@ -1217,6 +1217,13 @@ const designTokenFontSchema = z.enum(FORM_FONT_IDS);
 const designTokenRadiusSchema = z.enum(['none', 'sm', 'md', 'lg', 'pill']);
 const designTokenInputStyleSchema = z.enum(['outlined', 'filled', 'underline']);
 const designTokenButtonStyleSchema = z.enum(['solid', 'outline', 'soft']);
+// cuid / uuid style ids only
+const designTokenKitIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
+// Brand images live only in the public org-logo folder, never an arbitrary URL
+const designTokenLogoKeySchema = z
+  .string()
+  .max(300)
+  .regex(/^files\/organization-logo\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+\.(png|jpe?g|webp|gif)$/i);
 
 // Form design tokens validation schema (all token keys optional)
 export const formDesignTokensSchema = z.object({
@@ -1228,6 +1235,10 @@ export const formDesignTokensSchema = z.object({
   radius: designTokenRadiusSchema.optional(),
   inputStyle: designTokenInputStyleSchema.optional(),
   buttonStyle: designTokenButtonStyleSchema.optional(),
+  kitId: designTokenKitIdSchema.optional(),
+  logoKey: designTokenLogoKeySchema.optional(),
+  logoDarkKey: designTokenLogoKeySchema.optional(),
+  markKey: designTokenLogoKeySchema.optional(),
 });
 
 const DESIGN_TOKEN_KEY_SCHEMAS = {
@@ -1238,6 +1249,10 @@ const DESIGN_TOKEN_KEY_SCHEMAS = {
   radius: designTokenRadiusSchema,
   inputStyle: designTokenInputStyleSchema,
   buttonStyle: designTokenButtonStyleSchema,
+  kitId: designTokenKitIdSchema,
+  logoKey: designTokenLogoKeySchema,
+  logoDarkKey: designTokenLogoKeySchema,
+  markKey: designTokenLogoKeySchema,
 } as const;
 
 /**

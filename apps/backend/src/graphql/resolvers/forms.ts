@@ -459,7 +459,8 @@ export const formsResolvers = {
       };
 
       // Create the form first (this creates the database record)
-      const newForm = await createForm(formData, formSchema);
+      // Forms started from a template take the organisation's default brand kit
+      const newForm = await createForm(formData, formSchema, { useDefaultBrandKit: hasTemplateId });
 
       trackServerEvent('form_created', {
         profileId: context.auth.user!.id,

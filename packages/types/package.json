@@ -25,6 +25,10 @@
     "./embed.js": {
       "types": "./dist/embed.d.ts",
       "import": "./dist/embed.js"
+    },
+    "./brandKit.js": {
+      "types": "./dist/brandKit.d.ts",
+      "import": "./dist/brandKit.js"
     }
   },
   "scripts": {

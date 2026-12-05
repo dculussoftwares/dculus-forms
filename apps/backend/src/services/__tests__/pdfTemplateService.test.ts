@@ -21,7 +21,13 @@ import {
   stripBasePdf,
   validatePdfTemplate,
   PDF_TEMPLATE_LIMITS,
+  getFormBrandLogoKey,
+  loadBrandLogoDataUrl,
+  prepareBrandElements,
+  resolveBrandImages,
+  _resetBrandLogoCacheForTesting,
 } from '../pdfTemplateService.js';
+import sharp from 'sharp';
 
 // Real download unless a test queues a buffer (signature embedding reads the private bucket).
 vi.mock('../fileUploadService.js', async (importActual) => {
@@ -997,4 +1003,112 @@ describe('address and ranking fields in PDF output', () => {
     const bad = coerceAiSampleData(schema, { r: 'Support > Price' });
     expect(bad.r).toEqual(['Speed', 'Price', 'Support']);
   });
+});
+
+describe('brand logo elements', () => {
+  const LOGO_KEY = 'files/organization-logo/org_1/logo-abc.webp';
+  const brandLogo = (extra: Record<string, any> = {}) => ({
+    name: 'brand_logo',
+    type: 'image',
+    dculusBrand: 'logo',
+    // The designer keeps a display URL here; generation must never use it
+    content: 'https://cdn.example.com/files/organization-logo/org_1/old.png',
+    position: { x: 10, y: 10 },
+    width: 40,
+    height: 20,
+    ...extra,
+  });
+  const formWithLogo = (logoKey?: string) => ({
+    pages: [{ fields: [{ id: 'f-name', type: FieldType.TEXT_INPUT_FIELD, label: 'Name' }] }],
+    layout: { tokens: { version: 1, primaryColor: '#123456', ...(logoKey ? { logoKey } : {}) } },
+  });
+  const webpLogo = () =>
+    sharp({ create: { width: 64, height: 32, channels: 4, background: { r: 200, g: 30, b: 60, alpha: 0.5 } } })
+      .webp()
+      .toBuffer();
+
+  it('reads only a valid public org-logo key from the form tokens', () => {
+    expect(getFormBrandLogoKey(formWithLogo(LOGO_KEY))).toBe(LOGO_KEY);
+    expect(getFormBrandLogoKey(formWithLogo())).toBeUndefined();
+    expect(getFormBrandLogoKey({ layout: { tokens: { version: 1, logoKey: 'files/form-response/f/x.png' } } })).toBeUndefined();
+    expect(getFormBrandLogoKey({ pages: [] })).toBeUndefined();
+  });
+
+  it('fills brand logo elements from the resolved logo, blank without one, even when marked read-only', () => {
+    const template: any = { basePdf: BLANK_A4, schemas: [[brandLogo(), brandLogo({ name: 'locked', readOnly: true })]] };
+    const withLogo = buildTemplateInputs(template, {}, {}, {}, { logo: 'data:image/png;base64,AAAA' });
+    expect(withLogo).toEqual({ brand_logo: 'data:image/png;base64,AAAA', locked: 'data:image/png;base64,AAAA' });
+    expect(buildTemplateInputs(template, {}, {}, {}, {})).toEqual({ brand_logo: '', locked: '' });
+  });
+
+  it('leaves plain image elements alone', () => {
+    const template: any = { basePdf: BLANK_A4, schemas: [[brandLogo({ name: 'pic', dculusBrand: undefined, content: 'data:image/png;base64,BBBB' })]] };
+    expect(buildTemplateInputs(template, {}, {}, {}, { logo: 'data:image/png;base64,AAAA' }).pic).toBe('data:image/png;base64,BBBB');
+  });
+
+  it('strips display content and read-only/required flags from brand elements before generation', () => {
+    const template: any = { basePdf: BLANK_A4, schemas: [[brandLogo({ readOnly: true, required: true }), textSchema('t', 'Hi')]] };
+    const prepared: any = prepareBrandElements(template);
+    expect(prepared.schemas[0][0]).toMatchObject({ content: '', readOnly: false, required: false, dculusBrand: 'logo' });
+    expect(prepared.schemas[0][1]).toBe(template.schemas[0][1]);
+    const plain: any = { basePdf: BLANK_A4, schemas: [[textSchema('t', 'Hi')]] };
+    expect(prepareBrandElements(plain)).toBe(plain);
+  });
+
+  it('downloads nothing when the template has no brand element or the form has no logo', async () => {
+    _resetBrandLogoCacheForTesting();
+    const mocked = vi.mocked(downloadFileBuffer);
+    mocked.mockClear();
+    expect(await resolveBrandImages({ basePdf: BLANK_A4, schemas: [[textSchema('t', 'x')]] } as any, formWithLogo(LOGO_KEY))).toEqual({});
+    expect(await resolveBrandImages({ basePdf: BLANK_A4, schemas: [[brandLogo()]] } as any, formWithLogo())).toEqual({});
+    expect(mocked).not.toHaveBeenCalled();
+  });
+
+  it('converts the logo to a PNG data URL and caches it per key', async () => {
+    _resetBrandLogoCacheForTesting();
+    const mocked = vi.mocked(downloadFileBuffer);
+    mocked.mockClear();
+    mocked.mockResolvedValueOnce(await webpLogo());
+    const template: any = { basePdf: BLANK_A4, schemas: [[brandLogo()]] };
+
+    const first = await resolveBrandImages(template, formWithLogo(LOGO_KEY));
+    expect(first.logo).toMatch(/^data:image\/png;base64,/);
+    const png = Buffer.from(first.logo.split(',')[1], 'base64');
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect((await sharp(png).metadata()).width).toBe(64);
+
+    expect(await loadBrandLogoDataUrl(LOGO_KEY)).toBe(first.logo);
+    expect(mocked).toHaveBeenCalledTimes(1);
+    expect(mocked).toHaveBeenCalledWith(LOGO_KEY);
+  });
+
+  it('skips an unreadable or non-image logo instead of failing', async () => {
+    _resetBrandLogoCacheForTesting();
+    const mocked = vi.mocked(downloadFileBuffer);
+    const template: any = { basePdf: BLANK_A4, schemas: [[brandLogo()]] };
+    mocked.mockRejectedValueOnce(new Error('NoSuchKey'));
+    expect(await resolveBrandImages(template, formWithLogo(LOGO_KEY))).toEqual({});
+    _resetBrandLogoCacheForTesting();
+    mocked.mockResolvedValueOnce(Buffer.from('not an image'));
+    expect(await resolveBrandImages(template, formWithLogo(LOGO_KEY))).toEqual({});
+  });
+
+  it('generates a PDF with the logo, and still generates when the form has none', async () => {
+    _resetBrandLogoCacheForTesting();
+    const mocked = vi.mocked(downloadFileBuffer);
+    mocked.mockResolvedValueOnce(await webpLogo());
+    const storedTemplate = {
+      basePdf: BLANK_A4,
+      schemas: [[brandLogo({ readOnly: true, required: true }), textSchema('name', 'Name', { dculusFieldId: 'f-name' })]],
+    };
+    const responseData = { 'f-name': 'Alice' };
+
+    const withLogo = await generatePdfForResponse({ storedTemplate, fileKey: null, deserializedSchema: formWithLogo(LOGO_KEY), responseData });
+    const withoutLogo = await generatePdfForResponse({ storedTemplate, fileKey: null, deserializedSchema: formWithLogo(), responseData });
+
+    expect(withLogo.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(withoutLogo.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(withLogo.toString('latin1')).toContain('/Subtype /Image');
+    expect(withoutLogo.toString('latin1')).not.toContain('/Subtype /Image');
+  }, 30000);
 });
