@@ -13,7 +13,9 @@ import {
   cancelAutomationRun,
   retryAutomationRun,
   listStepRuns,
+  trackAutomationCapacity,
 } from '../automationService.js';
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
 import { automationRepository, responseRepository } from '../../repositories/index.js';
 import { getAvailablePluginTypes } from '../../plugins/core/registry.js';
 import { validateAutomationGraph, validateWebhookDestinations } from '../automation/graphValidator.js';
@@ -28,6 +30,7 @@ import {
 import { generateId } from '@dculus/utils';
 
 vi.mock('../../repositories/index.js');
+vi.mock('../../lib/productAnalyticsContext.js', () => ({ trackOrgEvent: vi.fn() }));
 vi.mock('../../plugins/core/registry.js');
 vi.mock('../automation/graphValidator.js');
 vi.mock('../automation/engine.js');
@@ -933,6 +936,29 @@ describe('automationService', () => {
 
       expect(automationRepository.listStepRunsByRun).toHaveBeenCalledWith('run-1');
       expect(result).toEqual(stepRuns);
+    });
+  });
+});
+
+describe('trackAutomationCapacity', () => {
+  beforeEach(() => vi.mocked(trackOrgEvent).mockClear());
+
+  it('tracks limit_reached once at 80% and once at the cap', () => {
+    trackAutomationCapacity('org-1', 398);
+    expect(trackOrgEvent).not.toHaveBeenCalled();
+
+    trackAutomationCapacity('org-1', 399);
+    expect(trackOrgEvent).toHaveBeenCalledWith('limit_reached', 'org-1', {
+      properties: { limit: 'automations', percent: 80, used: 400, cap: 500 },
+    });
+
+    vi.mocked(trackOrgEvent).mockClear();
+    trackAutomationCapacity('org-1', 400);
+    expect(trackOrgEvent).not.toHaveBeenCalled();
+
+    trackAutomationCapacity('org-1', 499);
+    expect(trackOrgEvent).toHaveBeenCalledWith('limit_reached', 'org-1', {
+      properties: { limit: 'automations', percent: 100, used: 500, cap: 500 },
     });
   });
 });

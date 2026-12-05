@@ -11,8 +11,10 @@ vi.mock('../../../repositories/index.js', () => ({
 vi.mock('../../emailService.js', () => ({ sendAutomationFailureEmail: vi.fn() }));
 vi.mock('../cronSchedule.js', () => ({ unscheduleAutomationCron: vi.fn() }));
 vi.mock('../../../lib/prisma.js', () => ({
-  prisma: { user: { findUnique: vi.fn() } },
+  prisma: { user: { findUnique: vi.fn() }, automationRun: { findUnique: vi.fn() } },
 }));
+vi.mock('../../../lib/productAnalyticsContext.js', () => ({ trackOrgEvent: vi.fn() }));
+import { trackOrgEvent } from '../../../lib/productAnalyticsContext.js';
 vi.mock('../../../lib/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
@@ -24,6 +26,7 @@ function updatedAutomation(overrides: Record<string, any> = {}) {
     id: 'automation-1',
     name: 'Welcome flow',
     formId: 'form-1',
+    organizationId: 'org-1',
     createdBy: 'user-1',
     status: 'ACTIVE',
     triggerType: 'form.submitted',
@@ -174,5 +177,36 @@ describe('recordRunOutcome', () => {
 
     await expect(recordRunOutcome('automation-1', 'run-1', 'FAILED')).resolves.toBeUndefined();
     expect(sendAutomationFailureEmail).not.toHaveBeenCalled();
+  });
+
+  it('tracks automation_run_finished with duration, steps and the test flag', async () => {
+    vi.mocked(automationRepository.updateAutomation).mockResolvedValue(updatedAutomation() as any);
+    vi.mocked(prisma.automationRun.findUnique).mockResolvedValue({
+      startedAt: new Date('2026-01-01T00:00:00Z'),
+      completedAt: new Date('2026-01-01T00:00:02.500Z'),
+      context: { test: true },
+      _count: { stepRuns: 4 },
+    } as any);
+
+    await recordRunOutcome('automation-1', 'run-1', 'PARTIAL');
+
+    expect(trackOrgEvent).toHaveBeenCalledWith('automation_run_finished', 'org-1', {
+      properties: { automation_id: 'automation-1', trigger_type: 'form.submitted', status: 'PARTIAL' },
+      extra: expect.any(Function),
+    });
+    const options = vi.mocked(trackOrgEvent).mock.calls[0][2]!;
+    await expect(options.extra!()).resolves.toEqual({ duration_ms: 2500, steps: 4, is_test: true });
+  });
+
+  it('tracks an auto-pause as automation_paused', async () => {
+    vi.mocked(automationRepository.updateAutomation).mockResolvedValue(
+      updatedAutomation({ consecutiveFailureCount: AUTO_PAUSE_AFTER_FAILURES }) as any
+    );
+
+    await recordRunOutcome('automation-1', 'run-1', 'FAILED');
+
+    expect(trackOrgEvent).toHaveBeenCalledWith('automation_paused', 'org-1', {
+      properties: expect.objectContaining({ reason: 'auto_failures' }),
+    });
   });
 });

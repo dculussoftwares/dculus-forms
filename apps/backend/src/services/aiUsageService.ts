@@ -1,6 +1,8 @@
 import { tokensToMilliCredits, type AIModelTier } from '../lib/ai.js';
 import { logger } from '../lib/logger.js';
 import { trackServerEvent } from '../lib/productAnalytics.js';
+import { trackOrgEvent } from '../lib/productAnalyticsContext.js';
+import { usageThresholdCrossed } from '../lib/productAnalyticsEvents.js';
 import { emitUsageLimitReached, emitUsageLimitExceeded } from '../subscriptions/events.js';
 import { aiUsageRepository } from '../repositories/aiUsageRepository.js';
 import { subscriptionRepository } from '../repositories/subscriptionRepository.js';
@@ -190,7 +192,7 @@ async function planCreditLimit(planId: string): Promise<number> {
  * Chargebee `free` plan's allowance instead — mirrors the views/submissions enforcement in
  * usageService.ts.
  */
-async function effectiveCreditLimit(
+export async function effectiveCreditLimit(
   subscription: { planId: string; aiCreditsLimit: number | null; status: string } | null
 ): Promise<number> {
   if (!isBillingEnabled()) return Infinity;
@@ -334,11 +336,27 @@ export async function recordAITokenUsage(
     );
 
     trackServerEvent('ai_credits_used', {
-      properties: { organization_id: organizationId, credits: creditsUsedMilli / 1000, tokens: tokensUsed, tier },
+      properties: {
+        organization_id: organizationId,
+        plan: subscription?.planId,
+        credits: creditsUsedMilli / 1000,
+        tokens: tokensUsed,
+        tier,
+      },
     });
 
     const limitCredits = await effectiveCreditLimit(subscription);
     checkAICreditLimits(organizationId, previousMilli, updated.creditsUsedMilli, limitCredits);
+    // The predecessor of this write's own atomic increment, not the `existing` read above: two
+    // concurrent recordings can both read the same value, but each increment returns its own total.
+    const committedPreviousMilli = updated.creditsUsedMilli - creditsUsedMilli;
+    const crossed = usageThresholdCrossed(committedPreviousMilli, updated.creditsUsedMilli, limitCredits * 1000);
+    if (crossed !== null) {
+      trackOrgEvent('limit_reached', organizationId, {
+        plan: subscription?.planId ?? null,
+        properties: { limit: 'ai_credits', percent: crossed, used: updated.creditsUsedMilli / 1000, cap: limitCredits },
+      });
+    }
 
     const overageMilli = updated.creditsUsedMilli - limitCredits * 1000;
     if (overageMilli > 0) {

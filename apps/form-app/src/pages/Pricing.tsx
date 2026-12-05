@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { Button, toastSuccess, toastError } from '@dculus/ui';
 import {
@@ -16,6 +16,7 @@ import { useAuthContext } from '../contexts/AuthContext';
 import { useTranslation } from '../hooks/useTranslation';
 import { usePlanLimitLines } from '../hooks/usePlanTiers';
 import { sortPlansByTier, getRecommendedPlanId, type CatalogPlan } from '../lib/planTiers';
+import { pricingSourceFromSearch, trackCheckoutStarted, trackPricingViewed } from '../lib/upgradeAnalytics';
 
 type BillingCycle = 'monthly' | 'yearly';
 type Currency = 'USD' | 'INR';
@@ -23,7 +24,17 @@ type Currency = 'USD' | 'INR';
 export const Pricing = () => {
   const { t } = useTranslation('pricing');
   const navigate = useNavigate();
-  const { user, activeOrganization } = useAuthContext();
+  const location = useLocation();
+  const { user, activeOrganization, isAnalyticsReady } = useAuthContext();
+
+  // Once per visit; `?source=` says which link brought the visitor here. Waits for the session
+  // (and, when signed in, the organization and plan) so the event carries organization_id/plan.
+  const pricingViewTracked = useRef(false);
+  useEffect(() => {
+    if (pricingViewTracked.current || !isAnalyticsReady) return;
+    pricingViewTracked.current = true;
+    trackPricingViewed(pricingSourceFromSearch(location.search), 'pricing_page');
+  }, [isAnalyticsReady, location.search]);
   // The backend only lets organization owners start checkout
   const canManageBilling =
     activeOrganization?.members?.find((m: any) => m.user.id === user?.id)?.role === 'owner';
@@ -126,6 +137,7 @@ export const Pricing = () => {
       });
 
       if (data?.createCheckoutSession?.url) {
+        trackCheckoutStarted({ kind: 'plan', surface: 'pricing_page', plan: planId, period: billingCycle, currency });
         window.location.href = data.createCheckoutSession.url;
         toastSuccess(t('messages.redirecting.title'), t('messages.redirecting.message'));
       }

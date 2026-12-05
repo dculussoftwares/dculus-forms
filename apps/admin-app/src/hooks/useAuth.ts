@@ -1,4 +1,5 @@
-import React, { useState, useEffect, createContext, useContext, ReactNode } from 'react';
+import React, { useState, useEffect, useRef, createContext, useContext, ReactNode } from 'react';
+import { clearAnalyticsUser, identifyUser, splitDisplayName } from '@dculus/utils';
 import { authService, User, Session } from '../services/auth';
 
 interface AuthContextType {
@@ -71,6 +72,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setIsLoading(true);
     await fetchSession();
   };
+
+  // Product analytics: profile = internal user id, with email/name on the profile only.
+  // Admins belong to no customer organization, so only their platform role is recorded. It goes in
+  // `platform_role`, not `role`: form-app writes the organization role to `role` on the same profile.
+  const identifiedUserId = useRef<string | null>(null);
+  useEffect(() => {
+    if (isLoading) return;
+    if (user && user.id !== identifiedUserId.current) {
+      identifyUser(user.id, {
+        email: user.email,
+        ...splitDisplayName(user.name),
+        properties: { platform_role: user.role ?? undefined, app_user_type: 'admin' },
+      });
+      identifiedUserId.current = user.id;
+    } else if (!user && identifiedUserId.current) {
+      clearAnalyticsUser();
+      identifiedUserId.current = null;
+    }
+  }, [user, isLoading]);
 
   useEffect(() => {
     const controller = new AbortController();

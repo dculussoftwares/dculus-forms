@@ -5,7 +5,10 @@ import {
   clearAnalyticsUser,
   identifyUser,
   initOpenPanel,
+  isAnalyticsEnabled,
   sanitizeAnalyticsUrl,
+  setAnalyticsContext,
+  splitDisplayName,
   trackEvent,
 } from '@dculus/utils';
 
@@ -116,5 +119,36 @@ describe('OpenPanel browser analytics', () => {
     expect(analyticsEnvironment('form-admin-app-dev.dculus.com')).toBe('dev');
     expect(analyticsEnvironment('forms.dculus.com')).toBe('prod');
     expect(analyticsEnvironment('localhost')).toBe('local');
+  });
+
+  it('puts email and name on the profile only, and sets global context', () => {
+    expect(isAnalyticsEnabled()).toBe(false);
+    initOpenPanel({ clientId: 'cid', app: 'form-app' });
+    expect(isAnalyticsEnabled()).toBe(true);
+
+    identifyUser('user-1', {
+      email: 'ada@example.com',
+      firstName: 'Ada',
+      lastName: null,
+      properties: { organization_id: 'o1', role: 'owner', plan: undefined },
+    });
+    identifyUser('user-2', { properties: {} });
+    setAnalyticsContext({ organization_id: 'o1', plan: 'starter' });
+
+    expect(win.op?.q?.slice(2)).toEqual([
+      [
+        'identify',
+        { profileId: 'user-1', email: 'ada@example.com', firstName: 'Ada', properties: { organization_id: 'o1', role: 'owner' } },
+      ],
+      ['identify', { profileId: 'user-2' }],
+      ['setGlobalProperties', { organization_id: 'o1', plan: 'starter' }],
+    ]);
+  });
+
+  it('splits display names', () => {
+    expect(splitDisplayName('Ada King Lovelace')).toEqual({ firstName: 'Ada', lastName: 'King Lovelace' });
+    expect(splitDisplayName('  Ada ')).toEqual({ firstName: 'Ada' });
+    expect(splitDisplayName('')).toEqual({});
+    expect(splitDisplayName(null)).toEqual({});
   });
 });

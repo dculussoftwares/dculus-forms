@@ -12,6 +12,7 @@ import * as usageService from '../../../subscriptions/usageService.js';
 import * as myResponseService from '../../../services/myResponseService.js';
 import * as formSharingService from '../../../services/formSharingService.js';
 import { prisma } from '../../../lib/prisma.js';
+import { trackOrgEvent } from '../../../lib/productAnalyticsContext.js';
 import { DEFAULT_QUIZ_SETTINGS } from '@dculus/types';
 
 // Mock all dependencies
@@ -25,6 +26,10 @@ vi.mock('../../../services/fileUploadService.js');
 vi.mock('../../../services/hocuspocus.js');
 vi.mock('../../../subscriptions/usageService.js');
 vi.mock('../../../services/myResponseService.js');
+vi.mock('../../../lib/productAnalyticsContext.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/productAnalyticsContext.js')>()),
+  trackOrgEvent: vi.fn(),
+}));
 vi.mock('../../../lib/prisma.js', () => ({
   prisma: {
     response: {
@@ -1744,6 +1749,26 @@ describe('Forms Resolvers', () => {
         formSharingResolvers.PermissionLevel.OWNER
       );
       expect(result).toBe(true);
+      expect(trackOrgEvent).toHaveBeenCalledWith(
+        'form_deleted',
+        mockForm.organizationId,
+        expect.objectContaining({ properties: expect.objectContaining({ form_id: 'form-123' }) })
+      );
+    });
+
+    it('does not track form_deleted when the deletion fails', async () => {
+      vi.mocked(betterAuthMiddleware.requireAuth).mockReturnValue(mockContext.auth);
+      vi.mocked(formSharingResolvers.checkFormAccess).mockResolvedValue({
+        hasAccess: true,
+        permission: 'OWNER' as any,
+        form: mockForm as any,
+      });
+      vi.mocked(formService.deleteForm).mockResolvedValue(false);
+
+      const result = await formsResolvers.Mutation.deleteForm({}, { id: 'form-123' }, mockContext);
+
+      expect(result).toBe(false);
+      expect(trackOrgEvent).not.toHaveBeenCalledWith('form_deleted', expect.anything(), expect.anything());
     });
 
     it('should throw error when user is not owner', async () => {

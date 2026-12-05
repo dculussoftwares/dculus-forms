@@ -15,6 +15,7 @@ import { stripConditionallyHiddenValues } from '../lib/conditionalStrip.js';
 import { responseRepository } from '../repositories/index.js';
 import { getFormSchemaFromHocuspocus } from './hocuspocus.js';
 import { respondentResponsesWhere, updateResponse } from './responseService.js';
+import { trackOrgEvent } from '../lib/productAnalyticsContext.js';
 
 /** A signed-in respondent's own latest submission, as they may see it. */
 export interface MyResponseView {
@@ -129,6 +130,10 @@ export async function editMyResponse(params: EditMyResponseParams): Promise<MyRe
     userAgent: params.userAgent,
     organizationId: editable.organizationId,
     editType: 'RESPONDENT',
+  });
+  // Respondents are not product users: no profileId, so they never become OpenPanel profiles.
+  trackOrgEvent('response_edited', editable.organizationId, {
+    properties: { form_id: editable.id, editor: 'respondent' },
   });
   return toView(updated, true);
 }

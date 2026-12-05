@@ -67,6 +67,9 @@ vi.mock('../events.js', () => ({
   })),
 }));
 
+vi.mock('../../lib/productAnalyticsContext.js', () => ({ trackOrgEvent: vi.fn() }));
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
+
 vi.mock('../../lib/logger.js', () => ({
   logger: {
     info: vi.fn(),
@@ -274,6 +277,26 @@ describe('usageService', () => {
         80
       );
       expect(emitUsageLimitExceeded).not.toHaveBeenCalled();
+    });
+
+    it('tracks limit_reached once, on the view that crosses a threshold', async () => {
+      mockSubscription.findUnique.mockResolvedValue({ organizationId: 'org-1', viewsUsed: 79, viewsLimit: 100 });
+      mockSubscription.update.mockResolvedValueOnce({ organizationId: 'org-1', viewsUsed: 80, viewsLimit: 100 });
+      await trackFormView('org-1', 'form-1');
+      expect(trackOrgEvent).toHaveBeenCalledWith('limit_reached', 'org-1', {
+        properties: { limit: 'views', percent: 80, used: 80, cap: 100, form_id: 'form-1' },
+      });
+
+      vi.mocked(trackOrgEvent).mockClear();
+      mockSubscription.update.mockResolvedValueOnce({ organizationId: 'org-1', viewsUsed: 81, viewsLimit: 100 });
+      await trackFormView('org-1', 'form-1');
+      expect(trackOrgEvent).not.toHaveBeenCalled();
+
+      mockSubscription.update.mockResolvedValueOnce({ organizationId: 'org-1', viewsUsed: 100, viewsLimit: 100 });
+      await trackFormView('org-1', 'form-1');
+      expect(trackOrgEvent).toHaveBeenCalledWith('limit_reached', 'org-1', {
+        properties: expect.objectContaining({ limit: 'views', percent: 100 }),
+      });
     });
 
     it('should emit exceeded event when over limit', async () => {

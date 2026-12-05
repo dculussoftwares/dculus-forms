@@ -18,9 +18,13 @@ export const executePlugin = async (
   // events with no response behind them, which is the best stable identity available there.
   const idempotencyKey = `${pluginId}:${event.data?.responseId ?? event.timestamp.toISOString()}`;
 
-  const context = createPluginContext(async (config) => {
-    await prisma.formPlugin.update({ where: { id: pluginId }, data: { config: config as any } });
-  }, idempotencyKey);
+  const context = createPluginContext(
+    async (config) => {
+      await prisma.formPlugin.update({ where: { id: pluginId }, data: { config: config as any } });
+    },
+    idempotencyKey,
+    { kind: 'form_notification', organizationId: event.organizationId }
+  );
 
   try {
     const plugin = await prisma.formPlugin.findUnique({

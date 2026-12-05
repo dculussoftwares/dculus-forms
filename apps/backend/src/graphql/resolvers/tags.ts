@@ -1,3 +1,4 @@
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
 import {
   getFormTags,
   createTag,
@@ -67,7 +68,14 @@ export const tagResolvers = {
       if (!response) throw createGraphQLError('Response not found', GRAPHQL_ERROR_CODES.RESPONSE_NOT_FOUND);
       const access = await checkFormAccess(context.auth.user!.id, response.formId, PermissionLevel.EDITOR);
       if (!access.hasAccess) throw createGraphQLError('Access denied', GRAPHQL_ERROR_CODES.NO_ACCESS);
-      return addTagToResponse(responseId, tagId, response.formId);
+      const assigned = await addTagToResponse(responseId, tagId, response.formId);
+      if (assigned) {
+        trackOrgEvent('response_tagged', access.form?.organizationId, {
+          profileId: context.auth.user!.id,
+          properties: { form_id: response.formId, source: 'manual' },
+        });
+      }
+      return assigned;
     },
 
     removeTagFromResponse: async (
