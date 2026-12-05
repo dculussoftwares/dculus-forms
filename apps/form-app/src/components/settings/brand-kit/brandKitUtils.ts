@@ -23,21 +23,15 @@ export function thankYouTextToHtml(text: string): string | null {
   return lines.length ? lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('') : null;
 }
 
-/** Thank-you HTML as plain text for editing. */
+/** Thank-you HTML as plain text for editing (parsed, never inserted into the page). */
 export function thankYouHtmlToText(html: string | null | undefined): string {
   if (!html) return '';
-  return html
-    .replace(/<\/(p|h[1-6]|div|li)>/gi, '\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  body.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+  body.querySelectorAll('p, h1, h2, h3, h4, h5, h6, div, li').forEach((el) => el.append('\n'));
+  return (body.textContent ?? '')
     .split('\n')
-    .map((line) => line.trim())
+    .map((line) => line.replace(/\u00a0/g, ' ').trim())
     .filter(Boolean)
     .join('\n');
 }

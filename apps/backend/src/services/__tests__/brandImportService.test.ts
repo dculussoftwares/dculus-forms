@@ -116,7 +116,7 @@ describe('importBrandFromWebsite', () => {
     // Own stylesheets are read before CDN-hosted ones; Google Fonts CSS is never fetched
     const fetched = fetchMock.mock.calls.map((c) => c[0]);
     expect(fetched.indexOf('https://www.acme.com/main.css')).toBeLessThan(fetched.indexOf('https://cdn.other.com/x.css'));
-    expect(fetched.some((u) => String(u).includes('fonts.googleapis.com'))).toBe(false);
+    expect(fetched.some((u) => new URL(String(u)).hostname === 'fonts.googleapis.com')).toBe(false);
   });
 
   it('reports pages that are not HTML', async () => {
