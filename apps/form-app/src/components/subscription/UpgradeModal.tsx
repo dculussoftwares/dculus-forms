@@ -15,6 +15,11 @@ interface UpgradeModalProps {
 type BillingCycle = 'monthly' | 'yearly';
 type Currency = 'USD' | 'INR';
 
+// Currencies offered at checkout. USD is withheld until the Chargebee site has a
+// payment gateway that can charge international cards in USD; add it back here
+// when it does.
+const CHECKOUT_CURRENCIES: Currency[] = ['INR'];
+
 interface PlanMeta {
   tagline: string;
   planSize: string[];
@@ -63,7 +68,7 @@ function safeRedirect(url: string, onError: (msg: string) => void) {
 
 export const UpgradeModal = ({ onClose, currentPlan }: UpgradeModalProps) => {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
-  const [currency, setCurrency] = useState<Currency>('USD');
+  const [currency, setCurrency] = useState<Currency>(CHECKOUT_CURRENCIES[0]);
   const { plans, loading, getNextPlanId } = usePlanTiers();
   const limitLines = usePlanLimitLines();
   // Until the user picks a card, preselect the next tier up from their current plan.
@@ -155,8 +160,9 @@ export const UpgradeModal = ({ onClose, currentPlan }: UpgradeModalProps) => {
           </div>
 
           {/* Currency toggle */}
+          {CHECKOUT_CURRENCIES.length > 1 && (
           <div className="flex items-center rounded-full border border-[rgba(81,76,84,0.15)] bg-white p-0.5 text-sm">
-            {(['USD', 'INR'] as Currency[]).map((c) => (
+            {CHECKOUT_CURRENCIES.map((c) => (
               <button
                 key={c}
                 onClick={() => setCurrency(c)}
@@ -171,6 +177,7 @@ export const UpgradeModal = ({ onClose, currentPlan }: UpgradeModalProps) => {
               </button>
             ))}
           </div>
+          )}
 
           <button
             onClick={onClose}

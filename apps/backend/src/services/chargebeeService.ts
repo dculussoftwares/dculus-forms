@@ -568,7 +568,11 @@ export const createCheckoutHostedPage = async (
     };
   } catch (error: any) {
     logger.error('[Chargebee Service] Error creating checkout hosted page:', error);
-    throw new Error(`Failed to create checkout page: ${error.message}`);
+    // Keep Chargebee's error code so the resolver can tell a site configuration
+    // problem (e.g. no payment gateway) apart from a bad request.
+    throw Object.assign(new Error(`Failed to create checkout page: ${error.message}`), {
+      chargebeeErrorCode: error?.error_code ?? error?.api_error_code,
+    });
   }
 };
 
@@ -968,6 +972,28 @@ export const syncSubscriptionFromWebhook = async (
     }
 
     logger.info('[Chargebee Service] Synced subscription for organization:', organizationId);
+
+    // A free org that checked out in another currency got a new subscription
+    // (Chargebee can't change a subscription's currency). Once it takes over,
+    // cancel the old free one so it stops renewing. Best effort: its leftover
+    // events are already ignored as foreign.
+    const previousSubscriptionId = existing?.chargebeeSubscriptionId;
+    if (
+      previousSubscriptionId &&
+      previousSubscriptionId !== subscriptionData.id &&
+      existing?.planId === 'free' &&
+      status === 'active'
+    ) {
+      try {
+        await cancelSubscriptionImmediately(previousSubscriptionId);
+      } catch (cancelError) {
+        logger.error('[Chargebee Service] Could not cancel the replaced free subscription', {
+          organizationId,
+          previousSubscriptionId,
+          cancelError,
+        });
+      }
+    }
   } catch (error: any) {
     logger.error('[Chargebee Service] Error syncing subscription:', error);
     throw error;
