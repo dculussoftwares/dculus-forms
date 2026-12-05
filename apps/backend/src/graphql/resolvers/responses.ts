@@ -72,6 +72,8 @@ import {
 import { checkAITokenBudget, recordAITokenUsage } from '../../services/aiUsageService.js';
 import { sendResponseCopyIfEnabled } from '../../services/responseCopyService.js';
 import { trackServerEvent } from '../../lib/productAnalytics.js';
+import { trackOrgEvent, isFirstLiveResponse, getOrganizationPlan } from '../../lib/productAnalyticsContext.js';
+import { hoursBetween } from '../../lib/productAnalyticsEvents.js';
 import { responseGradeRepository } from '../../repositories/index.js';
 
 /**
@@ -826,6 +828,24 @@ export const responsesResolvers = {
           is_preview: Boolean(input.isPreview),
         },
       });
+      // Activation milestone. The check runs deferred (off the response latency path) and only
+      // when analytics is enabled. Forms do not record a publish time, so the delay is measured
+      // from form creation.
+      if (!input.isPreview) {
+        const formCreatedAt = (form as { createdAt?: Date }).createdAt;
+        trackOrgEvent('first_response_received', form.organizationId, {
+          properties: {
+            form_id: input.formId,
+            hours_since_form_created: formCreatedAt ? hoursBetween(new Date(formCreatedAt), savedResponse.submittedAt) : undefined,
+          },
+          // Plan only once it is known to be the first, so ordinary submissions cost one lookup.
+          plan: null,
+          extra: async () =>
+            (await isFirstLiveResponse(input.formId, savedResponse.id))
+              ? { plan: await getOrganizationPlan(form.organizationId) }
+              : null,
+        });
+      }
 
       // Emit subscription event for usage tracking. Builder preview submissions
       // are not billable usage and must not consume the org's submission quota.
@@ -926,7 +946,12 @@ export const responsesResolvers = {
       };
 
       // 4. Update response data with edit tracking
-      return await updateResponse(input.responseId, input.data, editContext);
+      const updated = await updateResponse(input.responseId, input.data, editContext);
+      trackOrgEvent('response_edited', form.organizationId, {
+        profileId: context.auth.user.id,
+        properties: { form_id: form.id, editor: 'owner' },
+      });
+      return updated;
     },
     deleteResponse: async (
       _: any,

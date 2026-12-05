@@ -1,5 +1,6 @@
 import type { BetterAuthContext } from '../../middleware/better-auth-middleware.js';
 import { getFormById } from '../../services/formService.js';
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
 import { toRespondentForm } from '../../lib/respondentAccess.js';
 import {
   canUseDrafts,
@@ -36,13 +37,20 @@ export const responseDraftsResolvers = {
     saveResponseDraft: async (_: unknown, { input }: { input: SaveResponseDraftInput }, context: ResolverContext) => {
       const form = await getFormById(input.formId);
       const userId = requireDraftAccess(form, context.auth);
-      return saveResponseDraft({
+      const result = await saveResponseDraft({
         formId: input.formId,
         userId,
         data: input.data,
         currentPageId: input.currentPageId,
         baseVersion: input.baseVersion,
       });
+      // Only the save that created the draft (no base version, no conflict): later autosaves
+      // of the same draft are not tracked. Respondents get no profileId.
+      const isFirstSave = (input.baseVersion === null || input.baseVersion === undefined) && !result.conflict;
+      if (isFirstSave && form) {
+        trackOrgEvent('response_draft_saved', form.organizationId, { properties: { form_id: input.formId } });
+      }
+      return result;
     },
     discardResponseDraft: async (_: unknown, { formId }: { formId: string }, context: ResolverContext) => {
       const form = await getFormById(formId);

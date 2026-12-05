@@ -11,6 +11,7 @@ import { ResponseFilter, applyResponseFilters } from '../../services/responseFil
 import { attachFilterContext } from '../../services/responseFilterContext.js';
 import { checkFormAccess, PermissionLevel } from './formSharing.js';
 import { logger } from '../../lib/logger.js';
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
 import * as pluginService from '../../services/pluginService.js';
 import { getGradesForResponses, questionGradeResultSchema } from '../../services/quiz/gradingService.js';
 import { z } from 'zod';
@@ -175,6 +176,17 @@ export const unifiedExportResolvers = {
         );
 
         logger.info(`${exportFormat.toUpperCase()} file uploaded to S3, signed URL generated`);
+
+        trackOrgEvent('responses_exported', form.organizationId, {
+          profileId: context.auth.user!.id,
+          properties: {
+            form_id: formId,
+            format: exportFormat,
+            row_count: responses.length,
+            filtered: Boolean(filters && filters.length > 0),
+            selected_only: Boolean(ids && ids.length > 0),
+          },
+        });
 
         return {
           downloadUrl: temporaryFile.downloadUrl,

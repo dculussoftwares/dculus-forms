@@ -1,3 +1,4 @@
+import { trackOrgEvent } from '../lib/productAnalyticsContext.js';
 import { randomUUID } from 'crypto';
 import { createGraphQLError } from '#graphql-errors';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
@@ -347,6 +348,16 @@ export const shareForm = async (
     include: {
       user: true,
       grantedBy: true,
+    },
+  });
+
+  trackOrgEvent('form_shared', accessCheck.form.organizationId, {
+    profileId: userId,
+    properties: {
+      form_id: input.formId,
+      scope: input.sharingScope,
+      default_permission: input.defaultPermission,
+      member_count: input.userPermissions?.length ?? 0,
     },
   });
 
