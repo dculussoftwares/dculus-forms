@@ -47,16 +47,49 @@ const applyToDoc = (doc: Y.Doc, update: TokensUpdater): { result: TokensWriteRes
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
-const patchSchemaColumn = async (formId: string, next: FormDesignTokens | undefined) => {
-  const form = await prisma.form.findUnique({ where: { id: formId }, select: { formSchema: true } });
-  const schema = form?.formSchema;
-  if (!isRecord(schema) || !isRecord(schema.layout)) return;
-  const layout: Record<string, unknown> = { ...schema.layout };
-  if (JSON.stringify(layout.tokens ?? null) === JSON.stringify(next ?? null)) return;
-  if (next) layout.tokens = next;
-  else delete layout.tokens;
-  await prisma.form.update({ where: { id: formId }, data: { formSchema: { ...schema, layout } as object } });
+type SchemaTokensPatch = (tokens: unknown) => FormDesignTokens | undefined | false;
+
+/**
+ * Rewrites `layout.tokens` of the `formSchema` fallback column. Guarded by the
+ * row's `updatedAt` (compare-and-set, retried), so a concurrent write to the
+ * schema is never overwritten with a copy read before it.
+ */
+const patchSchemaTokens = async (formId: string, patch: SchemaTokensPatch): Promise<void> => {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const form = await prisma.form.findUnique({ where: { id: formId }, select: { formSchema: true, updatedAt: true } });
+    const schema = form?.formSchema;
+    if (!form || !isRecord(schema) || !isRecord(schema.layout)) return;
+    const next = patch(schema.layout.tokens);
+    if (next === false) return;
+    if (JSON.stringify(schema.layout.tokens ?? null) === JSON.stringify(next ?? null)) return;
+    const layout: Record<string, unknown> = { ...schema.layout };
+    if (next) layout.tokens = next;
+    else delete layout.tokens;
+    const { count } = await prisma.form.updateMany({
+      where: { id: formId, updatedAt: form.updatedAt },
+      data: { formSchema: { ...schema, layout } as object },
+    });
+    if (count === 1) return;
+  }
+  throw new Error(`formSchema of ${formId} kept changing; tokens not patched`);
 };
+
+const patchSchemaColumn = (formId: string, next: FormDesignTokens | undefined) =>
+  patchSchemaTokens(formId, () => next);
+
+/**
+ * Drops a link to `kitId` from the `formSchema` fallback (keeping the look).
+ * Repairs a form whose document was detached by an earlier attempt that then
+ * failed to patch the fallback.
+ */
+export const unlinkSchemaColumn = (formId: string, kitId: string): Promise<void> =>
+  patchSchemaTokens(formId, (tokens) => {
+    const current = sanitizeDesignTokens(tokens);
+    if (current?.kitId !== kitId) return false;
+    const rest: FormDesignTokens = { ...current };
+    delete rest.kitId;
+    return Object.keys(rest).some((key) => key !== 'version') ? rest : undefined;
+  });
 
 /**
  * Rewrites one form's tokens. Never throws: the outcome says whether the
@@ -106,15 +139,34 @@ export async function updateFormTokens(formId: string, update: TokensUpdater): P
 
 const formBrandQueues = new Map<string, Promise<unknown>>();
 
+/** How long a brand write may hold a form's lock (the Y.js write plus two row updates). */
+const FORM_BRAND_LOCK_TIMEOUT_MS = 30_000;
+
+/**
+ * Holds a Postgres advisory lock on the form for the task, so brand writes
+ * coordinate across backend replicas too. The task's own queries use the
+ * regular client; only the lock lives in this transaction.
+ */
+const withAdvisoryLock = <T>(formId: string, task: () => Promise<T>): Promise<T> =>
+  prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`form-brand:${formId}`}))`;
+      return task();
+    },
+    { maxWait: 10_000, timeout: FORM_BRAND_LOCK_TIMEOUT_MS }
+  );
+
 /**
  * Runs brand writes of one form one at a time (document + `brandKitId`
- * column), so two kit switches or a switch and a lock restore cannot
+ * column), so two kit switches, or a switch and a lock restore, cannot
  * interleave and leave the document and the column on different kits.
- * In-process: the collaboration server for a form runs in one process.
+ * Queued in-process first (so waiting does not hold a database connection),
+ * then under a per-form advisory lock shared by every replica.
  */
 export function withFormBrandLock<T>(formId: string, task: () => Promise<T>): Promise<T> {
+  const locked = () => withAdvisoryLock(formId, task);
   const previous = formBrandQueues.get(formId) ?? Promise.resolve();
-  const run = previous.then(task, task);
+  const run = previous.then(locked, locked);
   const settled = run.catch(() => undefined);
   formBrandQueues.set(formId, settled);
   void settled.then(() => {

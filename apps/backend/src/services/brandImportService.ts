@@ -97,7 +97,11 @@ async function fetchFollowing(rawUrl: string, maxBytes: number, accept: string):
 
 const HEX_RE = /#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi;
 const RGB_RE = /rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+[\d.]+%?)?\s*\)/gi;
-const BRAND_VAR_RE = /--[\w-]*(?:primary|brand|accent|main|theme)[\w-]*\s*:\s*([^;}{]+)/gi;
+// Custom property declarations, with bounded name/value lengths so a long run of
+// hyphens or word characters costs linear time (an unbounded name with a keyword
+// in the middle backtracks quadratically). The name is checked separately.
+const CSS_VAR_RE = /--([\w-]{1,100})\s*:\s*([^;}{]{1,300})/g;
+const BRAND_VAR_NAME_RE = /primary|brand|accent|main|theme/i;
 
 export function toHex6(value: string): string | null {
   const v = value.trim().toLowerCase();
@@ -134,8 +138,10 @@ export function rankCssColors(css: string): ImportedColor[] {
     if (weight > 1) entry.source = source;
     scores.set(hex, entry);
   };
-  for (const match of css.matchAll(BRAND_VAR_RE)) {
-    const value = match[1];
+  css = css.slice(0, MAX_CSS_SCAN_CHARS);
+  for (const match of css.matchAll(CSS_VAR_RE)) {
+    if (!BRAND_VAR_NAME_RE.test(match[1])) continue;
+    const value = match[2];
     for (const hex of value.match(HEX_RE) ?? []) add(hex, 25, 'css-variable');
     for (const rgb of value.match(RGB_RE) ?? []) add(rgb, 25, 'css-variable');
   }

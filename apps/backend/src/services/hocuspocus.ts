@@ -36,13 +36,31 @@ const brandReconcileTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
 const brandSnapshots = new Map<string, string>();
 const brandAuthors = new Map<string, string>();
 
-const runBrandReconcile = (documentName: string, document: Y.Doc) => {
+// Reconciles in flight, so an unload can wait for one that already left its timer
+const brandReconcileRuns = new Map<string, Promise<boolean>>();
+
+const runBrandReconcile = (documentName: string, document: Y.Doc): Promise<boolean> => {
   const pending = brandReconcileTimeouts.get(documentName);
   if (pending) clearTimeout(pending);
   brandReconcileTimeouts.delete(documentName);
   const author = brandAuthors.get(documentName);
   brandAuthors.delete(documentName);
-  return reconcileFormBrand(documentName, document, author);
+  const run = reconcileFormBrand(documentName, document, author);
+  brandReconcileRuns.set(documentName, run);
+  void run.finally(() => {
+    if (brandReconcileRuns.get(documentName) === run) brandReconcileRuns.delete(documentName);
+  });
+  return run;
+};
+
+/** Finishes any pending or running brand reconcile; true when it changed the document. */
+export const flushBrandReconcile = async (documentName: string, document: Y.Doc): Promise<boolean> => {
+  const running = brandReconcileRuns.get(documentName);
+  const ranChanges = running ? await running : false;
+  const pendingChanges = brandReconcileTimeouts.has(documentName)
+    ? await runBrandReconcile(documentName, document)
+    : false;
+  return ranChanges || pendingChanges;
 };
 const BRAND_RECONCILE_DEBOUNCE_MS = 1500;
 const metadataUpdateTimeouts = new Map<string, NodeJS.Timeout>();
@@ -324,9 +342,9 @@ export const createHocuspocusServer = () => {
     // A brand change made just before the last editor left must still be
     // reconciled, against the live document and persisted, before it unloads.
     beforeUnloadDocument: async ({ documentName, document }) => {
-      if (!brandReconcileTimeouts.has(documentName)) return;
+      if (!brandReconcileTimeouts.has(documentName) && !brandReconcileRuns.has(documentName)) return;
       try {
-        const changed = await runBrandReconcile(documentName, document);
+        const changed = await flushBrandReconcile(documentName, document);
         if (changed) {
           await collaborativeDocumentRepository.saveDocumentState(
             documentName,

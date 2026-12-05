@@ -30,6 +30,7 @@ type Tokens = FormDesignTokens | undefined;
 const documents = new Map<string, Tokens>();
 const missing = new Set<string>();
 const failing = new Set<string>();
+const queues = new Map<string, Promise<unknown>>();
 vi.mock('../formBrandDocument.js', () => ({
   updateFormTokens: vi.fn(async (formId: string, update: (current: Tokens) => Tokens | false) => {
     if (failing.has(formId)) return 'failed';
@@ -41,12 +42,19 @@ vi.mock('../formBrandDocument.js', () => ({
     return 'changed';
   }),
   isApplied: (result: string) => result === 'changed' || result === 'unchanged',
-  withFormBrandLock: <T,>(_formId: string, task: () => Promise<T>) => task(),
+  // A real per-form queue, like the service's lock
+  withFormBrandLock: <T,>(formId: string, task: () => Promise<T>) => {
+    const run = (queues.get(formId) ?? Promise.resolve()).then(task, task);
+    queues.set(formId, run.catch(() => undefined));
+    return run;
+  },
+  unlinkSchemaColumn: vi.fn(async () => undefined),
   mapWithConcurrency: async <T, R>(items: T[], _limit: number, task: (item: T) => Promise<R>) =>
     Promise.all(items.map(task)),
 }));
 
 import { brandKitRepository } from '../../repositories/index.js';
+import { unlinkSchemaColumn } from '../formBrandDocument.js';
 import {
   applyBrandToNewFormSchema,
   createBrandKit,
@@ -80,6 +88,7 @@ describe('brandKitService', () => {
     documents.clear();
     missing.clear();
     failing.clear();
+    queues.clear();
     repo.isOrganizationLocked.mockResolvedValue(false);
   });
 
@@ -143,6 +152,17 @@ describe('brandKitService', () => {
       expect(repo.setFormKit).toHaveBeenCalledWith('form-b', null);
     });
 
+    it('reports linked forms the update could not reach', async () => {
+      repo.update.mockResolvedValue(kit({ tokens: { version: 1, primaryColor: '#abcdef' } }));
+      repo.listLinkedFormIds.mockResolvedValue(['form-a', 'form-b']);
+      documents.set('form-a', { version: 1, primaryColor: '#112233', kitId: 'kit_00000001' });
+      failing.add('form-b');
+      await expect(
+        updateBrandKit(kit(), 'user-1', 'owner', { tokens: { version: 1, primaryColor: '#abcdef' } })
+      ).rejects.toThrow(/1 linked form\(s\) could not be updated/);
+      expect(documents.get('form-a')).toMatchObject({ primaryColor: '#abcdef' });
+    });
+
     it('does not touch forms when only the name changes', async () => {
       repo.update.mockResolvedValue(kit({ name: 'New' }));
       await updateBrandKit(kit(), 'user-1', 'owner', { name: 'New' });
@@ -175,6 +195,25 @@ describe('brandKitService', () => {
       expect(repo.setFormKit).not.toHaveBeenCalledWith('form-b', null);
     });
 
+    it('repairs the fallback copy of a form an earlier attempt already detached', async () => {
+      repo.listLinkedFormIds.mockResolvedValue(['form-a']);
+      documents.set('form-a', { version: 1, primaryColor: '#112233' }); // document already detached
+      repo.deleteAndKeepDefault.mockResolvedValue(1);
+      await deleteBrandKit(kit(), 'owner');
+      expect(unlinkSchemaColumn).toHaveBeenCalledWith('form-a', 'kit_00000001');
+      expect(repo.setFormKit).toHaveBeenCalledWith('form-a', null);
+    });
+
+    it('keeps the kit when the fallback copy could not be repaired', async () => {
+      repo.listLinkedFormIds.mockResolvedValue(['form-a']);
+      documents.set('form-a', { version: 1, primaryColor: '#112233' });
+      vi.mocked(unlinkSchemaColumn).mockRejectedValueOnce(new Error('db down'));
+      await expect(deleteBrandKit(kit(), 'owner')).rejects.toMatchObject({
+        extensions: { code: 'INTERNAL_SERVER_ERROR' },
+      });
+      expect(repo.deleteAndKeepDefault).not.toHaveBeenCalled();
+    });
+
     it('unlocks the brand when the last kit is deleted', async () => {
       repo.listLinkedFormIds.mockResolvedValue([]);
       repo.deleteAndKeepDefault.mockResolvedValue(0);
@@ -204,6 +243,7 @@ describe('brandKitService', () => {
       repo.isOrganizationLocked.mockResolvedValue(true);
       repo.getFormKitId.mockResolvedValue('kit_00000001');
       repo.findDefault.mockResolvedValue(kit());
+      repo.findById.mockResolvedValue(kit({ id: 'kit_00000002', isDefault: false }));
       await expect(
         setFormBrandKit({ formId: 'form-a', formOrganizationId: 'org-1', kitId: 'kit_00000002', memberRole: 'member' })
       ).rejects.toMatchObject({ extensions: { code: 'NO_ACCESS' } });
@@ -217,6 +257,28 @@ describe('brandKitService', () => {
       repo.findById.mockResolvedValue(kit());
       await setFormBrandKit({ formId: 'form-a', formOrganizationId: 'org-1', kitId: 'kit_00000001', memberRole: 'member' });
       expect(repo.setFormKit).toHaveBeenCalledWith('form-a', 'kit_00000001');
+    });
+
+    it("checks a member's request against the link as of the write, after an owner's switch", async () => {
+      const links = new Map<string, string | null>([['form-a', 'kit_00000001']]);
+      repo.isOrganizationLocked.mockResolvedValue(true);
+      repo.getFormKitId.mockImplementation(async (formId: string) => links.get(formId) ?? null);
+      repo.setFormKit.mockImplementation(((formId: string, kitId: string | null) => {
+        links.set(formId, kitId);
+        return Promise.resolve({});
+      }) as never);
+      repo.findDefault.mockResolvedValue(kit());
+      repo.findById.mockImplementation(((id: string) =>
+        Promise.resolve(kit({ id, isDefault: id === 'kit_00000001' }))) as never);
+
+      // The owner's switch to kit 2 is queued first; the member asks for the (then current) kit 1
+      const ownerSwitch = setFormBrandKit({ formId: 'form-a', formOrganizationId: 'org-1', kitId: 'kit_00000002', memberRole: 'owner' });
+      const memberRequest = setFormBrandKit({ formId: 'form-a', formOrganizationId: 'org-1', kitId: 'kit_00000001', memberRole: 'member' });
+
+      await ownerSwitch;
+      await expect(memberRequest).rejects.toMatchObject({ extensions: { code: 'NO_ACCESS' } });
+      expect(links.get('form-a')).toBe('kit_00000002');
+      expect(documents.get('form-a')).toMatchObject({ kitId: 'kit_00000002' });
     });
 
     it('links a form to the kit tokens', async () => {

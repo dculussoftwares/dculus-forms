@@ -77,6 +77,13 @@ describe('brandImportService helpers', () => {
     ).toEqual({ heading: 'lora', body: 'inter' });
   });
 
+  it('scans long hyphen runs for colours in linear time', () => {
+    const css = `/*${'-'.repeat(64_000)}*/ :root{--brand-primary:#1d4ed8}`;
+    const started = Date.now();
+    expect(rankCssColors(css)[0]?.hex).toBe('#1d4ed8');
+    expect(Date.now() - started).toBeLessThan(200);
+  });
+
   it('scans large brace-free CSS in linear time', () => {
     const css = `/*${'x'.repeat(200_000)}*/ h2{color:red;font-family:Lora} body{font-family:Inter}`;
     const started = Date.now();

@@ -6,6 +6,8 @@ vi.mock('../../lib/prisma.js', () => ({
     form: { findUnique: vi.fn(), update: vi.fn() },
     member: { findFirst: vi.fn() },
     organizationBrandKit: { findUnique: vi.fn(), findFirst: vi.fn() },
+    // The per-form advisory lock runs the task inside a transaction
+    $transaction: vi.fn(async (task: (tx: unknown) => Promise<unknown>) => task({ $executeRaw: vi.fn() })),
   },
 }));
 
@@ -27,6 +29,8 @@ const tokensOf = (doc: Y.Doc) => (doc.getMap('formSchema').get('layout') as Y.Ma
 describe('reconcileFormBrand', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    db.$transaction.mockImplementation((async (task: (tx: unknown) => Promise<unknown>) =>
+      task({ $executeRaw: vi.fn() })) as never);
     db.organizationBrandKit.findUnique.mockResolvedValue(KIT as never);
     db.organizationBrandKit.findFirst.mockResolvedValue(KIT as never);
   });

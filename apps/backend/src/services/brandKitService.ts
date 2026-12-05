@@ -17,6 +17,7 @@ import { logger } from '../lib/logger.js';
 import {
   isApplied,
   mapWithConcurrency,
+  unlinkSchemaColumn,
   updateFormTokens,
   withFormBrandLock,
   type TokensUpdater,
@@ -151,9 +152,12 @@ export const createBrandKit = async (
 const writeFormBrand = (
   formId: string,
   update: TokensUpdater,
-  kitIdFor: (result: TokensWriteResult) => string | null | undefined
+  kitIdFor: (result: TokensWriteResult) => string | null | undefined,
+  /** Runs first, under the same lock (authorisation that depends on the form's current link). */
+  guard?: () => Promise<void>
 ): Promise<TokensWriteResult> =>
   withFormBrandLock(formId, async () => {
+    if (guard) await guard();
     const result = await updateFormTokens(formId, update);
     const kitId = kitIdFor(result);
     if (kitId !== undefined) await brandKitRepository.setFormKit(formId, kitId);
@@ -166,7 +170,10 @@ const linkFailed = () =>
     GRAPHQL_ERROR_CODES.INTERNAL_SERVER_ERROR
   );
 
-/** Pushes the kit's tokens into every form that follows it. Returns how many forms changed. */
+/**
+ * Pushes the kit's tokens into every form that follows it. Returns how many
+ * forms changed; throws when some forms could not be updated.
+ */
 export const syncBrandKitToForms = async (kit: KitRecord): Promise<number> => {
   const formIds = await brandKitRepository.listLinkedFormIds(kit.id);
   const linked = linkTokensToKit(kitTokensOf(kit), kit.id);
@@ -185,6 +192,14 @@ export const syncBrandKitToForms = async (kit: KitRecord): Promise<number> => {
       () => (detached ? null : undefined)
     );
   });
+  const failed = results.filter((result) => result === 'failed').length;
+  if (failed > 0) {
+    // The kit is saved; saving it again retries the forms that missed this update
+    throw createGraphQLError(
+      `The brand kit was saved, but ${failed} linked form(s) could not be updated. Save again to retry.`,
+      GRAPHQL_ERROR_CODES.INTERNAL_SERVER_ERROR
+    );
+  }
   return results.filter((result) => result === 'changed').length;
 };
 
@@ -218,11 +233,21 @@ export const deleteBrandKit = async (kit: KitRecord, memberRole: string | null |
   assertOwner(memberRole);
   const formIds = await brandKitRepository.listLinkedFormIds(kit.id);
   const results = await mapWithConcurrency(formIds, SYNC_CONCURRENCY, (formId) =>
-    writeFormBrand(
-      formId,
-      (current) => (current?.kitId === kit.id ? unlinkTokens(current) : false),
-      (result) => (result === 'failed' ? undefined : null)
-    )
+    withFormBrandLock(formId, async (): Promise<TokensWriteResult> => {
+      const result = await updateFormTokens(formId, (current) =>
+        current?.kitId === kit.id ? unlinkTokens(current) : false
+      );
+      if (result === 'failed') return result;
+      try {
+        // An earlier attempt may have detached the document but not the fallback copy
+        if (result === 'skipped' || result === 'missing') await unlinkSchemaColumn(formId, kit.id);
+        await brandKitRepository.setFormKit(formId, null);
+      } catch (error) {
+        logger.error(`[BrandKit] Failed to detach form ${formId} from kit ${kit.id}:`, error);
+        return 'failed';
+      }
+      return result;
+    })
   );
   // Keep the kit (and the links) while a form still names it, so deleting again can finish the job
   if (results.includes('failed')) throw linkFailed();
@@ -242,29 +267,37 @@ export const setFormBrandKit = async (params: {
   memberRole: string | null | undefined;
 }) => {
   const { formId, formOrganizationId, kitId, memberRole } = params;
-  if (memberRole !== 'owner' && (await brandKitRepository.isOrganizationLocked(formOrganizationId))) {
+  // Checked under the form's lock, against the link as it is when the write happens,
+  // so a request cannot pass the check and then write over an owner's newer switch
+  const guard = async () => {
+    if (memberRole === 'owner' || !(await brandKitRepository.isOrganizationLocked(formOrganizationId))) return;
     // Locked brand: a non-owner may only bring an unlinked form back to the default kit
     const currentKitId = await brandKitRepository.getFormKitId(formId);
     const defaultKit = await brandKitRepository.findDefault(formOrganizationId);
-    const allowed = kitId !== null && kitId === (currentKitId ?? defaultKit?.id);
-    if (!allowed) {
+    if (kitId === null || kitId !== (currentKitId ?? defaultKit?.id)) {
       throw createGraphQLError(
         "The organization brand is locked: only the owner can change a form's brand kit",
         GRAPHQL_ERROR_CODES.NO_ACCESS
       );
     }
-  }
+  };
   if (!kitId) {
-    const result = await writeFormBrand(formId, (current) => unlinkTokens(current), (r) =>
-      r === 'failed' ? undefined : null
+    const result = await writeFormBrand(
+      formId,
+      (current) => unlinkTokens(current),
+      (r) => (r === 'failed' ? undefined : null),
+      guard
     );
     if (result === 'failed') throw linkFailed();
     return null;
   }
   const kit = await getBrandKitById(kitId);
   if (kit.organizationId !== formOrganizationId) throw notFound();
-  const result = await writeFormBrand(formId, () => linkTokensToKit(kitTokensOf(kit), kit.id), (r) =>
-    isApplied(r) ? kit.id : undefined
+  const result = await writeFormBrand(
+    formId,
+    () => linkTokensToKit(kitTokensOf(kit), kit.id),
+    (r) => (isApplied(r) ? kit.id : undefined),
+    guard
   );
   if (!isApplied(result)) throw linkFailed();
   return kit;
