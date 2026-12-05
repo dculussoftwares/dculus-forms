@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect } from 'react';
+import React, { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { useParams } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { CombinedGraphQLErrors } from '@apollo/client';
@@ -56,6 +56,7 @@ import { myResponseLabels } from '../locales/myResponse';
 import { formatDate } from '../lib/dateFormat';
 import {
   createSharedUploads,
+  describeUploadWait,
   hasPendingFiles,
   uploadFormResponseFile,
   uploadPendingFiles,
@@ -159,6 +160,17 @@ const FormViewer: React.FC<FormViewerProps> = ({
     () => (rawSchema ? deserializeFormSchema(rawSchema) : null),
     [rawSchema]
   );
+  // The question each field asks, so an upload failure at submit names it.
+  const fieldLabelOf = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const page of formSchema?.pages ?? []) {
+      for (const field of page.fields) {
+        const label = (field as { label?: unknown }).label;
+        if (typeof label === 'string' && label.trim()) labels.set(field.id, label);
+      }
+    }
+    return (fieldId: string) => labels.get(fieldId);
+  }, [formSchema]);
 
   // URL prefill and hidden fields: the answers the link this page opened with carries.
   const prefill = useMemo(
@@ -215,6 +227,18 @@ const FormViewer: React.FC<FormViewerProps> = ({
       ),
     [loadedFormId, withBotPass, shareUpload]
   );
+  // Uploads still on their way, for the submit overlay and the leave-page warning.
+  const uploadActivity = useSyncExternalStore(shareUpload.subscribe, shareUpload.getSnapshot);
+  useEffect(() => {
+    if (uploadActivity.count === 0) return;
+    // Leaving now would lose a file that hasn't finished uploading: ask first.
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [uploadActivity.count]);
   const trapRef = useRef<HTMLInputElement | null>(null);
   const myResponse: MyResponseData | null =
     myResponseOverride !== undefined ? myResponseOverride : (loadedForm?.myResponse ?? null);
@@ -461,7 +485,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
       const processedResponses =
         view === 'edit' && !hasPendingFiles(responses)
           ? responses
-          : await uploadPendingFiles(responses, uploadResponseFile);
+          : await uploadPendingFiles(responses, uploadResponseFile, fieldLabelOf);
 
       if (view === 'edit') {
         const result = await withSubmissionTimeout(
@@ -1113,11 +1137,17 @@ const FormViewer: React.FC<FormViewerProps> = ({
             <div className="flex items-center gap-3">
               <LoadingSpinner fullScreen={false} size="sm" />
               <div>
-                <p className="text-lg font-medium text-foreground">
-                  {view === 'edit' ? myResponseLabels.submitting : 'Submitting...'}
+                <p className="text-lg font-medium text-foreground" role="status">
+                  {uploadActivity.count > 0
+                    ? describeUploadWait(uploadActivity)
+                    : view === 'edit'
+                      ? myResponseLabels.submitting
+                      : 'Submitting...'}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Please wait while we save your response.
+                  {uploadActivity.count > 0
+                    ? 'Your response is sent as soon as they finish.'
+                    : 'Please wait while we save your response.'}
                 </p>
               </div>
             </div>
