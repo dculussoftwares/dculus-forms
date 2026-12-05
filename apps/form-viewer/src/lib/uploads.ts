@@ -167,13 +167,66 @@ export type UploadProgressListener = (fraction: number) => void;
  * progress; one that joins late hears the latest value straight away. A
  * failed upload is forgotten, so trying again starts a new one.
  */
-export function createSharedUploads(): (
+/** Uploads still on their way: how many, and how far along together (null until any reports). */
+export interface UploadActivity {
+  count: number;
+  /** 0–1, weighted by file size; null while no upload can tell its progress. */
+  fraction: number | null;
+}
+
+export type SharedUploads = ((
   file: File,
   start: (onProgress: UploadProgressListener) => Promise<string>,
   options?: { onProgress?: UploadProgressListener }
-) => Promise<string> {
+) => Promise<string>) & {
+  /** Hears every change to `getSnapshot()` (for useSyncExternalStore). */
+  subscribe: (listener: () => void) => () => void;
+  /** The uploads in progress now; the same object until it changes. */
+  getSnapshot: () => UploadActivity;
+};
+
+const IDLE: UploadActivity = { count: 0, fraction: null };
+
+/** What the submit overlay says while files are still uploading, e.g. "Waiting for 2 files to upload… 40%". */
+export function describeUploadWait({ count, fraction }: UploadActivity): string {
+  const files = count === 1 ? '1 file' : `${count} files`;
+  const percent = fraction === null ? '' : ` ${Math.floor(Math.min(Math.max(fraction, 0), 1) * 100)}%`;
+  return `Waiting for ${files} to upload…${percent}`;
+}
+
+export function createSharedUploads(): SharedUploads {
   type Upload = { promise: Promise<string>; listeners: Set<UploadProgressListener>; latest?: number };
   const uploads = new WeakMap<File, Upload>();
+  // Strong references only while uploading, so the activity can be summed.
+  const active = new Map<File, Upload>();
+  const watchers = new Set<() => void>();
+  let snapshot: UploadActivity = IDLE;
+
+  const measure = (): UploadActivity => {
+    if (active.size === 0) return IDLE;
+    let total = 0;
+    let sent = 0;
+    let known = false;
+    active.forEach((upload, file) => {
+      const size = Math.max(file.size, 1);
+      total += size;
+      if (upload.latest !== undefined) {
+        known = true;
+        sent += size * upload.latest;
+      }
+    });
+    return { count: active.size, fraction: known ? sent / total : null };
+  };
+
+  // Only a change in the count or in the whole percentage is news: progress
+  // events come many times a second.
+  const refresh = () => {
+    const next = measure();
+    const percent = (a: UploadActivity) => (a.fraction === null ? -1 : Math.floor(a.fraction * 100));
+    if (next.count === snapshot.count && percent(next) === percent(snapshot)) return;
+    snapshot = next;
+    watchers.forEach((watcher) => watcher());
+  };
 
   const begin = (file: File, start: (onProgress: UploadProgressListener) => Promise<string>): Upload => {
     const listeners = new Set<UploadProgressListener>();
@@ -181,24 +234,31 @@ export function createSharedUploads(): (
     const report: UploadProgressListener = (fraction) => {
       upload.latest = fraction;
       listeners.forEach((listener) => listener(fraction));
+      if (active.get(file) === upload) refresh();
     };
     try {
       upload.promise = start(report);
     } catch (error) {
       upload.promise = Promise.reject(error);
     }
-    upload.promise.then(
-      () => listeners.clear(),
-      () => {
-        listeners.clear();
-        if (uploads.get(file) === upload) uploads.delete(file);
+    const settle = () => {
+      listeners.clear();
+      if (active.get(file) === upload) {
+        active.delete(file);
+        refresh();
       }
-    );
+    };
+    upload.promise.then(settle, () => {
+      settle();
+      if (uploads.get(file) === upload) uploads.delete(file);
+    });
     uploads.set(file, upload);
+    active.set(file, upload);
+    refresh();
     return upload;
   };
 
-  return (file, start, options) => {
+  const share = ((file, start, options) => {
     // Only the first caller's `start` runs; later callers join its upload.
     const upload = uploads.get(file) ?? begin(file, start);
     const onProgress = options?.onProgress;
@@ -207,7 +267,13 @@ export function createSharedUploads(): (
       if (upload.latest !== undefined) onProgress(upload.latest);
     }
     return upload.promise;
+  }) as SharedUploads;
+  share.subscribe = (watcher) => {
+    watchers.add(watcher);
+    return () => watchers.delete(watcher);
   };
+  share.getSnapshot = () => snapshot;
+  return share;
 }
 
 /**
@@ -219,12 +285,21 @@ export function createSharedUploads(): (
  */
 export async function uploadPendingFiles(
   responses: Record<string, unknown>,
-  upload: (file: File) => Promise<string>
+  upload: (file: File) => Promise<string>,
+  /** The question a field asks, so a failure says which one to fix. */
+  fieldLabel?: (fieldId: string) => string | undefined
 ): Promise<Record<string, unknown>> {
   const processed: Record<string, unknown> = { ...responses };
   for (const [fieldId, value] of Object.entries(responses)) {
     if (!Array.isArray(value) || !value.some((item) => item instanceof File)) continue;
-    processed[fieldId] = await Promise.all(value.map((item) => (item instanceof File ? upload(item) : item)));
+    try {
+      processed[fieldId] = await Promise.all(value.map((item) => (item instanceof File ? upload(item) : item)));
+    } catch (error) {
+      const label = fieldLabel?.(fieldId)?.trim();
+      // A bot challenge is answered by the caller, not shown.
+      if (!label || error instanceof BotChallengeError || !(error instanceof Error)) throw error;
+      throw new Error(`“${label}”: ${error.message}`, { cause: error });
+    }
   }
   return processed;
 }

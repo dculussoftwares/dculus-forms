@@ -8,6 +8,7 @@ import {
 import {
   createSharedUploads,
   describeUploadFailure,
+  describeUploadWait,
   hasPendingFiles,
   uploadFormResponseFile,
   uploadPendingFiles,
@@ -248,5 +249,96 @@ describe('uploadPendingFiles', () => {
     expect(upload).toHaveBeenCalledWith(picked);
     expect(hasPendingFiles({ cv: [picked] })).toBe(true);
     expect(hasPendingFiles({ cv: ['k'] })).toBe(false);
+  });
+});
+
+describe('upload activity', () => {
+  const pending = () => {
+    let resolve!: (key: string) => void;
+    let reject!: (error: Error) => void;
+    let report!: (fraction: number) => void;
+    const start = (onProgress: (fraction: number) => void) => {
+      report = onProgress;
+      return new Promise<string>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+    };
+    return { start, resolve: (k: string) => resolve(k), reject: (e: Error) => reject(e), report: (f: number) => report(f) };
+  };
+
+  it('counts uploads in progress and weighs their progress by size', async () => {
+    const share = createSharedUploads();
+    expect(share.getSnapshot()).toEqual({ count: 0, fraction: null });
+
+    const small = pending();
+    const big = pending();
+    const a = share(file('a.pdf', 100), small.start);
+    void share(file('b.pdf', 300), big.start);
+    expect(share.getSnapshot()).toEqual({ count: 2, fraction: null });
+
+    small.report(1);
+    expect(share.getSnapshot()).toEqual({ count: 2, fraction: 0.25 });
+    big.report(0.5);
+    expect(share.getSnapshot().fraction).toBeCloseTo(0.625);
+
+    small.resolve('k-a');
+    await a;
+    expect(share.getSnapshot().count).toBe(1);
+  });
+
+  it('goes back to idle once an upload settles, failed or not', async () => {
+    const share = createSharedUploads();
+    const failing = pending();
+    const upload = share(file(), failing.start);
+    failing.reject(new Error('busy'));
+    await expect(upload).rejects.toThrow('busy');
+    expect(share.getSnapshot()).toEqual({ count: 0, fraction: null });
+  });
+
+  it('notifies only when the count or the whole percentage changes, keeping the snapshot stable', () => {
+    const share = createSharedUploads();
+    const watcher = vi.fn();
+    share.subscribe(watcher);
+    const one = pending();
+    void share(file('a.pdf', 1000), one.start);
+    expect(watcher).toHaveBeenCalledTimes(1);
+
+    one.report(0.101);
+    const snapshot = share.getSnapshot();
+    one.report(0.104);
+    expect(watcher).toHaveBeenCalledTimes(2);
+    expect(share.getSnapshot()).toBe(snapshot);
+  });
+
+  it('does not count a joined upload twice', () => {
+    const share = createSharedUploads();
+    const one = pending();
+    const picked = file();
+    void share(picked, one.start);
+    void share(picked, one.start);
+    expect(share.getSnapshot().count).toBe(1);
+  });
+
+  it('describes the wait for the submit overlay', () => {
+    expect(describeUploadWait({ count: 1, fraction: null })).toBe('Waiting for 1 file to upload…');
+    expect(describeUploadWait({ count: 2, fraction: 0.409 })).toBe('Waiting for 2 files to upload… 40%');
+  });
+});
+
+describe('uploadPendingFiles: naming the field', () => {
+  it('says which question a failed upload belongs to', async () => {
+    const upload = vi.fn().mockRejectedValue(new Error('"cv.pdf" is too large.'));
+    await expect(uploadPendingFiles({ cv: [file()] }, upload, (id) => (id === 'cv' ? 'Your CV' : undefined))).rejects.toThrow(
+      '“Your CV”: "cv.pdf" is too large.'
+    );
+  });
+
+  it('leaves a bot challenge and an unlabelled field as they are', async () => {
+    const challenge = new BotChallengeError('required');
+    await expect(uploadPendingFiles({ cv: [file()] }, vi.fn().mockRejectedValue(challenge), () => 'CV')).rejects.toBe(challenge);
+    await expect(uploadPendingFiles({ cv: [file()] }, vi.fn().mockRejectedValue(new Error('busy')), () => undefined)).rejects.toThrow(
+      /^busy$/
+    );
   });
 });
