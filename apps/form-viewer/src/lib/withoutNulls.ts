@@ -15,10 +15,11 @@ export type NullsToUndefined<T> = T extends null
 export function withoutNulls<T>(value: T): NullsToUndefined<T> {
   if (value === null) return undefined as NullsToUndefined<T>;
   if (Array.isArray(value)) return value.map(withoutNulls) as NullsToUndefined<T>;
-  if (typeof value === 'object' && value !== undefined && Object.getPrototypeOf(value) === Object.prototype) {
-    const result: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value as Record<string, unknown>)) result[key] = withoutNulls(item);
-    return result as NullsToUndefined<T>;
+  if (typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    // fromEntries defines own properties, so a "__proto__" key stays plain data.
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, withoutNulls(item)])
+    ) as NullsToUndefined<T>;
   }
   return value as NullsToUndefined<T>;
 }
