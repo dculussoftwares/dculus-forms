@@ -147,6 +147,26 @@ unit-tested.
 
 Page views are recorded automatically (`screen_view`).
 
+## Projects and dashboards
+
+Two OpenPanel projects on analytics.dculus.com: **Dculus Forms** (production) and **Dculus Forms Dev**
+(dev frontends and backend). Each environment's frontends and backend share one client: the browser uses
+its id only, the backend id + secret (infra `APP_OPENPANEL_CLIENT_ID` / `APP_OPENPANEL_CLIENT_SECRET`).
+
+Dashboards in the production project:
+
+| Dashboard | What it answers |
+| --- | --- |
+| 1. Growth & Activation | Sign-ups (by method), new organizations, email verification, activation funnel (sign-up → form → publish, 7 days), first responses, invites, templates used, daily active users |
+| 2. Forms & Responses | Forms created (by source), form lifecycle, live vs total forms (snapshot), responses (excluding previews), exports, edits, sharing, drafts |
+| 3. Features & Usage | Automations and run outcomes, active automations/integrations (snapshot), integrations by type, PDFs, AI credits and assist, emails sent by type and failures, quiz/tags, users per feature |
+| 4. Upgrade Intent | Pricing visitors by source and plan, limits reached, paywalls, checkout funnel (24h), checkouts by plan, outcomes, billing portal. Who: Events → `checkout_started` shows each profile's email. |
+| 5. Revenue | Revenue and refunds by currency (`amount`, major units), payments succeeded/failed, subscription changes, new MRR, paying orgs by plan (snapshot), cancellations |
+| 6. Health & Retention | Active orgs (activity ≤ 7 days, snapshot), orgs by plan, automation and delivery failures, weekly retention after sign-up, 30-day responses |
+
+Snapshot charts sum `org_daily_snapshot` per day, so they start after the first 01:00 UTC run.
+Retention reports need each step's event in a `name` filter (`filters[0]`), not only `series[].name`.
+
 ## Known gaps
 
 - `user_signed_up` has no template slug: the template a visitor came from is kept in the browser until
