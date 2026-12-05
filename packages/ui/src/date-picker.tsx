@@ -118,7 +118,8 @@ export function DatePicker({
             variant={"outline"}
             className={cn(
               "flex w-full justify-start text-left font-medium h-12 rounded-xl border-2 border-gray-200 bg-white px-4 hover:border-primary/50 focus:border-primary focus:ring-0 transition-colors duration-150 dark:bg-gray-900 dark:border-gray-700",
-              !date && "text-gray-400",
+              // The placeholder still has to be readable: gray-500 is 4.8:1 on white (gray-400 was 2.5:1); dark mode keeps the outline style's own colour
+              !date && "text-gray-500",
               error && "border-red-200 bg-red-50 hover:border-red-300 focus:border-red-400",
               date && "pr-8",
               className

@@ -320,7 +320,7 @@ export const FileUploadInput: React.FC<FileUploadInputProps> = ({
         <label
           htmlFor={`ff-${fieldId}`}
           data-testid={`file-upload-drop-zone-${fieldId}`}
-          className="border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-all duration-150 block"
+          className="border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-all duration-150 block focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#2563eb]"
           style={{
             borderColor: hasError || rejections.length ? '#ce5d55' : 'rgba(81,76,84,0.18)',
             backgroundColor: hasError ? 'rgba(206,93,85,0.03)' : '#f7f7f8',
@@ -346,7 +346,9 @@ export const FileUploadInput: React.FC<FileUploadInputProps> = ({
             type="file"
             multiple={maxFiles > 1}
             accept={allowedMimeTypes.length ? allowedMimeTypes.join(',') : undefined}
-            className="hidden"
+            // Visually hidden but focusable (not display:none), so a keyboard user can
+            // Tab to the field and open the file picker with Enter or Space.
+            className="sr-only"
             aria-describedby={[helpId, ariaDescribedBy].filter(Boolean).join(' ')}
             disabled={!isInteractive}
             onChange={e => {
