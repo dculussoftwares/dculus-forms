@@ -200,6 +200,17 @@ Then('no viewer upload request should have been recorded', async function (this:
   ).toBe(0);
 });
 
+// Also used by form-viewer-upload-on-pick.feature (a picked file uploads once, submit adds none)
+Then(
+  'exactly {int} viewer upload request(s) should have been recorded',
+  async function (this: CustomWorld, expected: number) {
+    expect(
+      uploadRequestCount,
+      `expected ${expected} POST /upload request(s) from the viewer, saw ${uploadRequestCount}`
+    ).toBe(expected);
+  }
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Scenario 2 — server-side strip on a direct GraphQL submission (PR #131)
 // ─────────────────────────────────────────────────────────────────────────────
