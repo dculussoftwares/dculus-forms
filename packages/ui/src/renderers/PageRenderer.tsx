@@ -315,11 +315,15 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
         const isValid = await currentPageFormRef.current.validate();
 
         if (!isValid) {
-          if (currentPageFormRef.current.showAllValidationErrors) {
+          if (currentPageFormRef.current?.showAllValidationErrors) {
             await currentPageFormRef.current.showAllValidationErrors();
           }
 
-          const validationState = currentPageFormRef.current.getValidationState();
+          // Read the handle again after the awaits: its validation state is from the latest
+          // render. If the page unmounted meanwhile (form closed mid-check), there is nothing to show.
+          const pageForm = currentPageFormRef.current;
+          if (!pageForm) return;
+          const validationState = pageForm.getValidationState();
           const fieldOrder = currentPage.fields.map((field) => field.id);
           const errorItems: PageErrorItem[] = Object.entries(validationState.errors)
             .map(([fieldId, error]) => ({
@@ -432,6 +436,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
             />
           </div>
           <span
+            data-df-muted=""
             className="text-xs text-gray-500 dark:text-gray-400 tabular-nums flex-shrink-0"
             data-testid="viewer-page-indicator"
           >
@@ -586,6 +591,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
                 data-testid="viewer-prev-button"
                 onClick={goToPrevPage}
                 disabled={isNavigating || !navigationState.canGoPrevious}
+                data-df-muted=""
                 className="flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-0 disabled:pointer-events-none"
               >
                 <svg className="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -626,7 +632,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
                     </svg>
                   </button>
                 )}
-                <span className="hidden sm:inline text-xs text-gray-500 dark:text-gray-400 mr-1" aria-hidden="true">press Enter ↵</span>
+                <span data-df-muted="" className="hidden sm:inline text-xs text-gray-500 dark:text-gray-400 mr-1" aria-hidden="true">press Enter ↵</span>
               </div>
             </div>
           </div>
