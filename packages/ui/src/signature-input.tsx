@@ -183,6 +183,8 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
     ref
   ) => {
     const labels = { ...DEFAULT_SIGNATURE_LABELS, ...labelOverrides };
+    // Ids for the description link, even when the caller passes no id
+    const generatedId = React.useId();
 
     const [mode, setMode] = React.useState<'draw' | 'type'>('draw');
     const [strokes, setStrokes] = React.useState<Stroke[]>([]);
@@ -202,7 +204,7 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
 
     // Without the Type tab there is no keyboard way to sign; say so instead of leaving it silent
     const showDrawOnlyNote = !allowTyped && !disabled && !showStored;
-    const drawOnlyNoteId = id ? `${id}-draw-only` : undefined;
+    const drawOnlyNoteId = `${id ?? generatedId}-draw-only`;
     const describedBy =
       [ariaDescribedBy, showDrawOnlyNote ? drawOnlyNoteId : undefined].filter(Boolean).join(' ') || undefined;
 
@@ -418,7 +420,7 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
               </div>
             ) : (
               <div className="space-y-2">
-                <label className="block text-xs font-medium text-muted-foreground" htmlFor={id ? `${id}-typed` : undefined}>
+                <label data-df-muted="" className="block text-xs font-medium text-muted-foreground" htmlFor={id ? `${id}-typed` : undefined}>
                   {labels.typeLabel}
                 </label>
                 <input
@@ -445,7 +447,7 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
             )}
 
             {showDrawOnlyNote && (
-              <p id={drawOnlyNoteId} className="text-xs text-muted-foreground" data-testid="signature-draw-only-note">
+              <p data-df-muted="" id={drawOnlyNoteId} className="text-xs text-muted-foreground" data-testid="signature-draw-only-note">
                 {labels.drawOnlyNote}
               </p>
             )}
@@ -473,7 +475,7 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
                   {labels.clear}
                 </button>
                 {hasPendingFile && (
-                  <span role="status" className="text-xs text-muted-foreground">
+                  <span data-df-muted="" role="status" className="text-xs text-muted-foreground">
                     {labels.signed}
                   </span>
                 )}

@@ -127,6 +127,7 @@ export const SliderInput = React.forwardRef<HTMLInputElement, SliderInputProps>(
               <button
                 type="button"
                 onClick={() => onChange?.('')}
+                data-df-muted=""
                 className="rounded text-sm text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {text.clear}
@@ -168,7 +169,7 @@ export const SliderInput = React.forwardRef<HTMLInputElement, SliderInputProps>(
             disabled && 'cursor-not-allowed opacity-50'
           )}
         />
-        <div className="flex min-w-0 justify-between gap-3 text-xs text-muted-foreground">
+        <div data-df-muted="" className="flex min-w-0 justify-between gap-3 text-xs text-muted-foreground">
           <span className="min-w-0 break-words">{lowLabel || formatSliderValue(config.minValue)}</span>
           <span className="min-w-0 break-words text-right">{highLabel || formatSliderValue(config.maxValue)}</span>
         </div>

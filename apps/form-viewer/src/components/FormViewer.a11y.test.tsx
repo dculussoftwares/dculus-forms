@@ -36,7 +36,7 @@ import {
   FormField,
 } from '@dculus/types';
 import { RendererMode } from '@dculus/utils';
-import { FormRenderer, SignatureInput, useFormResponseStore } from '@dculus/ui';
+import { DatePicker, FormRenderer, RankingInput, SignatureInput, useFormResponseStore } from '@dculus/ui';
 import { axeFindings, describeFindings } from '../test/axe';
 import SignInGate from './SignInGate';
 import AccessDeniedScreen from './AccessDeniedScreen';
@@ -105,6 +105,12 @@ const renderForm = (pages: FormPage[], code: LayoutCode = 'L1', screenOverride: 
     />
   );
 
+/**
+ * A failed "next" focuses and blurs every field on the page (about 10 ms each) before the
+ * summary appears; with 24 fields that outlasts findBy's 1 s default on a slow CI runner.
+ */
+const findErrorSummary = () => screen.findByTestId('validation-error-summary', {}, { timeout: 15_000 });
+
 const expectNoViolations = async (container: Element) => {
   const findings = await axeFindings(container);
   expect(findings, describeFindings(findings)).toEqual([]);
@@ -152,7 +158,7 @@ describe('respondent form accessibility (axe)', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('viewer-next-button'));
     });
-    expect(await screen.findByTestId('validation-error-summary')).toBeInTheDocument();
+    expect(await findErrorSummary()).toBeInTheDocument();
     await expectNoViolations(container);
   });
 
@@ -239,7 +245,7 @@ describe('respondent form accessibility (behaviour)', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('viewer-next-button'));
     });
-    await screen.findByTestId('validation-error-summary');
+    await findErrorSummary();
   };
 
   const describedBy = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ');
@@ -258,7 +264,7 @@ describe('respondent form accessibility (behaviour)', () => {
       ['group', /^Home address/, 'f-address', false],
       ['group', /^Arrival time/, 'f-time', false],
       ['group', /^Signature/, 'f-sign', false],
-      ['list', /^Rank these/, 'f-rank', false],
+      ['group', /^Rank these/, 'f-rank', false],
       ['slider', /^Satisfaction/, 'f-slider', false],
       ['textbox', /^Website/, 'f-url', true],
       ['textbox', /^Phone/, 'f-phone', true],
@@ -315,6 +321,81 @@ describe('respondent form accessibility (behaviour)', () => {
     const group = screen.getByRole('group', { name: 'Signature' });
     expect(describedBy(group)).toContain('sig-draw-only');
     expect(screen.getByTestId('signature-draw-only-note')).toHaveTextContent(/cannot draw it/);
+  });
+
+  it('links the draw-only note even when the signature is given no id', () => {
+    render(<SignatureInput allowTyped={false} aria-label="Signature" />);
+    const group = screen.getByRole('group', { name: 'Signature' });
+    const note = screen.getByTestId('signature-draw-only-note');
+    expect(note.id).not.toBe('');
+    expect(describedBy(group)).toContain(note.id);
+  });
+
+  it('names and describes the ranking element that validation focuses', () => {
+    render(
+      <>
+        <span id="rank-label">Rank these</span>
+        <span id="rank-error">Please rank every option</span>
+        <RankingInput
+          id="rank"
+          options={['Price', 'Speed']}
+          error
+          aria-labelledby="rank-label"
+          aria-describedby="rank-error"
+        />
+      </>
+    );
+    const group = screen.getByRole('group', { name: 'Rank these' });
+    expect(group).toHaveAttribute('id', 'rank');
+    expect(group).toHaveAccessibleDescription('Please rank every option');
+    expect(group).toHaveAttribute('aria-invalid', 'true');
+    // The list keeps its list semantics without repeating the question
+    expect(screen.getByRole('list')).not.toHaveAttribute('aria-label');
+    expect(screen.getByRole('list')).not.toHaveAttribute('aria-labelledby');
+  });
+
+  it('marks the date field as left when focus moves away with the calendar open', async () => {
+    const onBlur = vi.fn();
+    render(
+      <>
+        <DatePicker triggerId="when" onBlur={onBlur} />
+        <input aria-label="Next question" />
+      </>
+    );
+    const trigger = document.getElementById('when') as HTMLButtonElement;
+    trigger.focus();
+    await act(async () => {
+      fireEvent.click(trigger);
+    });
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(onBlur).not.toHaveBeenCalled();
+
+    await act(async () => {
+      screen.getByRole('textbox', { name: 'Next question' }).focus();
+    });
+    expect(onBlur).toHaveBeenCalled();
+  });
+
+  it('does not mark the date field as left when its own button closes the calendar', async () => {
+    const onBlur = vi.fn();
+    render(<DatePicker triggerId="when" onBlur={onBlur} />);
+    const trigger = document.getElementById('when') as HTMLButtonElement;
+    await act(async () => {
+      fireEvent.click(trigger);
+    });
+    await act(async () => {
+      fireEvent.pointerDown(trigger);
+      fireEvent.click(trigger);
+    });
+    expect(onBlur).not.toHaveBeenCalled();
+  });
+
+  it('re-colours muted card text on a custom surface, but not a ranking badge on its own fill', () => {
+    renderForm([{ id: 'all', title: 'Everything', order: 0, fields: everyFieldType }]);
+    const badge = screen.getByText('Price').closest('li')!.querySelector('[aria-hidden="true"]')!;
+    expect(badge.className).toContain('bg-muted');
+    expect(badge).not.toHaveAttribute('data-df-muted');
+    expect(screen.getByText(/^Not ranked yet/, { selector: '[data-df-muted]' })).toBeInTheDocument();
   });
 
   it('announces a restored draft through a live region', () => {

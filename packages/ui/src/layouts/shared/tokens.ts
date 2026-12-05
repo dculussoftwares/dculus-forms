@@ -131,12 +131,15 @@ export function resolveFormTheme(
         ? hexToRgba(tokens.primaryColor, 0.2)
         : mixWithWhite(tokens.primaryColor, 0.88);
     vars['--df-ring'] = hexToRgba(tokens.primaryColor, 0.35);
-    // Brand colour used as text (outline/soft buttons, links): readable on the card and on the soft tint
+    // Brand colour used as text, resolved per background: one colour cannot always pass both
+    // (a black surface beside the near-white soft tint). --df-primary-text sits on the card
+    // (outline buttons, links), --df-primary-soft-text on the soft tint (soft buttons, outline hover).
     const softBg =
       scheme === 'dark'
         ? mixHex(DARK_CARD_BG, tokens.primaryColor, 0.2)
         : mixHex(tokens.primaryColor, '#ffffff', 0.88);
-    vars['--df-primary-text'] = ensureContrast(tokens.primaryColor, [cardBg, softBg]);
+    vars['--df-primary-text'] = ensureContrast(tokens.primaryColor, [cardBg]);
+    vars['--df-primary-soft-text'] = ensureContrast(tokens.primaryColor, [softBg]);
   }
   if (hasSurface && tokens.surfaceColor) {
     vars['--df-surface'] = tokens.surfaceColor;
@@ -239,11 +242,11 @@ export function buttonTokenClass(theme: ResolvedFormTheme): string {
   if (theme.hasPrimary) {
     if (buttonStyle === 'outline') {
       classes.push(
-        'bg-transparent border-2 border-[color:var(--df-primary)] text-[color:var(--df-primary-text)] hover:bg-[var(--df-primary-soft)]'
+        'bg-transparent border-2 border-[color:var(--df-primary)] text-[color:var(--df-primary-text)] hover:bg-[var(--df-primary-soft)] hover:text-[color:var(--df-primary-soft-text)]'
       );
     } else if (buttonStyle === 'soft') {
       classes.push(
-        'bg-[var(--df-primary-soft)] text-[color:var(--df-primary-text)] hover:bg-[var(--df-primary-soft)] hover:brightness-95'
+        'bg-[var(--df-primary-soft)] text-[color:var(--df-primary-soft-text)] hover:bg-[var(--df-primary-soft)] hover:brightness-95'
       );
     } else {
       classes.push(
@@ -274,12 +277,20 @@ export function themedSurfaceClass(base: string, theme: ResolvedFormTheme): stri
 }
 
 /**
- * Re-colours muted text inside the form card to `--df-muted` when a custom
- * surface colour could push it under 4.5:1. Empty without a surface colour.
+ * Attribute that marks muted text painted directly on the form card (hints,
+ * page counter, scale captions). Only marked text is re-coloured: a control
+ * that paints its own background (a ranking badge on `bg-muted`) keeps its
+ * own foreground, since `--df-muted` is measured against the surface only.
+ */
+export const CARD_MUTED_TEXT_ATTR = 'data-df-muted';
+
+/**
+ * Re-colours marked card text to `--df-muted` when a custom surface colour
+ * could push it under 4.5:1. Empty without a surface colour.
  */
 export function mutedTextTokenClass(theme: ResolvedFormTheme): string {
   if (!theme.hasSurface) return '';
-  return '[&_.text-muted-foreground]:text-[color:var(--df-muted)] [&_.text-gray-500]:text-[color:var(--df-muted)]';
+  return '[&_[data-df-muted]]:text-[color:var(--df-muted)]';
 }
 
 /** Classes for a checked checkbox, with literal strings so Tailwind emits them. */

@@ -220,7 +220,7 @@ export const RatingInput = React.forwardRef<HTMLDivElement, RatingInputProps>(
           })}
         </div>
         {(lowLabel || highLabel) && (
-          <div className="flex justify-between gap-4 text-xs text-muted-foreground">
+          <div data-df-muted="" className="flex justify-between gap-4 text-xs text-muted-foreground">
             <span className="min-w-0 break-words text-left">{lowLabel}</span>
             <span className="min-w-0 break-words text-right">{highLabel}</span>
           </div>

@@ -68,6 +68,16 @@ export function DatePicker({
   triggerRef,
   onBlur,
 }: DatePickerProps) {
+  const triggerElement = React.useRef<HTMLButtonElement | null>(null)
+  const setTriggerRef = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      triggerElement.current = node
+      if (typeof triggerRef === "function") triggerRef(node)
+      else if (triggerRef) (triggerRef as React.MutableRefObject<HTMLButtonElement | null>).current = node
+    },
+    [triggerRef]
+  )
+
   const handleClear = (e: React.MouseEvent) => {
     e.stopPropagation()
     onDateChange?.(undefined)
@@ -114,7 +124,7 @@ export function DatePicker({
               className
             )}
             disabled={disabled}
-            ref={triggerRef}
+            ref={setTriggerRef}
             onBlur={(event) => {
               // Opening the calendar moves focus into it; that is not leaving the field
               if (event.currentTarget.getAttribute("aria-expanded") === "true") return
@@ -130,7 +140,18 @@ export function DatePicker({
             <span id={valueId}>{date ? format(date, "PPP") : placeholder}</span>
           </Button>
         </PopoverTrigger>
-        <PopoverContent className={cn("w-auto p-0", contentClassName)} style={contentStyle}>
+        <PopoverContent
+          className={cn("w-auto p-0", contentClassName)}
+          style={contentStyle}
+          // Leaving the field while the calendar is open (a click or focus elsewhere) closes it
+          // without focus coming back to the button, so the button's own blur never runs.
+          // A click on the button itself only toggles the calendar; focus stays in the field.
+          onInteractOutside={(event) => {
+            const target = event.detail.originalEvent.target
+            if (target instanceof Node && triggerElement.current?.contains(target)) return
+            onBlur?.()
+          }}
+        >
           <Calendar
             mode="single"
             captionLayout="dropdown"

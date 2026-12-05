@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LayoutStyles } from '../../renderers/PageRenderer';
 import { contrastRatio } from '@dculus/utils';
 import {
+  CARD_MUTED_TEXT_ATTR,
   MIN_TEXT_CONTRAST,
   buttonTokenClass,
   ensureContrast,
@@ -148,7 +149,20 @@ describe('token contrast (WCAG 1.4.3)', () => {
     const v = vars({ version: 1, primaryColor: '#facc15' });
     expect(v['--df-primary']).toBe('#facc15');
     expect(contrastRatio(v['--df-primary-text'], '#ffffff')).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
-    expect(contrastRatio(v['--df-primary-text'], softTint('#facc15'))).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    expect(contrastRatio(v['--df-primary-soft-text'], softTint('#facc15'))).toBeGreaterThanOrEqual(
+      MIN_TEXT_CONTRAST
+    );
+  });
+
+  it('resolves card text and soft-tint text separately when one colour cannot pass both', () => {
+    // A black card beside the near-white soft tint: the card needs light text, the tint dark text
+    const v = vars({ version: 1, primaryColor: '#1d4ed8', surfaceColor: '#000000' });
+    expect(contrastRatio(v['--df-primary-text'], '#000000')).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    expect(contrastRatio(v['--df-primary-soft-text'], softTint('#1d4ed8'))).toBeGreaterThanOrEqual(
+      MIN_TEXT_CONTRAST
+    );
+    // The tint text keeps the readable brand blue instead of turning white
+    expect(v['--df-primary-soft-text']).toBe('#1d4ed8');
   });
 
   it('leaves a brand colour that already reads well as text unchanged', () => {
@@ -182,11 +196,20 @@ describe('token contrast (WCAG 1.4.3)', () => {
     );
   });
 
-  it('outline and soft buttons use the contrast-checked brand text colour', () => {
-    for (const buttonStyle of ['outline', 'soft'] as const) {
-      const cls = buttonTokenClass(resolveFormTheme({ version: 1, primaryColor: '#facc15', buttonStyle }, 'light'));
-      expect(cls).toContain('text-[color:var(--df-primary-text)]');
-    }
+  it('re-colours only text marked as sitting on the card, not controls with their own fill', () => {
+    const cls = mutedTextTokenClass(resolveFormTheme({ version: 1, surfaceColor: '#1f2937' }, 'light'));
+    expect(cls).toBe(`[&_[${CARD_MUTED_TEXT_ATTR}]]:text-[color:var(--df-muted)]`);
+    expect(cls).not.toContain('text-muted-foreground');
+    expect(cls).not.toContain('text-gray-500');
+  });
+
+  it('outline buttons use card text, with tint text on hover; soft buttons use tint text', () => {
+    const cls = (buttonStyle: 'outline' | 'soft') =>
+      buttonTokenClass(resolveFormTheme({ version: 1, primaryColor: '#facc15', buttonStyle }, 'light'));
+    expect(cls('outline')).toContain('text-[color:var(--df-primary-text)]');
+    expect(cls('outline')).toContain('hover:text-[color:var(--df-primary-soft-text)]');
+    expect(cls('soft')).toContain('text-[color:var(--df-primary-soft-text)]');
+    expect(cls('soft')).not.toContain('var(--df-primary-text)');
   });
 
   it('ensureContrast leaves invalid colours alone', () => {
