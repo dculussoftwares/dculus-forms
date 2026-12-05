@@ -11,6 +11,7 @@ import {
   FormResponseContext,
   type FormResponseContextValue,
   type ResponseCopySettings,
+  type UploadFileFn,
 } from './FormResponseContext';
 
 // Re-exported for existing importers; the definitions live in
@@ -84,7 +85,7 @@ export interface FormRendererProps {
   submitError?: string;
   onDismissSubmitError?: () => void;
   /** Uploads a picked file and resolves with its storage key (see FormResponseContextValue.uploadFile). */
-  onUploadFile?: (file: File, fieldId: string) => Promise<string>;
+  onUploadFile?: UploadFileFn;
 }
 
 
