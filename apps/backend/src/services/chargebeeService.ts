@@ -1,3 +1,5 @@
+import { describeChargebeeEvent, type SubscriptionSyncResult } from '../lib/productAnalyticsEvents.js';
+import { trackServerEvent } from '../lib/productAnalytics.js';
 import Chargebee from 'chargebee';
 import { resetUsageCounters } from '../subscriptions/usageService.js';
 import { subscriptionRepository, organizationRepository } from '../repositories/index.js';
@@ -737,6 +739,8 @@ export const reactivateChargebeeSubscription = async (
   }
 };
 
+export type { SubscriptionSyncResult };
+
 export interface SubscriptionSyncOptions {
   /**
    * The event intentionally replaces the stored Chargebee subscription (a
@@ -783,12 +787,14 @@ const isForeignSubscriptionEvent = (
 
 /**
  * Sync subscription from Chargebee webhook event
- * Updates local subscription record based on Chargebee event
+ * Updates local subscription record based on Chargebee event.
+ * Returns what changed on the organization's row, or undefined when the event was ignored
+ * (stale, foreign, deleted organization, pending enterprise checkout).
  */
 export const syncSubscriptionFromWebhook = async (
   subscriptionData: any,
   options: SubscriptionSyncOptions = {}
-): Promise<void> => {
+): Promise<SubscriptionSyncResult | undefined> => {
   try {
     const customerId = subscriptionData.customer_id;
     if (typeof customerId !== 'string' || !customerId) {
@@ -972,6 +978,13 @@ export const syncSubscriptionFromWebhook = async (
     }
 
     logger.info('[Chargebee Service] Synced subscription for organization:', organizationId);
+    const result: SubscriptionSyncResult = {
+      organizationId,
+      previousPlanId: existing?.planId ?? null,
+      previousStatus: existing?.status ?? null,
+      planId,
+      status,
+    };
 
     // A free org that checked out in another currency got a new subscription
     // (Chargebee can't change a subscription's currency). Once it takes over,
@@ -995,7 +1008,7 @@ export const syncSubscriptionFromWebhook = async (
             organizationId,
             previousSubscriptionId,
           });
-          return;
+          return result;
         }
         await cancelSubscriptionImmediately(previousSubscriptionId);
       } catch (cancelError) {
@@ -1006,6 +1019,7 @@ export const syncSubscriptionFromWebhook = async (
         });
       }
     }
+    return result;
   } catch (error: any) {
     logger.error('[Chargebee Service] Error syncing subscription:', error);
     throw error;
@@ -1080,7 +1094,17 @@ export const syncFromHostedPage = async (
     return { synced: false, state };
   }
 
-  await syncSubscriptionFromWebhook(liveSubscription, { allowTakeover: true });
+  const sync = await syncSubscriptionFromWebhook(liveSubscription, { allowTakeover: true });
+  // The checkout redirect can apply a plan change before its webhook arrives; whichever lands
+  // first sees the change, so each change is reported once.
+  for (const described of describeChargebeeEvent(
+    { event_type: 'subscription_changed', content: { subscription: liveSubscription } },
+    sync
+  )) {
+    trackServerEvent(described.name, {
+      properties: { ...described.properties, chargebee_event: 'checkout_redirect_sync' },
+    });
+  }
   logger.info('[Chargebee Service] Synced subscription from hosted page', {
     hostedPageId,
     organizationId,

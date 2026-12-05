@@ -1075,7 +1075,7 @@ describe('Chargebee Service', () => {
             },
             { allowTakeover: true }
           )
-        ).resolves.toBeUndefined();
+        ).resolves.toMatchObject({ previousPlanId: 'free', planId: 'starter', status: 'active' });
         expect(subscriptionRepository.upsertForOrganization).toHaveBeenCalled();
       });
 
