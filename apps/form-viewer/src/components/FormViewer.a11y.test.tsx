@@ -43,6 +43,9 @@ import AccessDeniedScreen from './AccessDeniedScreen';
 import FormStatusScreen from './FormStatusScreen';
 import DraftNotice from './DraftNotice';
 
+// axe over a 24-field page takes a moment, more so beside the pre-push builds
+vi.setConfig({ testTimeout: 30_000 });
+
 const field = (data: Record<string, unknown>): FormField => {
   const built = deserializeFormField(data);
   if (!built) throw new Error(`could not build field ${JSON.stringify(data)}`);
@@ -241,31 +244,35 @@ describe('respondent form accessibility (behaviour)', () => {
 
   const describedBy = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ');
 
-  it.each([
-    ['radiogroup', /^Size/, 'f-radio', true],
-    ['radiogroup', /^Stars/, 'f-rating', true],
-    ['radiogroup', /^Recommend us/, 'f-nps', true],
-    ['radiogroup', /^Attending\?/, 'f-yesno', true],
-    ['radiogroup', /^Pick a colour/, 'f-image', true],
-    ['group', /^Toppings/, 'f-check', false],
-    ['group', /^Rate each/, 'f-matrix', false],
-    ['group', /^Home address/, 'f-address', false],
-    ['group', /^Arrival time/, 'f-time', false],
-    ['group', /^Signature/, 'f-sign', false],
-    ['list', /^Rank these/, 'f-rank', false],
-    ['slider', /^Satisfaction/, 'f-slider', false],
-    ['textbox', /^Website/, 'f-url', true],
-    ['textbox', /^Phone/, 'f-phone', true],
-    ['textbox', /^Full name/, 'f-text', true],
-    ['button', /^Start date ?\(required\)/, 'f-date', false],
-  ] as const)('a failed "next" ties the %s %s to its label and error', async (role, name, fieldId, required) => {
+  // One failed "next" checks every control (validation visits each field, so a render per row is slow)
+  it('a failed "next" ties every answer to its label and error', async () => {
     await failNext();
-    const control = screen.getByRole(role, { name });
-    // Named by the visible label, which carries the spoken "(required)"
-    expect(control).toHaveAccessibleName(expect.stringContaining('(required)'));
-    expect(describedBy(control)).toContain(`${fieldId}-error`);
-    expect(document.getElementById(`${fieldId}-error`)).toBeInTheDocument();
-    if (required) expect(control).toHaveAttribute('aria-required', 'true');
+    const controls = [
+      ['radiogroup', /^Size/, 'f-radio', true],
+      ['radiogroup', /^Stars/, 'f-rating', true],
+      ['radiogroup', /^Recommend us/, 'f-nps', true],
+      ['radiogroup', /^Attending\?/, 'f-yesno', true],
+      ['radiogroup', /^Pick a colour/, 'f-image', true],
+      ['group', /^Toppings/, 'f-check', false],
+      ['group', /^Rate each/, 'f-matrix', false],
+      ['group', /^Home address/, 'f-address', false],
+      ['group', /^Arrival time/, 'f-time', false],
+      ['group', /^Signature/, 'f-sign', false],
+      ['list', /^Rank these/, 'f-rank', false],
+      ['slider', /^Satisfaction/, 'f-slider', false],
+      ['textbox', /^Website/, 'f-url', true],
+      ['textbox', /^Phone/, 'f-phone', true],
+      ['textbox', /^Full name/, 'f-text', true],
+      ['button', /^Start date ?\(required\)/, 'f-date', false],
+    ] as const;
+    for (const [role, name, fieldId, required] of controls) {
+      const control = screen.getByRole(role, { name });
+      // Named by the visible label, which carries the spoken "(required)"
+      expect(control, fieldId).toHaveAccessibleName(expect.stringContaining('(required)'));
+      expect(describedBy(control), fieldId).toContain(`${fieldId}-error`);
+      expect(document.getElementById(`${fieldId}-error`), fieldId).toBeInTheDocument();
+      if (required) expect(control, fieldId).toHaveAttribute('aria-required', 'true');
+    }
   });
 
   it('links each summary entry to its field and focuses the first one', async () => {
