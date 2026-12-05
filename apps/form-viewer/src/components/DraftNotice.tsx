@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@dculus/ui';
 import { saveProgressLabels as labels } from '../locales/saveProgress';
 import type { DraftConflict, DraftSaveStatus } from '../hooks/useResponseDraft';
@@ -66,6 +66,24 @@ export default function DraftNotice({
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
 
+  const restoredMessage =
+    !conflict && restoredAt
+      ? [
+          (source === 'device' ? labels.restoredOnDevice : labels.restored)(formatDate(restoredAt)),
+          hasFileFields ? labels.filesNotSaved : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : '';
+
+  // A live region that appears with its text already in it is often not read out, so the
+  // "welcome back" message goes into an empty one a moment after the notice mounts.
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setAnnouncement(restoredMessage), 150);
+    return () => clearTimeout(timer);
+  }, [restoredMessage]);
+
   if (!conflict && !restoredAt) return null;
 
   const shell = [
@@ -112,10 +130,13 @@ export default function DraftNotice({
   return (
     <div
       className={`${shell} border-blue-100 bg-blue-50 text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-100`}
-      role="status"
       data-testid="draft-restored"
     >
-      <div className="min-w-0 flex-1">
+      <p className="sr-only" role="status" data-testid="draft-restored-announcement">
+        {confirming ? '' : announcement}
+      </p>
+      {/* Screen readers get this text once, from the status line above */}
+      <div className="min-w-0 flex-1" aria-hidden={confirming ? undefined : true}>
         <p>
           {confirming
             ? labels.startOverConfirm
@@ -125,7 +146,14 @@ export default function DraftNotice({
       </div>
       {confirming ? (
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => setConfirming(false)} disabled={clearing}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setConfirming(false)}
+            disabled={clearing}
+            // "Start over" was just replaced by this prompt; keep keyboard focus in it
+            autoFocus
+          >
             {labels.startOverCancel}
           </Button>
           <Button

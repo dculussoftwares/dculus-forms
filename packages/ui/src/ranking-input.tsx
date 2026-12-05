@@ -59,6 +59,8 @@ export interface RankingInputProps {
   labels?: Partial<RankingInputLabels>;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  /** Ids of the hint and error text that describe this answer. */
+  'aria-describedby'?: string;
 }
 
 /**
@@ -88,6 +90,7 @@ export const RankingInput = React.forwardRef<HTMLDivElement, RankingInputProps>(
       labels,
       'aria-label': ariaLabel,
       'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
     },
     ref
   ) => {
@@ -160,6 +163,7 @@ export const RankingInput = React.forwardRef<HTMLDivElement, RankingInputProps>(
         <ol
           aria-labelledby={ariaLabelledBy}
           aria-label={ariaLabelledBy ? undefined : ariaLabel ?? text.list}
+          aria-describedby={ariaDescribedBy}
           className="m-0 flex min-w-0 list-none flex-col gap-2 p-0"
         >
           {order.map((option, index) => {

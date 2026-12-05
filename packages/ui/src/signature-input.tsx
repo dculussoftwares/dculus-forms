@@ -14,6 +14,10 @@ export interface SignatureInputLabels {
   undo: string;
   replace: string;
   drawArea: string;
+  /** Spoken name of the pad when the Type tab is switched off. */
+  drawAreaNoTyping: string;
+  /** Visible note under the pad when the Type tab is switched off (no keyboard way to sign). */
+  drawOnlyNote: string;
   drawHint: string;
   typeLabel: string;
   typePlaceholder: string;
@@ -28,6 +32,9 @@ export const DEFAULT_SIGNATURE_LABELS: SignatureInputLabels = {
   undo: 'Undo',
   replace: 'Replace signature',
   drawArea: 'Signature drawing area. Draw with a mouse, finger or pen, or use the Type tab to type your name instead.',
+  drawAreaNoTyping: 'Signature drawing area. Draw with a mouse, finger or pen.',
+  drawOnlyNote:
+    'This signature has to be drawn with a mouse, finger or pen. If you cannot draw it, contact the form owner.',
   drawHint: 'Sign here',
   typeLabel: 'Type your full name',
   typePlaceholder: 'Your full name',
@@ -48,6 +55,9 @@ export interface SignatureInputProps {
   id?: string;
   name?: string;
   'aria-label'?: string;
+  'aria-labelledby'?: string;
+  /** Ids of the hint and error text that describe this answer. */
+  'aria-describedby'?: string;
   className?: string;
   labels?: Partial<SignatureInputLabels>;
 }
@@ -166,11 +176,14 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
       name,
       className,
       'aria-label': ariaLabel,
+      'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
       labels: labelOverrides,
     },
     ref
   ) => {
     const labels = { ...DEFAULT_SIGNATURE_LABELS, ...labelOverrides };
+
     const [mode, setMode] = React.useState<'draw' | 'type'>('draw');
     const [strokes, setStrokes] = React.useState<Stroke[]>([]);
     const [typed, setTyped] = React.useState('');
@@ -186,6 +199,12 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
     // A stored key can't be drawn back (the image sits in a private bucket), and a pad that was
     // unmounted (page change) has lost its strokes; both show a chip with a Replace button instead
     const showStored = !hasInk && (Boolean(storedKey) || hasPendingFile);
+
+    // Without the Type tab there is no keyboard way to sign; say so instead of leaving it silent
+    const showDrawOnlyNote = !allowTyped && !disabled && !showStored;
+    const drawOnlyNoteId = id ? `${id}-draw-only` : undefined;
+    const describedBy =
+      [ariaDescribedBy, showDrawOnlyNote ? drawOnlyNoteId : undefined].filter(Boolean).join(' ') || undefined;
 
     const renderCanvas = React.useCallback(() => {
       const canvas = canvasRef.current;
@@ -312,7 +331,12 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
         id={id}
         tabIndex={-1}
         data-name={name}
-        aria-label={ariaLabel}
+        // A named group, so its name and hint are read when focus enters the tabs or the typed name
+        role="group"
+        aria-labelledby={ariaLabelledBy}
+        aria-label={ariaLabelledBy ? undefined : ariaLabel}
+        aria-describedby={describedBy}
+        aria-invalid={error || undefined}
         // Validation focuses then blurs this wrapper to mark the field touched, so a failed submit shows the error
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onBlur?.();
@@ -333,7 +357,7 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
                 type="button"
                 data-testid="signature-replace"
                 onClick={() => onChange?.([])}
-                className="ml-auto text-xs font-medium text-primary underline-offset-2 hover:underline"
+                className="ml-auto rounded text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {labels.replace}
               </button>
@@ -376,7 +400,7 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
                 <canvas
                   ref={canvasRef}
                   role="img"
-                  aria-label={labels.drawArea}
+                  aria-label={allowTyped ? labels.drawArea : labels.drawAreaNoTyping}
                   data-testid="signature-canvas"
                   className={cn('absolute inset-0 h-full w-full', disabled ? 'cursor-not-allowed' : 'cursor-crosshair')}
                   // touch-action none stops the page from scrolling while a finger draws
@@ -420,6 +444,12 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
               </div>
             )}
 
+            {showDrawOnlyNote && (
+              <p id={drawOnlyNoteId} className="text-xs text-muted-foreground" data-testid="signature-draw-only-note">
+                {labels.drawOnlyNote}
+              </p>
+            )}
+
             {!disabled && (
               <div className="flex flex-wrap items-center gap-2">
                 {mode === 'draw' && (
@@ -428,7 +458,7 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
                     data-testid="signature-undo"
                     onClick={handleUndo}
                     disabled={strokes.length === 0}
-                    className="rounded-md border border-input px-3 py-1 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-md border border-input px-3 py-1 text-xs font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {labels.undo}
                   </button>
@@ -438,7 +468,7 @@ export const SignatureInput = React.forwardRef<HTMLDivElement, SignatureInputPro
                   data-testid="signature-clear"
                   onClick={handleClear}
                   disabled={!hasInk}
-                  className="rounded-md border border-input px-3 py-1 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-md border border-input px-3 py-1 text-xs font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {labels.clear}
                 </button>

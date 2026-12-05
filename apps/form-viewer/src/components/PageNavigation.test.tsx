@@ -93,7 +93,7 @@ describe('page navigation', () => {
     expect(screen.getByLabelText('Bio').tagName).toBe('TEXTAREA');
   });
 
-  it('moves to the next page and focuses it when Enter is pressed in a text answer', async () => {
+  it('moves to the next page and focuses it, named with its position and title, when Enter is pressed in a text answer', async () => {
     renderForm();
     const name = screen.getByLabelText(/Your name/);
     fireEvent.change(name, { target: { value: 'Ada' } });
@@ -103,7 +103,7 @@ describe('page navigation', () => {
     });
 
     await waitFor(() => expect(pageIndex()).toBe('1'));
-    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Page 2 of 2' }));
+    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Page 2 of 2: Contact' }));
   });
 
   it('commits the answer by blurring it before moving on', async () => {

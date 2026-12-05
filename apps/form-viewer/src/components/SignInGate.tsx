@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@dculus/ui';
+import { Card, CardContent, CardHeader, CardDescription } from '@dculus/ui';
 import SignInOptions from './SignInOptions';
 
 interface SignInGateProps {
@@ -13,10 +13,11 @@ export default function SignInGate({ formTitle, allowedDomains, onSignedIn }: Si
     : null;
 
   return (
-    <div className="flex items-center justify-center min-h-screen px-4">
+    <main className="flex items-center justify-center min-h-screen px-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>Sign in to continue</CardTitle>
+          {/* The page heading: these screens stand alone, so it is the h1 (styled as a card title) */}
+          <h1 className="text-xl font-semibold leading-tight tracking-tight">Sign in to continue</h1>
           <CardDescription>
             "{formTitle}" requires sign-in before you can respond.
             {domainHint ? ` ${domainHint}` : ''}
@@ -26,6 +27,6 @@ export default function SignInGate({ formTitle, allowedDomains, onSignedIn }: Si
           <SignInOptions allowedDomains={allowedDomains} onSignedIn={onSignedIn} />
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }

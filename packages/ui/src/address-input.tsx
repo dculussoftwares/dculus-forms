@@ -52,6 +52,8 @@ export interface AddressInputProps {
   labels?: Partial<AddressInputLabels>;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  /** Ids of the hint and error text that describe this answer. */
+  'aria-describedby'?: string;
 }
 
 const readPart = (value: unknown, part: AddressPart): string => {
@@ -88,6 +90,7 @@ export const AddressInput = React.forwardRef<HTMLInputElement, AddressInputProps
       labels,
       'aria-label': ariaLabel,
       'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
     },
     ref
   ) => {
@@ -131,6 +134,7 @@ export const AddressInput = React.forwardRef<HTMLInputElement, AddressInputProps
         aria-label={ariaLabelledBy ? undefined : ariaLabel ?? 'Address'}
         aria-labelledby={ariaLabelledBy}
         aria-invalid={error || undefined}
+        aria-describedby={ariaDescribedBy}
         data-name={name}
         onBlur={handleBlur}
         className={cn('flex min-w-0 flex-wrap gap-3', className)}

@@ -19,6 +19,10 @@ export interface YesNoInputProps {
   name?: string;
   'aria-labelledby'?: string;
   'aria-label'?: string;
+  /** Ids of the hint and error text that describe this answer. */
+  'aria-describedby'?: string;
+  /** Whether an answer is required (spoken by screen readers). */
+  'aria-required'?: boolean;
   className?: string;
 }
 
@@ -49,6 +53,8 @@ export const YesNoInput = React.forwardRef<HTMLButtonElement, YesNoInputProps>(
       className,
       'aria-labelledby': ariaLabelledBy,
       'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-required': ariaRequired,
     },
     ref
   ) => {
@@ -113,6 +119,8 @@ export const YesNoInput = React.forwardRef<HTMLButtonElement, YesNoInputProps>(
         aria-label={ariaLabelledBy ? undefined : ariaLabel ?? 'Yes or no'}
         aria-disabled={disabled || undefined}
         aria-invalid={error || undefined}
+        aria-required={ariaRequired || undefined}
+        aria-describedby={ariaDescribedBy}
         data-name={name}
         onBlur={handleBlur}
         className={cn(

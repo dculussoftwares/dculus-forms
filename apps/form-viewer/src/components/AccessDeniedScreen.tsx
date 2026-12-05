@@ -1,4 +1,4 @@
-import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription } from '@dculus/ui';
+import { Button, Card, CardContent, CardHeader, CardDescription } from '@dculus/ui';
 import { signOut } from '../lib/auth-client';
 
 interface AccessDeniedScreenProps {
@@ -13,10 +13,11 @@ export default function AccessDeniedScreen({ signedInEmail, allowedDomains, onSw
     : 'Your email is not allowed to respond to this form.';
 
   return (
-    <div className="flex items-center justify-center min-h-screen px-4">
+    <main className="flex items-center justify-center min-h-screen px-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>You can't respond to this form</CardTitle>
+          {/* The page heading: these screens stand alone, so it is the h1 (styled as a card title) */}
+          <h1 className="text-xl font-semibold leading-tight tracking-tight">You can't respond to this form</h1>
           <CardDescription>
             {signedInEmail ? `You're signed in as ${signedInEmail}. ` : ''}
             {domainHint}
@@ -46,6 +47,6 @@ export default function AccessDeniedScreen({ signedInEmail, allowedDomains, onSw
           </Button>
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }

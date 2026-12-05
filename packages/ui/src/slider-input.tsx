@@ -33,6 +33,8 @@ export interface SliderInputProps {
   name?: string;
   'aria-labelledby'?: string;
   'aria-label'?: string;
+  /** Ids of the hint and error text that describe this answer. */
+  'aria-describedby'?: string;
   /** Visible text for the widget's own strings (this package has no i18n). */
   labels?: Partial<SliderInputLabels>;
   className?: string;
@@ -64,6 +66,7 @@ export const SliderInput = React.forwardRef<HTMLInputElement, SliderInputProps>(
       labels,
       'aria-labelledby': ariaLabelledBy,
       'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
     },
     ref
   ) => {
@@ -144,6 +147,8 @@ export const SliderInput = React.forwardRef<HTMLInputElement, SliderInputProps>(
           aria-label={ariaLabelledBy ? undefined : ariaLabel}
           aria-labelledby={ariaLabelledBy}
           aria-valuetext={answered ? display : text.noAnswer}
+          aria-invalid={error || undefined}
+          aria-describedby={ariaDescribedBy}
           data-answered={answered ? 'true' : 'false'}
           onChange={(event) => commit(event.target.value)}
           // A press on the thumb itself fires no change event; still count it as an answer

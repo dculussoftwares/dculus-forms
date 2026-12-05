@@ -16,6 +16,9 @@ export interface MatrixInputProps {
   id?: string;
   name?: string;
   'aria-label'?: string;
+  'aria-labelledby'?: string;
+  /** Ids of the hint and error text that describe this answer. */
+  'aria-describedby'?: string;
   className?: string;
   /** Text for the clear button; the widget has no i18n framework. */
   clearLabel?: string;
@@ -47,6 +50,8 @@ export const MatrixInput = React.forwardRef<HTMLDivElement, MatrixInputProps>(
       name,
       className,
       'aria-label': ariaLabel,
+      'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
       clearLabel = 'Clear answers',
     },
     forwardedRef
@@ -105,7 +110,9 @@ export const MatrixInput = React.forwardRef<HTMLDivElement, MatrixInputProps>(
         tabIndex={-1}
         data-name={name}
         role="group"
-        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-label={ariaLabelledBy ? undefined : ariaLabel}
+        aria-describedby={ariaDescribedBy}
         aria-invalid={error || undefined}
         onBlur={handleBlur}
         className={cn(
@@ -169,7 +176,7 @@ export const MatrixInput = React.forwardRef<HTMLDivElement, MatrixInputProps>(
             type="button"
             data-testid="matrix-clear"
             onClick={() => onChange?.({})}
-            className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+            className="rounded text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {clearLabel}
           </button>
