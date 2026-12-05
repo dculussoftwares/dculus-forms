@@ -129,6 +129,50 @@ describe('file upload on pick', () => {
     expect(storedAnswer() ?? []).toEqual([]);
   });
 
+  it('keeps the key of an upload that finishes after the respondent left the page', async () => {
+    const upload = deferred<string>();
+    const { unmount } = renderForm(() => upload.promise);
+
+    await pick(new File(['x'], 'cv.pdf', { type: 'application/pdf' }));
+    unmount();
+    await act(async () => upload.resolve(KEY));
+
+    expect(storedAnswer()).toEqual([KEY]);
+  });
+
+  it('keeps both keys when two uploads finish before the next render', async () => {
+    const first = deferred<string>();
+    const second = deferred<string>();
+    const uploadFile = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    renderForm(uploadFile);
+    const a = new File(['a'], 'a.pdf', { type: 'application/pdf' });
+    const b = new File(['b'], 'b.pdf', { type: 'application/pdf' });
+
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('file-upload-input-cv'), { target: { files: [a, b] } });
+    });
+    await act(async () => {
+      first.resolve(`${KEY}-a`);
+      second.resolve(`${KEY}-b`);
+    });
+
+    await waitFor(() => expect(storedAnswer()).toEqual([`${KEY}-a`, `${KEY}-b`]));
+  });
+
+  it('shows nothing for a failed upload whose file was removed', async () => {
+    const upload = deferred<string>();
+    renderForm(() => upload.promise);
+
+    await pick(new File(['x'], 'cv.pdf', { type: 'application/pdf' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Remove cv.pdf' }));
+    });
+    await act(async () => upload.reject(new Error('Uploads are busy right now.')));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   it('keeps the File for the host to upload at submit when no uploader is given', async () => {
     renderForm();
     const file = new File(['x'], 'cv.pdf', { type: 'application/pdf' });

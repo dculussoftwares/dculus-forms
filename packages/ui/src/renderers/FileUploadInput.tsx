@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Upload } from 'lucide-react';
 import { isFileTypeAllowed } from '@dculus/types';
+import { useFormResponseStore } from '../stores/useFormResponseStore';
 
 const WRAP_TEXT_CLASS = 'leading-snug break-words [overflow-wrap:anywhere]';
 
@@ -83,6 +84,22 @@ const FileChip: React.FC<{
  * `uploadFile`, each accepted file uploads straight away and its storage key
  * replaces it in the value; a failed upload keeps the File and offers a retry.
  */
+/**
+ * Swaps an uploaded File for its key wherever the response store holds it,
+ * for an upload that finishes after its control left the screen (the
+ * respondent moved to another page): the answer and any draft keep the file.
+ */
+function swapUploadedFileInStore(file: File, key: string): void {
+  const { responses, setFieldValue } = useFormResponseStore.getState();
+  for (const [pageId, page] of Object.entries(responses)) {
+    for (const [answerFieldId, answer] of Object.entries(page ?? {})) {
+      if (Array.isArray(answer) && answer.includes(file)) {
+        setFieldValue(pageId, answerFieldId, answer.map(item => (item === file ? key : item)));
+      }
+    }
+  }
+}
+
 export const FileUploadInput: React.FC<FileUploadInputProps> = ({
   fieldId,
   value,
@@ -132,16 +149,27 @@ export const FileUploadInput: React.FC<FileUploadInputProps> = ({
       setUpload(file, { status: 'uploading' });
       uploadFile(file, fieldId).then(
         key => {
-          if (!mountedRef.current) return;
+          if (!mountedRef.current) {
+            swapUploadedFileInStore(file, key);
+            return;
+          }
           setUpload(file, null);
           const current = valueRef.current;
           // Removed while uploading: the stored copy is left for the server to clean up.
           if (!current.includes(file)) return;
           setUploadedNames(prev => new Map(prev).set(key, file.name));
-          onChangeRef.current(current.map(item => (item === file ? key : item)));
+          const next = current.map(item => (item === file ? key : item));
+          // Another upload may finish before the next render: it must build on this value.
+          valueRef.current = next;
+          onChangeRef.current(next);
         },
         (error: unknown) => {
           if (!mountedRef.current) return;
+          // Removed while uploading: nothing is left to retry.
+          if (!valueRef.current.includes(file)) {
+            setUpload(file, null);
+            return;
+          }
           const message =
             error instanceof Error && error.message ? error.message : `Could not upload "${file.name}". Please try again.`;
           setUpload(file, { status: 'failed', message });
@@ -193,6 +221,16 @@ export const FileUploadInput: React.FC<FileUploadInputProps> = ({
 
   const remove = (next: (string | File)[]) => {
     setRejections([]);
+    // Forget the upload state of removed files, so a failed one is not kept around.
+    const removed = pending.filter(file => !next.includes(file));
+    if (removed.length > 0) {
+      setUploads(prev => {
+        const kept = new Map(prev);
+        removed.forEach(file => kept.delete(file));
+        return kept;
+      });
+    }
+    valueRef.current = next;
     onChange(next);
   };
 

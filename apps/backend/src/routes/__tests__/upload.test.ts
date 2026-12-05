@@ -13,6 +13,16 @@ import { issueBotPass } from '../../lib/botPass.js';
 
 // Mock dependencies
 vi.mock('../../services/fileUploadService.js');
+// The transaction and its cleanup are covered in responseUploadSweep.test.ts; here a
+// respondent upload's records come down to the form_file row the route asserts on.
+vi.mock('../../services/responseUploadSweep.js', async () => {
+  const { prisma } = await import('../../lib/prisma.js');
+  return {
+    recordResponseUpload: vi.fn(async (record: Record<string, unknown>) => {
+      await prisma.formFile.create({ data: record } as any);
+    }),
+  };
+});
 vi.mock('../../lib/better-auth.js', () => ({
   auth: {
     api: {

@@ -20,12 +20,35 @@ export const PENDING_UPLOAD_MAX_AGE_DAYS = DRAFT_TTL_DAYS + 1;
 const BATCH_SIZE = 200;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Records a respondent upload so the sweep can collect it if it is never used. Never throws. */
-export async function recordPendingResponseUpload(key: string, formId: string): Promise<void> {
+/** The upload route's `form_file` row (original name, size and type) for a respondent file. */
+export interface ResponseFileRecord {
+  id: string;
+  key: string;
+  type: string;
+  formId: string;
+  originalName: string;
+  url: string;
+  size: number;
+  mimeType: string;
+}
+
+/**
+ * Stores a respondent upload's file record and its sweep record together, so
+ * every stored object can be collected if it is never used. If they cannot be
+ * stored, the object is deleted and the error rethrown: the respondent sees a
+ * failed upload and tries again, instead of a file nothing would ever clean up.
+ */
+export async function recordResponseUpload(file: ResponseFileRecord): Promise<void> {
   try {
-    await prisma.pendingResponseUpload.create({ data: { key, formId } });
+    await prisma.$transaction([
+      prisma.formFile.create({ data: file }),
+      prisma.pendingResponseUpload.create({ data: { key: file.key, formId: file.formId } }),
+    ]);
   } catch (error) {
-    logger.warn(`Could not record pending response upload ${key}:`, error);
+    await deleteFile(file.key).catch((deleteError: unknown) => {
+      logger.error(`Could not delete unrecorded response upload ${file.key}:`, deleteError);
+    });
+    throw error;
   }
 }
 

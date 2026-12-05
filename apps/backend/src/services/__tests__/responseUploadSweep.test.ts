@@ -6,14 +6,17 @@ const mocks = vi.hoisted(() => ({
   delete: vi.fn(),
   formFileDeleteMany: vi.fn(),
   queryRaw: vi.fn(),
+  transaction: vi.fn(),
+  formFileCreate: vi.fn(),
   deleteFile: vi.fn(),
 }));
 
 vi.mock('../../lib/prisma.js', () => ({
   prisma: {
     pendingResponseUpload: { findMany: mocks.findMany, create: mocks.create, delete: mocks.delete },
-    formFile: { deleteMany: mocks.formFileDeleteMany },
+    formFile: { deleteMany: mocks.formFileDeleteMany, create: mocks.formFileCreate },
     $queryRaw: mocks.queryRaw,
+    $transaction: mocks.transaction,
   },
 }));
 vi.mock('../fileUploadService.js', () => ({ deleteFile: mocks.deleteFile }));
@@ -22,7 +25,7 @@ vi.mock('../../lib/logger.js', () => ({ logger: { error: vi.fn(), warn: vi.fn(),
 
 import {
   PENDING_UPLOAD_MAX_AGE_DAYS,
-  recordPendingResponseUpload,
+  recordResponseUpload,
   sweepUnusedResponseUploads,
 } from '../responseUploadSweep.js';
 
@@ -38,12 +41,35 @@ describe('responseUploadSweep', () => {
     mocks.formFileDeleteMany.mockResolvedValue({ count: 1 });
   });
 
-  it('records an upload, and never throws when it cannot', async () => {
-    await recordPendingResponseUpload('files/form-response/form-1/a.pdf', 'form-1');
-    expect(mocks.create).toHaveBeenCalledWith({ data: { key: 'files/form-response/form-1/a.pdf', formId: 'form-1' } });
+  const fileRecord = {
+    id: 'ff-1',
+    key: 'files/form-response/form-1/a.pdf',
+    type: 'FormResponse',
+    formId: 'form-1',
+    originalName: 'a.pdf',
+    url: '',
+    size: 3,
+    mimeType: 'application/pdf',
+  };
 
-    mocks.create.mockRejectedValueOnce(new Error('db down'));
-    await expect(recordPendingResponseUpload('k', 'form-1')).resolves.toBeUndefined();
+  it('stores the file record and the sweep record in one transaction', async () => {
+    mocks.formFileCreate.mockReturnValue('file-op');
+    mocks.create.mockReturnValue('pending-op');
+    mocks.transaction.mockResolvedValueOnce([]);
+
+    await recordResponseUpload(fileRecord);
+
+    expect(mocks.formFileCreate).toHaveBeenCalledWith({ data: fileRecord });
+    expect(mocks.create).toHaveBeenCalledWith({ data: { key: fileRecord.key, formId: 'form-1' } });
+    expect(mocks.transaction).toHaveBeenCalledWith(['file-op', 'pending-op']);
+    expect(mocks.deleteFile).not.toHaveBeenCalled();
+  });
+
+  it('deletes the object and fails the upload when the records cannot be stored', async () => {
+    mocks.transaction.mockRejectedValueOnce(new Error('db down'));
+
+    await expect(recordResponseUpload(fileRecord)).rejects.toThrow('db down');
+    expect(mocks.deleteFile).toHaveBeenCalledWith(fileRecord.key);
   });
 
   it('only looks at records older than a draft can live', async () => {
