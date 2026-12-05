@@ -31,6 +31,7 @@ vi.mock('../../lib/productAnalytics.js', () => ({
   sendServerEvent: analytics.send,
 }));
 vi.mock('../automation/boss.js', () => ({ getBoss: () => boss }));
+vi.mock('../aiUsageService.js', () => ({ effectiveCreditLimit: vi.fn() }));
 
 import {
   buildOrgSnapshots,
@@ -41,6 +42,7 @@ import {
   runOrgDailySnapshot,
   type SnapshotInputs,
 } from '../productAnalyticsSnapshot.js';
+import { effectiveCreditLimit } from '../aiUsageService.js';
 
 const NOW = new Date('2026-06-10T01:00:00Z');
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * 24 * 60 * 60 * 1000);
@@ -72,9 +74,14 @@ function inputs(overrides: Partial<SnapshotInputs> = {}): SnapshotInputs {
     ],
     responses1d: [{ formId: 'f1', count: 2 }],
     responses30d: [
-      { formId: 'f1', count: 9, lastSubmittedAt: daysAgo(0.5) },
-      { formId: 'f2', count: 1, lastSubmittedAt: daysAgo(10) },
-      { formId: 'gone', count: 5, lastSubmittedAt: daysAgo(0) },
+      { formId: 'f1', count: 9 },
+      { formId: 'f2', count: 1 },
+      { formId: 'gone', count: 5 },
+    ],
+    lastResponses: [
+      { formId: 'f1', lastSubmittedAt: daysAgo(0.5) },
+      { formId: 'f2', lastSubmittedAt: daysAgo(10) },
+      { formId: 'gone', lastSubmittedAt: daysAgo(0) },
     ],
     views30d: [{ formId: 'f1', count: 30 }, { formId: 'f3', count: 4 }],
     automations: [
@@ -93,6 +100,10 @@ function inputs(overrides: Partial<SnapshotInputs> = {}): SnapshotInputs {
     ],
     failedDeliveries1d: [{ pluginId: 'p1', count: 3 }],
     aiUsage: [{ organizationId: 'o1', creditsUsedMilli: 12500 }],
+    aiCreditLimits: [
+      { organizationId: 'o1', limit: 200 },
+      { organizationId: 'o2', limit: 50 },
+    ],
     pdfGenerators: [{ id: 'g1', formId: 'f1' }],
     pdfResults1d: [{ generatorId: 'g1', count: 7 }],
     lastSessions: [{ organizationId: 'o2', lastActiveAt: daysAgo(1) }],
@@ -141,8 +152,22 @@ describe('buildOrgSnapshots', () => {
       views_30d: 4,
       active_integrations: 0,
       ai_credits_used: 0,
+      ai_credits_limit: 50,
       days_since_last_activity: 1,
     });
+  });
+
+  it('measures activity from the latest response even when it is older than 30 days', () => {
+    const [snapshot] = buildOrgSnapshots(
+      inputs({
+        organizations: [{ id: 'o3', createdAt: daysAgo(100), subscription: null }],
+        forms: [{ id: 'f9', organizationId: 'o3', isPublished: true, updatedAt: daysAgo(90) }],
+        responses30d: [],
+        lastResponses: [{ formId: 'f9', lastSubmittedAt: daysAgo(40) }],
+        lastSessions: [],
+      })
+    );
+    expect(snapshot.properties.days_since_last_activity).toBe(40);
   });
 
   it('falls back to the organization creation date for activity', () => {
@@ -168,9 +193,18 @@ describe('loadSnapshotInputs', () => {
 
   it('maps grouped Prisma rows into snapshot inputs', async () => {
     prismaMock.member.groupBy.mockResolvedValueOnce([{ organizationId: 'o1', _count: { _all: 2 } }]);
+    prismaMock.organization.findMany.mockResolvedValueOnce([
+      { id: 'o1', createdAt: NOW, subscription: { planId: 'starter', status: 'active', aiCreditsLimit: null } },
+      { id: 'o2', createdAt: NOW, subscription: { planId: 'starter', status: 'active', aiCreditsLimit: null } },
+      { id: 'o3', createdAt: NOW, subscription: { planId: 'enterprise', status: 'active', aiCreditsLimit: null } },
+    ]);
+    vi.mocked(effectiveCreditLimit).mockImplementation(async (subscription) =>
+      subscription?.planId === 'enterprise' ? Infinity : 2000
+    );
     prismaMock.response.groupBy
       .mockResolvedValueOnce([{ formId: 'f1', _count: { _all: 1 } }])
-      .mockResolvedValueOnce([{ formId: 'f1', _count: { _all: 4 }, _max: { submittedAt: NOW } }]);
+      .mockResolvedValueOnce([{ formId: 'f1', _count: { _all: 4 } }])
+      .mockResolvedValueOnce([{ formId: 'f1', _max: { submittedAt: daysAgo(45) } }]);
     prismaMock.session.groupBy.mockResolvedValueOnce([
       { activeOrganizationId: 'o1', _max: { updatedAt: NOW } },
       { activeOrganizationId: null, _max: { updatedAt: NOW } },
@@ -180,9 +214,22 @@ describe('loadSnapshotInputs', () => {
 
     expect(loaded.memberCounts).toEqual([{ organizationId: 'o1', count: 2 }]);
     expect(loaded.responses1d).toEqual([{ formId: 'f1', count: 1 }]);
-    expect(loaded.responses30d).toEqual([{ formId: 'f1', count: 4, lastSubmittedAt: NOW }]);
+    expect(loaded.responses30d).toEqual([{ formId: 'f1', count: 4 }]);
+    expect(loaded.lastResponses).toEqual([{ formId: 'f1', lastSubmittedAt: daysAgo(45) }]);
     expect(loaded.lastSessions).toEqual([{ organizationId: 'o1', lastActiveAt: NOW }]);
-    expect(prismaMock.response.groupBy).toHaveBeenCalledTimes(2);
+    expect(prismaMock.response.groupBy).toHaveBeenCalledTimes(3);
+    expect(prismaMock.response.groupBy).toHaveBeenNthCalledWith(3, {
+      by: ['formId'],
+      where: { deletedAt: null },
+      _max: { submittedAt: true },
+    });
+    // Plan default when no limit is synced; unlimited (Infinity) becomes null; one lookup per plan.
+    expect(loaded.aiCreditLimits).toEqual([
+      { organizationId: 'o1', limit: 2000 },
+      { organizationId: 'o2', limit: 2000 },
+      { organizationId: 'o3', limit: null },
+    ]);
+    expect(effectiveCreditLimit).toHaveBeenCalledTimes(2);
   });
 });
 

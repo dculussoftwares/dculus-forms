@@ -6,6 +6,7 @@ import {
   type ProductEventProperties,
 } from '../lib/productAnalytics.js';
 import { getBoss } from './automation/boss.js';
+import { effectiveCreditLimit } from './aiUsageService.js';
 
 /**
  * Daily `org_daily_snapshot` product event: one per organization, built from grouped aggregate
@@ -42,7 +43,9 @@ export interface SnapshotInputs {
   /** Live (not deleted) forms. */
   forms: Array<{ id: string; organizationId: string; isPublished: boolean; updatedAt: Date }>;
   responses1d: Array<{ formId: string; count: number }>;
-  responses30d: Array<{ formId: string; count: number; lastSubmittedAt: Date | null }>;
+  responses30d: Array<{ formId: string; count: number }>;
+  /** Latest response per form, over all time (not only the last 30 days). */
+  lastResponses: Array<{ formId: string; lastSubmittedAt: Date | null }>;
   views30d: Array<{ formId: string; count: number }>;
   automations: Array<{ id: string; organizationId: string; status: string }>;
   automationRuns1d: Array<{ automationId: string; status: string; count: number }>;
@@ -50,6 +53,11 @@ export interface SnapshotInputs {
   failedDeliveries1d: Array<{ pluginId: string; count: number }>;
   /** Credits used in the current AI-usage period, per organization. */
   aiUsage: Array<{ organizationId: string; creditsUsedMilli: number }>;
+  /**
+   * Effective AI-credit allowance per organization, as `aiUsageService` enforces it (plan default
+   * when the subscription has no synced limit yet). `null` = unlimited.
+   */
+  aiCreditLimits: Array<{ organizationId: string; limit: number | null }>;
   pdfGenerators: Array<{ id: string; formId: string }>;
   pdfResults1d: Array<{ generatorId: string; count: number }>;
   lastSessions: Array<{ organizationId: string; lastActiveAt: Date | null }>;
@@ -108,11 +116,8 @@ export function buildOrgSnapshots(inputs: SnapshotInputs): OrgSnapshot[] {
   const responses1d = new Map<string, number>();
   for (const row of inputs.responses1d) add(responses1d, formOrg.get(row.formId), row.count);
   const responses30d = new Map<string, number>();
-  for (const row of inputs.responses30d) {
-    const organizationId = formOrg.get(row.formId);
-    add(responses30d, organizationId, row.count);
-    touch(organizationId, row.lastSubmittedAt);
-  }
+  for (const row of inputs.responses30d) add(responses30d, formOrg.get(row.formId), row.count);
+  for (const row of inputs.lastResponses) touch(formOrg.get(row.formId), row.lastSubmittedAt);
   const views30d = new Map<string, number>();
   for (const row of inputs.views30d) add(views30d, formOrg.get(row.formId), row.count);
 
@@ -143,6 +148,7 @@ export function buildOrgSnapshots(inputs: SnapshotInputs): OrgSnapshot[] {
 
   const aiCredits = new Map<string, number>();
   for (const row of inputs.aiUsage) add(aiCredits, row.organizationId, row.creditsUsedMilli);
+  const aiCreditLimits = new Map(inputs.aiCreditLimits.map((row) => [row.organizationId, row.limit]));
   const pdfGenerated = new Map<string, number>();
   for (const row of inputs.pdfResults1d) add(pdfGenerated, generatorOrg.get(row.generatorId), row.count);
   for (const row of inputs.lastSessions) touch(row.organizationId, row.lastActiveAt);
@@ -171,7 +177,7 @@ export function buildOrgSnapshots(inputs: SnapshotInputs): OrgSnapshot[] {
       submissions_used: subscription?.submissionsUsed,
       submissions_limit: subscription?.submissionsLimit,
       ai_credits_used: (aiCredits.get(id) ?? 0) / 1000,
-      ai_credits_limit: subscription?.aiCreditsLimit ?? undefined,
+      ai_credits_limit: aiCreditLimits.get(id),
       pdf_generated_1d: pdfGenerated.get(id) ?? 0,
       days_since_last_activity: Math.max(0, Math.floor((inputs.now.getTime() - lastActive.getTime()) / DAY_MS)),
     };
@@ -191,6 +197,7 @@ export async function loadSnapshotInputs(now: Date = new Date()): Promise<Snapsh
     forms,
     responses1dGroups,
     responses30dGroups,
+    lastResponseGroups,
     views30dGroups,
     automations,
     runGroups,
@@ -232,6 +239,10 @@ export async function loadSnapshotInputs(now: Date = new Date()): Promise<Snapsh
       by: ['formId'],
       where: { deletedAt: null, submittedAt: { gte: monthAgo } },
       _count: { _all: true },
+    }),
+    prisma.response.groupBy({
+      by: ['formId'],
+      where: { deletedAt: null },
       _max: { submittedAt: true },
     }),
     prisma.formViewAnalytics.groupBy({
@@ -271,14 +282,12 @@ export async function loadSnapshotInputs(now: Date = new Date()): Promise<Snapsh
   return {
     now,
     organizations,
+    aiCreditLimits: await loadAiCreditLimits(organizations),
     memberCounts: memberGroups.map((row) => ({ organizationId: row.organizationId, count: row._count._all })),
     forms,
     responses1d: responses1dGroups.map((row) => ({ formId: row.formId, count: row._count._all })),
-    responses30d: responses30dGroups.map((row) => ({
-      formId: row.formId,
-      count: row._count._all,
-      lastSubmittedAt: row._max.submittedAt,
-    })),
+    responses30d: responses30dGroups.map((row) => ({ formId: row.formId, count: row._count._all })),
+    lastResponses: lastResponseGroups.map((row) => ({ formId: row.formId, lastSubmittedAt: row._max.submittedAt })),
     views30d: views30dGroups.map((row) => ({ formId: row.formId, count: row._count._all })),
     automations,
     automationRuns1d: runGroups.map((row) => ({ automationId: row.automationId, status: row.status, count: row._count._all })),
@@ -291,6 +300,31 @@ export async function loadSnapshotInputs(now: Date = new Date()): Promise<Snapsh
       .filter((row) => row.activeOrganizationId)
       .map((row) => ({ organizationId: row.activeOrganizationId as string, lastActiveAt: row._max.updatedAt })),
   };
+}
+
+/**
+ * Effective AI-credit allowance per organization, through `aiUsageService`'s own fallback logic.
+ * Organizations sharing a plan/status/limit share one lookup, so this is a handful of (cached)
+ * catalog reads, not one per organization.
+ */
+async function loadAiCreditLimits(
+  organizations: SnapshotInputs['organizations']
+): Promise<SnapshotInputs['aiCreditLimits']> {
+  const lookups = new Map<string, Promise<number>>();
+  return Promise.all(
+    organizations.map(async ({ id, subscription }) => {
+      const key = subscription
+        ? `${subscription.planId}|${subscription.status}|${subscription.aiCreditsLimit ?? ''}`
+        : 'none';
+      let lookup = lookups.get(key);
+      if (!lookup) {
+        lookup = effectiveCreditLimit(subscription);
+        lookups.set(key, lookup);
+      }
+      const limit = await lookup;
+      return { organizationId: id, limit: Number.isFinite(limit) ? limit : null };
+    })
+  );
 }
 
 /** Builds and sends today's snapshots. Returns how many were sent (0 when analytics is off). */
