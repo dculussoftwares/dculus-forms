@@ -1033,6 +1033,9 @@ describe('Chargebee Service', () => {
           planId: 'free',
         } as any);
         vi.mocked(subscriptionRepository.upsertForOrganization).mockResolvedValue({} as any);
+        mockChargebee.subscription.retrieve.mockResolvedValue({
+          subscription: { subscription_items: [{ item_type: 'plan', item_id: 'free' }] },
+        });
         mockChargebee.subscription.cancelForItems.mockResolvedValue({});
 
         await syncSubscriptionFromWebhook(
@@ -1056,6 +1059,9 @@ describe('Chargebee Service', () => {
           planId: 'free',
         } as any);
         vi.mocked(subscriptionRepository.upsertForOrganization).mockResolvedValue({} as any);
+        mockChargebee.subscription.retrieve.mockResolvedValue({
+          subscription: { subscription_items: [{ item_type: 'plan', item_id: 'free' }] },
+        });
         mockChargebee.subscription.cancelForItems.mockRejectedValue(
           Object.assign(new Error('boom'), { api_error_code: 'api_error' })
         );
@@ -1071,6 +1077,29 @@ describe('Chargebee Service', () => {
           )
         ).resolves.toBeUndefined();
         expect(subscriptionRepository.upsertForOrganization).toHaveBeenCalled();
+      });
+
+      it('does not cancel the replaced subscription if it moved off the free plan', async () => {
+        vi.mocked(subscriptionRepository.findUnique).mockResolvedValue({
+          ...paidRow,
+          chargebeeSubscriptionId: 'sub_free_usd',
+          planId: 'free',
+        } as any);
+        vi.mocked(subscriptionRepository.upsertForOrganization).mockResolvedValue({} as any);
+        mockChargebee.subscription.retrieve.mockResolvedValue({
+          subscription: { subscription_items: [{ item_type: 'plan', item_id: 'starter' }] },
+        });
+
+        await syncSubscriptionFromWebhook(
+          {
+            ...freeEvent,
+            id: 'sub_starter_inr',
+            subscription_items: [{ item_id: 'starter', item_price_id: 'starter-inr-monthly' }],
+          },
+          { allowTakeover: true }
+        );
+
+        expect(mockChargebee.subscription.cancelForItems).not.toHaveBeenCalled();
       });
 
       it('does not cancel anything when a paid subscription is replaced', async () => {

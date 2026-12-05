@@ -985,6 +985,18 @@ export const syncSubscriptionFromWebhook = async (
       status === 'active'
     ) {
       try {
+        // `existing` was read before the awaits above; an admin may have moved
+        // the old subscription to a paid plan meanwhile. Re-read it and cancel
+        // only if it is still on the free plan.
+        const previousItems = await fetchSubscriptionItems(previousSubscriptionId);
+        const previousPlan = previousItems.find((item) => item?.item_type === 'plan');
+        if (String(previousPlan?.item_id ?? '').toLowerCase() !== 'free') {
+          logger.warn('[Chargebee Service] Replaced subscription is no longer free; not cancelling it', {
+            organizationId,
+            previousSubscriptionId,
+          });
+          return;
+        }
         await cancelSubscriptionImmediately(previousSubscriptionId);
       } catch (cancelError) {
         logger.error('[Chargebee Service] Could not cancel the replaced free subscription', {

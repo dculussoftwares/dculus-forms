@@ -15,10 +15,12 @@ interface UpgradeModalProps {
 type BillingCycle = 'monthly' | 'yearly';
 type Currency = 'USD' | 'INR';
 
-// Currencies offered at checkout. USD is withheld until the Chargebee site has a
-// payment gateway that can charge international cards in USD; add it back here
-// when it does.
-const CHECKOUT_CURRENCIES: Currency[] = ['INR'];
+// Currencies a free org can check out in (its checkout starts a new subscription).
+// USD is withheld until the Chargebee site has a payment gateway that can charge
+// international cards in USD; add it back here when it does. A paid org keeps its
+// subscription's currency, so it still chooses between both.
+const NEW_SUBSCRIPTION_CURRENCIES: Currency[] = ['INR'];
+const ALL_CURRENCIES: Currency[] = ['USD', 'INR'];
 
 interface PlanMeta {
   tagline: string;
@@ -68,7 +70,8 @@ function safeRedirect(url: string, onError: (msg: string) => void) {
 
 export const UpgradeModal = ({ onClose, currentPlan }: UpgradeModalProps) => {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
-  const [currency, setCurrency] = useState<Currency>(CHECKOUT_CURRENCIES[0]);
+  const checkoutCurrencies = currentPlan === 'free' ? NEW_SUBSCRIPTION_CURRENCIES : ALL_CURRENCIES;
+  const [currency, setCurrency] = useState<Currency>(checkoutCurrencies[0]);
   const { plans, loading, getNextPlanId } = usePlanTiers();
   const limitLines = usePlanLimitLines();
   // Until the user picks a card, preselect the next tier up from their current plan.
@@ -160,9 +163,9 @@ export const UpgradeModal = ({ onClose, currentPlan }: UpgradeModalProps) => {
           </div>
 
           {/* Currency toggle */}
-          {CHECKOUT_CURRENCIES.length > 1 && (
+          {checkoutCurrencies.length > 1 && (
           <div className="flex items-center rounded-full border border-[rgba(81,76,84,0.15)] bg-white p-0.5 text-sm">
-            {CHECKOUT_CURRENCIES.map((c) => (
+            {checkoutCurrencies.map((c) => (
               <button
                 key={c}
                 onClick={() => setCurrency(c)}
