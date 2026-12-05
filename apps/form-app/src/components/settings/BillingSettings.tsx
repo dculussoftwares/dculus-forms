@@ -16,6 +16,12 @@ import { useTranslation } from '../../hooks/useTranslation';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { usePlanTiers } from '../../hooks/usePlanTiers';
 import { isChargebeeUrl } from '../../lib/chargebeeUrl';
+import {
+  trackBillingPortalOpened,
+  trackCheckoutStarted,
+  type PricingSource,
+} from '../../lib/upgradeAnalytics';
+import { PaywallImpression } from '../subscription/PaywallImpression';
 
 function UsageCard({
   icon,
@@ -76,7 +82,9 @@ export function BillingSettings() {
   // The backend only lets organization owners start checkout or open the billing portal
   const canManageBilling =
     activeOrganization?.members?.find((m: any) => m.user.id === user?.id)?.role === 'owner';
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [upgradeSource, setUpgradeSource] = useState<PricingSource | null>(null);
+  const showUpgradeModal = upgradeSource !== null;
+  const openUpgradeModal = (source: PricingSource) => setUpgradeSource(source);
   const [showChart, setShowChart] = useState(false);
 
   const { data: subData, loading: subLoading } = useQuery(GET_SUBSCRIPTION);
@@ -121,14 +129,20 @@ export function BillingSettings() {
     openHostedPage(
       async () => (await createPortalSession()).data?.createPortalSession?.url,
       t('billing.portalError'),
-      () => toastSuccess(t('billing.portalOpening'), t('billing.portalOpeningDesc'))
+      () => {
+        trackBillingPortalOpened();
+        toastSuccess(t('billing.portalOpening'), t('billing.portalOpeningDesc'));
+      }
     );
 
   const handleCompleteEnterprisePayment = () =>
     openHostedPage(
       async () => (await completeEnterprisePayment()).data?.completeEnterprisePayment?.url,
       t('billing.checkoutError'),
-      () => toastSuccess(t('billing.checkoutOpening'), t('billing.checkoutOpeningDesc'))
+      () => {
+        trackCheckoutStarted({ kind: 'enterprise', surface: 'billing_settings', plan: 'enterprise' });
+        toastSuccess(t('billing.checkoutOpening'), t('billing.checkoutOpeningDesc'));
+      }
     );
 
   if (subLoading) {
@@ -205,11 +219,12 @@ export function BillingSettings() {
       {/* Limit exceeded alert */}
       {limitExceeded && (
         <div className="rounded-lg border border-[rgba(206,93,85,0.25)] bg-[rgba(206,93,85,0.06)] p-4 flex items-start gap-3">
+          <PaywallImpression gate="usage_limit" surface="billing_settings" />
           <AlertTriangle className="h-4 w-4 text-[#ce5d55] mt-0.5 shrink-0" />
           <div className="flex-1 text-sm text-[#ce5d55]">
             Usage limit exceeded. Upgrade to restore access.
           </div>
-          <Button size="sm" onClick={() => setShowUpgradeModal(true)} disabled={!canManageBilling}
+          <Button size="sm" onClick={() => openUpgradeModal('limit_banner')} disabled={!canManageBilling}
             className="shrink-0 bg-[#ce5d55] hover:bg-[#b94f47] text-white">
             Upgrade
           </Button>
@@ -323,7 +338,7 @@ export function BillingSettings() {
         <div className="mt-6 flex items-center gap-3">
           {canUpgrade(planId) && (
             <Button
-              onClick={() => setShowUpgradeModal(true)}
+              onClick={() => openUpgradeModal('upgrade_button')}
               disabled={!canManageBilling}
               className="bg-[#3c323e] hover:bg-[#2e2530] text-white"
             >
@@ -353,7 +368,7 @@ export function BillingSettings() {
       </Card>
 
       {showUpgradeModal && (
-        <UpgradeModal onClose={() => setShowUpgradeModal(false)} currentPlan={planId} />
+        <UpgradeModal onClose={() => setUpgradeSource(null)} currentPlan={planId} source={upgradeSource ?? undefined} />
       )}
     </div>
   );

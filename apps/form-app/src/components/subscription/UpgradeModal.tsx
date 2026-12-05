@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@apollo/client/react';
 import { X, Check } from 'lucide-react';
 import { cn } from '@dculus/utils';
@@ -7,10 +7,13 @@ import { CREATE_CHECKOUT_SESSION } from '../../graphql/subscription';
 import { usePlanTiers, usePlanLimitLines } from '../../hooks/usePlanTiers';
 import type { CatalogPlan } from '../../lib/planTiers';
 import { isChargebeeUrl } from '../../lib/chargebeeUrl';
+import { trackCheckoutStarted, trackPricingViewed, type PricingSource } from '../../lib/upgradeAnalytics';
 
 interface UpgradeModalProps {
   onClose: () => void;
   currentPlan: string;
+  /** What opened the modal, for the pricing_viewed event. */
+  source?: PricingSource;
 }
 
 type BillingCycle = 'monthly' | 'yearly';
@@ -63,7 +66,14 @@ function safeRedirect(url: string, onError: (msg: string) => void) {
   window.location.href = url;
 }
 
-export const UpgradeModal = ({ onClose, currentPlan }: UpgradeModalProps) => {
+export const UpgradeModal = ({ onClose, currentPlan, source = 'upgrade_button' }: UpgradeModalProps) => {
+  const viewTracked = useRef(false);
+  useEffect(() => {
+    if (viewTracked.current) return;
+    viewTracked.current = true;
+    trackPricingViewed(source, 'upgrade_modal');
+  }, [source]);
+
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   const checkoutCurrencies = currentPlan === 'free' ? NEW_SUBSCRIPTION_CURRENCIES : ALL_CURRENCIES;
   const [currency, setCurrency] = useState<Currency>(checkoutCurrencies[0]);
@@ -102,6 +112,13 @@ export const UpgradeModal = ({ onClose, currentPlan }: UpgradeModalProps) => {
     try {
       const { data } = await createCheckoutSession({ variables: { itemPriceId: price.id } });
       if (data?.createCheckoutSession?.url) {
+        trackCheckoutStarted({
+          kind: 'plan',
+          surface: 'upgrade_modal',
+          plan: selectedPlanId,
+          period: billingCycle,
+          currency,
+        });
         toastSuccess('Redirecting to checkout', 'Please complete payment to upgrade');
         safeRedirect(data.createCheckoutSession.url, (msg) =>
           toastError('Checkout failed', msg)

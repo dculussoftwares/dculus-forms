@@ -5,6 +5,7 @@ import { Puzzle } from 'lucide-react';
 import { GET_AVAILABLE_ADDONS, CREATE_ADDON_CHECKOUT_SESSION } from '../../graphql/subscription';
 import { useTranslation } from '../../hooks/useTranslation';
 import { isChargebeeUrl } from '../../lib/chargebeeUrl';
+import { trackCheckoutStarted } from '../../lib/upgradeAnalytics';
 
 interface AddonsCardProps {
   planId: string;
@@ -43,6 +44,9 @@ export function AddonsCard({ planId, status, canManageBilling }: AddonsCardProps
     try {
       const { data: result } = await buy({ variables: { addonId, quantity: quantities[addonId] ?? 1 } });
       const url = result?.createAddonCheckoutSession?.url;
+      if (url && isChargebeeUrl(url)) {
+        trackCheckoutStarted({ kind: 'addon', surface: 'billing_settings', addonId });
+      }
       if (!url || !safeRedirect(url)) toastError(t('error'), '');
     } catch (error: any) {
       toastError(t('error'), error.message);

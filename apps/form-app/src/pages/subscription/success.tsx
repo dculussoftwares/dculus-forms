@@ -7,6 +7,7 @@ import { GET_SUBSCRIPTION, SYNC_CHECKOUT_SESSION } from '../../graphql/subscript
 import { useTranslation } from '../../hooks/useTranslation';
 import { usePlanTiers, usePlanLimitLines } from '../../hooks/usePlanTiers';
 import { getPlanDisplayName } from '../../lib/planTiers';
+import { trackCheckoutCompleted } from '../../lib/upgradeAnalytics';
 
 const POLLING_TIMEOUT_MS = 60000;
 
@@ -92,6 +93,14 @@ export const CheckoutSuccess = () => {
     }, Math.max(remaining, 0));
     return () => clearTimeout(timer);
   }, [upgradeConfirmed, stopPolling]);
+
+  // checkout_completed once per visit: when the paid plan is confirmed, or when we gave up waiting.
+  const completionTracked = useRef(false);
+  useEffect(() => {
+    if (completionTracked.current || (!upgradeConfirmed && !timedOut)) return;
+    completionTracked.current = true;
+    trackCheckoutCompleted({ confirmed: upgradeConfirmed, plan: subscription?.planId });
+  }, [upgradeConfirmed, timedOut, subscription?.planId]);
 
   // Stop polling on unmount only — a cleanup keyed on subscription changes
   // would cancel polling on the first poll result, before activation is seen.

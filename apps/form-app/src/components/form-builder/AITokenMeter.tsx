@@ -5,6 +5,8 @@ import { cn } from '@dculus/utils';
 import { AI_TOKEN_USAGE } from '../../graphql/aiChat';
 import { useTranslation } from '../../hooks/useTranslation';
 import { isSelfHostedEdition } from '../../lib/edition';
+import { pricingPath } from '../../lib/upgradeAnalytics';
+import { PaywallImpression } from '../subscription/PaywallImpression';
 
 interface Props {
   organizationId: string;
@@ -63,8 +65,9 @@ const AITokenMeter: React.FC<Props> = ({ organizationId }) => {
       </div>
       {pct >= 100 && (
         <p className="mt-1 text-xs text-red-600">
+          <PaywallImpression gate="ai_credits" surface="ai_editor" />
           {t('tokenMeter.limitReached')}{' '}
-          <a href="/pricing" className="underline">{t('tokenMeter.upgrade')}</a>
+          <a href={pricingPath('paywall')} className="underline">{t('tokenMeter.upgrade')}</a>
         </p>
       )}
     </div>
