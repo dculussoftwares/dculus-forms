@@ -195,6 +195,9 @@ model Response {
   metadata         Json? // Generic plugin metadata storage
   respondentUserId String? // Set only when the form's accessControl setting is enabled
   respondentEmail  String? // Snapshot of the verified email at submission time, not a live join
+  // Client-generated idempotency key, one per submit attempt: a retry after a
+  // dropped connection returns the stored response instead of a second one.
+  submissionKey    String?
   submittedAt      DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   deletedAt        DateTime?
@@ -210,6 +213,8 @@ model Response {
   @@index([deletedAt])
   @@index([respondentUserId])
   @@index([formId, respondentUserId])
+  // Scoped to the form; NULLs never collide, so responses without a key are unaffected.
+  @@unique([formId, submissionKey])
   @@map("response")
 }
 

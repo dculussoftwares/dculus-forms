@@ -719,6 +719,10 @@ export const typeDefs = gql`
     # Form Embed v1 — where this submission was filled in. Sanitised server-side.
     embedContext: String
     embedHost: String
+    # Idempotency key the client generates once per submit attempt and reuses
+    # on every retry of it. A key already stored for this form returns that
+    # response instead of creating a second one.
+    submissionKey: String
   }
 
   input UpdateResponseInput {

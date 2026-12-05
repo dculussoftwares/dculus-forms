@@ -50,4 +50,44 @@ describe('useSubmitState', () => {
       expect(result.current.begin()).toBe(true);
     });
   });
+
+  it('moves a submit with no answer into waiting, then lets one retry through', () => {
+    const { result } = renderHook(() => useSubmitState());
+    act(() => {
+      result.current.begin();
+      result.current.wait();
+    });
+    expect(result.current.state).toEqual({ status: 'waiting' });
+
+    // The online event, the backoff timer and "Send now" can all fire before
+    // React re-renders: only the first gets through.
+    act(() => {
+      expect(result.current.begin()).toBe(true);
+      expect(result.current.begin()).toBe(false);
+      expect(result.current.begin()).toBe(false);
+    });
+    expect(result.current.state).toEqual({ status: 'submitting' });
+  });
+
+  it('can wait again after a retry fails, and finish with a success', () => {
+    const { result } = renderHook(() => useSubmitState());
+    act(() => {
+      result.current.begin();
+      result.current.wait();
+    });
+    act(() => {
+      result.current.begin();
+      result.current.wait();
+    });
+    expect(result.current.state).toEqual({ status: 'waiting' });
+    act(() => {
+      result.current.begin();
+      result.current.succeed({ message: 'Thanks' });
+    });
+    expect(result.current.state).toEqual({ status: 'success', thankYou: { message: 'Thanks' } });
+    // A late retry after the success is refused.
+    act(() => {
+      expect(result.current.begin()).toBe(false);
+    });
+  });
 });

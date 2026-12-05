@@ -10,6 +10,7 @@ import {
   submitResponseWithLimitChecks,
   updateResponse,
   deleteResponse,
+  findResponseBySubmissionKey,
 } from '../responseService.js';
 import { responseRepository, createResponseRepository } from '../../repositories/index.js';
 import { logger } from '../../lib/logger.js';
@@ -466,6 +467,41 @@ describe('Response Service', () => {
     });
   });
 
+  describe('submission keys', () => {
+    const ATTEMPT = '00000000-0000-4000-8000-000000000001';
+
+    it('persists the key with the new response', async () => {
+      vi.mocked(responseRepository.create).mockResolvedValue(mockResponse as any);
+
+      await submitResponse({ formId: 'form-123', data: {}, submissionKey: ATTEMPT } as any);
+
+      expect(responseRepository.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ formId: 'form-123', submissionKey: ATTEMPT }),
+      });
+    });
+
+    it('finds a stored response by key within its form only', async () => {
+      vi.mocked(responseRepository.findFirst).mockResolvedValue({
+        ...mockResponse,
+        respondentUserId: 'user-1',
+        respondentEmail: null,
+      } as any);
+
+      const found = await findResponseBySubmissionKey('form-123', ATTEMPT);
+
+      expect(responseRepository.findFirst).toHaveBeenCalledWith({
+        where: { formId: 'form-123', submissionKey: ATTEMPT },
+      });
+      expect(found).toMatchObject({ id: mockResponse.id, respondentUserId: 'user-1' });
+    });
+
+    it('returns null when no response holds the key', async () => {
+      vi.mocked(responseRepository.findFirst).mockResolvedValue(null);
+
+      expect(await findResponseBySubmissionKey('form-123', ATTEMPT)).toBeNull();
+    });
+  });
+
   describe('submitResponseWithLimitChecks', () => {
     const responseData = {
       id: 'response-123',
@@ -509,6 +545,7 @@ describe('Response Service', () => {
           data: { field1: 'value1' },
           respondentUserId: null,
           respondentEmail: null,
+          submissionKey: null,
         },
       });
       expect(result).toMatchObject({
@@ -632,6 +669,7 @@ describe('Response Service', () => {
           metadata: {},
           respondentUserId: null,
           respondentEmail: null,
+          submissionKey: null,
           submittedAt: new Date('2024-01-01'),
           updatedAt: new Date('2024-01-01'),
           deletedAt: null,
@@ -689,6 +727,7 @@ describe('Response Service', () => {
           metadata: {},
           respondentUserId: null,
           respondentEmail: null,
+          submissionKey: null,
           submittedAt: new Date('2024-01-01'),
           updatedAt: new Date('2024-01-01'),
           deletedAt: null,
@@ -732,6 +771,7 @@ describe('Response Service', () => {
           metadata: {},
           respondentUserId: null,
           respondentEmail: null,
+          submissionKey: null,
           submittedAt: new Date('2024-01-01'),
           updatedAt: new Date('2024-01-01'),
           deletedAt: null,
@@ -768,6 +808,7 @@ describe('Response Service', () => {
           metadata: {},
           respondentUserId: null,
           respondentEmail: null,
+          submissionKey: null,
           submittedAt: new Date('2024-01-01'),
           updatedAt: new Date('2024-01-01'),
           deletedAt: null,
@@ -796,6 +837,7 @@ describe('Response Service', () => {
           metadata: {},
           respondentUserId: null,
           respondentEmail: null,
+          submissionKey: null,
           submittedAt: new Date('2024-01-01'),
           updatedAt: new Date('2024-01-01'),
           deletedAt: null,
@@ -845,6 +887,7 @@ describe('Response Service', () => {
           metadata: {},
           respondentUserId: null,
           respondentEmail: null,
+          submissionKey: null,
           submittedAt: new Date('2024-01-01'),
           updatedAt: new Date('2024-01-01'),
           deletedAt: null,
