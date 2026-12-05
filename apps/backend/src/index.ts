@@ -50,6 +50,8 @@ import { startPeriodicCleanup, tempFilesMockStore } from './services/temporaryFi
 import { cleanupOldAnalytics } from './services/analyticsService.js';
 import { runDataRetention } from './services/dataRetentionService.js';
 import { initializeProductAnalyticsSnapshot } from './services/productAnalyticsSnapshot.js';
+import { setEmailSentObserver } from './services/emailService.js';
+import { trackEmailSentEvent } from './lib/productAnalyticsContext.js';
 import { deleteExpiredDrafts } from './services/responseDraftService.js';
 import { sweepUnusedResponseUploads } from './services/responseUploadSweep.js';
 import { logger } from './lib/logger.js';
@@ -409,6 +411,9 @@ async function startServer() {
 
   logger.info(`🏷️  Edition: ${getEdition()}${isBillingEnabled() ? '' : ' (billing disabled)'}`);
   await ensureSingleOrganizationIndex();
+
+  // email_sent product events (emailService stays free of the database layer).
+  setEmailSentObserver(trackEmailSentEvent);
 
   // Initialize subscription system
   logger.info('💳 Initializing subscription system...');

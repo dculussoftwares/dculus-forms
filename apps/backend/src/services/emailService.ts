@@ -10,7 +10,6 @@ import {
   generateAutomationFailureEmailText,
 } from '../templates/automationFailureEmail.js';
 import { logger } from '../lib/logger.js';
-import { trackOrgEvent } from '../lib/productAnalyticsContext.js';
 
 export interface EmailAttachment {
   filename: string;
@@ -49,11 +48,25 @@ export interface EmailOptions {
   analytics?: EmailAnalyticsContext;
 }
 
-/** `email_sent` product event: kind and outcome only, never the recipient or content. */
+export type EmailSentObserver = (analytics: EmailAnalyticsContext | undefined, status: 'sent' | 'failed') => void;
+
+let emailSentObserver: EmailSentObserver | null = null;
+
+/**
+ * Registers the `email_sent` product-analytics hook (see index.ts). An observer rather than a
+ * direct import keeps this module free of the database layer: admin-app type-checks it for its
+ * email previews.
+ */
+export function setEmailSentObserver(observer: EmailSentObserver | null): void {
+  emailSentObserver = observer;
+}
+
 function trackEmailSent(analytics: EmailAnalyticsContext | undefined, status: 'sent' | 'failed'): void {
-  trackOrgEvent('email_sent', analytics?.organizationId, {
-    properties: { kind: analytics?.kind ?? 'other', status },
-  });
+  try {
+    emailSentObserver?.(analytics, status);
+  } catch {
+    // Analytics must never affect delivery.
+  }
 }
 
 /** `EMAIL_FROM` with its display name replaced, or unchanged when no name is given. */

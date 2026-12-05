@@ -6,6 +6,7 @@ import {
   type ProductEventProperties,
 } from './productAnalytics.js';
 import { PREVIEW_RESPONSE_SOURCE } from '../services/tagService.js';
+import type { EmailAnalyticsContext } from '../services/emailService.js';
 
 /**
  * Database-backed context for product events: the organization's plan and "is this the first"
@@ -66,6 +67,13 @@ export function trackFormEvent(name: ProductEventName, formId: string, options: 
       profileId: options.profileId,
       properties: { organization_id: form.organizationId, plan, form_id: formId, ...options.properties, ...extra },
     };
+  });
+}
+
+/** `email_sent`: kind and outcome only, never the recipient or content. Registered as emailService's observer. */
+export function trackEmailSentEvent(analytics: EmailAnalyticsContext | undefined, status: 'sent' | 'failed'): void {
+  trackOrgEvent('email_sent', analytics?.organizationId, {
+    properties: { kind: analytics?.kind ?? 'other', status },
   });
 }
 

@@ -17,6 +17,7 @@ import {
   isFirstLiveResponse,
   isOnlyLiveForm,
   isOnlyPublishedForm,
+  trackEmailSentEvent,
   trackFormEvent,
   trackOrgEvent,
 } from '../productAnalyticsContext.js';
@@ -73,6 +74,21 @@ describe('productAnalyticsContext', () => {
     prismaMock.form.findUnique.mockResolvedValueOnce(null);
     trackFormEvent('pdf_generated', 'gone');
     await expect(build()).resolves.toBeNull();
+  });
+
+  it('turns an email delivery into email_sent without the recipient', async () => {
+    trackEmailSentEvent({ kind: 'automation', organizationId: 'o1' }, 'failed');
+    expect(deferred).toHaveBeenLastCalledWith('email_sent', expect.any(Function));
+    await expect(build()).resolves.toEqual({
+      profileId: undefined,
+      properties: { organization_id: 'o1', plan: 'starter', kind: 'automation', status: 'failed' },
+    });
+
+    trackEmailSentEvent(undefined, 'sent');
+    await expect(build()).resolves.toEqual({
+      profileId: undefined,
+      properties: { organization_id: undefined, plan: undefined, kind: 'other', status: 'sent' },
+    });
   });
 
   it('answers the "first" checks with bounded queries', async () => {
