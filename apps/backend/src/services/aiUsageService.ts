@@ -192,7 +192,7 @@ async function planCreditLimit(planId: string): Promise<number> {
  * Chargebee `free` plan's allowance instead — mirrors the views/submissions enforcement in
  * usageService.ts.
  */
-async function effectiveCreditLimit(
+export async function effectiveCreditLimit(
   subscription: { planId: string; aiCreditsLimit: number | null; status: string } | null
 ): Promise<number> {
   if (!isBillingEnabled()) return Infinity;
@@ -347,7 +347,10 @@ export async function recordAITokenUsage(
 
     const limitCredits = await effectiveCreditLimit(subscription);
     checkAICreditLimits(organizationId, previousMilli, updated.creditsUsedMilli, limitCredits);
-    const crossed = usageThresholdCrossed(previousMilli, updated.creditsUsedMilli, limitCredits * 1000);
+    // The predecessor of this write's own atomic increment, not the `existing` read above: two
+    // concurrent recordings can both read the same value, but each increment returns its own total.
+    const committedPreviousMilli = updated.creditsUsedMilli - creditsUsedMilli;
+    const crossed = usageThresholdCrossed(committedPreviousMilli, updated.creditsUsedMilli, limitCredits * 1000);
     if (crossed !== null) {
       trackOrgEvent('limit_reached', organizationId, {
         plan: subscription?.planId ?? null,

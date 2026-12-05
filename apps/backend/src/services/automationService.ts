@@ -35,6 +35,7 @@ import { copyAutomation } from './automation/copyAutomation.js';
 import { carrySheetColumnsInGraph } from '../plugins/core/sheetColumns.js';
 import { mergeMaskedGraph } from '../lib/secretRedaction.js';
 import { trackOrgEvent } from '../lib/productAnalyticsContext.js';
+import { usageThresholdCrossed } from '../lib/productAnalyticsEvents.js';
 import { audit } from '../lib/audit.js';
 import type { AutomationGraph, AutomationRunContext } from './automation/types.js';
 
@@ -99,13 +100,15 @@ function normalizeAutomationName(name: unknown): string {
 
 /** Per-form and per-organization ceilings so one tenant cannot queue unbounded scheduled work. */
 /**
- * `limit_reached` (automations) when the automation just created fills the organization's cap.
- * Fires once per crossing: only the create that brings the count to the cap reports it.
+ * `limit_reached` (automations) when the automation just created brings the organization to 80% of
+ * its cap or fills it. Fires once per crossing: only the create that crosses a threshold reports it.
  */
-function trackAutomationCapacity(organizationId: string, countBeforeCreate: number): void {
-  if (countBeforeCreate + 1 !== MAX_AUTOMATIONS_PER_ORGANIZATION) return;
+export function trackAutomationCapacity(organizationId: string, countBeforeCreate: number): void {
+  const used = countBeforeCreate + 1;
+  const percent = usageThresholdCrossed(countBeforeCreate, used, MAX_AUTOMATIONS_PER_ORGANIZATION);
+  if (percent === null) return;
   trackOrgEvent('limit_reached', organizationId, {
-    properties: { limit: 'automations', percent: 100, used: countBeforeCreate + 1, cap: MAX_AUTOMATIONS_PER_ORGANIZATION },
+    properties: { limit: 'automations', percent, used, cap: MAX_AUTOMATIONS_PER_ORGANIZATION },
   });
 }
 
