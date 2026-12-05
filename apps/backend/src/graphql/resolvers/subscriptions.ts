@@ -16,6 +16,7 @@ import {
 } from '../../services/subscriptionService.js';
 import { requireAuth, requireOrganizationMembership, type BetterAuthContext } from '../../middleware/better-auth-middleware.js';
 import { GraphQLError } from '#graphql-errors';
+import { GraphQLError as BaseGraphQLError } from 'graphql';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { createGraphQLError } from '../../lib/graphqlErrors.js';
 import { logger } from '../../lib/logger.js';
@@ -101,10 +102,10 @@ export const subscriptionResolvers = {
       // 🔒 SECURITY: Only publicly purchasable prices may be checked out
       // (excludes hidden/archived plans and per-organization enterprise deals).
       const plans = await getAvailablePlans();
-      const isPurchasable = plans.some((plan: { prices: { id: string }[] }) =>
-        plan.prices.some((price) => price.id === itemPriceId)
-      );
-      if (!isPurchasable) {
+      const selectedPrice = plans
+        .flatMap((plan: { prices: { id: string; currency?: string }[] }) => plan.prices)
+        .find((price) => price.id === itemPriceId);
+      if (!selectedPrice) {
         throw createGraphQLError(
           'Invalid item price ID',
           GRAPHQL_ERROR_CODES.BAD_USER_INPUT
@@ -121,10 +122,35 @@ export const subscriptionResolvers = {
       try {
         // Upgrade the org's existing Chargebee subscription in place; a
         // dead (cancelled/paused) one can't be modified, so start a new one.
-        const reusableSubscriptionId =
+        let reusableSubscriptionId =
           subscription.status === 'cancelled' || subscription.status === 'expired'
             ? null
             : subscription.chargebeeSubscriptionId;
+
+        // Chargebee can't change the currency of an existing subscription. A free
+        // org (every new org starts on a USD free subscription) checks out a new
+        // subscription in the chosen currency instead; the old free one is
+        // cancelled when the new one takes over (see syncSubscriptionFromWebhook).
+        // A paid subscription keeps its currency.
+        if (reusableSubscriptionId && selectedPrice.currency) {
+          let cycle: { currency: string } | null = null;
+          try {
+            cycle = await getSubscriptionBillingCycle(reusableSubscriptionId);
+          } catch (error) {
+            logger.warn('[Subscription Resolver] Could not read subscription currency before checkout', error);
+          }
+          if (cycle?.currency && cycle.currency !== selectedPrice.currency.toUpperCase()) {
+            if (subscription.planId === 'free') {
+              reusableSubscriptionId = null;
+            } else {
+              throw createGraphQLError(
+                `Your subscription is billed in ${cycle.currency}. Choose a ${cycle.currency} price to upgrade.`,
+                GRAPHQL_ERROR_CODES.BAD_USER_INPUT
+              );
+            }
+          }
+        }
+
         const result = await createCheckoutHostedPage(
           subscription.chargebeeCustomerId,
           itemPriceId,
@@ -136,7 +162,20 @@ export const subscriptionResolvers = {
           hostedPageId: result.id,
         };
       } catch (error: any) {
+        if (error instanceof BaseGraphQLError) throw error;
         logger.error('[Subscription Resolver] Error creating checkout session:', error);
+        if (error?.chargebeeErrorCode === 'no_applicable_gateway') {
+          // The Chargebee site has no payment gateway for this currency: a billing
+          // configuration problem, not something the customer can fix by retrying.
+          logger.error(
+            '[Subscription Resolver] Chargebee has no payment gateway for this checkout — configure one in Chargebee (Settings → Payment Gateways)',
+            { itemPriceId, currency: selectedPrice.currency }
+          );
+          throw createGraphQLError(
+            'Online payment is not available right now. Please contact support to upgrade.',
+            GRAPHQL_ERROR_CODES.INTERNAL_SERVER_ERROR
+          );
+        }
         throw createGraphQLError(
           'Failed to create checkout session',
           GRAPHQL_ERROR_CODES.INTERNAL_SERVER_ERROR

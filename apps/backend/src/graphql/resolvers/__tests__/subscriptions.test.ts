@@ -237,6 +237,119 @@ describe('Subscription Resolvers', () => {
       );
     });
 
+    it('starts a new subscription when a free org picks another currency', async () => {
+      vi.mocked(chargebeeService.getAvailablePlans).mockResolvedValue([
+        { id: 'starter', prices: [{ id: 'starter-inr-monthly', currency: 'INR' }] },
+      ] as any);
+      vi.mocked(betterAuthMiddleware.requireAuth).mockReturnValue(mockContext.auth as any);
+      vi.mocked(betterAuthMiddleware.requireOrganizationMembership).mockResolvedValue(
+        mockMember as any
+      );
+      vi.mocked(prisma.subscription.findUnique).mockResolvedValue(mockSubscription as any);
+      vi.mocked(chargebeeService.getSubscriptionBillingCycle).mockResolvedValue({
+        currency: 'USD',
+        period: 'month',
+      });
+      vi.mocked(chargebeeService.createCheckoutHostedPage).mockResolvedValue({
+        url: 'https://chargebee.com/checkout/12345',
+        id: 'hosted_page_123',
+      });
+
+      await subscriptionResolvers.Mutation.createCheckoutSession(
+        {},
+        { itemPriceId: 'starter-inr-monthly' },
+        mockContext
+      );
+
+      expect(chargebeeService.createCheckoutHostedPage).toHaveBeenCalledWith(
+        'cust_123',
+        'starter-inr-monthly',
+        null
+      );
+    });
+
+    it('rejects a price in a different currency from an existing paid subscription', async () => {
+      vi.mocked(chargebeeService.getAvailablePlans).mockResolvedValue([
+        { id: 'standard', prices: [{ id: 'standard-inr-monthly', currency: 'INR' }] },
+      ] as any);
+      vi.mocked(betterAuthMiddleware.requireAuth).mockReturnValue(mockContext.auth as any);
+      vi.mocked(betterAuthMiddleware.requireOrganizationMembership).mockResolvedValue(
+        mockMember as any
+      );
+      vi.mocked(prisma.subscription.findUnique).mockResolvedValue({
+        ...mockSubscription,
+        planId: 'starter',
+      } as any);
+      vi.mocked(chargebeeService.getSubscriptionBillingCycle).mockResolvedValue({
+        currency: 'USD',
+        period: 'month',
+      });
+
+      await expect(
+        subscriptionResolvers.Mutation.createCheckoutSession(
+          {},
+          { itemPriceId: 'standard-inr-monthly' },
+          mockContext
+        )
+      ).rejects.toMatchObject({
+        message: 'Your subscription is billed in USD. Choose a USD price to upgrade.',
+        extensions: { code: 'BAD_USER_INPUT' },
+      });
+      expect(chargebeeService.createCheckoutHostedPage).not.toHaveBeenCalled();
+    });
+
+    it('allows a price in the same currency as the existing subscription', async () => {
+      vi.mocked(chargebeeService.getAvailablePlans).mockResolvedValue([
+        { id: 'starter', prices: [{ id: 'starter-usd-monthly', currency: 'USD' }] },
+      ] as any);
+      vi.mocked(betterAuthMiddleware.requireAuth).mockReturnValue(mockContext.auth as any);
+      vi.mocked(betterAuthMiddleware.requireOrganizationMembership).mockResolvedValue(
+        mockMember as any
+      );
+      vi.mocked(prisma.subscription.findUnique).mockResolvedValue(mockSubscription as any);
+      vi.mocked(chargebeeService.getSubscriptionBillingCycle).mockResolvedValue({
+        currency: 'USD',
+        period: 'month',
+      });
+      vi.mocked(chargebeeService.createCheckoutHostedPage).mockResolvedValue({
+        url: 'https://chargebee.com/checkout/12345',
+        id: 'hosted_page_123',
+      });
+
+      await subscriptionResolvers.Mutation.createCheckoutSession(
+        {},
+        { itemPriceId: 'starter-usd-monthly' },
+        mockContext
+      );
+
+      expect(chargebeeService.createCheckoutHostedPage).toHaveBeenCalledWith(
+        'cust_123',
+        'starter-usd-monthly',
+        'cb_sub_123'
+      );
+    });
+
+    it('explains a missing Chargebee payment gateway instead of a generic failure', async () => {
+      vi.mocked(betterAuthMiddleware.requireAuth).mockReturnValue(mockContext.auth as any);
+      vi.mocked(betterAuthMiddleware.requireOrganizationMembership).mockResolvedValue(
+        mockMember as any
+      );
+      vi.mocked(prisma.subscription.findUnique).mockResolvedValue(mockSubscription as any);
+      vi.mocked(chargebeeService.createCheckoutHostedPage).mockRejectedValue(
+        Object.assign(new Error("Failed to create checkout page: No applicable gateway's found"), {
+          chargebeeErrorCode: 'no_applicable_gateway',
+        })
+      );
+
+      await expect(
+        subscriptionResolvers.Mutation.createCheckoutSession(
+          {},
+          { itemPriceId: 'starter-monthly' },
+          mockContext
+        )
+      ).rejects.toThrow('Online payment is not available right now. Please contact support to upgrade.');
+    });
+
     it('starts a new Chargebee subscription when the stored one is cancelled', async () => {
       vi.mocked(betterAuthMiddleware.requireAuth).mockReturnValue(mockContext.auth as any);
       vi.mocked(betterAuthMiddleware.requireOrganizationMembership).mockResolvedValue(
