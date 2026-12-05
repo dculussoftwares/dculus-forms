@@ -50,6 +50,15 @@ describe('reconcileFormBrand', () => {
     expect(tokensOf(doc)).toEqual({ version: 1, primaryColor: '#112233', kitId: KIT.id });
   });
 
+  it('leaves a form without a kit alone when a non-owner edits it under a lock', async () => {
+    formRow(true, null);
+    db.member.findFirst.mockResolvedValue({ role: 'member' } as never);
+    const doc = docWith({ version: 1, primaryColor: '#ff0000' });
+    expect(await reconcileFormBrand('form-1', doc, 'user-2')).toBe(false);
+    expect(tokensOf(doc)).toEqual({ version: 1, primaryColor: '#ff0000' });
+    expect(db.form.update).not.toHaveBeenCalled();
+  });
+
   it("keeps an owner's change and mirrors the unlink", async () => {
     formRow(true, KIT.id);
     db.member.findFirst.mockResolvedValue({ role: 'owner' } as never);

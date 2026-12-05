@@ -86,8 +86,8 @@ export const SET_DEFAULT_BRAND_KIT = gql`
 `;
 
 export const SET_ORGANIZATION_BRAND_LOCK = gql`
-  mutation SetOrganizationBrandLock($organizationId: ID!, $locked: Boolean!, $applyToUnlinkedForms: Boolean) {
-    setOrganizationBrandLock(organizationId: $organizationId, locked: $locked, applyToUnlinkedForms: $applyToUnlinkedForms)
+  mutation SetOrganizationBrandLock($organizationId: ID!, $locked: Boolean!) {
+    setOrganizationBrandLock(organizationId: $organizationId, locked: $locked)
   }
 `;
 

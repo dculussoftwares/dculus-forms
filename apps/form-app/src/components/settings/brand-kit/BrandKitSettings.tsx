@@ -128,11 +128,11 @@ export function BrandKitSettings() {
     return created;
   };
 
-  const changeLock = async (next: boolean, applyToUnlinkedForms = false) => {
+  const changeLock = async (next: boolean) => {
     setLockBusy(true);
     try {
-      await setLocked(next, applyToUnlinkedForms);
-      trackEvent('brand_lock_changed', { locked: next, applied: applyToUnlinkedForms });
+      await setLocked(next);
+      trackEvent('brand_lock_changed', { locked: next });
       toastSuccess(next ? t('lock.locked') : t('lock.unlocked'));
       setLockConfirmOpen(false);
     } catch (error) {
@@ -250,16 +250,13 @@ export function BrandKitSettings() {
             <DialogTitle>{t('lock.confirmTitle')}</DialogTitle>
             <DialogDescription>{t('lock.confirmDescription')}</DialogDescription>
           </DialogHeader>
-          <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
-            <Button type="button" disabled={lockBusy} onClick={() => changeLock(true, true)} data-testid="brand-lock-apply">
-              {lockBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-              {t('lock.lockAndApply')}
-            </Button>
-            <Button type="button" variant="outline" disabled={lockBusy} onClick={() => changeLock(true, false)} data-testid="brand-lock-only">
-              {t('lock.lockOnly')}
-            </Button>
+          <DialogFooter>
             <Button type="button" variant="ghost" disabled={lockBusy} onClick={() => setLockConfirmOpen(false)}>
               {t('lock.cancel')}
+            </Button>
+            <Button type="button" disabled={lockBusy} onClick={() => changeLock(true)} data-testid="brand-lock-confirm">
+              {lockBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              {t('lock.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>

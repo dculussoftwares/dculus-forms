@@ -329,17 +329,12 @@ export const listBrandKitForms = (organizationId: string) => brandKitRepository.
 export const setBrandLock = async (
   organizationId: string,
   memberRole: string | null | undefined,
-  locked: boolean,
-  applyDefaultToUnlinked: boolean
+  locked: boolean
 ): Promise<boolean> => {
   assertOwner(memberRole);
-  if (locked) {
-    const kit = await brandKitRepository.findDefault(organizationId);
-    if (!kit) throw badInput('Create a brand kit before locking the brand');
-    if (applyDefaultToUnlinked) {
-      const forms = await brandKitRepository.listOrganizationForms(organizationId);
-      await applyBrandKitToForms(kit, memberRole, forms.filter((f) => !f.brandKitId).map((f) => f.id));
-    }
+  // Locking never changes existing forms: forms without a kit keep their own look
+  if (locked && !(await brandKitRepository.findDefault(organizationId))) {
+    throw badInput('Create a brand kit before locking the brand');
   }
   await brandKitRepository.setOrganizationLocked(organizationId, locked);
   return locked;

@@ -110,9 +110,9 @@ export function useOrgBrandKit() {
   }, [defaultMutation]);
 
   const setLocked = useCallback(
-    async (next: boolean, applyToUnlinkedForms = false) => {
+    async (next: boolean) => {
       if (!organizationId) return;
-      await lockMutation({ variables: { organizationId, locked: next, applyToUnlinkedForms } });
+      await lockMutation({ variables: { organizationId, locked: next } });
     },
     [organizationId, lockMutation]
   );

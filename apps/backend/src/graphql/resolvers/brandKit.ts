@@ -126,13 +126,12 @@ export const brandKitResolvers = {
       {
         organizationId,
         locked,
-        applyToUnlinkedForms,
-      }: { organizationId: string; locked: boolean; applyToUnlinkedForms?: boolean | null },
+      }: { organizationId: string; locked: boolean },
       context: Context
     ) => {
       requireAuth(context.auth);
       const membership = await requireOrganizationMembership(context.auth, organizationId);
-      return setBrandLock(organizationId, membership.role, locked, !!applyToUnlinkedForms);
+      return setBrandLock(organizationId, membership.role, locked);
     },
 
     setFormBrandKit: async (

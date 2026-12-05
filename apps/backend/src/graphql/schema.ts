@@ -2313,7 +2313,7 @@ export const typeDefs = gql`
     updateOrganizationBrandKit(id: ID!, input: BrandKitInput!): OrganizationBrandKit!
     deleteOrganizationBrandKit(id: ID!): Boolean!
     setDefaultBrandKit(id: ID!): OrganizationBrandKit!
-    setOrganizationBrandLock(organizationId: ID!, locked: Boolean!, applyToUnlinkedForms: Boolean): Boolean!
+    setOrganizationBrandLock(organizationId: ID!, locked: Boolean!): Boolean!
     setFormBrandKit(formId: ID!, kitId: ID): Boolean!
     applyBrandKitToForms(id: ID!, formIds: [ID!]!): Int!
     importBrandFromWebsite(organizationId: ID!, url: String!): WebsiteBrandImport!

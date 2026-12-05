@@ -301,21 +301,17 @@ describe('brandKitService', () => {
   describe('setBrandLock', () => {
     it('needs a kit before locking', async () => {
       repo.findDefault.mockResolvedValue(null);
-      await expect(setBrandLock('org-1', 'owner', true, false)).rejects.toMatchObject({
+      await expect(setBrandLock('org-1', 'owner', true)).rejects.toMatchObject({
         extensions: { code: 'BAD_USER_INPUT' },
       });
     });
 
-    it('can link every unlinked form when locking', async () => {
+    it('locks without changing existing forms', async () => {
       repo.findDefault.mockResolvedValue(kit());
-      repo.listOrganizationForms.mockResolvedValue([
-        { id: 'form-a', brandKitId: null },
-        { id: 'form-b', brandKitId: 'kit_00000001' },
-      ] as Awaited<ReturnType<typeof repo.listOrganizationForms>>);
-      await setBrandLock('org-1', 'owner', true, true);
-      expect(repo.setFormKit).toHaveBeenCalledTimes(1);
-      expect(repo.setFormKit).toHaveBeenCalledWith('form-a', 'kit_00000001');
+      await setBrandLock('org-1', 'owner', true);
       expect(repo.setOrganizationLocked).toHaveBeenCalledWith('org-1', true);
+      expect(repo.listOrganizationForms).not.toHaveBeenCalled();
+      expect(repo.setFormKit).not.toHaveBeenCalled();
     });
   });
 

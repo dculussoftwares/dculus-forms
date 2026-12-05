@@ -20,8 +20,9 @@ export const brandSnapshotOf = (document: Y.Doc): string => {
  *  - Keeps `Form.brandKitId` in step with `layout.tokens.kitId`, so a form the
  *    builder detached ("Customise this form") stops receiving kit updates, and
  *    drops a link to a deleted or foreign kit from the document as well.
- *  - When the organisation brand is locked and the author is not an owner,
- *    puts the kit's tokens back if they were changed or the link was removed.
+ *  - When the organisation brand is locked, the form follows a kit and the
+ *    author is not an owner, puts the kit's tokens back if they were changed
+ *    or the link was removed. Forms without a kit are never changed.
  *
  * Runs under the form's brand lock and reads the document and the column
  * inside it, so it never acts on state older than a concurrent kit switch.
@@ -51,12 +52,10 @@ export function reconcileFormBrand(formId: string, document: Y.Doc, brandAuthorI
           select: { role: true },
         });
         if (member?.role !== 'owner') {
-          const kit =
-            (form.brandKitId && (await prisma.organizationBrandKit.findUnique({ where: { id: form.brandKitId } }))) ||
-            (await prisma.organizationBrandKit.findFirst({
-              where: { organizationId: form.organizationId },
-              orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-            }));
+          // Only forms that follow a kit are held to it; a form without one keeps its own look
+          const kit = form.brandKitId
+            ? await prisma.organizationBrandKit.findUnique({ where: { id: form.brandKitId } })
+            : null;
           if (kit) {
             const expected = linkTokensToKit(kitTokensOf(kit), kit.id);
             let restored = false;
