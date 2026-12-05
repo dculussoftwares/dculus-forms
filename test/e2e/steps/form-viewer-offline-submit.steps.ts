@@ -218,11 +218,27 @@ Then(
   'the viewer should wait to retry sending with a Send now button',
   async function (this: CustomWorld) {
     const page = viewerPageOf(this);
-    // A dropped connection while online: another automatic try is scheduled
-    await expect(page.getByTestId('offline-submit-notice')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('offline-submit-message')).toContainText(RETRYING_TEXT);
-    await expect(page.getByTestId('offline-submit-send-now')).toBeVisible();
-    await expect(page.getByTestId('viewer-submit-error')).toHaveCount(0);
+    // A dropped connection while online: another automatic try is scheduled.
+    // That try starts 5 s later and takes the notice away while it runs, so
+    // the notice, its message, Send now and the absence of an error are read
+    // in one DOM snapshot (polled until the waiting state is seen), never as
+    // separate assertions an automatic retry could fall between.
+    await expect
+      .poll(
+        () =>
+          page.evaluate((retryingText) => {
+            const notice = document.querySelector('[data-testid="offline-submit-notice"]');
+            const message = document.querySelector('[data-testid="offline-submit-message"]');
+            return (
+              !!notice &&
+              !!message?.textContent?.includes(retryingText) &&
+              !!document.querySelector('[data-testid="offline-submit-send-now"]') &&
+              !document.querySelector('[data-testid="viewer-submit-error"]')
+            );
+          }, RETRYING_TEXT),
+        { timeout: 15_000, intervals: [100] }
+      )
+      .toBe(true);
   }
 );
 
@@ -232,10 +248,15 @@ When('I press Send now on the waiting notice', async function (this: CustomWorld
   try {
     await sendNow.click({ timeout: 5_000 });
   } catch (error) {
-    // The 5 s automatic retry can win the race and take the notice away;
-    // that retry does what "Send now" would have done.
-    if (await page.getByTestId('thank-you-display').isVisible()) return;
-    throw error;
+    // The 5 s automatic retry can win the race and take the notice away; that
+    // retry does what "Send now" would have done. It may still be on the wire
+    // (the viewer allows a request 30 s), so wait for its thank-you screen,
+    // and report the original click failure if it never comes.
+    try {
+      await expect(page.getByTestId('thank-you-display')).toBeVisible({ timeout: 35_000 });
+    } catch {
+      throw error;
+    }
   }
 });
 
