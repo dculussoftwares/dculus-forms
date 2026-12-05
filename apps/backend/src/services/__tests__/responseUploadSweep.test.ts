@@ -52,24 +52,34 @@ describe('responseUploadSweep', () => {
     mimeType: 'application/pdf',
   };
 
-  it('stores the file record and the sweep record in one transaction', async () => {
-    mocks.formFileCreate.mockReturnValue('file-op');
-    mocks.create.mockReturnValue('pending-op');
-    mocks.transaction.mockResolvedValueOnce([]);
+  it('stores the sweep record before the file record, without a transaction', async () => {
+    const order: string[] = [];
+    mocks.create.mockImplementation(async () => order.push('pending'));
+    mocks.formFileCreate.mockImplementation(async () => order.push('file'));
 
     await recordResponseUpload(fileRecord);
 
-    expect(mocks.formFileCreate).toHaveBeenCalledWith({ data: fileRecord });
+    expect(order).toEqual(['pending', 'file']);
     expect(mocks.create).toHaveBeenCalledWith({ data: { key: fileRecord.key, formId: 'form-1' } });
-    expect(mocks.transaction).toHaveBeenCalledWith(['file-op', 'pending-op']);
+    expect(mocks.formFileCreate).toHaveBeenCalledWith({ data: fileRecord });
+    expect(mocks.transaction).not.toHaveBeenCalled();
     expect(mocks.deleteFile).not.toHaveBeenCalled();
   });
 
-  it('deletes the object and fails the upload when the records cannot be stored', async () => {
-    mocks.transaction.mockRejectedValueOnce(new Error('db down'));
+  it('deletes the object and fails the upload when the sweep record cannot be stored', async () => {
+    mocks.create.mockRejectedValueOnce(new Error('db down'));
 
     await expect(recordResponseUpload(fileRecord)).rejects.toThrow('db down');
     expect(mocks.deleteFile).toHaveBeenCalledWith(fileRecord.key);
+    expect(mocks.formFileCreate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the object for the sweep when only the file record fails', async () => {
+    mocks.create.mockResolvedValueOnce({});
+    mocks.formFileCreate.mockRejectedValueOnce(new Error('db down'));
+
+    await expect(recordResponseUpload(fileRecord)).rejects.toThrow('db down');
+    expect(mocks.deleteFile).not.toHaveBeenCalled();
   });
 
   it('only looks at records older than a draft can live', async () => {
