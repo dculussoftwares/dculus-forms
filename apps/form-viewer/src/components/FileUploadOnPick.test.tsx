@@ -26,7 +26,7 @@ vi.hoisted(() => {
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { type FormPage, FileUploadField, FillableFormFieldValidation } from '@dculus/types';
 import { RendererMode } from '@dculus/utils';
-import { FormResponseContext, PageRenderer, useFormResponseStore } from '@dculus/ui';
+import { FormResponseContext, PageRenderer, useFormResponseStore, type UploadFileFn } from '@dculus/ui';
 
 const KEY = 'files/form-response/form-1/1764000000000-0b4c1b8e-6f8e-4c55-9f6c-1d2b3c4d5e6f-cv.pdf';
 
@@ -39,7 +39,7 @@ const pages: FormPage[] = [
   },
 ];
 
-const renderForm = (uploadFile?: (file: File, fieldId: string) => Promise<string>) =>
+const renderForm = (uploadFile?: UploadFileFn) =>
   render(
     <FormResponseContext.Provider
       value={{
@@ -88,7 +88,7 @@ describe('file upload on pick', () => {
 
     await pick(file);
 
-    expect(uploadFile).toHaveBeenCalledWith(file, 'cv');
+    expect(uploadFile).toHaveBeenCalledWith(file, 'cv', expect.objectContaining({ onProgress: expect.any(Function) }));
     expect(screen.getByRole('status')).toHaveTextContent('Uploading…');
 
     await act(async () => upload.resolve(KEY));
@@ -171,6 +171,55 @@ describe('file upload on pick', () => {
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('shows the progress the uploader reports as a labelled progressbar', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const upload = deferred<string>();
+      let report!: (fraction: number) => void;
+      renderForm((_file, _fieldId, options) => {
+        report = options!.onProgress!;
+        return upload.promise;
+      });
+
+      await pick(new File(['x'], 'My CV.pdf', { type: 'application/pdf' }));
+      // Indeterminate until the first progress event.
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Uploading…');
+
+      await act(async () => report(0.25));
+      const bar = screen.getByRole('progressbar', { name: 'Uploading My CV.pdf' });
+      expect(bar).toHaveAttribute('aria-valuenow', '25');
+      expect(bar).toHaveAttribute('aria-valuemin', '0');
+      expect(bar).toHaveAttribute('aria-valuemax', '100');
+      expect(screen.getByText('25%')).toBeInTheDocument();
+
+      // Throttled: another step within 100 ms is not drawn, one after it is.
+      await act(async () => report(0.3));
+      expect(bar).toHaveAttribute('aria-valuenow', '25');
+      vi.setSystemTime(Date.now() + 150);
+      await act(async () => report(0.6));
+      expect(bar).toHaveAttribute('aria-valuenow', '60');
+      // The last step always shows.
+      await act(async () => report(1));
+      expect(bar).toHaveAttribute('aria-valuenow', '100');
+      expect(document.querySelector('[data-upload-status="uploading"]')).not.toBeNull();
+
+      await act(async () => upload.resolve(KEY));
+      await waitFor(() => expect(storedAnswer()).toEqual([KEY]));
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      expect(document.querySelector('[data-upload-status="uploading"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('describes the file input with the accepted types, size and count', () => {
+    renderForm();
+    const help = screen.getByTestId('file-upload-limits-cv');
+    expect(help).toHaveTextContent('Any file type · up to 5 MB each · up to 2 files');
+    expect(screen.getByTestId('file-upload-input-cv').getAttribute('aria-describedby')).toContain(help.id);
   });
 
   it('keeps the File for the host to upload at submit when no uploader is given', async () => {

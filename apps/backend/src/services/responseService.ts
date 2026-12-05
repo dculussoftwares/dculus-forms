@@ -595,6 +595,7 @@ export const submitResponse = async (responseData: Partial<FormResponse>): Promi
       data: responseDataForStorage,
       respondentUserId: (responseData as any).respondentUserId ?? null,
       respondentEmail: (responseData as any).respondentEmail ?? null,
+      submissionKey: (responseData as any).submissionKey ?? null,
       ...(responseData.metadata ? { metadata: responseData.metadata as Prisma.InputJsonValue } : {}),
     },
   });
@@ -606,6 +607,34 @@ export const submitResponse = async (responseData: Partial<FormResponse>): Promi
     metadata: newResponse.metadata as FormResponse['metadata'],
     respondentEmail: (newResponse as any).respondentEmail ?? undefined,
     submittedAt: newResponse.submittedAt,
+  };
+};
+
+/** A stored response found by its submit attempt's idempotency key. */
+export interface KeyedResponse extends FormResponse {
+  respondentUserId: string | null;
+}
+
+/**
+ * The response a submit attempt already stored, matched by the client's
+ * idempotency key within one form (a key sent to another form never matches).
+ * Soft-deleted responses still match: the respondent's answers were received,
+ * so a late retry must not store them again.
+ */
+export const findResponseBySubmissionKey = async (
+  formId: string,
+  submissionKey: string
+): Promise<KeyedResponse | null> => {
+  const row = await responseRepository.findFirst({ where: { formId, submissionKey } });
+  if (!row) return null;
+  return {
+    id: row.id,
+    formId: row.formId,
+    data: (row.data as Prisma.JsonObject) || {},
+    metadata: row.metadata as FormResponse['metadata'],
+    respondentEmail: row.respondentEmail ?? undefined,
+    respondentUserId: row.respondentUserId ?? null,
+    submittedAt: row.submittedAt,
   };
 };
 
@@ -654,6 +683,7 @@ export const submitResponseWithLimitChecks = async (
     data: Prisma.InputJsonValue;
     respondentUserId: string | null;
     respondentEmail: string | null;
+    submissionKey?: string | null;
     metadata?: Prisma.InputJsonValue;
   },
   checks: SubmissionLimitChecks
@@ -689,6 +719,7 @@ export const submitResponseWithLimitChecks = async (
             data: responseData.data,
             respondentUserId: responseData.respondentUserId,
             respondentEmail: responseData.respondentEmail,
+            submissionKey: responseData.submissionKey ?? null,
             ...(responseData.metadata ? { metadata: responseData.metadata } : {}),
           },
         });

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Upload } from 'lucide-react';
-import { isFileTypeAllowed } from '@dculus/types';
+import { describeFileUploadLimits, isFileTypeAllowed } from '@dculus/types';
 import { useFormResponseStore } from '../stores/useFormResponseStore';
+import type { UploadFileFn } from './FormResponseContext';
 
 const WRAP_TEXT_CLASS = 'leading-snug break-words [overflow-wrap:anywhere]';
 
@@ -19,64 +20,103 @@ export interface FileUploadInputProps {
    * Uploads a picked file and resolves with its storage key, which then
    * replaces the File in the value. Without it, picked Files stay in the value.
    */
-  uploadFile?: (file: File, fieldId: string) => Promise<string>;
+  uploadFile?: UploadFileFn;
+  /** Ids of the field's hint and error, read along with the limits help line. */
+  ariaDescribedBy?: string;
 }
 
-type UploadState = { status: 'uploading' } | { status: 'failed'; message: string };
+/** `progress` (0–1) is set once the uploader reports it; until then the upload is indeterminate. */
+export type UploadState = { status: 'uploading'; progress?: number } | { status: 'failed'; message: string };
+
+/** Id of the help line naming a field's accepted types, size and count. */
+export const fileLimitsHelpId = (fieldId: string) => `${fieldId}-file-limits`;
+
+/** Progress re-renders a chip at most this often (the 100% step always shows). */
+const PROGRESS_INTERVAL_MS = 100;
 
 const nameFromKey = (k: string) => (k.split('/').pop() ?? k).replace(/^\d{13}-[0-9a-f-]{36}-/i, '');
 
-const FileChip: React.FC<{
+export const FileChip: React.FC<{
   name: string;
   upload?: UploadState;
   onRemove?: () => void;
   onRetry?: () => void;
-}> = ({ name, upload, onRemove, onRetry }) => (
-  <div
-    className="rounded-lg px-3 py-2 text-xs"
-    style={{
-      backgroundColor: '#f7f7f8',
-      border: `1px solid ${upload?.status === 'failed' ? '#b42318' : 'rgba(81,76,84,0.12)'}`,
-      color: '#4c414e',
-    }}
-    data-upload-status={upload?.status ?? 'done'}
-  >
-    <div className="flex items-center justify-between">
-      <span className="flex min-w-0 items-center gap-2">
-        {upload?.status === 'uploading' && (
-          <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin" aria-hidden="true" style={{ color: '#655d67' }} />
-        )}
-        <span data-testid="file-upload-chip-name" className={`min-w-0 ${WRAP_TEXT_CLASS}`}>{name}</span>
-        {upload?.status === 'uploading' && (
-          <span className="flex-shrink-0" style={{ color: '#655d67' }} role="status">Uploading…</span>
-        )}
-      </span>
-      {onRemove && (
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={`Remove ${name}`}
-          className="ml-2 flex-shrink-0 transition-colors text-lg leading-none"
-          style={{ color: '#655d67' }}
-          onMouseEnter={e => (e.currentTarget as HTMLElement).style.color = '#ce5d55'}
-          onMouseLeave={e => (e.currentTarget as HTMLElement).style.color = '#655d67'}
-        >
-          &times;
-        </button>
-      )}
-    </div>
-    {upload?.status === 'failed' && (
-      <div role="alert" className="mt-1 flex flex-wrap items-center gap-x-2" style={{ color: '#b42318' }}>
-        <span className={WRAP_TEXT_CLASS}>{upload.message}</span>
-        {onRetry && (
-          <button type="button" onClick={onRetry} className="font-medium underline underline-offset-2">
-            Try again
+}> = ({ name, upload, onRemove, onRetry }) => {
+  const percent =
+    upload?.status === 'uploading' && upload.progress !== undefined
+      ? Math.round(Math.min(Math.max(upload.progress, 0), 1) * 100)
+      : undefined;
+  return (
+    <div
+      className="rounded-lg px-3 py-2 text-xs"
+      style={{
+        backgroundColor: '#f7f7f8',
+        border: `1px solid ${upload?.status === 'failed' ? '#b42318' : 'rgba(81,76,84,0.12)'}`,
+        color: '#4c414e',
+      }}
+      data-upload-status={upload?.status ?? 'done'}
+    >
+      <div className="flex items-center justify-between">
+        <span className="flex min-w-0 items-center gap-2">
+          {upload?.status === 'uploading' && percent === undefined && (
+            <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin" aria-hidden="true" style={{ color: '#655d67' }} />
+          )}
+          <span data-testid="file-upload-chip-name" className={`min-w-0 ${WRAP_TEXT_CLASS}`}>{name}</span>
+          {upload?.status === 'uploading' && (
+            <span className="flex-shrink-0" style={{ color: '#655d67' }} role="status">Uploading…</span>
+          )}
+          {percent !== undefined && (
+            // The progressbar carries the value for assistive tech; this is its visible twin.
+            <span className="flex-shrink-0 tabular-nums" style={{ color: '#655d67' }} aria-hidden="true">
+              {percent}%
+            </span>
+          )}
+        </span>
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`Remove ${name}`}
+            className="ml-2 flex-shrink-0 transition-colors text-lg leading-none"
+            style={{ color: '#655d67' }}
+            onMouseEnter={e => (e.currentTarget as HTMLElement).style.color = '#ce5d55'}
+            onMouseLeave={e => (e.currentTarget as HTMLElement).style.color = '#655d67'}
+          >
+            &times;
           </button>
         )}
       </div>
-    )}
-  </div>
-);
+      {percent !== undefined && (
+        <div
+          role="progressbar"
+          aria-label={`Uploading ${name}`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          aria-valuetext={`${percent}%`}
+          data-testid="file-upload-progress"
+          className="mt-1.5 h-1 w-full overflow-hidden rounded-full"
+          style={{ backgroundColor: 'rgba(81,76,84,0.12)' }}
+        >
+          <div
+            className="h-full rounded-full transition-[width] duration-150 ease-out"
+            style={{ width: `${percent}%`, backgroundColor: '#655d67' }}
+          />
+        </div>
+      )}
+      {upload?.status === 'failed' && (
+        <div role="alert" className="mt-1 flex flex-wrap items-center gap-x-2" style={{ color: '#b42318' }}>
+          <span className={WRAP_TEXT_CLASS}>{upload.message}</span>
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="font-medium underline underline-offset-2">
+              Try again
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 /**
  * File upload control. Files that break the size, type or count limits are
@@ -110,6 +150,7 @@ export const FileUploadInput: React.FC<FileUploadInputProps> = ({
   isInteractive,
   hasError,
   uploadFile,
+  ariaDescribedBy,
 }) => {
   const [rejections, setRejections] = useState<string[]>([]);
   const [uploads, setUploads] = useState<ReadonlyMap<File, UploadState>>(new Map());
@@ -143,11 +184,30 @@ export const FileUploadInput: React.FC<FileUploadInputProps> = ({
     });
   }, []);
 
+  // Shows a progress step only when the percentage moved and the last one is
+  // PROGRESS_INTERVAL_MS old, so a fast stream of events does not re-render per chunk.
+  const progressShownRef = useRef(new WeakMap<File, { percent: number; at: number }>());
+  const showProgress = useCallback((file: File, fraction: number) => {
+    if (!mountedRef.current || !Number.isFinite(fraction)) return;
+    const percent = Math.round(Math.min(Math.max(fraction, 0), 1) * 100);
+    const now = Date.now();
+    const shown = progressShownRef.current.get(file);
+    if (shown && (shown.percent === percent || (percent < 100 && now - shown.at < PROGRESS_INTERVAL_MS))) return;
+    progressShownRef.current.set(file, { percent, at: now });
+    setUploads(prev => {
+      const current = prev.get(file);
+      // Finished, failed or removed meanwhile: a late event changes nothing.
+      if (current?.status !== 'uploading') return prev;
+      return new Map(prev).set(file, { status: 'uploading', progress: percent / 100 });
+    });
+  }, []);
+
   const startUpload = useCallback(
     (file: File) => {
       if (!uploadFile) return;
+      progressShownRef.current.delete(file);
       setUpload(file, { status: 'uploading' });
-      uploadFile(file, fieldId).then(
+      uploadFile(file, fieldId, { onProgress: fraction => showProgress(file, fraction) }).then(
         key => {
           if (!mountedRef.current) {
             swapUploadedFileInStore(file, key);
@@ -176,7 +236,7 @@ export const FileUploadInput: React.FC<FileUploadInputProps> = ({
         }
       );
     },
-    [uploadFile, fieldId, setUpload]
+    [uploadFile, fieldId, setUpload, showProgress]
   );
 
   // Files already in the value when it mounts (kept across a sign-in) upload too.
@@ -234,6 +294,9 @@ export const FileUploadInput: React.FC<FileUploadInputProps> = ({
     onChange(next);
   };
 
+  const helpId = fileLimitsHelpId(fieldId);
+  const helpText = describeFileUploadLimits({ maxFiles, maxMb, allowedMimeTypes });
+
   return (
     <div className="space-y-2">
       {existing.map((key, i) => (
@@ -269,9 +332,13 @@ export const FileUploadInput: React.FC<FileUploadInputProps> = ({
           <p className="text-sm font-medium" style={{ color: '#655d67' }}>
             {existing.length > 0 ? 'Add more files' : 'Click or drag files here'}
           </p>
-          <p className="text-xs mt-0.5" style={{ color: '#655d67', opacity: 0.65 }}>
-            Up to {maxFiles} file{maxFiles > 1 ? 's' : ''} · max {maxMb} MB each
-            {allowedMimeTypes.length > 0 && ` · ${allowedMimeTypes.join(', ')}`}
+          <p
+            id={helpId}
+            data-testid={`file-upload-limits-${fieldId}`}
+            className={`text-xs mt-0.5 ${WRAP_TEXT_CLASS}`}
+            style={{ color: '#655d67' }}
+          >
+            {helpText}
           </p>
           <input
             id={`ff-${fieldId}`}
@@ -280,6 +347,7 @@ export const FileUploadInput: React.FC<FileUploadInputProps> = ({
             multiple={maxFiles > 1}
             accept={allowedMimeTypes.length ? allowedMimeTypes.join(',') : undefined}
             className="hidden"
+            aria-describedby={[helpId, ariaDescribedBy].filter(Boolean).join(' ')}
             disabled={!isInteractive}
             onChange={e => {
               onFiles(e.target.files);

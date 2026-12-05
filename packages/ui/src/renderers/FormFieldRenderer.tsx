@@ -830,6 +830,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     uploadFile={isInteractive ? uploadFile : undefined}
                     isInteractive={isInteractive}
                     hasError={hasError}
+                    ariaDescribedBy={describedBy}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </>

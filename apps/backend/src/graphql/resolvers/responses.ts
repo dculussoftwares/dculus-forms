@@ -1,6 +1,7 @@
 import {
   deleteResponse,
   deleteResponses,
+  findResponseBySubmissionKey,
   getAnsweredFieldIds,
   getResponseById,
   getResponsesByFormId,
@@ -8,6 +9,7 @@ import {
   submitResponse,
   submitResponseWithLimitChecks,
   updateResponse,
+  type KeyedResponse,
   type SubmissionLimitChecks,
 } from '../../services/responseService.js';
 import { Prisma } from '#prisma-client';
@@ -71,6 +73,62 @@ import { checkAITokenBudget, recordAITokenUsage } from '../../services/aiUsageSe
 import { sendResponseCopyIfEnabled } from '../../services/responseCopyService.js';
 import { trackServerEvent } from '../../lib/productAnalytics.js';
 import { responseGradeRepository } from '../../repositories/index.js';
+
+/**
+ * The respondent's idempotency key for one submit attempt (form-viewer sends a
+ * UUID). Absent for callers that don't send one; anything else is rejected
+ * rather than stored.
+ */
+const SUBMISSION_KEY_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+
+export function parseSubmissionKey(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'string' || !SUBMISSION_KEY_PATTERN.test(raw)) {
+    throw createGraphQLError('Invalid submission key', GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
+  }
+  return raw;
+}
+
+/**
+ * The thank-you message for a response: formSchema.layout.thankYouContent
+ * (falling back to the default for forms saved before this field existed),
+ * with field mentions substituted against the submitted answers. Reads the
+ * live Hocuspocus document first (same "Hocuspocus, then DB column" fallback
+ * used by the Form.formSchema/formSchemaPublic GraphQL field resolvers in
+ * forms.ts) — the Form.formSchema DB column is only a periodic snapshot and
+ * can lag behind in-progress collaborative edits.
+ */
+async function resolveThankYouMessage(
+  formId: string,
+  data: Record<string, unknown>,
+  fallbackSchema: unknown
+): Promise<string> {
+  try {
+    let fieldLabels: Record<string, string> = {};
+    let template = DEFAULT_THANK_YOU_CONTENT;
+    let thankYouSchema: ReturnType<typeof deserializeFormSchema> | undefined;
+
+    const rawSchema = (await getFormSchemaFromHocuspocus(formId)) ?? fallbackSchema;
+
+    if (rawSchema) {
+      const deserializedSchema = deserializeFormSchema(rawSchema);
+      thankYouSchema = deserializedSchema;
+      fieldLabels = createFieldLabelsMap(deserializedSchema);
+      template = deserializedSchema.layout?.thankYouContent || DEFAULT_THANK_YOU_CONTENT;
+    }
+
+    return substituteMentions(
+      template,
+      data, // User responses as field_id: value pairs
+      fieldLabels, // Field labels for fallback display
+      thankYouSchema // Field types, so a matrix or signature answer reads as text
+    );
+  } catch (error) {
+    // If substitution fails, log error but continue with the default message
+    logger.error('Failed to apply mention substitution:', error);
+    return DEFAULT_THANK_YOU_CONTENT;
+  }
+}
 
 interface ResponseParent {
   id: string;
@@ -399,6 +457,45 @@ export const responsesResolvers = {
         enforceAccessControlForSubmission(accessControl, collectRespondentEmail, context.auth);
       }
 
+      // Idempotent retry: the respondent's browser resends a submit whose
+      // reply it never got (timeout, dropped connection) with the same key.
+      // If that first request was stored, answer with the stored response and
+      // skip everything below — no second row, no second usage count, plugin
+      // event, email or analytics row. Checked before the bot, usage and
+      // time-window checks: a response that already arrived is not refused
+      // because the pass expired or the form closed in the meantime.
+      const submissionKey = parseSubmissionKey(input.submissionKey);
+      const replayStoredSubmission = async (stored: KeyedResponse) => {
+        // A key only ever answers for the identity that stored it.
+        if (stored.respondentUserId && stored.respondentUserId !== (context.auth?.user?.id ?? null)) {
+          throw createGraphQLError('This submission key has already been used', GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
+        }
+        logger.info(`Duplicate submit for form ${form.id} answered with stored response ${stored.id}`);
+
+        let storedGrade: RespondentGradeView | undefined;
+        const quiz = form.settings?.quiz;
+        if (quiz?.enabled) {
+          try {
+            const gradeRow = await responseGradeRepository.findByResponseId(stored.id);
+            if (gradeRow) storedGrade = toRespondentView(gradeRow, quiz);
+          } catch (error) {
+            logger.error('Error loading the stored grade for a duplicate submit:', error);
+          }
+        }
+
+        const storedResponse: Partial<KeyedResponse> = { ...stored };
+        delete storedResponse.respondentUserId;
+        return {
+          ...storedResponse,
+          thankYouMessage: await resolveThankYouMessage(form.id, stored.data, form.formSchema),
+          ...(storedGrade !== undefined ? { grade: storedGrade } : {}),
+        };
+      };
+      if (submissionKey) {
+        const stored = await findResponseBySubmissionKey(form.id, submissionKey);
+        if (stored) return replayStoredSubmission(stored);
+      }
+
       // Bot protection runs before the usage check so spam never consumes plan quota.
       // Builders previewing their own form are already authorised above.
       if (!input.isPreview && isBotProtectionEnabled(form.settings)) {
@@ -492,6 +589,7 @@ export const responsesResolvers = {
         data: input.data,
         respondentUserId,
         respondentEmail,
+        submissionKey: submissionKey ?? null,
         submittedAt: new Date(),
         // Authoritative preview marker: deletePreviewResponses matches on it
         // (not on the user-assignable __preview__ tag).
@@ -529,6 +627,7 @@ export const responsesResolvers = {
               data: (input.data || {}) as Prisma.InputJsonValue,
               respondentUserId,
               respondentEmail,
+              submissionKey: submissionKey ?? null,
               ...(input.isPreview ? { metadata: { source: PREVIEW_RESPONSE_SOURCE } } : {}),
             },
             limitChecks
@@ -542,6 +641,13 @@ export const responsesResolvers = {
         }
       } catch (error) {
         if (usageSlot.tracked) await releaseSubmissionSlot(form.organizationId);
+        // A concurrent request with the same key (the original, still in
+        // flight when the retry arrived) won the insert: this one fails on the
+        // unique key, or on a limit that row now fills. Answer with that row.
+        if (submissionKey) {
+          const stored = await findResponseBySubmissionKey(form.id, submissionKey);
+          if (stored) return replayStoredSubmission(stored);
+        }
         throw error;
       }
       // At this point response is guaranteed non-null — both branches above set it.
@@ -685,41 +791,12 @@ export const responsesResolvers = {
       // Get form to resolve the thank-you message from its layout
       const formWithSettings = await getFormById(input.formId);
 
-      // Thank you message always comes from formSchema.layout.thankYouContent
-      // (falling back to the default for forms saved before this field existed),
-      // with field mentions substituted against the submitted answers. Reads the
-      // live Hocuspocus document first (same "Hocuspocus, then DB column" fallback
-      // used by the Form.formSchema/formSchemaPublic GraphQL field resolvers in
-      // forms.ts) — the Form.formSchema DB column is only a periodic snapshot and
-      // can lag behind in-progress collaborative edits.
-      let thankYouMessage = DEFAULT_THANK_YOU_CONTENT;
-
-      try {
-        let fieldLabels: Record<string, string> = {};
-        let template = DEFAULT_THANK_YOU_CONTENT;
-        let thankYouSchema: ReturnType<typeof deserializeFormSchema> | undefined;
-
-        const rawSchema =
-          (await getFormSchemaFromHocuspocus(input.formId)) ?? formWithSettings?.formSchema;
-
-        if (rawSchema) {
-          const deserializedSchema = deserializeFormSchema(rawSchema);
-          thankYouSchema = deserializedSchema;
-          fieldLabels = createFieldLabelsMap(deserializedSchema);
-          template =
-            deserializedSchema.layout?.thankYouContent || DEFAULT_THANK_YOU_CONTENT;
-        }
-
-        thankYouMessage = substituteMentions(
-          template,
-          input.data, // User responses as field_id: value pairs
-          fieldLabels, // Field labels for fallback display
-          thankYouSchema // Field types, so a matrix or signature answer reads as text
-        );
-      } catch (error) {
-        // If substitution fails, log error but continue with original message
-        logger.error('Failed to apply mention substitution:', error);
-      }
+      // Thank-you message, with mentions resolved against the submitted answers.
+      const thankYouMessage = await resolveThankYouMessage(
+        input.formId,
+        input.data,
+        formWithSettings?.formSchema
+      );
 
       // Emit plugin event for form submission
       try {
