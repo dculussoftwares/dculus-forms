@@ -15,18 +15,7 @@ import { AddonsCard } from '../subscription/AddonsCard';
 import { useTranslation } from '../../hooks/useTranslation';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { usePlanTiers } from '../../hooks/usePlanTiers';
-
-function isChargebeeUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    const host = parsed.hostname;
-    return (
-      parsed.protocol === 'https:' && (host === 'chargebee.com' || host.endsWith('.chargebee.com'))
-    );
-  } catch {
-    return false;
-  }
-}
+import { isChargebeeUrl } from '../../lib/chargebeeUrl';
 
 function UsageCard({
   icon,
