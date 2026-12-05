@@ -8,9 +8,11 @@
  * Every function is a silent no-op until `initOpenPanel` runs with a client id, so local dev
  * (no `VITE_OPENPANEL_CLIENT_ID`) and tests never load the script or send anything.
  *
- * Privacy: identify with the internal user id only, and never pass emails, names or form
- * answers as event properties. The SDK attaches full page URLs on its own, so every outgoing
- * payload is passed through `sanitizeAnalyticsUrl` first.
+ * Privacy: the profile is keyed by the internal user id. A signed-in product user's email and
+ * name go on their OpenPanel profile (`identifyUser` traits) and nowhere else: never pass
+ * emails, names or form answers as event properties. Respondents are never identified. The SDK
+ * attaches full page URLs on its own, so every outgoing payload is passed through
+ * `sanitizeAnalyticsUrl` first.
  */
 
 export type AnalyticsProperties = Record<string, string | number | boolean | null | undefined>;
@@ -162,10 +164,63 @@ export function trackEvent(name: string, properties?: AnalyticsProperties): void
   call('track', name, properties ?? {});
 }
 
-/** Associates later events with an internal user id. Never pass email or name. */
-export function identifyUser(userId: string | null | undefined): void {
+/** Profile fields for a signed-in product user (never a respondent). */
+export interface AnalyticsUserTraits {
+  email?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  /** Profile properties, e.g. organization_id, organization_name, role, plan. */
+  properties?: AnalyticsProperties;
+}
+
+/** Splits a display name into first and last name for the profile ("Ada King Lovelace" → Ada / King Lovelace). */
+export function splitDisplayName(name: string | null | undefined): { firstName?: string; lastName?: string } {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return {};
+  const [firstName, ...rest] = parts;
+  return rest.length > 0 ? { firstName, lastName: rest.join(' ') } : { firstName };
+}
+
+function withoutEmpty<T extends Record<string, unknown>>(value: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, v]) => v !== undefined && v !== null && v !== '')
+  ) as Partial<T>;
+}
+
+/**
+ * Associates later events with an internal user id, and sets the profile's email, name and
+ * properties when given. Email and name belong on the profile only, never on events.
+ */
+export function identifyUser(userId: string | null | undefined, traits?: AnalyticsUserTraits): void {
   if (!userId) return;
-  call('identify', { profileId: userId });
+  if (!traits) {
+    call('identify', { profileId: userId });
+    return;
+  }
+  const properties = withoutEmpty(traits.properties ?? {});
+  call(
+    'identify',
+    withoutEmpty({
+      profileId: userId,
+      email: traits.email ?? undefined,
+      firstName: traits.firstName ?? undefined,
+      lastName: traits.lastName ?? undefined,
+      properties: Object.keys(properties).length > 0 ? properties : undefined,
+    })
+  );
+}
+
+/**
+ * Adds properties to every later event from this browser (e.g. organization_id, plan). Pass
+ * `undefined` values to remove them again (on sign-out).
+ */
+export function setAnalyticsContext(properties: AnalyticsProperties): void {
+  call('setGlobalProperties', properties);
+}
+
+/** True once `initOpenPanel` has enabled analytics (lets callers skip analytics-only queries). */
+export function isAnalyticsEnabled(): boolean {
+  return enabled;
 }
 
 /** Forgets the identified user (on sign-out). */
