@@ -7,6 +7,7 @@ import { GET_FORM_BY_SHORT_URL, MY_QUIZ_RESULT } from '../graphql/queries';
 import SignInGate from '../components/SignInGate';
 import AccessDeniedScreen from '../components/AccessDeniedScreen';
 import { quizResultLabels, quizResultPageLabels } from '../locales/quizResult';
+import { withoutNulls } from '../lib/withoutNulls';
 
 /**
  * "Check your result" page (epic #289, Story 16/#320, D9) — lets a
@@ -124,7 +125,7 @@ export default function QuizResultPage() {
     );
   }
 
-  const gradeResult = resultData?.myQuizResult;
+  const gradeResult = withoutNulls(resultData?.myQuizResult ?? undefined);
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-12">
