@@ -487,6 +487,7 @@ export const setEnterpriseSubscription = async (
 <p><a href="${checkoutUrl}">Complete payment →</a></p>
 <p>If you have any questions, please contact support.</p>`,
         text: `Hi ${owner.name || 'there'},\n\nYour ${org?.name} organization has been set up on a Dculus Forms Enterprise plan at ${currency} ${amount} per ${period === 'yearly' ? 'year' : 'month'}.\n\nYour account will be activated as soon as payment is completed: ${checkoutUrl}\n\nIf you have any questions, please contact support.`,
+        analytics: { kind: 'other', organizationId },
       });
     }
   } catch (emailError: any) {
@@ -1259,6 +1260,7 @@ export const handlePaymentFailed = async (
 <p><a href="${portalUrl}/pricing">Update payment details →</a></p>
 <p>If you believe this is an error, please contact support.</p>`,
         text: `Hi ${owner.name || 'there'},\n\nWe were unable to process payment for your ${org?.name} subscription on Dculus Forms. Please update your payment details at ${portalUrl}/pricing to avoid service interruption.\n\nIf you believe this is an error, please contact support.`,
+        analytics: { kind: 'other', organizationId },
       });
     }
 

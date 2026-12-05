@@ -10,11 +10,31 @@ import {
   generateAutomationFailureEmailText,
 } from '../templates/automationFailureEmail.js';
 import { logger } from '../lib/logger.js';
+import { trackOrgEvent } from '../lib/productAnalyticsContext.js';
 
 export interface EmailAttachment {
   filename: string;
   content: Buffer;
   contentType?: string;
+}
+
+/** What an email is, for the `email_sent` product event. */
+export type EmailKind =
+  | 'form_notification'
+  | 'automation'
+  | 'respondent_copy'
+  | 'invitation'
+  | 'otp'
+  | 'password_reset'
+  | 'magic_link'
+  | 'automation_failure'
+  | 'form_published'
+  | 'other';
+
+export interface EmailAnalyticsContext {
+  kind: EmailKind;
+  /** The organization the email is sent for, when the caller knows it. */
+  organizationId?: string | null;
 }
 
 export interface EmailOptions {
@@ -25,6 +45,15 @@ export interface EmailOptions {
   attachments?: EmailAttachment[];
   /** Display name for the From header ("Acme via Dculus Forms"); the address never changes. */
   fromName?: string | null;
+  /** Product analytics context (kind, organization). Defaults to kind `other`. Never the recipient. */
+  analytics?: EmailAnalyticsContext;
+}
+
+/** `email_sent` product event: kind and outcome only, never the recipient or content. */
+function trackEmailSent(analytics: EmailAnalyticsContext | undefined, status: 'sent' | 'failed'): void {
+  trackOrgEvent('email_sent', analytics?.organizationId, {
+    properties: { kind: analytics?.kind ?? 'other', status },
+  });
 }
 
 /** `EMAIL_FROM` with its display name replaced, or unchanged when no name is given. */
@@ -63,6 +92,7 @@ export interface SendInvitationEmailOptions {
   invitationId: string;
   organizationName: string;
   inviterName: string;
+  organizationId?: string;
 }
 
 export interface SendMagicLinkEmailOptions {
@@ -115,8 +145,10 @@ export async function sendEmail(options: EmailOptions): Promise<void> {
 
     await transporter.sendMail(mailOptions);
     logger.info(`Email sent successfully to: ${options.to}`);
+    trackEmailSent(options.analytics, 'sent');
   } catch (error) {
     logger.error('Failed to send email:', error);
+    trackEmailSent(options.analytics, 'failed');
     const failure = new Error(`Failed to send email: ${error instanceof Error ? error.message : 'Unknown error'}`);
     // Lets callers tell "this address was refused" (bad input) from "the mail system is down".
     throw Object.assign(failure, { recipientRejected: isRecipientRejection(error) });
@@ -143,6 +175,7 @@ export async function sendFormPublishedNotification(data: FormPublishedEmailData
     subject: `🎉 Your form "${data.formTitle}" is now published!`,
     html,
     text,
+    analytics: { kind: 'form_published' },
   });
 }
 
@@ -179,6 +212,7 @@ export async function sendOTPEmail(options: SendOTPEmailOptions): Promise<void> 
     subject: getSubject(),
     html,
     text,
+    analytics: { kind: 'otp' },
   });
 
   logger.info(`OTP email sent successfully to: ${to} (Type: ${type})`);
@@ -201,13 +235,14 @@ export async function sendResetPasswordEmail(options: SendResetPasswordEmailOpti
     subject: '🔑 Reset your password - Dculus Forms',
     html,
     text,
+    analytics: { kind: 'password_reset' },
   });
 
   logger.info(`Password reset email sent successfully to: ${to}`);
 }
 
 export async function sendInvitationEmail(options: SendInvitationEmailOptions): Promise<void> {
-  const { to, invitationId, organizationName, inviterName } = options;
+  const { to, invitationId, organizationName, inviterName, organizationId } = options;
   const expiresInHours = 48;
 
   // Create invitation URL - this will point to the form app's invite handler
@@ -229,6 +264,7 @@ export async function sendInvitationEmail(options: SendInvitationEmailOptions): 
     subject: `🎉 You've been invited to join ${organizationName} on Dculus Forms`,
     html,
     text,
+    analytics: { kind: 'invitation', organizationId },
   });
 
   logger.info(`Invitation email sent successfully to: ${to} for organization: ${organizationName}`);
@@ -246,6 +282,7 @@ export async function sendMagicLinkEmail(options: SendMagicLinkEmailOptions): Pr
     subject: '🔗 Your sign-in link for Dculus Forms',
     html,
     text,
+    analytics: { kind: 'magic_link' },
   });
 
   logger.info(`Magic link email sent successfully to: ${to}`);
@@ -259,6 +296,7 @@ export interface SendAutomationFailureEmailOptions {
   runId: string;
   reason: 'first-failure' | 'auto-paused';
   consecutiveFailures: number;
+  organizationId?: string;
 }
 
 /**
@@ -285,6 +323,7 @@ export async function sendAutomationFailureEmail(
         : `\u26a0\ufe0f A run of "${automationName}" failed`,
     html: generateAutomationFailureEmailHtml(data),
     text: generateAutomationFailureEmailText(data),
+    analytics: { kind: 'automation_failure', organizationId: options.organizationId },
   });
 
   logger.info(`Automation failure email sent to ${to} (automation: ${automationId}, reason: ${reason})`);

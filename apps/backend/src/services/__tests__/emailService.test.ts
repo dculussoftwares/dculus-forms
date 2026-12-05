@@ -13,6 +13,7 @@ import { generateOTPEmailHtml, generateOTPEmailText } from '../../templates/otpE
 import { generateResetPasswordEmailHtml, generateResetPasswordEmailText } from '../../templates/resetPasswordEmail.js';
 import { generateInvitationEmailHtml, generateInvitationEmailText } from '../../templates/invitationEmail.js';
 import { logger } from '../../lib/logger.js';
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
 
 // Mock all dependencies
 vi.mock('nodemailer');
@@ -21,6 +22,7 @@ vi.mock('../../templates/formPublishedEmail.js');
 vi.mock('../../templates/otpEmail.js');
 vi.mock('../../templates/resetPasswordEmail.js');
 vi.mock('../../templates/invitationEmail.js');
+vi.mock('../../lib/productAnalyticsContext.js', () => ({ trackOrgEvent: vi.fn() }));
 
 describe('Email Service', () => {
   const mockTransporter = {
@@ -43,6 +45,28 @@ describe('Email Service', () => {
 
   describe('sendEmail', () => {
     const message = { to: 'recipient@example.com', subject: 'Subject', html: '<p>Hi</p>' };
+
+    it('tracks email_sent with kind, organization and outcome, never the recipient', async () => {
+      mockTransporter.sendMail.mockResolvedValueOnce({});
+      await sendEmail({ ...message, analytics: { kind: 'respondent_copy', organizationId: 'o1' } });
+      expect(trackOrgEvent).toHaveBeenCalledWith('email_sent', 'o1', {
+        properties: { kind: 'respondent_copy', status: 'sent' },
+      });
+
+      mockTransporter.sendMail.mockRejectedValueOnce(new Error('smtp down'));
+      await expect(sendEmail(message)).rejects.toThrow();
+      expect(trackOrgEvent).toHaveBeenLastCalledWith('email_sent', undefined, {
+        properties: { kind: 'other', status: 'failed' },
+      });
+    });
+
+    it('labels the built-in emails by kind', async () => {
+      mockTransporter.sendMail.mockResolvedValue({});
+      await sendOTPEmail({ to: 'a@example.com', otp: '123456', type: 'sign-in' });
+      expect(trackOrgEvent).toHaveBeenLastCalledWith('email_sent', undefined, { properties: { kind: 'otp', status: 'sent' } });
+      await sendInvitationEmail({ to: 'a@example.com', invitationId: 'i1', organizationName: 'Acme', inviterName: 'Jo', organizationId: 'o2' });
+      expect(trackOrgEvent).toHaveBeenLastCalledWith('email_sent', 'o2', { properties: { kind: 'invitation', status: 'sent' } });
+    });
 
     it('uses plain SMTP without credentials for a local mail catcher', async () => {
       vi.mocked(emailConfig).host = '127.0.0.1';
