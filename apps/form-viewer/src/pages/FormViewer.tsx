@@ -19,6 +19,7 @@ import { useFormAnalytics } from '../hooks/useFormAnalytics';
 import { useFormSubmissionAnalytics } from '../hooks/useFormSubmissionAnalytics';
 import { useBotChallenge } from '../hooks/useBotChallenge';
 import { useSubmitState } from '../hooks/useSubmitState';
+import { useConnectionRetry } from '../hooks/useConnectionRetry';
 import { useDeviceDraft } from '../hooks/useDeviceDraft';
 import { readDeviceDraft } from '../lib/deviceDraft';
 import { withoutNulls } from '../lib/withoutNulls';
@@ -38,6 +39,7 @@ import SignInGate from '../components/SignInGate';
 import AccessDeniedScreen from '../components/AccessDeniedScreen';
 import RespondentBadge from '../components/RespondentBadge';
 import SaveProgressPrompt from '../components/SaveProgressPrompt';
+import OfflineSubmitNotice from '../components/OfflineSubmitNotice';
 import { saveProgressLabels } from '../locales/saveProgress';
 import { signOut } from '../lib/auth-client';
 import DraftNotice, { DraftSaveStatusText } from '../components/DraftNotice';
@@ -52,7 +54,14 @@ import MyResponseSummary from '../components/MyResponseSummary';
 import { myResponseLabels } from '../locales/myResponse';
 import { formatDate } from '../lib/dateFormat';
 import { hasPendingFiles, uploadFormResponseFile, uploadPendingFiles, validateFiles } from '../lib/uploads';
-import { NETWORK_FAILURE_MESSAGE, isNetworkFailure, withSubmissionTimeout } from '../lib/submission';
+import {
+  NETWORK_FAILURE_MESSAGE,
+  createSubmissionKey,
+  isBrowserOffline,
+  isConnectionFailure,
+  isNetworkFailure,
+  withSubmissionTimeout,
+} from '../lib/submission';
 
 
 const isResponseCopyMode = (mode: string): mode is 'always' | 'respondentChoice' =>
@@ -95,8 +104,14 @@ const FormViewer: React.FC<FormViewerProps> = ({
 }) => {
   const { shortUrl } = useParams<{ shortUrl: string }>();
   const cdnEndpoint = getCdnEndpoint();
-  // The submit lifecycle (idle → submitting → error | success) with its double-submit guard.
+  // The submit lifecycle (idle → submitting → waiting | error | success) with its double-submit guard.
   const submit = useSubmitState();
+  // Idempotency key of the submit attempt in progress: kept through every
+  // retry after a lost connection (the server may already have stored the
+  // response), dropped once the server answers either way.
+  const submissionKeyRef = useRef<string | null>(null);
+  // The answers of the submit waiting for the connection, for the retry.
+  const pendingSubmitRef = useRef<{ formId: string; responses: Record<string, unknown> } | null>(null);
   const submissionState = submit.state.status;
   const submissionMessage = submit.state.status === 'error' ? submit.state.message : '';
   const thankYouData = submit.state.status === 'success' ? submit.state.thankYou : null;
@@ -424,6 +439,15 @@ const FormViewer: React.FC<FormViewerProps> = ({
         }
       }
 
+      // A new response with no connection waits for it instead of failing.
+      if (view !== 'edit') {
+        pendingSubmitRef.current = { formId, responses };
+        if (isBrowserOffline()) {
+          submit.wait();
+          return;
+        }
+      }
+
       // Editing an existing response needs no bot pass unless a new file is uploaded.
       const processedResponses =
         view === 'edit' && !hasPendingFiles(responses)
@@ -477,6 +501,9 @@ const FormViewer: React.FC<FormViewerProps> = ({
         sendResponseCopy && (!responseCopyEmailFieldId || Boolean(copyRecipientEmail));
 
       const trap = trapRef.current?.value;
+      // One key per submit attempt, reused by every retry of it.
+      submissionKeyRef.current ??= createSubmissionKey();
+      const submissionKey = submissionKeyRef.current;
       // The timeout covers each network request, not the wait for a bot challenge.
       const result = await withBotPass(async (botPass) => {
           const response = await withSubmissionTimeout(submitResponse({
@@ -485,6 +512,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
                 formId,
                 data: processedResponses,
                 sendResponseCopy: effectiveSendResponseCopy,
+                submissionKey,
                 ...(botPass && { botPass }),
                 ...(trap && { trap }),
                 ...(analyticsData && {
@@ -520,6 +548,8 @@ const FormViewer: React.FC<FormViewerProps> = ({
         });
       }
 
+      submissionKeyRef.current = null;
+      pendingSubmitRef.current = null;
       // Product analytics (OpenPanel): ids only, never answers.
       trackEvent('form_submitted', { form_id: formId });
       clearPendingAnswers(formId);
@@ -555,6 +585,18 @@ const FormViewer: React.FC<FormViewerProps> = ({
       console.error('Form submission error:', err);
 
       const errorCode = (CombinedGraphQLErrors.is(err) ? err.errors[0]?.extensions?.code : undefined) as string | undefined;
+
+      // No answer from the server (offline, dropped connection, timeout):
+      // the response may or may not be stored, so wait and retry with the
+      // same submission key. Respondent edits keep the plain error below.
+      if (view !== 'edit' && !errorCode && (isConnectionFailure(err) || isBrowserOffline())) {
+        submit.wait();
+        return;
+      }
+      // The server answered, so this attempt is over: the next submit is a new one.
+      submissionKeyRef.current = null;
+      pendingSubmitRef.current = null;
+
       if (isAccessControlError(errorCode)) {
         // A real sign-out (not just clearing the local token) — better-auth
         // also sets a session cookie independent of the bearer plugin, and
@@ -594,6 +636,14 @@ const FormViewer: React.FC<FormViewerProps> = ({
       );
     }
   };
+
+  // Sends the waiting response again: on reconnect, after a backoff while
+  // online, or from "Send now". The submit guard drops a retry that races another.
+  const retryPendingSubmit = () => {
+    const pending = pendingSubmitRef.current;
+    if (pending) void handleFormSubmit(pending.formId, pending.responses);
+  };
+  const connection = useConnectionRetry(submissionState, retryPendingSubmit);
 
   if (loading) return <FormStatusScreen kind="loading" embedded={embedded} />;
 
@@ -713,6 +763,9 @@ const FormViewer: React.FC<FormViewerProps> = ({
     seedDraft(null);
     setRestoredSessionKey(null);
     setRestoredAt(null);
+    // A submit still waiting for the connection belonged to the previous account.
+    submissionKeyRef.current = null;
+    pendingSubmitRef.current = null;
     submit.reset();
     setHasStartedForm(false);
     setSendResponseCopy(false);
@@ -1024,6 +1077,16 @@ const FormViewer: React.FC<FormViewerProps> = ({
             onSignedIn={handleReauthenticated}
           />
         </div>
+      )}
+
+      {/* Waiting for the connection: the form and its answers stay on screen. */}
+      {submissionState === 'waiting' && (
+        <OfflineSubmitNotice
+          online={connection.online}
+          autoRetryPending={connection.autoRetryPending}
+          embedded={embedded}
+          onSendNow={retryPendingSubmit}
+        />
       )}
 
       {/* Loading overlay during submission */}

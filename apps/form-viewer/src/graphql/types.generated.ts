@@ -30,6 +30,7 @@ export type SubmitResponseInput = {
   language?: string | null | undefined;
   sendResponseCopy?: boolean | null | undefined;
   sessionId?: string | null | undefined;
+  submissionKey?: string | null | undefined;
   timezone?: string | null | undefined;
   trap?: string | null | undefined;
   userAgent?: string | null | undefined;

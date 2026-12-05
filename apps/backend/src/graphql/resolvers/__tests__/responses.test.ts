@@ -1532,6 +1532,172 @@ describe('Responses Resolvers', () => {
         expect(emittedPayload).not.toHaveProperty('quizPassed');
       });
     });
+
+    describe('idempotent retry (submissionKey)', () => {
+      const ATTEMPT = '00000000-0000-4000-8000-000000000001';
+      const storedResponse = {
+        id: 'stored-response-1',
+        formId: 'form-123',
+        data: { field1: 'first try' },
+        metadata: {},
+        respondentUserId: null,
+        submittedAt: new Date('2024-01-01T12:00:00Z'),
+      };
+
+      const expectNoSideEffects = () => {
+        expect(responseService.submitResponse).not.toHaveBeenCalled();
+        expect(responseService.submitResponseWithLimitChecks).not.toHaveBeenCalled();
+        expect(pluginEvents.emitFormSubmitted).not.toHaveBeenCalled();
+        expect(subscriptionEvents.emitFormSubmitted).not.toHaveBeenCalled();
+        expect(analyticsService.analyticsService.trackFormSubmission).not.toHaveBeenCalled();
+        expect(responseCopyService.sendResponseCopyIfEnabled).not.toHaveBeenCalled();
+      };
+
+      it('stores the key with a new response and looks it up within the form', async () => {
+        vi.mocked(responseService.findResponseBySubmissionKey).mockResolvedValue(null);
+
+        await responsesResolvers.Mutation.submitResponse(
+          {},
+          { input: { ...mockInput, submissionKey: ATTEMPT } },
+          mockContext
+        );
+
+        expect(responseService.findResponseBySubmissionKey).toHaveBeenCalledWith('form-123', ATTEMPT);
+        expect(responseService.submitResponse).toHaveBeenCalledWith(
+          expect.objectContaining({ submissionKey: ATTEMPT })
+        );
+        expect(pluginEvents.emitFormSubmitted).toHaveBeenCalledTimes(1);
+        expect(subscriptionEvents.emitFormSubmitted).toHaveBeenCalledTimes(1);
+        expect(usageService.reserveSubmissionSlot).toHaveBeenCalledTimes(1);
+      });
+
+      it('returns the stored response for a repeated key and runs no side effect again', async () => {
+        vi.mocked(responseService.findResponseBySubmissionKey).mockResolvedValue(storedResponse as any);
+
+        const result = await responsesResolvers.Mutation.submitResponse(
+          {},
+          { input: { ...mockInput, data: { field1: 'retry' }, submissionKey: ATTEMPT } },
+          mockContext
+        );
+
+        expect(result).toEqual({
+          id: 'stored-response-1',
+          formId: 'form-123',
+          data: { field1: 'first try' },
+          metadata: {},
+          submittedAt: storedResponse.submittedAt,
+          thankYouMessage: DEFAULT_THANK_YOU_CONTENT,
+        });
+        expect(result).not.toHaveProperty('respondentUserId');
+        expectNoSideEffects();
+        // A response that already arrived is never counted against the plan again.
+        expect(usageService.reserveSubmissionSlot).not.toHaveBeenCalled();
+        expect(usageService.checkUsageExceeded).not.toHaveBeenCalled();
+      });
+
+      it('runs the side effects once across the first submit and its retry', async () => {
+        vi.mocked(responseService.findResponseBySubmissionKey)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(storedResponse as any);
+        const input = { ...mockInput, submissionKey: ATTEMPT };
+
+        await responsesResolvers.Mutation.submitResponse({}, { input: { ...input } }, mockContext);
+        await responsesResolvers.Mutation.submitResponse({}, { input: { ...input } }, mockContext);
+
+        expect(responseService.submitResponse).toHaveBeenCalledTimes(1);
+        expect(usageService.reserveSubmissionSlot).toHaveBeenCalledTimes(1);
+        expect(pluginEvents.emitFormSubmitted).toHaveBeenCalledTimes(1);
+        expect(subscriptionEvents.emitFormSubmitted).toHaveBeenCalledTimes(1);
+        expect(analyticsService.analyticsService.trackFormSubmission).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not match a key stored for another form', async () => {
+        // The lookup is scoped by form: only form-other holds this key.
+        vi.mocked(responseService.findResponseBySubmissionKey).mockImplementation(async (formId) =>
+          formId === 'form-other' ? ({ ...storedResponse, formId: 'form-other' } as any) : null
+        );
+
+        const result = await responsesResolvers.Mutation.submitResponse(
+          {},
+          { input: { ...mockInput, submissionKey: ATTEMPT } },
+          mockContext
+        );
+
+        expect(result).toMatchObject({ id: 'response-123' });
+        expect(responseService.submitResponse).toHaveBeenCalledTimes(1);
+        expect(pluginEvents.emitFormSubmitted).toHaveBeenCalledTimes(1);
+      });
+
+      it('answers with the winning row when a concurrent request with the key inserted first', async () => {
+        vi.mocked(responseService.findResponseBySubmissionKey)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(storedResponse as any);
+        vi.mocked(responseService.submitResponse).mockRejectedValue(
+          Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
+        );
+
+        const result = await responsesResolvers.Mutation.submitResponse(
+          {},
+          { input: { ...mockInput, submissionKey: ATTEMPT } },
+          mockContext
+        );
+
+        expect(result).toMatchObject({ id: 'stored-response-1' });
+        expect(usageService.releaseSubmissionSlot).toHaveBeenCalledWith('org-123');
+        expect(pluginEvents.emitFormSubmitted).not.toHaveBeenCalled();
+        expect(subscriptionEvents.emitFormSubmitted).not.toHaveBeenCalled();
+      });
+
+      it('still fails an insert error when no row holds the key', async () => {
+        vi.mocked(responseService.findResponseBySubmissionKey).mockResolvedValue(null);
+        vi.mocked(responseService.submitResponse).mockRejectedValue(new Error('Database down'));
+
+        await expect(
+          responsesResolvers.Mutation.submitResponse(
+            {},
+            { input: { ...mockInput, submissionKey: ATTEMPT } },
+            mockContext
+          )
+        ).rejects.toThrow('Database down');
+        expect(usageService.releaseSubmissionSlot).toHaveBeenCalledWith('org-123');
+      });
+
+      it('never replays a response stored for another signed-in respondent', async () => {
+        vi.mocked(responseService.findResponseBySubmissionKey).mockResolvedValue({
+          ...storedResponse,
+          respondentUserId: 'someone-else',
+        } as any);
+
+        await expect(
+          responsesResolvers.Mutation.submitResponse(
+            {},
+            { input: { ...mockInput, submissionKey: ATTEMPT } },
+            mockContext
+          )
+        ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
+        expectNoSideEffects();
+      });
+
+      it('rejects a malformed key before storing anything', async () => {
+        await expect(
+          responsesResolvers.Mutation.submitResponse(
+            {},
+            { input: { ...mockInput, submissionKey: 'short' } },
+            mockContext
+          )
+        ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
+        expect(responseService.submitResponse).not.toHaveBeenCalled();
+      });
+
+      it('skips the lookup when no key is sent', async () => {
+        await responsesResolvers.Mutation.submitResponse({}, { input: mockInput }, mockContext);
+
+        expect(responseService.findResponseBySubmissionKey).not.toHaveBeenCalled();
+        expect(responseService.submitResponse).toHaveBeenCalledWith(
+          expect.objectContaining({ submissionKey: null })
+        );
+      });
+    });
   });
 
   describe('Mutation: updateResponse', () => {
