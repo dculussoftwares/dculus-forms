@@ -2,7 +2,7 @@ import React, { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffe
 import { useParams } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { CombinedGraphQLErrors } from '@apollo/client';
-import { Button, FormRenderer, LoadingSpinner, useFormResponseStore } from '@dculus/ui';
+import { Button, FormRenderer, LoadingSpinner, useFormResponseStore, type UploadFileOptions } from '@dculus/ui';
 import {
   deserializeFormSchema,
   extractEmailFields,
@@ -54,7 +54,13 @@ import MyResponseNotice from '../components/MyResponseNotice';
 import MyResponseSummary from '../components/MyResponseSummary';
 import { myResponseLabels } from '../locales/myResponse';
 import { formatDate } from '../lib/dateFormat';
-import { hasPendingFiles, uploadFormResponseFile, uploadPendingFiles, validateFiles } from '../lib/uploads';
+import {
+  createSharedUploads,
+  hasPendingFiles,
+  uploadFormResponseFile,
+  uploadPendingFiles,
+  validateFiles,
+} from '../lib/uploads';
 import {
   NETWORK_FAILURE_MESSAGE,
   isBrowserOffline,
@@ -191,20 +197,23 @@ const FormViewer: React.FC<FormViewerProps> = ({
 
   // One upload per picked File: the file field starts it when the file is
   // picked, and a submit before it finishes waits for the same upload. A
-  // failed upload is forgotten, so trying again starts a new one.
-  const uploadsRef = useRef(new WeakMap<File, Promise<string>>());
+  // failed upload is forgotten, so trying again starts a new one. Progress
+  // reaches every caller, so a chip shows it whoever started the upload.
+  const [shareUpload] = useState(createSharedUploads);
   const loadedFormId = loadedForm?.id;
   const uploadResponseFile = useCallback(
-    (file: File): Promise<string> => {
-      const started = uploadsRef.current.get(file);
-      if (started) return started;
-      if (!loadedFormId) return Promise.reject(new Error(`Could not upload "${file.name}". Please try again.`));
-      const upload = withBotPass((botPass) => uploadFormResponseFile(file, loadedFormId, getUploadUrl(), botPass));
-      uploadsRef.current.set(file, upload);
-      upload.catch(() => uploadsRef.current.delete(file));
-      return upload;
-    },
-    [loadedFormId, withBotPass]
+    (file: File, _fieldId?: string, options?: UploadFileOptions): Promise<string> =>
+      shareUpload(
+        file,
+        (onProgress) =>
+          loadedFormId
+            ? withBotPass((botPass) =>
+                uploadFormResponseFile(file, loadedFormId, getUploadUrl(), botPass, onProgress)
+              )
+            : Promise.reject(new Error(`Could not upload "${file.name}". Please try again.`)),
+        options
+      ),
+    [loadedFormId, withBotPass, shareUpload]
   );
   const trapRef = useRef<HTMLInputElement | null>(null);
   const myResponse: MyResponseData | null =

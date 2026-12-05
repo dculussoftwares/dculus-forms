@@ -38,8 +38,23 @@ export interface FormResponseContextValue {
    * storage key, which then replaces the File in the answer. Absent: files stay
    * as Files and the host uploads them at submit.
    */
-  uploadFile?: (file: File, fieldId: string) => Promise<string>;
+  uploadFile?: UploadFileFn;
 }
+
+export interface UploadFileOptions {
+  /**
+   * Called as the file's bytes are sent, with the fraction sent so far (0–1).
+   * An uploader that cannot measure progress never calls it; the file field
+   * then shows an indeterminate "Uploading…".
+   */
+  onProgress?: (fraction: number) => void;
+}
+
+/**
+ * Uploads a respondent's file and resolves with its storage key. The options
+ * argument is optional, so an uploader written as `(file, fieldId)` still fits.
+ */
+export type UploadFileFn = (file: File, fieldId: string, options?: UploadFileOptions) => Promise<string>;
 
 export const FormResponseContext = createContext<FormResponseContextValue | null>(null);
 

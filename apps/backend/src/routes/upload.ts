@@ -472,11 +472,17 @@ router.post('/upload', preflight, receiveFile, async (req, res) => {
         size: result.size,
         mimeType: result.mimeType,
       };
-      if (type === 'FormResponse') {
-        // Respondent files upload when picked; one that never reaches a response is swept later.
-        await recordResponseUpload(record);
-      } else {
-        await prisma.formFile.create({ data: record });
+      try {
+        if (type === 'FormResponse') {
+          // Respondent files upload when picked; one that never reaches a response is swept later.
+          await recordResponseUpload(record);
+        } else {
+          await prisma.formFile.create({ data: record });
+        }
+      } catch (error) {
+        // A database error is no use to the person uploading (and names server internals).
+        logger.error('Could not record uploaded file:', error);
+        return res.status(500).json({ error: 'Could not save the uploaded file. Please try again.', code: 'UPLOAD_FAILED' });
       }
     }
 

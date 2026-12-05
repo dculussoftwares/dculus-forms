@@ -72,14 +72,33 @@ export function describeUploadFailure(
   return body.error ?? `Could not upload ${name} (error ${status}). Please try again.`;
 }
 
+const connectionFailure = (file: File) =>
+  new Error(`Could not upload "${file.name}". Please check your connection and try again.`);
+
+type UploadResponseBody = { error?: string; code?: string; key?: string };
+
+function parseUploadResponse(text: string): UploadResponseBody {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === 'object' ? (parsed as UploadResponseBody) : {};
+  } catch {
+    /* non-JSON body (for example a proxy rejecting an oversized request) */
+    return {};
+  }
+}
+
 /**
  * Upload a single File to the backend REST endpoint and return its R2 storage key.
+ * Uses XMLHttpRequest rather than fetch so the bytes sent can be reported
+ * through `onProgress` as a fraction (0–1); it is never called when the
+ * browser cannot tell the request's size.
  */
-export async function uploadFormResponseFile(
+export function uploadFormResponseFile(
   file: File,
   formId: string,
   uploadUrl: string,
-  botPass: string | null
+  botPass: string | null,
+  onProgress?: (fraction: number) => void
 ): Promise<string> {
   const formData = new FormData();
   formData.append('file', file);
@@ -90,33 +109,105 @@ export async function uploadFormResponseFile(
   const query = new URLSearchParams({ type: 'FormResponse', formId });
   // A query param (not a header) keeps the request free of a CORS preflight.
   if (botPass) query.set('botPass', botPass);
-  let response: Response;
-  try {
-    // Cookies let the backend apply the form's sign-in / email-domain rules to the upload.
-    response = await fetch(`${uploadUrl}?${query.toString()}`, {
-      method: 'POST',
-      body: formData,
-      credentials: 'include',
-    });
-  } catch {
-    throw new Error(
-      `Could not upload "${file.name}". Please check your connection and try again.`
-    );
-  }
 
-  if (!response.ok) {
-    let body: { error?: string; code?: string } = {};
+  return new Promise<string>((resolve, reject) => {
+    const fail = () => reject(connectionFailure(file));
+    const xhr = new XMLHttpRequest();
     try {
-      body = await response.json();
+      xhr.open('POST', `${uploadUrl}?${query.toString()}`);
     } catch {
-      /* non-JSON body (for example a proxy rejecting an oversized request) */
+      fail();
+      return;
     }
-    if (body.code === GRAPHQL_ERROR_CODES.BOT_CHECK_REQUIRED) throw new BotChallengeError('required');
-    throw new Error(describeUploadFailure(file, response.status, body));
-  }
+    // Cookies let the backend apply the form's sign-in / email-domain rules to the upload.
+    xhr.withCredentials = true;
 
-  const data = (await response.json()) as { key: string };
-  return data.key;
+    if (onProgress && xhr.upload) {
+      xhr.upload.onprogress = (event) => {
+        if (!event.lengthComputable || event.total <= 0) return;
+        onProgress(Math.min(event.loaded / event.total, 1));
+      };
+    }
+
+    xhr.onerror = fail;
+    xhr.ontimeout = fail;
+    xhr.onabort = fail;
+    xhr.onload = () => {
+      const { status } = xhr;
+      const body = parseUploadResponse(xhr.responseText);
+      if (status < 200 || status >= 300) {
+        if (body.code === GRAPHQL_ERROR_CODES.BOT_CHECK_REQUIRED) {
+          reject(new BotChallengeError('required'));
+        } else {
+          reject(new Error(describeUploadFailure(file, status, body)));
+        }
+        return;
+      }
+      if (typeof body.key !== 'string' || !body.key) {
+        reject(new Error(`Could not upload "${file.name}". Please try again.`));
+        return;
+      }
+      resolve(body.key);
+    };
+
+    try {
+      xhr.send(formData);
+    } catch {
+      fail();
+    }
+  });
+}
+
+export type UploadProgressListener = (fraction: number) => void;
+
+/**
+ * One upload per File, shared by everyone who asks for it: the file field
+ * starts it when the file is picked, and a submit before it finishes waits
+ * for the same upload. Every caller's `onProgress` hears the shared upload's
+ * progress; one that joins late hears the latest value straight away. A
+ * failed upload is forgotten, so trying again starts a new one.
+ */
+export function createSharedUploads(): (
+  file: File,
+  start: (onProgress: UploadProgressListener) => Promise<string>,
+  options?: { onProgress?: UploadProgressListener }
+) => Promise<string> {
+  type Upload = { promise: Promise<string>; listeners: Set<UploadProgressListener>; latest?: number };
+  const uploads = new WeakMap<File, Upload>();
+
+  const begin = (file: File, start: (onProgress: UploadProgressListener) => Promise<string>): Upload => {
+    const listeners = new Set<UploadProgressListener>();
+    const upload: Upload = { promise: Promise.resolve(''), listeners };
+    const report: UploadProgressListener = (fraction) => {
+      upload.latest = fraction;
+      listeners.forEach((listener) => listener(fraction));
+    };
+    try {
+      upload.promise = start(report);
+    } catch (error) {
+      upload.promise = Promise.reject(error);
+    }
+    upload.promise.then(
+      () => listeners.clear(),
+      () => {
+        listeners.clear();
+        if (uploads.get(file) === upload) uploads.delete(file);
+      }
+    );
+    uploads.set(file, upload);
+    return upload;
+  };
+
+  return (file, start, options) => {
+    // Only the first caller's `start` runs; later callers join its upload.
+    const upload = uploads.get(file) ?? begin(file, start);
+    const onProgress = options?.onProgress;
+    if (onProgress) {
+      upload.listeners.add(onProgress);
+      if (upload.latest !== undefined) onProgress(upload.latest);
+    }
+    return upload.promise;
+  };
 }
 
 /**

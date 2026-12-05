@@ -2030,6 +2030,9 @@ export * from './plugins.js';
 // partially initialised under CommonJS test runners.
 export * from './embed.js';
 
+// Readable names for accepted file types, and the file upload help line (leaf module)
+export * from './fileTypeLabels.js';
+
 /**
  * 📋 INTEGRATION CHECKLIST - When adding new field types or properties:
  *
