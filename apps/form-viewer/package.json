@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "type-check": "tsc --noEmit",
+    "codegen": "graphql-codegen",
+    "type-check": "graphql-codegen --check && tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "preview": "vite preview",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest"
@@ -26,6 +27,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/typescript-operations": "^7.0.3",
     "@tailwindcss/container-queries": "0.1.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^14.3.1",

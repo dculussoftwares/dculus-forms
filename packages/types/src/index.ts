@@ -131,10 +131,11 @@ export function isBotProtectionEnabled(
   return settings?.botProtection?.enabled === true;
 }
 
+// Only what the checks below read, so a partial copy (a query result) passes too.
 type RespondentSettings = Pick<
   FormSettings,
-  'accessControl' | 'collectRespondentEmail' | 'oneResponsePerRespondent' | 'allowRespondentEdit' | 'quiz'
->;
+  'accessControl' | 'collectRespondentEmail' | 'oneResponsePerRespondent' | 'allowRespondentEdit'
+> & { quiz?: Pick<NonNullable<FormSettings['quiz']>, 'enabled'> };
 
 /** True when each signed-in respondent may submit this form only once. */
 export function isOneResponsePerRespondent(settings: RespondentSettings | undefined | null): boolean {
@@ -2028,6 +2029,9 @@ export * from './plugins.js';
 // modules here import back from index.ts, and that cycle leaves the barrel
 // partially initialised under CommonJS test runners.
 export * from './embed.js';
+
+// Readable names for accepted file types, and the file upload help line (leaf module)
+export * from './fileTypeLabels.js';
 
 /**
  * 📋 INTEGRATION CHECKLIST - When adding new field types or properties:

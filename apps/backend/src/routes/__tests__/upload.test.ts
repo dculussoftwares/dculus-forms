@@ -301,7 +301,8 @@ describe('Upload Routes', () => {
         .attach('file', Buffer.from('test file content'), 'test.jpg');
 
       expect(response.status).toBe(500);
-      expect(response.body).toHaveProperty('error');
+      // The database error is logged, never shown to the uploader.
+      expect(response.body).toEqual({ error: 'Could not save the uploaded file. Please try again.', code: 'UPLOAD_FAILED' });
       expect(logger.error).toHaveBeenCalled();
     });
 
