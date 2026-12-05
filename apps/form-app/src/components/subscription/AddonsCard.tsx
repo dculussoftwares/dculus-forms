@@ -4,6 +4,7 @@ import { Card, Button, toastError } from '@dculus/ui';
 import { Puzzle } from 'lucide-react';
 import { GET_AVAILABLE_ADDONS, CREATE_ADDON_CHECKOUT_SESSION } from '../../graphql/subscription';
 import { useTranslation } from '../../hooks/useTranslation';
+import { isChargebeeUrl } from '../../lib/chargebeeUrl';
 
 interface AddonsCardProps {
   planId: string;
@@ -16,17 +17,9 @@ const METERS: Meter[] = ['views', 'submissions', 'emails', 'aiCredits'];
 
 // Same host guard as the plan checkout: only ever navigate to Chargebee's hosted pages.
 function safeRedirect(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    const host = parsed.hostname;
-    if (parsed.protocol !== 'https:' || (host !== 'chargebee.com' && !host.endsWith('.chargebee.com'))) {
-      return false;
-    }
-    window.location.href = url;
-    return true;
-  } catch {
-    return false;
-  }
+  if (!isChargebeeUrl(url)) return false;
+  window.location.href = url;
+  return true;
 }
 
 /**

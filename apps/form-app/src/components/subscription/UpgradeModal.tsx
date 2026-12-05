@@ -6,6 +6,7 @@ import { toastSuccess, toastError } from '@dculus/ui';
 import { CREATE_CHECKOUT_SESSION } from '../../graphql/subscription';
 import { usePlanTiers, usePlanLimitLines } from '../../hooks/usePlanTiers';
 import type { CatalogPlan } from '../../lib/planTiers';
+import { isChargebeeUrl } from '../../lib/chargebeeUrl';
 
 interface UpgradeModalProps {
   onClose: () => void;
@@ -55,17 +56,11 @@ function buildPlanMeta(
 }
 
 function safeRedirect(url: string, onError: (msg: string) => void) {
-  try {
-    const parsed = new URL(url);
-    const host = parsed.hostname;
-    if (parsed.protocol !== 'https:' || (host !== 'chargebee.com' && !host.endsWith('.chargebee.com'))) {
-      onError('Invalid redirect URL');
-      return;
-    }
-    window.location.href = url;
-  } catch {
-    onError('Malformed redirect URL');
+  if (!isChargebeeUrl(url)) {
+    onError('Invalid redirect URL');
+    return;
   }
+  window.location.href = url;
 }
 
 export const UpgradeModal = ({ onClose, currentPlan }: UpgradeModalProps) => {
