@@ -167,6 +167,14 @@ export const MatrixFieldAnalytics: React.FC<MatrixFieldAnalyticsProps> = ({
                         ) : null;
                       })}
                     </div>
+                    {/* Counts per column in text: the bar only labels percentages, and screen readers need the numbers */}
+                    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      {row.distribution.map((entry) => (
+                        <li key={entry.columnId} className="break-words tabular-nums">
+                          {`${entry.label}: ${num(entry.count)} (${num(entry.percentage).toFixed(0)}%)`}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 );
               })}

@@ -121,6 +121,8 @@ export const FieldSelectionGrid: React.FC<FieldSelectionGridProps> = ({
                   <div
                     role="button"
                     tabIndex={0}
+                    data-testid="field-analytics-card"
+                    data-field-label={label}
                     aria-label={t('list.openQuestion', { values: { label } })}
                     onClick={() => onFieldSelect(field.fieldId)}
                     onKeyDown={(e) => {
@@ -148,7 +150,11 @@ export const FieldSelectionGrid: React.FC<FieldSelectionGridProps> = ({
                     </div>
                     <div className="mt-auto flex items-center justify-between gap-2 p-4 pt-3">
                       <span className="text-xs font-medium text-foreground truncate" title={headline ?? undefined}>{headline}</span>
-                      <span className="flex-shrink-0 rounded-full bg-[var(--tf-faint)] px-2.5 py-1 text-xs font-medium text-foreground tabular-nums">
+                      <span
+                        data-testid="field-analytics-answered"
+                        data-count={field.totalResponses}
+                        className="flex-shrink-0 rounded-full bg-[var(--tf-faint)] px-2.5 py-1 text-xs font-medium text-foreground tabular-nums"
+                      >
                         {t('list.answeredBadge', { values: { answered: field.totalResponses, total: totalFormResponses } })}
                       </span>
                     </div>
