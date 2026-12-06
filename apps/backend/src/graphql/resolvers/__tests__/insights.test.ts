@@ -12,11 +12,17 @@ vi.mock('../../../repositories/index.js', () => ({
 }));
 const setLiveResults = vi.fn();
 const getPublicLiveResults = vi.fn();
+const hasFresh = vi.fn(() => false);
+const regenerateLiveResults = vi.fn();
+const subscribePublic = vi.fn((id: string) => (async function* () { yield { totalResponses: 1, id }; })());
 const findFormByLiveResultsToken = vi.fn();
 const subscribe = vi.fn((topic: string) => (async function* () { yield { topic }; })());
 vi.mock('../../../services/liveInsightsService.js', () => ({
   setLiveResults: (...a: any[]) => setLiveResults(...a),
-  getPublicLiveResults: (...a: any[]) => getPublicLiveResults(...a),
+  getPublicLiveResultsCached: (...a: any[]) => getPublicLiveResults(...a),
+  hasFreshPublicLiveResults: (...a: any[]) => (hasFresh as any)(...a),
+  regenerateLiveResults: (...a: any[]) => regenerateLiveResults(...a),
+  subscribePublicLiveUpdates: (id: string) => subscribePublic(id),
   findFormByLiveResultsToken: (...a: any[]) => findFormByLiveResultsToken(...a),
   liveInsightsPubSub: { subscribe: (t: string) => subscribe(t) },
 }));
@@ -96,6 +102,32 @@ describe('insights resolvers', () => {
     });
   });
 
+  describe('regenerateFormLiveResults', () => {
+    it('requires EDITOR and returns the rotated token', async () => {
+      regenerateLiveResults.mockResolvedValue('new-tok');
+      expect(await insightsResolvers.Mutation.regenerateFormLiveResults(null, { formId: 'f1' }, authed)).toBe('new-tok');
+      expect(checkFormAccess).toHaveBeenCalledWith('u1', 'f1', 'EDITOR');
+    });
+    it('denies without access and does not rotate', async () => {
+      checkFormAccess.mockResolvedValue({ hasAccess: false });
+      await expect(insightsResolvers.Mutation.regenerateFormLiveResults(null, { formId: 'f1' }, authed)).rejects.toThrow();
+      expect(regenerateLiveResults).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('publicLiveResults cache-aware limits', () => {
+    it('cache hits skip the strict limits and use the higher ceiling', async () => {
+      getPublicLiveResults.mockResolvedValue({ formTitle: 'x', totalResponses: 0, questions: [] });
+      hasFresh.mockReturnValue(true);
+      for (let i = 0; i < PUBLIC_LIVE_LIMITS.perIpPerWindow + 20; i++) {
+        await insightsResolvers.Query.publicLiveResults(null, { token: 'same-token' }, anon);
+      }
+      hasFresh.mockReturnValue(false);
+      // The strict bucket was never touched by the cached hits.
+      await expect(insightsResolvers.Query.publicLiveResults(null, { token: 'miss' }, anon)).resolves.toBeTruthy();
+    });
+  });
+
   describe('subscriptions', () => {
     it('fieldAnalyticsUpdated requires auth + VIEWER', async () => {
       await expect(insightsResolvers.Subscription.fieldAnalyticsUpdated.subscribe(null, { formId: 'f1' }, anon)).rejects.toThrow();
@@ -108,15 +140,13 @@ describe('insights resolvers', () => {
       await expect(insightsResolvers.Subscription.fieldAnalyticsUpdated.subscribe(null, { formId: 'f1' }, authed)).rejects.toThrow();
       expect(subscribe).not.toHaveBeenCalled();
     });
-    it('publicLiveResultsUpdated validates the token, subscribes to the form and hides responseId', async () => {
+    it('publicLiveResultsUpdated validates the token, subscribes to the form and exposes only the total', async () => {
       findFormByLiveResultsToken.mockResolvedValue(null);
       await expect(insightsResolvers.Subscription.publicLiveResultsUpdated.subscribe(null, { token: 'bad' }, anon)).rejects.toThrow();
       findFormByLiveResultsToken.mockResolvedValue({ id: 'f9' });
       await insightsResolvers.Subscription.publicLiveResultsUpdated.subscribe(null, { token: 'good' }, anon);
-      expect(subscribe).toHaveBeenCalledWith('f9');
-      expect(
-        insightsResolvers.Subscription.publicLiveResultsUpdated.resolve({ formId: 'f9', totalResponses: 3, responseId: 'r1' })
-      ).toEqual({ formId: 'f9', totalResponses: 3, responseId: null });
+      expect(subscribePublic).toHaveBeenCalledWith('f9');
+      expect(insightsResolvers.Subscription.publicLiveResultsUpdated.resolve({ totalResponses: 3 })).toEqual({ totalResponses: 3 });
     });
   });
 });

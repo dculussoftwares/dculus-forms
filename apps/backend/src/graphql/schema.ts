@@ -2553,6 +2553,10 @@ export const typeDefs = gql`
     responseId: ID
   }
 
+  type PublicLiveUpdate {
+    totalResponses: Int!
+  }
+
   type PublicLiveOption {
     label: String!
     count: Int!
@@ -2586,11 +2590,12 @@ export const typeDefs = gql`
   extend type Mutation {
     saveFormInsightsLayout(formId: ID!, layout: JSON!): JSON
     setFormLiveResults(formId: ID!, enabled: Boolean!): String
+    regenerateFormLiveResults(formId: ID!): String
   }
 
   type Subscription {
     fieldAnalyticsUpdated(formId: ID!): FieldAnalyticsUpdate!
-    publicLiveResultsUpdated(token: String!): FieldAnalyticsUpdate!
+    publicLiveResultsUpdated(token: String!): PublicLiveUpdate!
   }
 
   scalar Upload

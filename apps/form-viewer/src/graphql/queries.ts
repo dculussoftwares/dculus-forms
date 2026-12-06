@@ -283,7 +283,6 @@ export const PUBLIC_LIVE_RESULTS_UPDATED: TypedDocumentNode<
 > = gql`
   subscription PublicLiveResultsUpdated($token: String!) {
     publicLiveResultsUpdated(token: $token) {
-      formId
       totalResponses
     }
   }

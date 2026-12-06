@@ -43,6 +43,7 @@ import {
   COLLAB_MAX_WS_PAYLOAD_BYTES,
 } from './services/hocuspocus.js';
 import { appConfig, proxyConfig } from './lib/env.js';
+import { resolveClientIp, createConnectionLimiter } from './lib/clientIp.js';
 import { initializePluginSystem } from './plugins/index.js';
 import { initializeSubscriptionSystem } from './subscriptions/index.js';
 import { initializeAutomationEngine, shutdownAutomationEngine } from './services/automation/engine.js';
@@ -344,6 +345,9 @@ const sentryApolloPlugin = {
 
 const MAX_SUBSCRIPTIONS_PER_CONNECTION = 10;
 const MAX_GRAPHQL_WS_CONNECTIONS = 2000;
+const MAX_GRAPHQL_WS_CONNECTIONS_PER_IP = 20;
+const clientIpConfig = { trustProxyHops: proxyConfig.trustProxyHops, trustedIpHeaders: proxyConfig.authIpAddressHeaders };
+const gqlWsConnectionsPerIp = createConnectionLimiter(MAX_GRAPHQL_WS_CONNECTIONS_PER_IP);
 
 // Shared by ApolloServer (HTTP) and graphql-ws so both enforce the same limits.
 const graphqlValidationRules = [depthLimit(8), createQueryCostRule()];
@@ -528,11 +532,9 @@ async function startServer() {
         connectionParams?: Record<string, unknown>;
         extra?: { request?: { headers?: Record<string, string | string[] | undefined>; socket?: { remoteAddress?: string } } };
       }) => {
-        // Best-effort client address for the anonymous (public live results) rate limits.
+        // Same derivation as Express' req.ip: forwarding headers only count behind declared proxies.
         const headers = ctx.extra?.request?.headers ?? {};
-        const forwarded = headers['cf-connecting-ip'] ?? headers['x-forwarded-for'];
-        const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
-        const req = { ip: first || ctx.extra?.request?.socket?.remoteAddress };
+        const req = { ip: resolveClientIp({ headers, socket: ctx.extra?.request?.socket }, clientIpConfig) };
         const anonymous = { req, auth: { user: null, session: null, isAuthenticated: false } };
         const token = ctx.connectionParams?.token as string | undefined;
         // The browser keeps the bearer token per tab (sessionStorage), so a fresh tab or a restored session
@@ -575,6 +577,14 @@ async function startServer() {
         socket.destroy();
         return;
       }
+      const ip = resolveClientIp(req, clientIpConfig);
+      if (!gqlWsConnectionsPerIp.acquire(ip)) {
+        socket.write('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+      // The raw socket always closes, even when the handshake fails, so the slot cannot leak.
+      socket.once('close', () => gqlWsConnectionsPerIp.release(ip));
       gqlWss.handleUpgrade(req, socket, head, (ws) => gqlWss.emit('connection', ws, req));
     } else {
       socket.destroy();

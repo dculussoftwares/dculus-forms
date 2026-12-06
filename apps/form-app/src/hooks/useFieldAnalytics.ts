@@ -813,9 +813,11 @@ export const useAllFieldsAnalytics = (formId: string, scope?: AnalyticsScopeVari
 
   return {
     // Keep the previous numbers on screen while a filter / range change reloads, so the board never blanks
-    data: (data?.allFieldsAnalytics ?? previousData?.allFieldsAnalytics ?? null) as AllFieldsAnalyticsData | null,
+    data: (data?.allFieldsAnalytics ??
+      // previousData may belong to another form (formId changed): only reuse it for the same form
+      (previousData?.allFieldsAnalytics?.formId === formId ? previousData.allFieldsAnalytics : null)) as AllFieldsAnalyticsData | null,
     /** True only while there is nothing to show yet. */
-    loading: loading && !data && !previousData,
+    loading: loading && !data && previousData?.allFieldsAnalytics?.formId !== formId,
     /** True during any in-flight load, including refreshes behind existing numbers. */
     fetching: loading,
     error,

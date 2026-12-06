@@ -1,5 +1,6 @@
 import { createThrottledPubSub } from '../lib/throttledPubSub.js';
 import { responseRepository } from '../repositories/responseRepository.js';
+import { isAiGeneratedResponse } from './fakeResponseService.js';
 import { logger } from '../lib/logger.js';
 
 // ---------------------------------------------------------------------------
@@ -14,11 +15,15 @@ export interface FieldAnalyticsUpdate {
 
 export const LIVE_INSIGHTS_THROTTLE_MS = 1000;
 
+/** Real responses only: same population as the analytics (AI-generated fake responses excluded). */
+export const countRealResponses = async (formId: string): Promise<number> =>
+  (await responseRepository.listByForm(formId)).filter((response) => !isAiGeneratedResponse(response.metadata)).length;
+
 export const liveInsightsPubSub = createThrottledPubSub<FieldAnalyticsUpdate, string>({
   intervalMs: LIVE_INSIGHTS_THROTTLE_MS,
   buildPayload: async (formId, responseId) => ({
     formId,
-    totalResponses: await responseRepository.count({ where: { formId, deletedAt: null } }),
+    totalResponses: await countRealResponses(formId),
     responseId: responseId ?? null,
   }),
 });

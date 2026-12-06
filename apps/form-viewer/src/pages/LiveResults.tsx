@@ -34,7 +34,7 @@ function MatrixBody({
   return (
     <>
       <ul
-        aria-label="Legend"
+        aria-label={L.legendLabel}
         className={`mb-5 flex flex-wrap gap-x-4 gap-y-1 text-sm md:text-lg ${muted}`}
       >
         {legend.map((column, index) => (

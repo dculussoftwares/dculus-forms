@@ -54,15 +54,23 @@ describe('useLiveResultsShare', () => {
     expect(mockUseQuery.mock.calls[0][1].skip).toBe(true);
   });
 
-  it('regenerate disables then re-enables, returning the new token', async () => {
-    mockMutate.mockResolvedValueOnce({ data: { setFormLiveResults: null } }).mockResolvedValueOnce({ data: { setFormLiveResults: 'new' } });
+  it('regenerate rotates the token with one server call', async () => {
+    mockMutate.mockResolvedValueOnce({ data: { regenerateFormLiveResults: 'new' } });
     const { result } = renderHook(() => useLiveResultsShare('f1'));
     let token: string | null = null;
     await act(async () => {
       token = await result.current.regenerate();
     });
-    expect(mockMutate.mock.calls.map((c) => c[0].variables.enabled)).toEqual([false, true]);
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+    expect(mockMutate.mock.calls[0][0].variables).toEqual({ formId: 'f1' });
+    expect(mockRefetch).toHaveBeenCalled();
     expect(token).toBe('new');
+  });
+
+  it('regenerate surfaces mutation errors', async () => {
+    mockMutate.mockResolvedValue({ error: new Error('denied') });
+    const { result } = renderHook(() => useLiveResultsShare('f1'));
+    await expect(result.current.regenerate()).rejects.toThrow('denied');
   });
 
   it('throws when the mutation reports an error', async () => {

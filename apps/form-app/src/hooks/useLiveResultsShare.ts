@@ -28,6 +28,15 @@ export const SET_FORM_LIVE_RESULTS: TypedDocumentNode<
   }
 `;
 
+export const REGENERATE_FORM_LIVE_RESULTS: TypedDocumentNode<
+  { regenerateFormLiveResults: string | null },
+  { formId: string }
+> = gql`
+  mutation RegenerateFormLiveResults($formId: ID!) {
+    regenerateFormLiveResults(formId: $formId)
+  }
+`;
+
 /** Public URL of the live-results page for a token (opens in the form viewer app). */
 export function getLiveResultsUrl(token: string): string {
   return `${getFormViewerBaseUrl()}/live/${encodeURIComponent(token)}`;
@@ -44,7 +53,9 @@ export function useLiveResultsShare(formId: string, skip = false) {
     skip: skip || !formId,
     fetchPolicy: 'cache-and-network',
   });
-  const [mutate, { loading: saving }] = useMutation(SET_FORM_LIVE_RESULTS);
+  const [mutate, { loading: setting }] = useMutation(SET_FORM_LIVE_RESULTS);
+  const [mutateRegenerate, { loading: regenerating }] = useMutation(REGENERATE_FORM_LIVE_RESULTS);
+  const saving = setting || regenerating;
 
   const token = data?.form?.liveResultsToken ?? null;
   const enabled = !!data?.form?.liveResultsEnabled && !!token;
@@ -60,11 +71,13 @@ export function useLiveResultsShare(formId: string, skip = false) {
     [mutate, refetch, formId]
   );
 
-  /** Old links stop working: the link is turned off, then back on with a new token. */
+  /** Old links stop working: the server swaps in a new token in a single update. */
   const regenerate = useCallback(async (): Promise<string | null> => {
-    await setEnabled(false);
-    return setEnabled(true);
-  }, [setEnabled]);
+    const result = await mutateRegenerate({ variables: { formId } });
+    if (result.error) throw result.error;
+    await refetch();
+    return result.data?.regenerateFormLiveResults ?? null;
+  }, [mutateRegenerate, refetch, formId]);
 
   return {
     enabled,

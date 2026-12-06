@@ -118,7 +118,7 @@ export type PublicLiveResultsUpdatedSubscriptionVariables = Exact<{
 }>;
 
 
-export type PublicLiveResultsUpdatedSubscription = { publicLiveResultsUpdated: { formId: string, totalResponses: number } };
+export type PublicLiveResultsUpdatedSubscription = { publicLiveResultsUpdated: { totalResponses: number } };
 
 export type TrackFormViewMutationVariables = Exact<{
   input: TrackFormViewInput;

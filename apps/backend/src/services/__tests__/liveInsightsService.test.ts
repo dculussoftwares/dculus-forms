@@ -6,14 +6,14 @@ const update = vi.fn();
 vi.mock('../../repositories/index.js', () => ({
   formRepository: { findUnique: (...a: any[]) => findUnique(...a), update: (...a: any[]) => update(...a) },
 }));
-vi.mock('../../repositories/responseRepository.js', () => ({ responseRepository: { count: vi.fn() } }));
+vi.mock('../../repositories/responseRepository.js', () => ({ responseRepository: { count: vi.fn(), listByForm: vi.fn(async () => [{ id: 'r', metadata: null }]) } }));
 vi.mock('../hocuspocus.js', () => ({ getFormSchemaFromHocuspocus: vi.fn(async () => null) }));
 vi.mock('../fieldAnalytics/base.js', () => ({ getFormResponses: vi.fn(async () => [{ responseId: 'r1', data: {}, submittedAt: new Date() }]) }));
 const getFieldAnalytics = vi.fn();
 vi.mock('../fieldAnalytics/index.js', () => ({ getFieldAnalytics: (...a: any[]) => getFieldAnalytics(...a) }));
 vi.mock('../../lib/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
-import { getPublicLiveResults, setLiveResults, toPublicOptions, toPublicMatrixRows, listShareableQuestionLabels, findFormByLiveResultsToken } from '../liveInsightsService.js';
+import { getPublicLiveResults, getPublicLiveResultsCached, hasFreshPublicLiveResults, invalidatePublicLiveCache, regenerateLiveResults, subscribePublicLiveUpdates, liveInsightsPubSub, setLiveResults, toPublicOptions, toPublicMatrixRows, listShareableQuestionLabels, findFormByLiveResultsToken } from '../liveInsightsService.js';
 
 const TOKEN = 'a'.repeat(43);
 
@@ -173,5 +173,78 @@ describe('setLiveResults', () => {
     expect(update).not.toHaveBeenCalled();
     expect(await setLiveResults('form-1', false)).toBeNull();
     expect(update).toHaveBeenCalledWith({ where: { id: 'form-1' }, data: { liveResultsEnabled: false, liveResultsToken: null } });
+  });
+});
+
+describe('public live results cache', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidatePublicLiveCache();
+    findUnique.mockResolvedValue(formWith([{ id: 'q', type: FieldType.YES_NO_FIELD, label: 'Q' }]));
+    getFieldAnalytics.mockResolvedValue({ options: [{ option: 'Yes', count: 1, percentage: 100 }] });
+  });
+
+  it('dedupes concurrent calls and serves repeats from the cache', async () => {
+    const [a, b] = await Promise.all([getPublicLiveResultsCached(TOKEN), getPublicLiveResultsCached(TOKEN)]);
+    await getPublicLiveResultsCached(TOKEN);
+    expect(a).toBe(b);
+    expect(findUnique).toHaveBeenCalledTimes(1);
+    expect(hasFreshPublicLiveResults(TOKEN)).toBe(true);
+    expect(hasFreshPublicLiveResults(TOKEN, Date.now() + 2500)).toBe(false);
+  });
+
+  it('does not cache unknown tokens', async () => {
+    findUnique.mockResolvedValue(null);
+    await getPublicLiveResultsCached(TOKEN);
+    await Promise.resolve();
+    expect(hasFreshPublicLiveResults(TOKEN)).toBe(false);
+  });
+
+  it('is invalidated when the link is disabled or rotated', async () => {
+    await getPublicLiveResultsCached(TOKEN);
+    expect(hasFreshPublicLiveResults(TOKEN)).toBe(true);
+    await setLiveResults('form-1', false);
+    expect(hasFreshPublicLiveResults(TOKEN)).toBe(false);
+    await getPublicLiveResultsCached(TOKEN);
+    findUnique.mockResolvedValue({ liveResultsEnabled: true });
+    await regenerateLiveResults('form-1');
+    expect(hasFreshPublicLiveResults(TOKEN)).toBe(false);
+  });
+});
+
+describe('regenerateLiveResults', () => {
+  beforeEach(() => vi.clearAllMocks());
+  it('rotates the token in a single update', async () => {
+    findUnique.mockResolvedValue({ liveResultsEnabled: true });
+    const token = await regenerateLiveResults('form-1');
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith({ where: { id: 'form-1' }, data: { liveResultsToken: token } });
+  });
+  it('does nothing when the link is off', async () => {
+    findUnique.mockResolvedValue({ liveResultsEnabled: false });
+    expect(await regenerateLiveResults('form-1')).toBeNull();
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('subscribePublicLiveUpdates', () => {
+  it('exposes only the total and completes when the link is disabled', async () => {
+    const it = subscribePublicLiveUpdates('form-9');
+    expect(liveInsightsPubSub.listenerCount('form-9')).toBe(1);
+    const first = it.next();
+    liveInsightsPubSub.publish('form-9', 'resp-1');
+    expect(await first).toEqual({ value: { totalResponses: 1 }, done: false });
+    const pending = it.next();
+    await setLiveResults('form-9', false);
+    await expect(pending).resolves.toEqual({ value: undefined, done: true });
+    expect(liveInsightsPubSub.listenerCount('form-9')).toBe(0);
+  });
+  it('return() unsubscribes immediately', async () => {
+    const it = subscribePublicLiveUpdates('form-8');
+    const pending = it.next();
+    await it.return(undefined);
+    await pending;
+    expect(liveInsightsPubSub.listenerCount('form-8')).toBe(0);
   });
 });

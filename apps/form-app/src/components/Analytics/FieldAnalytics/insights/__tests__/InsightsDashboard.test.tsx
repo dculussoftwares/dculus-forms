@@ -70,10 +70,10 @@ const data: any = {
   traffic: { loading: false, timeRange: '30d', viewsOverTime: [], submissionsOverTime: [], totalViews: 10, totalSubmissions: 5 },
 };
 
-const setup = (canEdit = true, hook: Partial<typeof mockHook> = {}) => {
+const setup = (canEdit = true, hook: Partial<typeof mockHook> = {}, dataOverride: Record<string, unknown> = {}) => {
   mockHook = { savedLayout: null, initialLoading: false, error: undefined, saveLayout: mockSave, saving: false, ...hook };
   const onOpenField = jest.fn();
-  render(<InsightsDashboard formId="f1" data={data} canEdit={canEdit} onOpenField={onOpenField} />);
+  render(<InsightsDashboard formId="f1" data={{ ...data, ...dataOverride }} canEdit={canEdit} onOpenField={onOpenField} />);
   return { onOpenField };
 };
 
@@ -97,6 +97,21 @@ describe('InsightsDashboard', () => {
   it('only shows Edit layout to users who can edit', () => {
     setup(false);
     expect(screen.queryByText('toolbar.editLayout')).toBeNull();
+  });
+
+  it('disables Edit layout until the questions have loaded (would overwrite the saved layout)', () => {
+    setup(true, {}, { allFieldsLoading: true });
+    expect((screen.getByText('toolbar.editLayout').closest('button') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('disables Edit layout when the form has no questions yet', () => {
+    setup(true, {}, { allFields: [] });
+    expect((screen.getByText('toolbar.editLayout').closest('button') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('enables Edit layout once questions are loaded', () => {
+    setup(true);
+    expect((screen.getByText('toolbar.editLayout').closest('button') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('drops widgets of deleted questions and appends new ones from a saved layout', () => {

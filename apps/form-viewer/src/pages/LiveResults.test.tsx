@@ -1,3 +1,4 @@
+import { liveResultsLabels } from '../locales/liveResults';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -113,6 +114,7 @@ describe('LiveResults page', () => {
     expect(screen.getAllByTestId('live-bar').map((b) => b.style.width)).toEqual(['75%', '25%', '50%', '50%']);
     expect(screen.getByText('Service')).toBeInTheDocument();
     expect(screen.queryByText(/no questions/i)).toBeNull();
+    expect(screen.getByRole('list', { name: liveResultsLabels.legendLabel })).toBeInTheDocument();
   });
 
   it('refetches when the subscription signals an update and shows the new numbers', async () => {

@@ -87,34 +87,20 @@ export function createThrottledPubSub<T, H = undefined>(options: ThrottledPubSub
     state.timer = setTimer(() => void deliver(topic), intervalMs - elapsed);
   };
 
-  async function* subscribe(topic: string): AsyncGenerator<T, void, undefined> {
-    const queue: T[] = [];
-    let wake: (() => void) | null = null;
+  /**
+   * Hand-written iterator (not an async generator): graphql-ws calls `return()` on complete/close,
+   * and a generator would queue that behind its pending `next()`, leaking the listener until the
+   * next event. Here `return()` takes effect immediately and resolves any pending `next()`.
+   */
+  function subscribe(topic: string): AsyncGenerator<T, void, undefined> {
+    let latest: { value: T } | null = null;
     let closed = false;
-    const listener = (value: T) => {
-      // Keep only the freshest event: consumers only care about the latest total.
-      queue.length = 0;
-      queue.push(value);
-      wake?.();
-    };
-    const closer = () => {
+    let waiting: ((r: IteratorResult<T, void>) => void) | null = null;
+    const done: IteratorResult<T, void> = { value: undefined, done: true };
+
+    const cleanup = () => {
+      if (closed) return;
       closed = true;
-      wake?.();
-    };
-    let set = listeners.get(topic);
-    if (!set) listeners.set(topic, (set = new Set()));
-    set.add(listener);
-    closers.add(closer);
-    try {
-      while (!closed) {
-        if (queue.length === 0) {
-          await new Promise<void>((resolve) => (wake = resolve));
-          wake = null;
-          continue;
-        }
-        yield queue.shift() as T;
-      }
-    } finally {
       closers.delete(closer);
       const current = listeners.get(topic);
       current?.delete(listener);
@@ -124,7 +110,57 @@ export function createThrottledPubSub<T, H = undefined>(options: ThrottledPubSub
         if (state?.timer != null) clearTimer(state.timer);
         states.delete(topic);
       }
-    }
+      const resolve = waiting;
+      waiting = null;
+      latest = null;
+      resolve?.(done);
+    };
+    const listener = (value: T) => {
+      if (closed) return;
+      if (waiting) {
+        const resolve = waiting;
+        waiting = null;
+        resolve({ value, done: false });
+      } else {
+        // Keep only the freshest event: consumers only care about the latest total.
+        latest = { value };
+      }
+    };
+    const closer = () => cleanup();
+
+    let set = listeners.get(topic);
+    if (!set) listeners.set(topic, (set = new Set()));
+    set.add(listener);
+    closers.add(closer);
+
+    const iterator: AsyncGenerator<T, void, undefined> = {
+      next: () => {
+        if (closed) return Promise.resolve(done);
+        if (latest) {
+          const { value } = latest;
+          latest = null;
+          return Promise.resolve({ value, done: false });
+        }
+        return new Promise((resolve) => {
+          waiting = resolve;
+        });
+      },
+      return: () => {
+        cleanup();
+        return Promise.resolve(done);
+      },
+      throw: (error: unknown) => {
+        cleanup();
+        return Promise.reject(error);
+      },
+      [Symbol.asyncIterator]() {
+        return iterator;
+      },
+      [Symbol.asyncDispose]: async () => {
+        cleanup();
+      },
+    } as AsyncGenerator<T, void, undefined>;
+    return iterator;
   }
 
   return {

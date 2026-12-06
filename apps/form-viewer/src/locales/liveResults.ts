@@ -17,5 +17,6 @@ export const liveResultsLabels = {
   errorTitle: 'Could not load live results',
   errorMessage: 'We will keep trying automatically.',
   optionSummary: (label: string, count: number, percent: number) => `${label}: ${count} (${percent}%)`,
+  legendLabel: 'Legend',
   poweredBy: 'Powered by Dculus Forms',
 };

@@ -7,6 +7,7 @@ import { getFormResponses } from './fieldAnalytics/base.js';
 import { analyticsConfigArgs, extractFieldAnalyticsConfig } from './fieldAnalytics/fieldConfig.js';
 import { REMOVED_OPTIONS_LABEL } from './fieldAnalytics/types.js';
 import { logger } from '../lib/logger.js';
+import { liveInsightsPubSub } from './liveInsightsPubSub.js';
 export { liveInsightsPubSub, notifyFormInsightsChanged, type FieldAnalyticsUpdate } from './liveInsightsPubSub.js';
 
 // ---------------------------------------------------------------------------
@@ -121,6 +122,8 @@ export const setLiveResults = async (formId: string, enabled: boolean): Promise<
       where: { id: formId },
       data: { liveResultsEnabled: false, liveResultsToken: null },
     });
+    invalidatePublicLiveCache();
+    closeLiveLink(formId);
     return null;
   }
   const existing = await formRepository.findUnique({
@@ -136,6 +139,80 @@ export const setLiveResults = async (formId: string, enabled: boolean): Promise<
   return token;
 };
 
+/** Rotate the public token in one update (old link dies at once). Null when the link is not enabled. */
+export const regenerateLiveResults = async (formId: string): Promise<string | null> => {
+  const existing = await formRepository.findUnique({
+    where: { id: formId },
+    select: { liveResultsEnabled: true },
+  });
+  if (!existing?.liveResultsEnabled) return null;
+  const token = generateLiveResultsToken();
+  await formRepository.update({ where: { id: formId }, data: { liveResultsToken: token } });
+  invalidatePublicLiveCache();
+  closeLiveLink(formId);
+  return token;
+};
+
+// Disabled / rotated links end the public subscriptions that were opened on the old token.
+const closeListeners = new Map<string, Set<() => void>>();
+const closeLiveLink = (formId: string): void => {
+  for (const fn of [...(closeListeners.get(formId) ?? [])]) fn();
+};
+
+/**
+ * Public subscription stream for a form: `{ totalResponses }` per live event (never the form id or
+ * response id), completing as soon as the link is disabled or its token rotated.
+ */
+export const subscribePublicLiveUpdates = (formId: string): AsyncGenerator<{ totalResponses: number }, void, undefined> => {
+  const inner = liveInsightsPubSub.subscribe(formId);
+  const done: IteratorResult<{ totalResponses: number }, void> = { value: undefined, done: true };
+  let ended = false;
+  let resolveClosed!: () => void;
+  const closed = new Promise<void>((resolve) => (resolveClosed = resolve));
+  const onClose = () => {
+    resolveClosed();
+  };
+  let set = closeListeners.get(formId);
+  if (!set) closeListeners.set(formId, (set = new Set()));
+  set.add(onClose);
+
+  const end = async () => {
+    if (ended) return;
+    ended = true;
+    const current = closeListeners.get(formId);
+    current?.delete(onClose);
+    if (current && current.size === 0) closeListeners.delete(formId);
+    await inner.return(undefined);
+  };
+
+  const iterator = {
+    next: async (): Promise<IteratorResult<{ totalResponses: number }, void>> => {
+      if (ended) return done;
+      const result = await Promise.race([inner.next(), closed.then(() => null)]);
+      if (result === null || result.done) {
+        await end();
+        return done;
+      }
+      return { value: { totalResponses: result.value.totalResponses }, done: false };
+    },
+    return: async () => {
+      await end();
+      return done;
+    },
+    throw: async (error: unknown) => {
+      await end();
+      throw error;
+    },
+    [Symbol.asyncIterator]() {
+      return iterator;
+    },
+    [Symbol.asyncDispose]: async () => {
+      await end();
+    },
+  } as AsyncGenerator<{ totalResponses: number }, void, undefined>;
+  return iterator;
+};
+
 /** Form behind an active public token, or null (unknown token, disabled, deleted). */
 export const findFormByLiveResultsToken = async (token: string) => {
   if (typeof token !== 'string' || token.length < 16 || token.length > 128) return null;
@@ -145,6 +222,41 @@ export const findFormByLiveResultsToken = async (token: string) => {
   });
   if (!form || !form.liveResultsEnabled || form.deletedAt) return null;
   return form;
+};
+
+// Short per-token cache (and in-flight dedupe) for the public query: a whole audience polling and
+// refetching on every subscription event would otherwise recompute the analytics per request.
+// Only valid tokens are cached, so unknown tokens always hit the strict rate limit.
+export const PUBLIC_LIVE_CACHE_TTL_MS = 2000;
+const PUBLIC_LIVE_CACHE_MAX = 500;
+const publicLiveCache = new Map<string, { at: number; promise: Promise<PublicLiveResults | null> }>();
+
+export const invalidatePublicLiveCache = (): void => publicLiveCache.clear();
+
+/** True when a fresh result for this token is cached (serving it costs no analytics work). */
+export const hasFreshPublicLiveResults = (token: string, now: number = Date.now()): boolean => {
+  const entry = publicLiveCache.get(token);
+  return !!entry && now - entry.at < PUBLIC_LIVE_CACHE_TTL_MS;
+};
+
+export const getPublicLiveResultsCached = (token: string): Promise<PublicLiveResults | null> => {
+  const now = Date.now();
+  const entry = publicLiveCache.get(token);
+  if (entry && now - entry.at < PUBLIC_LIVE_CACHE_TTL_MS) return entry.promise;
+  const promise = getPublicLiveResults(token);
+  if (typeof token !== 'string' || token.length > 128) return promise;
+  if (publicLiveCache.size >= PUBLIC_LIVE_CACHE_MAX) publicLiveCache.delete(publicLiveCache.keys().next().value as string);
+  const fresh = { at: now, promise };
+  publicLiveCache.set(token, fresh);
+  promise.then(
+    (result) => {
+      if (result === null && publicLiveCache.get(token) === fresh) publicLiveCache.delete(token);
+    },
+    () => {
+      if (publicLiveCache.get(token) === fresh) publicLiveCache.delete(token);
+    }
+  );
+  return promise;
 };
 
 export const getPublicLiveResults = async (token: string): Promise<PublicLiveResults | null> => {

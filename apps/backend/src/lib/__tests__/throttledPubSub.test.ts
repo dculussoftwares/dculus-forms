@@ -70,4 +70,15 @@ describe('createThrottledPubSub', () => {
     await vi.advanceTimersByTimeAsync(10);
     pubsub.close();
   });
+
+  it('return() with no events removes the listener at once and resolves a pending next()', async () => {
+    const pubsub = createThrottledPubSub<{ ok: boolean }, undefined>({ buildPayload: async () => ({ ok: true }) });
+    const it = pubsub.subscribe('t');
+    expect(pubsub.listenerCount('t')).toBe(1);
+    const pending = it.next();
+    await it.return(undefined);
+    expect(pubsub.listenerCount('t')).toBe(0);
+    await expect(pending).resolves.toEqual({ value: undefined, done: true });
+    await expect(it.next()).resolves.toEqual({ value: undefined, done: true });
+  });
 });

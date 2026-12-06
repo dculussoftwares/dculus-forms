@@ -167,7 +167,12 @@ export const InsightsDashboard: React.FC<Props> = ({ formId, data, canEdit, tool
     },
   };
 
+  // Editing before the questions are known would save a layout without the widgets of questions that
+  // merely have not loaded (mergeLayoutWithFields drops widgets for unknown fields), overwriting the saved one.
+  const editReady = !(data as { allFieldsLoading?: boolean }).allFieldsLoading && fields.length > 0;
+
   const startEditing = () => {
+    if (!editReady) return;
     setDraft(baseline);
     setEditing(true);
     setAnnouncement(t('announce.editOn'));
@@ -360,7 +365,7 @@ export const InsightsDashboard: React.FC<Props> = ({ formId, data, canEdit, tool
               </Button>
               {toolbarExtra}
               {canEdit ? (
-                <Button size="sm" variant="outline" onClick={startEditing}>
+                <Button size="sm" variant="outline" onClick={startEditing} disabled={!editReady}>
                   <Pencil className="h-4 w-4 mr-2" aria-hidden="true" />
                   {t('toolbar.editLayout')}
                 </Button>
