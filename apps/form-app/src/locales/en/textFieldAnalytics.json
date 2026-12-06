@@ -1,54 +1,43 @@
 {
-  "wordCloud": {
-    "title": "Word Cloud",
-    "mostCommon": "Most Common Words",
-    "noData": "No words to display"
-  },
-  "responseLength": {
-    "title": "Response Length Distribution",
-    "xAxis": "Characters",
-    "yAxis": "Responses"
-  },
-  "stats": {
-    "averageLength": "Average Length",
-    "averageLengthSubtitle": "Characters per response",
-    "shortestResponse": "Shortest Response",
-    "longestResponse": "Longest Response",
-    "totalWords": "Total Words",
-    "uniqueWords": "Unique words found",
-    "chars": "chars",
-    "minLength": "Minimum length recorded",
-    "maxLength": "Maximum length recorded"
-  },
-  "insights": {
-    "title": "Insights",
-    "avgWordsPerResponse": "Average {{count}} words per response",
-    "vocabularyDiversity": "Vocabulary diversity: {{percentage}}%",
-    "commonLength": "Most common length: {{length}} characters"
-  },
   "emptyState": {
-    "title": "No text data available",
+    "title": "No answers yet",
     "subtitle": "This field hasn't received any responses yet."
   },
+  "wordCloud": {
+    "title": "Word cloud",
+    "mostCommon": "Most common words",
+    "word": "Word",
+    "appearsTimes": "\"{{word}}\" appears {{count}} times"
+  },
+  "topValues": {
+    "title": "Top values",
+    "noData": "No values to show yet."
+  },
   "topWords": {
-    "title": "Top Words",
     "count": "Count"
   },
+  "responseLength": {
+    "title": "Answer length"
+  },
+  "stats": {
+    "answers": "Answers",
+    "ofResponses": "{{percentage}}% of {{total}} responses",
+    "averageLength": "Average length",
+    "averageLengthSubtitle": "characters per answer",
+    "shortestResponse": "Shortest answer",
+    "longestResponse": "Longest answer",
+    "chars": "chars",
+    "charsOne": "char"
+  },
   "recentResponses": {
-    "title": "Recent Responses",
-    "noData": "No responses available"
+    "title": "Recent answers",
+    "noData": "No answers available",
+    "search": "Search answers",
+    "noMatches": "No answers match your search.",
+    "chars": "{{count}} chars",
+    "charsOne": "{{count}} char"
   },
   "commonPhrases": {
-    "title": "Common Phrases"
-  },
-  "summary": {
-    "title": "Text Analysis Summary",
-    "responseRate": "Response Rate:",
-    "uniqueWords": "Unique Words:",
-    "commonPhrases": "Common Phrases:",
-    "avgLength": "Avg. Length:",
-    "wordCount": "Word Count:",
-    "characters": "characters",
-    "words": "words"
+    "title": "Common phrases"
   }
 }

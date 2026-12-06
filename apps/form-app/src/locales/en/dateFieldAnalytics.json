@@ -10,7 +10,9 @@
     "popularDay": "Popular Day",
     "popularMonth": "Popular Month",
     "dateSelectionsMade": "Date selections made",
-    "fromEarliestToLatest": "From earliest to latest"
+    "fromEarliestToLatest": "From earliest to latest",
+    "ofFormResponses": "of {{count}} form responses",
+    "onThatDay": "{{count}} on that day"
   },
   "calendar": {
     "title": "Date Selection Calendar",
@@ -41,12 +43,14 @@
   "dayOfWeek": {
     "title": "Day of Week Distribution",
     "day": "Day",
-    "selections": "Selections"
+    "selections": "Selections",
+    "ariaLabel": "Answers by day of week: {{summary}}"
   },
   "monthly": {
     "title": "Monthly Distribution",
     "month": "Month",
-    "count": "Count"
+    "count": "Count",
+    "ariaLabel": "Answers by month: {{summary}}"
   },
   "summary": {
     "title": "Date Analysis Summary",
@@ -83,7 +87,10 @@
   "timeline": {
     "title": "Date Distribution",
     "date": "Date",
-    "responses": "Responses"
+    "responses": "Responses",
+    "perDay": "Answers per day",
+    "perMonth": "Answers per month",
+    "ariaLabel": "{{count}} date answers from {{from}} to {{to}}"
   },
   "dateRange": {
     "title": "Date Range",
@@ -102,7 +109,8 @@
     "title": "Insights",
     "dateSpan": "Dates span {{days}} days",
     "mostCommonDate": "Most common: {{date}}",
-    "peakPeriod": "Peak period: {{period}}"
+    "peakPeriod": "Peak period: {{period}}",
+    "peak": "Busiest weekday: {{day}}. Busiest month: {{month}}."
   },
   "daysOfWeek": {
     "monday": "Monday",

@@ -16,7 +16,11 @@
     "meanValue": "Mean value",
     "middleValue": "Middle value",
     "highestValue": "Highest value",
-    "dataSpread": "Data spread"
+    "dataSpread": "Data spread",
+    "responses": "Responses",
+    "ofFormResponses": "of {{count}} form responses",
+    "p25": "25th percentile",
+    "p75": "75th percentile"
   },
   "percentiles": {
     "title": "Percentiles Analysis",
@@ -41,7 +45,8 @@
     "max": "Max",
     "explanation1": "The box represents the middle 50% of responses (25th to 75th percentile)",
     "explanation2": "The vertical line inside the box shows the median value",
-    "explanation3": "The whiskers extend to the minimum and maximum values"
+    "explanation3": "The whiskers extend to the minimum and maximum values",
+    "ariaLabel": "Range {{min}} to {{max}}, middle half {{p25}} to {{p75}}, median {{median}}"
   },
   "trend": {
     "title": "Average Values Over Time"
@@ -89,5 +94,13 @@
     "low": "Low",
     "medium": "Medium",
     "high": "High"
+  },
+  "histogram": {
+    "ariaLabel": "Histogram of {{count}} answers, mean {{mean}}, median {{median}}",
+    "bucket": "{{range}}: {{count}} responses ({{percentage}}%)",
+    "mean": "Mean {{value}}",
+    "median": "Median {{value}}",
+    "legendMean": "Mean (dashed line)",
+    "legendMedian": "Median (solid line)"
   }
 }

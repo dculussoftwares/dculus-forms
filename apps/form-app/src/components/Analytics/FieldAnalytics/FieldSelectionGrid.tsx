@@ -1,22 +1,18 @@
 /**
- * Field Selection Grid Component
- *
- * Displays a grid of field cards for analytics selection.
- * Shows field preview charts, response rates, and metadata.
+ * Question list: one compact card per question with type icon, mini chart, headline stat and
+ * an "n answered of N" badge, plus a search box and type filter chips.
  */
 
-import React from 'react';
-import { Card, CardContent, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@dculus/ui';
-import {
-  BarChart3,
-  Users,
-  Eye,
-} from 'lucide-react';
-import { FieldAnalyticsData } from '../../../hooks/useFieldAnalytics';
-import { MiniPreviewChart } from './MiniChartComponents';
+import React, { useMemo, useState } from 'react';
+import { Input } from '@dculus/ui';
+import { Search, X } from 'lucide-react';
+import { cn } from '@dculus/utils';
 import { getFieldTypeDisplayName } from '@dculus/utils';
+import { FieldAnalyticsData } from '../../../hooks/useFieldAnalytics';
+import { useTranslation } from '../../../hooks/useTranslation';
+import { MiniPreviewChart } from './MiniChartComponents';
 import { getAnalyticsIcon } from './registry';
-import { FIELD_ICON_THEME, DEFAULT_ICON_THEME } from './FieldAnalyticsPanel';
+import { EmptyState, getFieldTheme, getFieldHeadline } from './shared';
 
 interface FieldSelectionGridProps {
   fields: FieldAnalyticsData[];
@@ -30,132 +26,159 @@ export const FieldSelectionGrid: React.FC<FieldSelectionGridProps> = ({
   fields,
   selectedFieldId,
   onFieldSelect,
-  totalFormResponses: _totalFormResponses,
+  totalFormResponses,
   t,
 }) => {
-  // Empty state
+  const { t: tSel } = useTranslation('selectionFieldAnalytics');
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<string | null>(null);
+
+  const typeChips = useMemo(() => {
+    const counts = new Map<string, number>();
+    fields.forEach((f) => counts.set(f.fieldType, (counts.get(f.fieldType) ?? 0) + 1));
+    return Array.from(counts.entries()).map(([type, count]) => ({
+      type,
+      count,
+      label: getFieldTypeDisplayName(type, (key: string) => t(key)),
+    }));
+  }, [fields, t]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return fields.filter((f) => {
+      if (typeFilter && f.fieldType !== typeFilter) return false;
+      if (!q) return true;
+      return (f.fieldLabel || '').toLowerCase().includes(q);
+    });
+  }, [fields, query, typeFilter]);
+
   if (fields.length === 0) {
     return (
-      <Card>
-        <CardContent className="p-8 text-center">
-          <BarChart3 className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-          <h3 className="text-lg font-medium text-primary mb-2">{t('fieldList.noFieldsTitle')}</h3>
-          <p className="text-foreground">
-            {t('fieldList.noFieldsDescription')}
-          </p>
-        </CardContent>
-      </Card>
+      <div className="rounded-xl border border-[var(--tf-border-medium)] bg-card">
+        <EmptyState title={t('fieldList.noFieldsTitle')} description={t('fieldList.noFieldsDescription')} />
+      </div>
     );
   }
 
-  // Helper to get response rate color
-  const getResponseRateColor = (rate: number) => {
-    if (rate >= 80) return 'text-primary bg-primary/10';
-    if (rate >= 60) return 'text-yellow-600 bg-yellow-100';
-    if (rate >= 40) return 'text-orange-600 bg-orange-100';
-    return 'text-destructive bg-[var(--tf-error-bg)]';
+  const clearFilters = () => {
+    setQuery('');
+    setTypeFilter(null);
   };
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      {fields.map((field) => {
-        const isSelected = selectedFieldId === field.fieldId;
+    <div className="space-y-4">
+      {/* Search + type filters */}
+      <div className="space-y-3">
+        <div className="relative max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" aria-hidden="true" />
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('list.searchPlaceholder')}
+            aria-label={t('list.searchLabel')}
+            className="pl-9"
+          />
+        </div>
+        {typeChips.length > 1 && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('list.filterLabel')}>
+            <FilterChip active={typeFilter === null} onClick={() => setTypeFilter(null)}>
+              {t('list.allTypes')} <span className="opacity-70">{fields.length}</span>
+            </FilterChip>
+            {typeChips.map((chip) => (
+              <FilterChip key={chip.type} active={typeFilter === chip.type} onClick={() => setTypeFilter(typeFilter === chip.type ? null : chip.type)}>
+                {chip.label} <span className="opacity-70">{chip.count}</span>
+              </FilterChip>
+            ))}
+          </div>
+        )}
+      </div>
 
-        const iconTheme = FIELD_ICON_THEME[field.fieldType] ?? DEFAULT_ICON_THEME;
-
-        return (
-          <Card
-            key={field.fieldId}
-            className={`cursor-pointer transition-all hover:shadow-lg overflow-hidden ${
-              isSelected ? 'ring-2 ring-[#2563EB] shadow-lg' : 'hover:ring-1 hover:ring-gray-300'
-            }`}
-            onClick={() => onFieldSelect(field.fieldId)}
-          >
-            <CardContent className="p-0">
-              {/* Field Header */}
-              <div className="p-5 border-b bg-gradient-to-r from-gray-50 to-white">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3 flex-1 min-w-0">
-                    <div
-                      className="p-2.5 rounded-lg flex-shrink-0"
-                      style={{ backgroundColor: iconTheme.bg, color: iconTheme.color }}
-                    >
-                      {React.createElement(getAnalyticsIcon(field.fieldType as any), { className: 'h-5 w-5' })}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <TooltipProvider delayDuration={300}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <div className="font-semibold text-primary text-base truncate cursor-help">
-                              {field.fieldLabel || `${t('fieldHeader.fieldPrefix')} ${field.fieldId}`}
-                            </div>
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="max-w-xs">
-                            <p className="text-sm">{field.fieldLabel || `${t('fieldHeader.fieldPrefix')} ${field.fieldId}`}</p>
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                      <div className="text-xs text-muted-foreground mt-0.5">
-                        {getFieldTypeDisplayName(field.fieldType, (key: string) => t(key))}
+      {filtered.length === 0 ? (
+        <div className="rounded-xl border border-[var(--tf-border-medium)] bg-card">
+          <EmptyState title={t('list.noMatchesTitle')} description={t('list.noMatchesDescription')} />
+          <div className="pb-6 text-center">
+            <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('list.clearFilters')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            {t('list.showingCount', { values: { shown: filtered.length, total: fields.length } })}
+          </p>
+          <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {filtered.map((field) => {
+              const isSelected = selectedFieldId === field.fieldId;
+              const theme = getFieldTheme(field.fieldType);
+              const Icon = getAnalyticsIcon(field.fieldType as any);
+              const label = field.fieldLabel || `${t('fieldHeader.fieldPrefix')} ${field.fieldId}`;
+              const headline = getFieldHeadline(field, t, tSel);
+              return (
+                <li key={field.fieldId}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    data-testid="field-analytics-card"
+                    data-field-label={label}
+                    aria-label={t('list.openQuestion', { values: { label } })}
+                    onClick={() => onFieldSelect(field.fieldId)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onFieldSelect(field.fieldId);
+                      }
+                    }}
+                    className={cn(
+                      'h-full flex flex-col rounded-xl border bg-card cursor-pointer transition-shadow hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+                      isSelected ? 'border-primary shadow-md' : 'border-[var(--tf-border-medium)]'
+                    )}
+                  >
+                    <div className="flex items-start gap-3 p-4 pb-3">
+                      <div className="p-2 rounded-lg flex-shrink-0" style={{ backgroundColor: theme.bg, color: theme.color }} aria-hidden="true">
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-primary text-sm leading-snug line-clamp-2" title={label}>{label}</div>
+                        <div className="text-xs text-muted-foreground mt-0.5">{getFieldTypeDisplayName(field.fieldType, (key: string) => t(key))}</div>
                       </div>
                     </div>
-                  </div>
-                  <TooltipProvider delayDuration={300}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <div className={`px-2.5 py-1 rounded-full text-xs font-bold flex-shrink-0 cursor-help ${
-                          getResponseRateColor(field.responseRate)
-                        }`}>
-                          {field.responseRate.toFixed(0)}%
-                        </div>
-                      </TooltipTrigger>
-                      <TooltipContent side="top" className="max-w-xs">
-                        <p className="text-sm font-semibold mb-1">{t('tooltips.responseRate.title')}</p>
-                        <p className="text-xs opacity-90">
-                          {t('tooltips.responseRate.description')}
-                        </p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </div>
-              </div>
-
-              {/* Chart Preview */}
-              <div className="bg-[var(--tf-faint)] p-4">
-                <div className="h-48 flex items-center justify-center bg-white rounded-xl shadow-sm overflow-hidden">
-                  <MiniPreviewChart field={field} />
-                </div>
-              </div>
-
-              {/* Stats Footer */}
-              <div className="p-4 bg-white">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="flex items-center gap-2 p-2.5 bg-background rounded-lg">
-                    <Users className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-xs text-foreground">{t('fieldList.responses')}</div>
-                      <div className="font-bold text-sm text-primary">{field.totalResponses}</div>
+                    <div className="mx-4 rounded-lg bg-[var(--tf-faint)] min-h-[132px] flex items-center justify-center overflow-hidden">
+                      <MiniPreviewChart field={field} />
+                    </div>
+                    <div className="mt-auto flex items-center justify-between gap-2 p-4 pt-3">
+                      <span className="text-xs font-medium text-foreground truncate" title={headline ?? undefined}>{headline}</span>
+                      <span
+                        data-testid="field-analytics-answered"
+                        data-count={field.totalResponses}
+                        className="flex-shrink-0 rounded-full bg-[var(--tf-faint)] px-2.5 py-1 text-xs font-medium text-foreground tabular-nums"
+                      >
+                        {t('list.answeredBadge', { values: { answered: field.totalResponses, total: totalFormResponses } })}
+                      </span>
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-2 p-2.5 bg-background rounded-lg">
-                    <Eye className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-xs text-foreground">{t('fieldList.lastUpdated')}</div>
-                      <div className="font-medium text-xs text-primary truncate">
-                        {new Date(field.lastUpdated).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric'
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        );
-      })}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
     </div>
   );
 };
+
+const FilterChip: React.FC<{ active: boolean; onClick: () => void; children: React.ReactNode }> = ({ active, onClick, children }) => (
+  <button
+    type="button"
+    aria-pressed={active}
+    onClick={onClick}
+    className={cn(
+      'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+      active ? 'border-primary bg-primary text-primary-foreground' : 'border-[var(--tf-border-medium)] bg-card text-foreground hover:bg-[var(--tf-faint)]'
+    )}
+  >
+    {children}
+  </button>
+);

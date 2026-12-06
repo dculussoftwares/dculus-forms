@@ -15,6 +15,16 @@
     "answered": "{{count}} answered",
     "average": "average position {{value}}",
     "barLabel": "{{row}}: {{summary}}",
-    "entry": "{{label}}: {{count}} ({{percentage}}%)"
+    "entry": "{{label}}: {{count}} ({{percentage}}%)",
+    "topTwo": "top 2 columns {{value}}%"
+  },
+  "view": {
+    "label": "View",
+    "chart": "Chart",
+    "table": "Table"
+  },
+  "table": {
+    "row": "Row",
+    "mean": "Mean position"
   }
 }

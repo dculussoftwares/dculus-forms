@@ -40,7 +40,8 @@ describe('processFileUploadFieldAnalytics', () => {
     expect(result.fieldType).toBe(FieldType.FILE_UPLOAD_FIELD);
     expect(result.totalFilesUploaded).toBe(4);
     expect(result.responsesWithFiles).toBe(3);
-    expect(result.responsesWithoutFiles).toBe(1);
+    // Every form response (5) that uploaded nothing, matching the "0 files" bucket
+    expect(result.responsesWithoutFiles).toBe(2);
     expect(result.extensionDistribution.find((e) => e.extension === 'pdf')?.count).toBe(2);
   });
 

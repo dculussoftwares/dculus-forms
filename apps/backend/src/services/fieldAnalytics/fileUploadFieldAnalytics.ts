@@ -106,7 +106,8 @@ export const processFileUploadFieldAnalytics = (
 
   const totalFilesUploaded = files.length;
   const responsesWithFiles = filesPerResponse.filter((count) => count > 0).length;
-  const responsesWithoutFiles = totalResponses - responsesWithFiles;
+  // Same definition as the "0 files" bucket below: every form response that uploaded nothing
+  const responsesWithoutFiles = Math.max(0, Math.max(totalFormResponses, totalResponses) - responsesWithFiles);
   const averageFilesPerResponse = totalResponses > 0 ? totalFilesUploaded / totalResponses : 0;
 
   const extCounts = new Map<string, number>();
@@ -157,7 +158,7 @@ export const processFileUploadFieldAnalytics = (
   filesPerResponse.filter((count) => count > 0).forEach((count) =>
     countFrequency.set(count, (countFrequency.get(count) || 0) + 1)
   );
-  const withoutAnyFiles = Math.max(0, totalFormResponses - responsesWithFiles);
+  const withoutAnyFiles = Math.max(0, Math.max(totalFormResponses, totalResponses) - responsesWithFiles);
   if (withoutAnyFiles > 0) countFrequency.set(0, withoutAnyFiles);
   const filesPerResponseDistribution = Array.from(countFrequency.entries())
     .map(([fileCount, responseCount]) => ({

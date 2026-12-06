@@ -68,7 +68,7 @@ describe('fieldAnalytics/numberFieldAnalytics', () => {
       const result = processNumberFieldAnalytics(fieldResponses, 'field-1', 'Score', 150);
 
       expect(result.percentiles.p25).toBeCloseTo(25, 0);
-      expect(result.percentiles.p50).toBeCloseTo(50, 0);
+      expect(result.percentiles.p50).toBe(50.5); // equals the median
       expect(result.percentiles.p75).toBeCloseTo(75, 0);
       expect(result.percentiles.p90).toBeCloseTo(90, 0);
       expect(result.percentiles.p95).toBeCloseTo(95, 0);
@@ -334,7 +334,7 @@ describe('fieldAnalytics/numberFieldAnalytics', () => {
 
       const result = processNumberFieldAnalytics(fieldResponses, 'field-1', 'Score', 5);
 
-      expect(result.median).toBe(30);
+      expect(result.median).toBe(25);
     });
 
     it('should calculate median for odd number of values', () => {

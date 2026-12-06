@@ -1,109 +1,40 @@
 {
   "title": "Email Analytics",
   "emptyState": {
-    "title": "No email data available",
+    "title": "No email addresses yet",
     "subtitle": "This email field hasn't received any responses yet."
   },
   "stats": {
-    "totalEmails": "Total Emails",
-    "validEmails": "Valid Emails",
-    "topDomain": "Top Domain",
-    "topProvider": "Top Provider",
+    "totalEmails": "Email addresses",
+    "responseRate": "{{percentage}}% of {{total}} responses",
+    "validEmails": "Valid",
+    "validOf": "{{valid}} of {{total}} addresses",
+    "topDomain": "Top domain",
+    "topProvider": "Top provider",
+    "countShare": "{{count}} addresses ({{percentage}}%)",
     "noDomains": "No domains",
     "noProviders": "No providers"
   },
   "validationStatus": {
-    "title": "Email Validation Status",
+    "title": "Valid and invalid addresses",
     "valid": "Valid",
-    "validEmails": "Valid Emails",
-    "invalidEmails": "Invalid Emails",
-    "qualityScore": "Quality Score:",
-    "excellent": "Excellent",
-    "good": "Good",
-    "needsAttention": "Needs Attention"
+    "invalid": "Invalid"
   },
   "corporatePersonal": {
-    "title": "Corporate vs Personal Distribution",
+    "title": "Personal vs corporate",
     "corporate": "Corporate",
     "personal": "Personal",
-    "unknown": "Unknown"
+    "unknown": "Unknown",
+    "noData": "No address types to show yet.",
+    "note": "Personal means a public mailbox provider such as Gmail. Corporate is any other domain."
   },
   "topDomains": {
-    "title": "Top Level Domains",
-    "domain": "Domain",
-    "count": "Count"
+    "title": "Top-level domains"
   },
   "providers": {
-    "title": "Popular Email Providers",
-    "provider": "Provider",
-    "emails": "Emails"
+    "title": "Popular email providers"
   },
   "commonDomains": {
-    "title": "Most Common Email Domains",
-    "domain": "Domain",
-    "count": "Count",
-    "percentage": "Percentage"
-  },
-  "summary": {
-    "title": "Analysis Summary",
-    "validationRate": "Validation Rate:",
-    "emailQuality": "Email Quality:",
-    "domainDiversity": "Domain Diversity:",
-    "corporateRatio": "Corporate Ratio:",
-    "topProvider": "Top Provider:",
-    "analysisDepth": "Analysis Depth:",
-    "uniqueDomains": "Unique domains:",
-    "tldTypes": "TLD types:",
-    "domainDiversityTitle": "Domain Diversity",
-    "emailTypesTitle": "Email Types",
-    "corporate": "Corporate:",
-    "providers": "providers"
-  },
-  "charts": {
-    "yAxisLabel": "Number of Emails"
-  },
-  "validation": {
-    "title": "Email Validation",
-    "valid": "Valid",
-    "invalid": "Invalid",
-    "validEmails": "Valid Emails",
-    "invalidEmails": "Invalid Emails",
-    "qualityScore": "Quality Score:"
-  },
-  "domainAnalysis": {
-    "title": "Domain Analysis",
-    "topDomains": "Top Domains",
-    "domain": "Domain",
-    "count": "Count",
-    "uniqueDomains": "Unique domains:"
-  },
-  "emailTypes": {
-    "title": "Email Type Insights",
-    "corporate": "Corporate:",
-    "personal": "Personal:",
-    "other": "Other:"
-  },
-  "insights": {
-    "title": "Email Quality",
-    "validationRate": "Validation rate:",
-    "invalidEmails": "Invalid emails:",
-    "domainDiversity": "Domain Diversity",
-    "uniqueDomains": "Unique domains:",
-    "topDomain": "Top domain:",
-    "emailTypes": "Email Types",
-    "corporate": "Corporate:",
-    "personal": "Personal:"
-  },
-  "distribution": {
-    "title": "Email Distribution by Type",
-    "corporate": "Corporate",
-    "personal": "Personal",
-    "other": "Other"
-  },
-  "emailTypeComparison": {
-    "insights": "Email Type Insights",
-    "corporateInfo": "Corporate emails typically indicate business or professional context",
-    "personalInfo": "Personal emails suggest individual consumer responses",
-    "audienceInfo": "This data can help understand your audience composition"
+    "title": "Top domains"
   }
 }

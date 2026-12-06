@@ -1,94 +1,41 @@
 {
   "title": "Checkbox Analytics",
   "emptyState": {
-    "title": "No checkbox data available",
-    "subtitle": "This checkbox field hasn't received any responses yet."
+    "title": "No responses yet",
+    "subtitle": "This field hasn't received any responses yet."
+  },
+  "buckets": {
+    "removed": "Other (removed options)"
   },
   "stats": {
-    "totalSelections": "Total Selections",
-    "averageSelected": "Average Selected",
-    "mostPopular": "Most Popular",
-    "uniqueCombos": "Unique Combos",
-    "acrossAllOptions": "Across all options",
-    "optionsPerResponse": "Options per response",
-    "differentCombinationsUsed": "Different combinations used"
-  },
-  "correlations": {
-    "title": "Option Correlations",
-    "noSignificantCorrelations": "No significant correlations found",
-    "strength": {
-      "veryStrong": "Very Strong",
-      "strong": "Strong",
-      "moderate": "Moderate",
-      "weak": "Weak",
-      "veryWeak": "Very Weak"
-    },
-    "correlation": "correlation",
-    "moreLikelyTogether": "more likely together",
-    "understandingTitle": "Understanding Correlations",
-    "strongDescription": "Strong (2.0x+): Options frequently selected together",
-    "moderateDescription": "Moderate (1.5x+): Options sometimes selected together",
-    "weakDescription": "Weak (<1.5x): Options rarely selected together"
-  },
-  "combinations": {
-    "title": "Popular Combinations",
-    "mostPopularTitle": "Most Popular Combinations",
-    "noCombinationData": "No combination data available",
-    "option": "option",
-    "options": "options",
-    "times": "times",
-    "showingTopOf": "Showing top 10 of {{total}} unique combinations"
-  },
-  "selectionDistribution": {
-    "title": "Selection Count Distribution",
-    "numberOfResponses": "Number of Responses",
-    "average": "Average"
-  },
-  "patterns": {
-    "title": "Selection Patterns",
-    "avgSelected": "Avg Selections",
-    "mostSelected": "Most Selected",
-    "leastSelected": "Least Selected"
+    "respondents": "Respondents",
+    "ofResponses": "{{percentage}}% of {{total}} responses",
+    "averagePicks": "Average picks",
+    "optionsPerResponse": "options per response",
+    "topOption": "Top option",
+    "topShare": "{{count}} picks ({{percentage}}% of respondents)",
+    "uniqueCombos": "Unique combinations",
+    "differentCombinationsUsed": "different combinations chosen",
+    "unusedHint": "{{count}} options never picked"
   },
   "charts": {
-    "selectionPatterns": "Selection Patterns",
-    "individualPopularity": "Individual Option Popularity",
-    "multiSelectionSummary": "Multi-Selection Analysis Summary"
+    "individualPopularity": "Picks per option",
+    "shareNote": "Each percentage is the share of respondents who picked the option, so the total can be more than 100%.",
+    "times": "Picks"
   },
-  "distribution": {
-    "title": "Option Distribution",
-    "option": "Option",
-    "selected": "Selected"
+  "selectionDistribution": {
+    "title": "Options picked per response",
+    "picks_one": "{{count}} option",
+    "picks_other": "{{count}} options"
   },
-  "insights": {
-    "title": "Insights",
-    "avgSelections": "Users select {{count}} options on average",
-    "topOption": "Top option: {{option}} ({{percentage}}%)",
-    "engagementLevel": "Engagement level: {{level}}",
-    "high": "High",
-    "medium": "Medium",
-    "low": "Low"
+  "combinations": {
+    "mostPopularTitle": "Most common combinations",
+    "noCombinationData": "No combination data available",
+    "showingTopOf": "Showing top {{shown}} of {{total}} combinations"
   },
-  "selectionCount": {
-    "title": "Number of Selections",
-    "count": "Selections",
-    "responses": "Responses"
-  },
-  "summary": {
-    "selectionBehavior": "Selection Behavior",
-    "responseRate": "Response rate:",
-    "avgSelections": "Avg selections:",
-    "optionPerformance": "Option Performance",
-    "availableOptions": "Available options:",
-    "usedOptions": "Used options:",
-    "combinationPatterns": "Combination Patterns",
-    "uniqueCombos": "Unique combos:",
-    "strongCorrelations": "Strong correlations:",
-    "dataQuality": "Data Quality",
-    "totalResponses": "Total responses:",
-    "selectionVariety": "Selection variety:",
-    "varietyHigh": "High",
-    "varietyMedium": "Medium",
-    "varietyLow": "Low"
+  "correlations": {
+    "title": "Options often picked together",
+    "note": "How much more often than chance two options are picked together.",
+    "times": "{{value}}x more likely"
   }
 }

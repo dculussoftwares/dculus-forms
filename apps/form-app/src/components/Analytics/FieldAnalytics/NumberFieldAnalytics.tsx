@@ -1,304 +1,89 @@
 import React, { useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@dculus/ui';
-import { StatCard, CHART_COLORS, FieldAnalyticsLoader, FieldAnalyticsEmpty } from './BaseChartComponents';
+import { Calculator } from 'lucide-react';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { FieldAnalyticsLoader, FieldAnalyticsEmpty } from './BaseChartComponents';
 import { NumberFieldAnalyticsData } from '../../../hooks/useFieldAnalytics';
-import { Calculator, TrendingUp, BarChart3, Target, Hash } from 'lucide-react';
-import { MetricHelper, METRIC_HELPERS } from './MetricHelper';
-import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { CATEGORICAL, SERIES_PRIMARY, SERIES_PRIMARY_SOFT } from './analyticsColors';
 
 interface NumberFieldAnalyticsProps {
   data: NumberFieldAnalyticsData;
   fieldLabel: string;
+  /** Total responses to the form */
   totalResponses: number;
+  /** Responses that answered this field (the server count) */
+  answeredResponses?: number;
   loading?: boolean;
 }
 
-// Percentiles Chart Component
-const PercentilesChart: React.FC<{
-  percentiles: {
-    p25: number;
-    p50: number;
-    p75: number;
-    p90: number;
-    p95: number;
-  };
-  loading?: boolean;
-}> = ({ percentiles, loading }) => {
-  const { t } = useTranslation('numberFieldAnalytics');
-  
-  const data = useMemo(() => [
-    { name: t('percentiles.25th'), value: percentiles.p25, label: t('percentiles.label25') },
-    { name: t('percentiles.50thMedian'), value: percentiles.p50, label: t('percentiles.labelMedian') },
-    { name: t('percentiles.75th'), value: percentiles.p75, label: t('percentiles.label75') },
-    { name: t('percentiles.90th'), value: percentiles.p90, label: t('percentiles.label90') },
-    { name: t('percentiles.95th'), value: percentiles.p95, label: t('percentiles.label95') },
-  ], [percentiles, t]);
+const MEAN_COLOR = CATEGORICAL[1];
+const MEDIAN_COLOR = CATEGORICAL[4];
 
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('percentiles.title')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="animate-pulse">
-            <div className="h-64 bg-[#ebe9ec] rounded"></div>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>{t('percentiles.title')}</CardTitle>
-          <MetricHelper {...METRIC_HELPERS.PERCENTILES} compact />
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          {data.map((item, index) => {
-            const percentage = ((item.value - percentiles.p25) / (percentiles.p95 - percentiles.p25)) * 100;
-            const safePercentage = Math.max(0, Math.min(100, isNaN(percentage) ? 0 : percentage));
-            
-            return (
-              <div key={item.name} className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm font-medium text-foreground">{item.name}</span>
-                  <span className="text-sm font-bold text-primary">{item.value.toFixed(2)}</span>
-                </div>
-                <div className="w-full bg-[#ebe9ec] rounded-full h-2">
-                  <div 
-                    className="h-2 rounded-full transition-all duration-500"
-                    style={{ 
-                      width: `${safePercentage}%`,
-                      backgroundColor: CHART_COLORS.primary[index % CHART_COLORS.primary.length]
-                    }}
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">{item.label}</p>
-              </div>
-            );
-          })}
-        </div>
-      </CardContent>
-    </Card>
-  );
+/** "1.0-2.0" or "-5.0--2.0" -> [lo, hi]; null when it cannot be read. */
+export const parseBucketRange = (range: string): [number, number] | null => {
+  const match = /^\s*(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)\s*$/.exec(range ?? '');
+  if (!match) return null;
+  const lo = Number(match[1]);
+  const hi = Number(match[2]);
+  return Number.isFinite(lo) && Number.isFinite(hi) ? [lo, hi] : null;
 };
 
-// Box Plot Visualization
-const BoxPlot: React.FC<{
-  data: {
-    min: number;
-    max: number;
-    median: number;
-    percentiles: {
-      p25: number;
-      p50: number;
-      p75: number;
-    };
-  };
-  loading?: boolean;
-}> = ({ data, loading }) => {
-  const { t } = useTranslation('numberFieldAnalytics');
-  
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('boxPlot.title')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="animate-pulse">
-            <div className="h-48 bg-[#ebe9ec] rounded"></div>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const range = data.max - data.min;
-  const getPosition = (value: number) => {
-    if (range === 0) return 50;
-    return ((value - data.min) / range) * 100;
-  };
-
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>{t('boxPlot.title')}</CardTitle>
-          <MetricHelper {...METRIC_HELPERS.STATISTICAL_SUMMARY} compact />
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className="relative h-32 bg-[#e8f0fe] rounded-lg p-4">
-          {/* Scale */}
-          <div className="flex justify-between text-xs text-muted-foreground mb-4">
-            <span>{data.min.toFixed(1)}</span>
-            <span>{t('boxPlot.min')}</span>
-            <span>{t('boxPlot.25percent')}</span>
-            <span>{t('boxPlot.median')}</span>
-            <span>{t('boxPlot.75percent')}</span>
-            <span>{t('boxPlot.max')}</span>
-            <span>{data.max.toFixed(1)}</span>
-          </div>
-          
-          {/* Box plot visualization */}
-          <div className="relative h-16">
-            {/* Whiskers */}
-            <div 
-              className="absolute top-6 h-4 border-l-2 border-r-2 border-gray-400"
-              style={{
-                left: `${getPosition(data.min)}%`,
-                width: `${getPosition(data.percentiles.p25) - getPosition(data.min)}%`
-              }}
-            />
-            <div 
-              className="absolute top-6 h-4 border-l-2 border-r-2 border-gray-400"
-              style={{
-                left: `${getPosition(data.percentiles.p75)}%`,
-                width: `${getPosition(data.max) - getPosition(data.percentiles.p75)}%`
-              }}
-            />
-            
-            {/* Box */}
-            <div
-              className="absolute top-4 h-8 bg-[#bfdbfe] border-2 border-[#2563EB] rounded"
-              style={{
-                left: `${getPosition(data.percentiles.p25)}%`,
-                width: `${getPosition(data.percentiles.p75) - getPosition(data.percentiles.p25)}%`
-              }}
-            />
-
-            {/* Median line */}
-            <div
-              className="absolute top-4 h-8 w-0.5 bg-[#1d4ed8]"
-              style={{
-                left: `${getPosition(data.median)}%`
-              }}
-            />
-            
-            {/* Value labels */}
-            <div className="absolute bottom-0 w-full">
-              <div 
-                className="absolute text-xs text-center text-foreground"
-                style={{ left: `${getPosition(data.min)}%`, transform: 'translateX(-50%)' }}
-              >
-                {data.min.toFixed(1)}
-              </div>
-              <div 
-                className="absolute text-xs text-center text-foreground"
-                style={{ left: `${getPosition(data.percentiles.p25)}%`, transform: 'translateX(-50%)' }}
-              >
-                {data.percentiles.p25.toFixed(1)}
-              </div>
-              <div
-                className="absolute text-xs text-center font-bold text-[#1d4ed8]"
-                style={{ left: `${getPosition(data.median)}%`, transform: 'translateX(-50%)' }}
-              >
-                {data.median.toFixed(1)}
-              </div>
-              <div 
-                className="absolute text-xs text-center text-foreground"
-                style={{ left: `${getPosition(data.percentiles.p75)}%`, transform: 'translateX(-50%)' }}
-              >
-                {data.percentiles.p75.toFixed(1)}
-              </div>
-              <div 
-                className="absolute text-xs text-center text-foreground"
-                style={{ left: `${getPosition(data.max)}%`, transform: 'translateX(-50%)' }}
-              >
-                {data.max.toFixed(1)}
-              </div>
-            </div>
-          </div>
-        </div>
-        
-        <div className="mt-4 text-sm text-foreground space-y-1">
-          <p>• {t('boxPlot.explanation1')}</p>
-          <p>• {t('boxPlot.explanation2')}</p>
-          <p>• {t('boxPlot.explanation3')}</p>
-        </div>
-      </CardContent>
-    </Card>
-  );
-};
-
-// Trend Analysis Component
-const TrendAnalysis: React.FC<{
-  trend: Array<{ date: string; average: number; count: number }>;
-  loading?: boolean;
-}> = ({ trend, loading: _loading }) => {
-  const { t, locale } = useTranslation('numberFieldAnalytics');
-  
-  const chartData = useMemo(() => {
-    if (!trend || trend.length === 0) return [];
-    
-    return trend.map(item => ({
-      name: new Date(item.date).toLocaleDateString(locale, { month: 'short', day: 'numeric' }),
-      value: parseFloat(item.average.toFixed(2)),
-      count: item.count,
-      fullDate: item.date
-    }));
-  }, [trend, locale]);
-
-  if (!trend || trend.length === 0) {
-    return null;
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>{t('trend.title')}</CardTitle>
-          <MetricHelper {...METRIC_HELPERS.TREND_ANALYSIS} compact />
-        </div>
-      </CardHeader>
-      <CardContent>
-        <ResponsiveContainer width="100%" height={300}>
-          <LineChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="name" />
-            <YAxis />
-            <Tooltip />
-            <Line 
-              type="monotone" 
-              dataKey="value" 
-              stroke={CHART_COLORS.primary[2]} 
-              strokeWidth={2}
-              dot={{ fill: CHART_COLORS.primary[2], strokeWidth: 2, r: 4 }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>
-  );
-};
+const StatTile: React.FC<{ label: string; value: string; hint?: string; testId?: string }> = ({
+  label,
+  value,
+  hint,
+  testId,
+}) => (
+  <div className="rounded-xl border border-[var(--tf-border-medium)] bg-white p-4" data-testid={testId}>
+    <div className="text-xs font-medium text-muted-foreground">{label}</div>
+    <div className="mt-1 text-2xl font-semibold tabular-nums text-primary">{value}</div>
+    {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
+  </div>
+);
 
 export const NumberFieldAnalytics: React.FC<NumberFieldAnalyticsProps> = ({
   data,
   fieldLabel: _fieldLabel,
   totalResponses,
-  loading
+  answeredResponses,
+  loading,
 }) => {
-  const { t } = useTranslation('numberFieldAnalytics');
+  const { t, locale } = useTranslation('numberFieldAnalytics');
 
-  const distributionData = useMemo(() => {
-    if (!data?.distribution) return [];
-    return data.distribution.map(item => ({
-      range: item.range,
-      count: item.count,
-      percentage: item.percentage
-    }));
-  }, [data?.distribution]);
+  const fmt = (n: number | null | undefined) =>
+    finite(n) ? n.toLocaleString(locale, { maximumFractionDigits: 2 }) : '–';
+
+  const buckets = useMemo(
+    () =>
+      (data?.distribution ?? []).map((item) => ({
+        range: item.range,
+        bounds: parseBucketRange(item.range),
+        count: finite(item.count) ? item.count : 0,
+        percentage: finite(item.percentage) ? item.percentage : 0,
+      })),
+    [data?.distribution]
+  );
+
+  const trendData = useMemo(
+    () =>
+      (data?.trend ?? [])
+        .map((item) => ({
+          name: new Date(item.date).toLocaleDateString(locale, { month: 'short', day: 'numeric' }),
+          value: finite(item.average) ? Number(item.average.toFixed(2)) : 0,
+        }))
+        .filter((item) => item.name !== 'Invalid Date'),
+    [data?.trend, locale]
+  );
 
   if (loading) return <FieldAnalyticsLoader />;
 
-  if (!data) {
+  const bucketTotal = buckets.reduce((sum, b) => sum + b.count, 0);
+  const answered = answeredResponses ?? bucketTotal;
+
+  if (!data || answered === 0 || bucketTotal === 0) {
     return (
       <FieldAnalyticsEmpty
         icon={<Calculator className="h-8 w-8 text-[#D97706]" />}
@@ -308,159 +93,189 @@ export const NumberFieldAnalytics: React.FC<NumberFieldAnalyticsProps> = ({
     );
   }
 
-  const formatNumber = (num: number) => {
-    if (Math.abs(num) < 0.01 && num !== 0) {
-      return num.toExponential(2);
-    }
-    return num.toFixed(2);
-  };
+  const domainMin = finite(data.min) ? data.min : 0;
+  const domainMax = finite(data.max) ? data.max : domainMin;
+  const span = domainMax - domainMin;
+  const position = (value: number) =>
+    span > 0 ? Math.min(100, Math.max(0, ((value - domainMin) / span) * 100)) : 50;
+  const maxCount = Math.max(1, ...buckets.map((b) => b.count));
+  const p = data.percentiles ?? { p25: NaN, p50: NaN, p75: NaN, p90: NaN, p95: NaN };
+
+  // The median card and the p50 percentile are the same number: show one source
+  const median = finite(p.p50) ? p.p50 : data.median;
 
   return (
-    <div className="space-y-6">
-      {/* Key Statistics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard
-          title={t('stats.minimum')}
-          value={formatNumber(data.min)}
-          subtitle={t('stats.lowestValue')}
-          icon={<Hash className="h-5 w-5" />}
+    <div className="space-y-6" data-testid="number-analytics">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+        <StatTile
+          label={t('stats.responses')}
+          value={String(answered)}
+          hint={t('stats.ofFormResponses', { values: { count: totalResponses } })}
+          testId="number-stat-responses"
         />
-        <StatCard
-          title={t('stats.average')}
-          value={formatNumber(data.average)}
-          subtitle={t('stats.meanValue')}
-          icon={<Target className="h-5 w-5" />}
-        />
-        <StatCard
-          title={t('stats.median')}
-          value={formatNumber(data.median)}
-          subtitle={t('stats.middleValue')}
-          icon={<BarChart3 className="h-5 w-5" />}
-        />
-        <StatCard
-          title={t('stats.maximum')}
-          value={formatNumber(data.max)}
-          subtitle={t('stats.highestValue')}
-          icon={<Hash className="h-5 w-5" />}
-        />
-        <StatCard
-          title={t('stats.stdDev')}
-          value={formatNumber(data.standardDeviation)}
-          subtitle={t('stats.dataSpread')}
-          icon={<TrendingUp className="h-5 w-5" />}
-        />
+        <StatTile label={t('stats.minimum')} value={fmt(data.min)} />
+        <StatTile label={t('stats.maximum')} value={fmt(data.max)} />
+        <StatTile label={t('stats.average')} value={fmt(data.average)} />
+        <StatTile label={t('stats.median')} value={fmt(median)} testId="number-stat-median" />
+        <StatTile label={t('stats.p25')} value={fmt(p.p25)} />
+        <StatTile label={t('stats.p75')} value={fmt(p.p75)} />
+        <StatTile label={t('stats.stdDev')} value={fmt(data.standardDeviation)} />
       </div>
 
-      {/* Main Visualizations */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>{t('valueDistribution.chartTitle')}</CardTitle>
-              <MetricHelper {...METRIC_HELPERS.VALUE_DISTRIBUTION} compact />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={distributionData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="range" />
-                <YAxis />
-                <Tooltip />
-                <Bar dataKey="count" fill={CHART_COLORS.primary[0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-        <BoxPlot 
-          data={{
-            min: data.min,
-            max: data.max,
-            median: data.median,
-            percentiles: data.percentiles
-          }}
-        />
-      </div>
-
-      {/* Percentiles and Trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <PercentilesChart percentiles={data.percentiles} />
-        {data.trend && data.trend.length > 1 && (
-          <TrendAnalysis trend={data.trend} />
-        )}
-      </div>
-
-      {/* Summary Statistics */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle>{t('summary.title')}</CardTitle>
-            <MetricHelper {...METRIC_HELPERS.STATISTICAL_SUMMARY} compact />
-          </div>
+          <CardTitle>{t('valueDistribution.chartTitle')}</CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="space-y-2">
-              <h4 className="font-medium text-primary">{t('summary.centralTendency')}</h4>
-              <div className="space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.mean')}</span>
-                  <span className="font-medium">{formatNumber(data.average)}</span>
+        <CardContent className="space-y-3">
+          <div className="relative pt-6">
+            <div
+              className="flex h-48 items-end gap-1"
+              role="img"
+              aria-label={t('histogram.ariaLabel', {
+                values: { mean: fmt(data.average), median: fmt(median), count: answered },
+              })}
+            >
+              {buckets.map((bucket) => (
+                <div key={bucket.range} className="flex h-full min-w-0 flex-1 flex-col justify-end">
+                  <div className="mb-1 text-center text-[11px] tabular-nums text-foreground">{bucket.count}</div>
+                  <div
+                    className="w-full rounded-t"
+                    title={t('histogram.bucket', {
+                      values: { range: bucket.range, count: bucket.count, percentage: bucket.percentage.toFixed(1) },
+                    })}
+                    style={{
+                      height: `${Math.max(bucket.count > 0 ? 2 : 0, (bucket.count / maxCount) * 80)}%`,
+                      backgroundColor: SERIES_PRIMARY,
+                    }}
+                  />
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.median')}</span>
-                  <span className="font-medium">{formatNumber(data.median)}</span>
-                </div>
-              </div>
+              ))}
             </div>
-            
-            <div className="space-y-2">
-              <h4 className="font-medium text-primary">{t('summary.spread')}</h4>
-              <div className="space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.range')}</span>
-                  <span className="font-medium">{formatNumber(data.max - data.min)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.stdDev')}</span>
-                  <span className="font-medium">{formatNumber(data.standardDeviation)}</span>
-                </div>
+            {finite(data.average) && (
+              <div
+                className="pointer-events-none absolute bottom-0 top-0 border-l-2 border-dashed"
+                style={{ left: `${position(data.average)}%`, borderColor: MEAN_COLOR }}
+                data-testid="number-mean-marker"
+              >
+                <span
+                  className={`absolute -top-0 whitespace-nowrap rounded px-1 text-[11px] font-medium text-white ${
+                    // keep the label clear of the median line when the two are close together
+                    finite(median) && Math.abs(position(median) - position(data.average)) < 15
+                      ? data.average <= median
+                        ? '-translate-x-full -ml-0.5'
+                        : 'translate-x-0.5'
+                      : '-translate-x-1/2'
+                  }`}
+                  style={{ backgroundColor: MEAN_COLOR }}
+                >
+                  {t('histogram.mean', { values: { value: fmt(data.average) } })}
+                </span>
               </div>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="font-medium text-primary">{t('summary.quartiles')}</h4>
-              <div className="space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.q1')}</span>
-                  <span className="font-medium">{formatNumber(data.percentiles.p25)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.q3')}</span>
-                  <span className="font-medium">{formatNumber(data.percentiles.p75)}</span>
-                </div>
+            )}
+            {finite(median) && (
+              <div
+                className="pointer-events-none absolute bottom-0 top-0 border-l-2"
+                style={{ left: `${position(median)}%`, borderColor: MEDIAN_COLOR }}
+                data-testid="number-median-marker"
+              >
+                <span
+                  className="absolute bottom-0 translate-x-1 whitespace-nowrap rounded px-1 text-[11px] font-medium text-white"
+                  style={{ backgroundColor: MEDIAN_COLOR }}
+                >
+                  {t('histogram.median', { values: { value: fmt(median) } })}
+                </span>
               </div>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="font-medium text-primary">{t('summary.dataQuality')}</h4>
-              <div className="space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.responses')}</span>
-                  <span className="font-medium">{totalResponses}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.skewness')}</span>
-                  <span className="font-medium">
-                    {data.average > data.median ? t('summary.right') :
-                     data.average < data.median ? t('summary.left') : t('summary.symmetric')}
-                  </span>
-                </div>
-              </div>
-            </div>
+            )}
           </div>
+          <div className="flex gap-1 text-[11px] text-muted-foreground">
+            {buckets.map((bucket) => (
+              <div key={bucket.range} className="min-w-0 flex-1 truncate text-center" title={bucket.range}>
+                {bucket.bounds ? fmt(bucket.bounds[0]) : bucket.range}
+              </div>
+            ))}
+          </div>
+          <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+            <li className="flex items-center gap-2">
+              <span className="inline-block h-0 w-5 border-t-2 border-dashed" style={{ borderColor: MEAN_COLOR }} aria-hidden="true" />
+              {t('histogram.legendMean')}
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="inline-block h-0 w-5 border-t-2" style={{ borderColor: MEDIAN_COLOR }} aria-hidden="true" />
+              {t('histogram.legendMedian')}
+            </li>
+          </ul>
         </CardContent>
       </Card>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('percentiles.title')}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div
+              className="relative mb-6 mt-2 h-8"
+              role="img"
+              aria-label={t('boxPlot.ariaLabel', {
+                values: { min: fmt(data.min), p25: fmt(p.p25), median: fmt(median), p75: fmt(p.p75), max: fmt(data.max) },
+              })}
+            >
+              <div className="absolute top-1/2 h-0.5 w-full -translate-y-1/2" style={{ backgroundColor: SERIES_PRIMARY_SOFT }} />
+              {finite(p.p25) && finite(p.p75) && (
+                <div
+                  className="absolute top-1 h-6 rounded border-2"
+                  style={{
+                    left: `${position(p.p25)}%`,
+                    width: `${Math.max(1, position(p.p75) - position(p.p25))}%`,
+                    borderColor: SERIES_PRIMARY,
+                    backgroundColor: SERIES_PRIMARY_SOFT,
+                  }}
+                />
+              )}
+              {finite(median) && (
+                <div className="absolute top-0 h-8 w-0.5" style={{ left: `${position(median)}%`, backgroundColor: MEDIAN_COLOR }} />
+              )}
+            </div>
+            <table className="w-full text-sm">
+              <tbody>
+                {(
+                  [
+                    ['percentiles.25th', p.p25],
+                    ['percentiles.50thMedian', median],
+                    ['percentiles.75th', p.p75],
+                    ['percentiles.90th', p.p90],
+                    ['percentiles.95th', p.p95],
+                  ] as const
+                ).map(([key, value]) => (
+                  <tr key={key} className="border-t border-[var(--tf-border-medium)]">
+                    <th scope="row" className="py-1.5 text-left font-normal text-foreground">{t(key)}</th>
+                    <td className="py-1.5 text-right font-medium tabular-nums">{fmt(value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+
+        {trendData.length > 1 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>{t('trend.title')}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={240}>
+                <LineChart data={trendData} margin={{ top: 10, right: 20, left: 0, bottom: 10 }}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="name" />
+                  <YAxis />
+                  <Tooltip />
+                  <Line type="monotone" dataKey="value" stroke={SERIES_PRIMARY} strokeWidth={2} dot={{ r: 3 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        )}
+      </div>
     </div>
   );
 };

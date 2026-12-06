@@ -18,5 +18,12 @@
     "title": "Times ranked first",
     "xAxis": "Option",
     "yAxis": "Responses"
+  },
+  "heat": {
+    "option": "Option",
+    "positionAxis": "Times placed at each position (1 = first)",
+    "firstPlace": "First place",
+    "ariaLabel": "{{option}} positions: {{summary}}",
+    "cell": "{{option}}: placed #{{position}} by {{count}} responses"
   }
 }

@@ -5,7 +5,7 @@
  */
 
 import { FieldType } from '@dculus/types';
-import { FieldResponse, FieldAnalyticsBase, CheckboxFieldAnalytics } from './types.js';
+import { FieldResponse, FieldAnalyticsBase, CheckboxFieldAnalytics, REMOVED_OPTIONS_LABEL } from './types.js';
 
 /**
  * Process checkbox field analytics
@@ -14,8 +14,22 @@ export const processCheckboxFieldAnalytics = (
   fieldResponses: FieldResponse[],
   fieldId: string,
   fieldLabel: string,
-  totalFormResponses: number
+  totalFormResponses: number,
+  /** The field's configured options: all are listed (zero counts included); stale answers become one REMOVED_OPTIONS_LABEL entry. */
+  configuredOptions?: string[]
 ): FieldAnalyticsBase & CheckboxFieldAnalytics => {
+  const configured = configuredOptions && configuredOptions.length > 0
+    ? Array.from(new Set(configuredOptions.map(o => String(o).trim()).filter(o => o.length > 0)))
+    : null;
+  const configuredSet = configured ? new Set(configured) : null;
+  // A response picking several removed options still counts once under the removed entry
+  const normalize = (selections: string[]): string[] => {
+    const mapped = configuredSet
+      ? selections.map(s => (configuredSet.has(s) ? s : REMOVED_OPTIONS_LABEL))
+      : selections;
+    return Array.from(new Set(mapped));
+  };
+
   // Parse checkbox responses (can be arrays or comma-separated strings)
   const parsedResponses = fieldResponses.map(response => {
     let selections: string[] = [];
@@ -26,7 +40,7 @@ export const processCheckboxFieldAnalytics = (
       selections = response.value.split(',').map(v => v.trim()).filter(v => v.length > 0);
     }
 
-    return { ...response, selections };
+    return { ...response, selections: normalize(selections) };
   }).filter(r => r.selections.length > 0);
 
   const totalResponses = parsedResponses.length;
@@ -39,13 +53,27 @@ export const processCheckboxFieldAnalytics = (
     });
   });
 
-  const individualOptions = Array.from(optionCounts.entries())
+  const removedCount = optionCounts.get(REMOVED_OPTIONS_LABEL) ?? 0;
+  const countsWithConfigured = new Map<string, number>();
+  if (configured) {
+    configured.forEach(option => countsWithConfigured.set(option, optionCounts.get(option) || 0));
+  } else {
+    optionCounts.forEach((count, option) => countsWithConfigured.set(option, count));
+  }
+  const individualOptions = Array.from(countsWithConfigured.entries())
     .map(([option, count]) => ({
       option,
       count,
-      percentage: (count / totalResponses) * 100,
+      percentage: totalResponses > 0 ? (count / totalResponses) * 100 : 0,
     }))
     .sort((a, b) => b.count - a.count);
+  if (configured && removedCount > 0) {
+    individualOptions.push({
+      option: REMOVED_OPTIONS_LABEL,
+      count: removedCount,
+      percentage: (removedCount / totalResponses) * 100,
+    });
+  }
 
   // Combination analysis
   const combinationCounts = new Map<string, number>();

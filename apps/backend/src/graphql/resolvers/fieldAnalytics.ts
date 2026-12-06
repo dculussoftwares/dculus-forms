@@ -5,12 +5,14 @@ import {
   getFieldAnalytics,
   getAllFieldsAnalytics,
   type FieldAnalytics,
-  type FileUploadFieldConfig,
-  type MatrixFieldConfig,
-  type RatingFieldConfig,
-  type YesNoFieldConfig,
   type UploadedFileSummary,
 } from '../../services/fieldAnalytics/index.js';
+import {
+  analyticsConfigArgs,
+  extractFieldAnalyticsConfig,
+  isAnalyticsSupportedFieldType,
+  type FieldAnalyticsConfig,
+} from '../../services/fieldAnalytics/fieldConfig.js';
 import { requireAuth, type BetterAuthContext } from '../../middleware/better-auth-middleware.js';
 import { getFormById } from '../../services/formService.js';
 import { getFormSchemaFromHocuspocus } from '../../services/hocuspocus.js';
@@ -23,14 +25,10 @@ import { checkFormAccess, PermissionLevel } from './formSharing.js';
 const getFieldInfo = (
   formSchema: any,
   fieldId: string
-): {
+): ({
   type: FieldType;
   label: string;
-  fileUploadConfig?: FileUploadFieldConfig;
-  ratingConfig?: RatingFieldConfig;
-  yesNoConfig?: YesNoFieldConfig;
-  matrixConfig?: MatrixFieldConfig;
-} | null => {
+} & FieldAnalyticsConfig) | null => {
   if (!formSchema.pages) return null;
 
   for (const page of formSchema.pages) {
@@ -40,29 +38,7 @@ const getFieldInfo = (
         return {
           type: field.type as FieldType,
           label: resolveLabelForDisplay(field.label, formSchema) || `Field ${fieldId}`,
-          ...(field.type === FieldType.FILE_UPLOAD_FIELD && {
-            fileUploadConfig: {
-              maxFileSizeMb: field.maxFileSizeMb,
-              maxFiles: field.maxFiles,
-              allowedMimeTypes: field.allowedMimeTypes,
-            },
-          }),
-          ...(field.type === FieldType.RATING_FIELD && {
-            ratingConfig: {
-              ratingStyle: field.ratingStyle,
-              minValue: field.minValue,
-              maxValue: field.maxValue,
-            },
-          }),
-          ...(field.type === FieldType.YES_NO_FIELD && {
-            yesNoConfig: {
-              yesLabel: field.yesLabel,
-              noLabel: field.noLabel,
-            },
-          }),
-          ...(field.type === FieldType.MATRIX_FIELD && {
-            matrixConfig: { rows: field.rows, columns: field.columns },
-          }),
+          ...extractFieldAnalyticsConfig(field),
         };
       }
     }
@@ -80,7 +56,7 @@ const toUploadedFile = (file: UploadedFileSummary) => ({
 /**
  * Transform analytics data to match GraphQL schema structure
  */
-const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
+export const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
   const base: any = {
     fieldId: analytics.fieldId,
     fieldType: analytics.fieldType,
@@ -344,32 +320,8 @@ export const fieldAnalyticsResolvers = {
         );
       }
 
-      // Check if field type is supported for analytics
-      const supportedTypes = [
-        FieldType.TEXT_INPUT_FIELD,
-        FieldType.TEXT_AREA_FIELD,
-        FieldType.NUMBER_FIELD,
-        FieldType.RATING_FIELD,
-        FieldType.SELECT_FIELD,
-        FieldType.RADIO_FIELD,
-        FieldType.CHECKBOX_FIELD,
-        FieldType.DATE_FIELD,
-        FieldType.EMAIL_FIELD,
-        FieldType.PHONE_NUMBER_FIELD,
-        FieldType.URL_FIELD,
-        FieldType.TIME_FIELD,
-        FieldType.YES_NO_FIELD,
-        FieldType.SLIDER_FIELD,
-        FieldType.IMAGE_CHOICE_FIELD,
-        FieldType.SIGNATURE_FIELD,
-        FieldType.MATRIX_FIELD,
-        FieldType.ADDRESS_FIELD,
-        FieldType.RANKING_FIELD,
-        FieldType.HIDDEN_FIELD,
-        FieldType.FILE_UPLOAD_FIELD,
-      ];
-
-      if (!supportedTypes.includes(fieldInfo.type)) {
+      // Check if field type is supported for analytics (same allow-list as allFieldsAnalytics)
+      if (!isAnalyticsSupportedFieldType(fieldInfo.type)) {
         throw createGraphQLError(
           `Analytics not supported for field type: ${fieldInfo.type}`,
           GRAPHQL_ERROR_CODES.UNSUPPORTED_FIELD_TYPE
@@ -377,15 +329,13 @@ export const fieldAnalyticsResolvers = {
       }
 
       try {
-        const analytics = fieldInfo.matrixConfig
-          ? await getFieldAnalytics(formId, fieldId, fieldInfo.type, fieldInfo.label, undefined, undefined, undefined, fieldInfo.matrixConfig)
-          : fieldInfo.yesNoConfig
-          ? await getFieldAnalytics(formId, fieldId, fieldInfo.type, fieldInfo.label, undefined, undefined, fieldInfo.yesNoConfig)
-          : fieldInfo.ratingConfig
-          ? await getFieldAnalytics(formId, fieldId, fieldInfo.type, fieldInfo.label, undefined, fieldInfo.ratingConfig)
-          : fieldInfo.fileUploadConfig
-            ? await getFieldAnalytics(formId, fieldId, fieldInfo.type, fieldInfo.label, fieldInfo.fileUploadConfig)
-            : await getFieldAnalytics(formId, fieldId, fieldInfo.type, fieldInfo.label);
+        const analytics = await getFieldAnalytics(
+          formId,
+          fieldId,
+          fieldInfo.type,
+          fieldInfo.label,
+          ...analyticsConfigArgs(fieldInfo)
+        );
 
         return transformAnalyticsToGraphQL(analytics);
       } catch (error) {

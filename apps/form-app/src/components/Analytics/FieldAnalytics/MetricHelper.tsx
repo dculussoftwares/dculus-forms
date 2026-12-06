@@ -50,12 +50,12 @@ export const MetricHelper: React.FC<MetricHelperProps> = ({
   }
 
   return (
-    <div className="mb-4 p-3 bg-[#e8f0fe] border-l-4 border-[#2563EB] rounded-r-lg">
+    <div className="mb-4 p-3 bg-primary/10 border-l-4 border-primary rounded-r-lg">
       <div className="flex items-start">
-        <Info className="h-5 w-5 text-[#2563EB] mt-0.5 mr-2 flex-shrink-0" />
+        <Info className="h-5 w-5 text-primary mt-0.5 mr-2 flex-shrink-0" />
         <div>
-          <h4 className="font-medium text-blue-900 mb-1">{displayTitle}</h4>
-          <p className="text-sm text-blue-800 leading-relaxed">{displayDescription}</p>
+          <h4 className="font-medium text-primary mb-1">{displayTitle}</h4>
+          <p className="text-sm text-foreground leading-relaxed">{displayDescription}</p>
         </div>
       </div>
     </div>

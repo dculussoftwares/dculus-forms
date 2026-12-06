@@ -1,371 +1,265 @@
 /**
  * Mini Chart Components
  *
- * Small preview charts for field analytics grid view.
- * Displays word clouds, bar charts, and pie charts for different field types.
+ * Small previews shown on each question card. Every analytics type has a preview, and
+ * previews never silently drop data: they show everything that fits or an explicit "+N more".
  */
 
 import React from 'react';
-import { FileText, BarChart3, CircleDot } from 'lucide-react';
-import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, ResponsiveContainer } from 'recharts';
-import { ANALYTICS_COLORS } from '@dculus/ui';
+import { PieChart, Pie, Cell } from 'recharts';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { FieldAnalyticsData } from '../../../hooks/useFieldAnalytics';
+import { categoricalColor, SERIES_PRIMARY, SIGNATURE, NEUTRAL, YES_NO } from './analyticsColors';
+import { HorizontalBars, EmptyState } from './shared';
 
-// Mini Chart Colors - using centralized colors
-const MINI_CHART_COLORS = ANALYTICS_COLORS.mini;
+const MORE = (n: number) => n;
 
-/**
- * Mini Word Cloud Component
- * Displays top words with size based on frequency
- */
-export const MiniWordCloud: React.FC<{ words: Array<{ word: string; count: number }> }> = ({ words }) => {
+/** "+N more" caption used under truncated previews. */
+const MoreCaption: React.FC<{ count: number }> = ({ count }) => {
   const { t } = useTranslation('fieldAnalyticsViewer');
+  if (count <= 0) return null;
+  return <div className="text-xs text-muted-foreground">{t('miniCharts.more', { values: { count: MORE(count) } })}</div>;
+};
 
-  if (!words || words.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-full text-muted-foreground">
-        <div className="text-center">
-          <FileText className="h-12 w-12 mx-auto mb-2" />
-          <p className="text-sm">{t('miniCharts.noWordData')}</p>
-        </div>
-      </div>
-    );
-  }
+const NoPreviewData: React.FC = () => {
+  const { t } = useTranslation('fieldAnalyticsViewer');
+  return <EmptyState className="py-4" title={t('miniCharts.noData')} />;
+};
 
-  const topWords = words.slice(0, 10);
-  const maxCount = Math.max(...topWords.map(w => w.count));
+/** Top words sized by frequency; shows "+N more" when words are left out. */
+export const MiniWordCloud: React.FC<{ words: Array<{ word: string; count: number }>; limit?: number }> = ({ words, limit = 8 }) => {
+  const { t } = useTranslation('fieldAnalyticsViewer');
+  if (!words || words.length === 0) return <NoPreviewData />;
+
+  const topWords = words.slice(0, limit);
+  const maxCount = Math.max(1, ...topWords.map((w) => w.count));
 
   const getWordSize = (word: string, count: number) => {
-    const byFrequency = 16 + (count / maxCount) * 20;
-    // Prevent long words from overflowing: ~220px usable width / (chars * 0.6 avg char ratio)
+    const byFrequency = 13 + (count / maxCount) * 11;
     const byLength = Math.floor(220 / Math.max(1, word.length * 0.6));
-    return Math.max(12, Math.min(36, byFrequency, byLength));
+    return Math.max(12, Math.min(24, byFrequency, byLength));
   };
 
   return (
-    <div className="flex flex-wrap gap-2 items-center justify-center h-full p-4 overflow-hidden">
-      {topWords.map((word) => {
-        const size = getWordSize(word.word, word.count);
-        const opacity = Math.max(0.6, word.count / maxCount);
-        return (
-          <span
-            key={word.word}
-            className="px-1 py-0.5 font-semibold transition-transform cursor-default max-w-full truncate"
-            style={{ fontSize: `${size}px`, opacity, color: '#0E8C70' }}
-            title={t('tooltips.wordAppears', { values: { word: word.word, count: word.count } })}
-          >
-            {word.word}
-          </span>
-        );
-      })}
-    </div>
-  );
-};
-
-/**
- * Mini Bar Chart Component
- * Displays distribution data as a bar chart
- */
-export const MiniBarChart: React.FC<{ data: Array<{ name: string; value: number }>; limit?: number }> = ({ data, limit = 6 }) => {
-  const { t } = useTranslation('fieldAnalyticsViewer');
-
-  if (!data || data.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-full text-muted-foreground">
-        <div className="text-center">
-          <BarChart3 className="h-12 w-12 mx-auto mb-2" />
-          <p className="text-sm">{t('miniCharts.noChartData')}</p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="h-full w-full p-4">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data.slice(0, limit)} margin={{ top: 20, right: 20, left: 20, bottom: 20 }}>
-          <XAxis
-            dataKey="name"
-            tick={{ fontSize: 10, fill: '#a09aa2' }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <YAxis
-            tick={{ fontSize: 10, fill: '#a09aa2' }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <Bar
-            dataKey="value"
-            fill={MINI_CHART_COLORS[0]}
-            radius={[4, 4, 0, 0]}
-            style={{ filter: 'drop-shadow(0 2px 4px rgba(37, 99, 235, 0.25))' }}
-          />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-};
-
-/**
- * Mini Pie Chart Component
- * Displays selection distribution as a pie chart with legend
- */
-export const MiniPieChart: React.FC<{ data: Array<{ name: string; value: number }> }> = ({ data }) => {
-  const { t } = useTranslation('fieldAnalyticsViewer');
-
-  if (!data || data.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-full text-muted-foreground">
-        <div className="text-center">
-          <CircleDot className="h-12 w-12 mx-auto mb-2" />
-          <p className="text-sm">{t('miniCharts.noSelectionData')}</p>
-        </div>
-      </div>
-    );
-  }
-
-  const chartData = data.slice(0, 5);
-
-  return (
-    <div className="h-full w-full flex items-center justify-center">
-      <div className="flex items-center gap-8">
-        {/* Pie Chart */}
-        <div className="flex-shrink-0" style={{ width: 180, height: 180 }}>
-          <PieChart width={180} height={180}>
-            <Pie
-              data={chartData}
-              dataKey="value"
-              cx="50%"
-              cy="50%"
-              innerRadius={40}
-              outerRadius={80}
-              paddingAngle={2}
+    <div className="flex flex-col items-center justify-center gap-1 h-full p-3 overflow-hidden">
+      <div className="flex flex-wrap gap-x-2 gap-y-0.5 items-center justify-center">
+        {topWords.map((word) => {
+          const opacity = Math.max(0.6, Math.min(1, word.count / maxCount)) || 1;
+          return (
+            <span
+              key={word.word}
+              className="px-1 font-semibold cursor-default max-w-full truncate text-foreground"
+              style={{ fontSize: `${getWordSize(word.word, word.count)}px`, opacity }}
+              title={t('tooltips.wordAppears', { values: { word: word.word, count: word.count } })}
             >
-              {chartData.map((_entry, index) => (
-                <Cell
-                  key={`cell-${index}`}
-                  fill={MINI_CHART_COLORS[index % MINI_CHART_COLORS.length]}
-                  style={{ filter: 'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1))' }}
-                />
-              ))}
-            </Pie>
-          </PieChart>
-        </div>
-
-        {/* Legend */}
-        <div className="space-y-2">
-          {chartData.map((item, index) => (
-            <div key={item.name} className="flex items-center gap-2">
-              <div
-                className="w-3 h-3 rounded-full"
-                style={{ backgroundColor: MINI_CHART_COLORS[index % MINI_CHART_COLORS.length] }}
-              />
-              <span className="text-sm text-foreground font-medium">
-                {item.name}: {item.value}
-              </span>
-            </div>
-          ))}
-        </div>
+              {word.word}
+            </span>
+          );
+        })}
       </div>
+      <MoreCaption count={words.length - topWords.length} />
     </div>
   );
 };
 
 /**
- * Mini Recent Values Component
- * Lists the latest raw answers, for fields where counts or charts say little (e.g. phone numbers)
+ * Column chart that always draws every bin. Value on top of each column, label below;
+ * with many bins only the first, middle and last labels are written (all stay in tooltips).
  */
-export const MiniRecentList: React.FC<{ values: string[] }> = ({ values }) => (
-  <ul className="h-full w-full flex flex-col justify-center gap-1.5 p-4">
+export const MiniBarChart: React.FC<{ data: Array<{ name: string; value: number }>; ariaLabel?: string }> = ({ data, ariaLabel }) => {
+  if (!data || data.length === 0) return <NoPreviewData />;
+  const max = Math.max(1, ...data.map((d) => d.value || 0));
+  const dense = data.length > 8;
+  const labelAt = (i: number) => !dense || i === 0 || i === data.length - 1 || i === Math.floor(data.length / 2);
+  return (
+    <div className="h-full w-full px-3 pt-2 pb-1 flex flex-col" role="img" aria-label={ariaLabel ?? data.map((d) => `${d.name}: ${d.value}`).join(', ')}>
+      <div className="flex-1 flex items-end gap-1 min-h-[64px]">
+        {data.map((d, i) => (
+          <div key={`${d.name}-${i}`} className="flex-1 min-w-0 h-full flex flex-col justify-end items-center" title={`${d.name}: ${d.value}`}>
+            {!dense && <span className="text-[10px] leading-3 text-foreground tabular-nums">{d.value}</span>}
+            <div
+              className="w-full rounded-t"
+              style={{ height: `${Math.max(2, ((d.value || 0) / max) * 100)}%`, maxHeight: dense ? '100%' : 'calc(100% - 12px)', backgroundColor: SERIES_PRIMARY }}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-1 mt-1" aria-hidden="true">
+        {data.map((d, i) => (
+          <div key={`l-${i}`} className="flex-1 min-w-0 text-[10px] leading-3 text-muted-foreground text-center truncate">
+            {labelAt(i) ? d.name : ''}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/** Donut of every option, with a legend of the top entries and "+N more". */
+export const MiniPieChart: React.FC<{ data: Array<{ name: string; value: number }>; legendLimit?: number; yesNo?: boolean }> = ({ data, legendLimit = 4, yesNo = false }) => {
+  // Yes/No answers keep their meaning colours; anything else cycles the categorical palette
+  const colorAt = (i: number): string => {
+    const name = data[i]?.name?.trim().toLowerCase();
+    if (yesNo && name === 'yes') return YES_NO.yes;
+    if (yesNo && name === 'no') return YES_NO.no;
+    return categoricalColor(i);
+  };
+  if (!data || data.length === 0) return <NoPreviewData />;
+  const total = data.reduce((s, d) => s + d.value, 0) || 1;
+  const legend = data.slice(0, legendLimit);
+  return (
+    <div className="h-full w-full flex items-center justify-center gap-4 px-3 py-2" role="img" aria-label={data.map((d) => `${d.name}: ${d.value}`).join(', ')}>
+      <PieChart width={96} height={96}>
+        <Pie data={data} dataKey="value" cx="50%" cy="50%" innerRadius={26} outerRadius={46} paddingAngle={data.length > 1 ? 2 : 0} isAnimationActive={false}>
+          {data.map((_e, i) => (
+            <Cell key={i} fill={colorAt(i)} />
+          ))}
+        </Pie>
+      </PieChart>
+      <div className="space-y-1 min-w-0 flex-1">
+        {legend.map((item, i) => (
+          <div key={`${item.name}-${i}`} className="flex items-center gap-2 text-xs min-w-0">
+            <span className="h-2.5 w-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: colorAt(i) }} aria-hidden="true" />
+            <span className="truncate text-foreground" title={item.name}>{item.name}</span>
+            <span className="ml-auto flex-shrink-0 font-medium text-primary tabular-nums">
+              {item.value} <span className="text-muted-foreground font-normal">{Math.round((item.value / total) * 100)}%</span>
+            </span>
+          </div>
+        ))}
+        <MoreCaption count={data.length - legend.length} />
+      </div>
+    </div>
+  );
+};
+
+/** Latest raw answers, for fields where counts say little (phone, URL, hidden). */
+export const MiniRecentList: React.FC<{ values: string[]; more?: number }> = ({ values, more = 0 }) => (
+  <ul className="h-full w-full flex flex-col justify-center gap-1 px-3 py-2">
     {values.map((value, index) => (
-      <li key={`${value}-${index}`} className="text-sm font-mono text-foreground truncate" title={value}>
+      <li key={`${value}-${index}`} className="text-xs font-mono text-foreground truncate" title={value}>
         {value}
       </li>
     ))}
+    {more > 0 && (
+      <li><MoreCaption count={more} /></li>
+    )}
   </ul>
 );
 
+const BARS_LIMIT = 4;
+
+const MiniBars: React.FC<{ items: Array<{ label: string; value: number; percentage?: number; color?: string }>; ariaLabel: string; categorical?: boolean }> = ({ items, ariaLabel, categorical }) => (
+  <div className="w-full px-3 py-2">
+    <HorizontalBars items={items} ariaLabel={ariaLabel} maxItems={BARS_LIMIT} overflow="label" compact categorical={categorical} />
+  </div>
+);
+
 /**
- * Mini Preview Chart Router
- * Determines which chart type to show based on field type and available data
+ * Mini Preview Chart Router: a correct preview for every analytics type.
  */
 export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ field }) => {
-  const { t: tCommon } = useTranslation('common');
+  const { t: tSel } = useTranslation('selectionFieldAnalytics');
+  const label = field.fieldLabel || field.fieldId;
 
-  // Get real preview data from analytics data
-  const getRealPreviewData = (field: FieldAnalyticsData) => {
-    switch (field.fieldType) {
-      case 'text_input_field':
-      case 'text_area_field':
-        if (field.textAnalytics?.wordCloud && field.textAnalytics.wordCloud.length > 0) {
-          return {
-            type: 'wordcloud' as const,
-            data: field.textAnalytics.wordCloud.slice(0, 5).map(item => ({
-              word: item.word,
-              count: item.count
-            }))
-          };
-        }
-        break;
+  if (!field.totalResponses) return <NoPreviewData />;
+  const sel = field.selectionAnalytics?.options;
+  const columns = (rows: Array<{ name: string; value: number }>) => <MiniBarChart data={rows} ariaLabel={`${label}: ${rows.map((d) => `${d.name} ${d.value}`).join(', ')}`} />;
 
-      case 'number_field':
-      case 'slider_field':
-        if (field.numberAnalytics?.distribution && field.numberAnalytics.distribution.length > 0) {
-          return {
-            type: 'bar' as const,
-            data: field.numberAnalytics.distribution.slice(0, 5).map(item => ({
-              name: item.range,
-              value: item.count
-            }))
-          };
-        }
-        break;
-
-      case 'matrix_field':
-        // One bar per row: how many answered it
-        if (field.matrixAnalytics?.rows && field.matrixAnalytics.rows.length > 0) {
-          return {
-            type: 'bar' as const,
-            data: field.matrixAnalytics.rows.slice(0, 5).map(row => ({
-              name: row.label.length > 10 ? `${row.label.substring(0, 10)}...` : row.label,
-              value: row.answered
-            }))
-          };
-        }
-        break;
-
-      case 'rating_field':
-        if (field.ratingAnalytics?.distribution && field.ratingAnalytics.distribution.length > 0) {
-          return {
-            type: 'bar' as const,
-            data: field.ratingAnalytics.distribution.map(item => ({
-              name: String(item.value),
-              value: item.count
-            }))
-          };
-        }
-        break;
-
-      case 'email_field':
-        if (field.emailAnalytics?.domains && field.emailAnalytics.domains.length > 0) {
-          return {
-            type: 'bar' as const,
-            data: field.emailAnalytics.domains.slice(0, 5).map(item => ({
-              name: item.domain.length > 10 ? `${item.domain.substring(0, 10)}...` : item.domain,
-              value: item.count
-            }))
-          };
-        }
-        break;
-
-      case 'date_field':
-        if (field.dateAnalytics?.monthlyDistribution && field.dateAnalytics.monthlyDistribution.length > 0) {
-          return {
-            type: 'bar' as const,
-            data: field.dateAnalytics.monthlyDistribution.slice(0, 5).map(item => ({
-              name: item.month,
-              value: item.count
-            }))
-          };
-        }
-        break;
-
-      case 'select_field':
-      case 'radio_field':
-      case 'time_field':
-      case 'yes_no_field':
-      case 'address_field':
-        if (field.selectionAnalytics?.options && field.selectionAnalytics.options.length > 0) {
-          return {
-            type: 'pie' as const,
-            data: field.selectionAnalytics.options.slice(0, 4).map(item => ({
-              name: item.option.length > 15 ? `${item.option.substring(0, 15)}...` : item.option,
-              value: item.count
-            }))
-          };
-        }
-        break;
-
-      case 'ranking_field':
-        if (field.rankingAnalytics?.options && field.rankingAnalytics.options.length > 0) {
-          return {
-            type: 'bar' as const,
-            data: field.rankingAnalytics.options.slice(0, 4).map(item => ({
-              name: item.option.length > 12 ? `${item.option.substring(0, 12)}...` : item.option,
-              value: item.firstPlaceCount
-            }))
-          };
-        }
-        break;
-
-      case 'checkbox_field':
-      case 'image_choice_field':
-        if (field.checkboxAnalytics?.individualOptions && field.checkboxAnalytics.individualOptions.length > 0) {
-          return {
-            type: 'bar' as const,
-            data: field.checkboxAnalytics.individualOptions.slice(0, 4).map(item => ({
-              name: item.option.length > 12 ? `${item.option.substring(0, 12)}...` : item.option,
-              value: item.count
-            }))
-          };
-        }
-        break;
-
-      case 'phone_number_field':
-      case 'url_field':
-      case 'hidden_field':
-        if (field.textAnalytics?.recentResponses && field.textAnalytics.recentResponses.length > 0) {
-          return {
-            type: 'list' as const,
-            data: field.textAnalytics.recentResponses.slice(0, 4).map(item => item.value)
-          };
-        }
-        break;
-
-      case 'file_upload_field':
-        if (field.fileUploadAnalytics?.extensionDistribution && field.fileUploadAnalytics.extensionDistribution.length > 0) {
-          return {
-            type: 'bar' as const,
-            data: field.fileUploadAnalytics.extensionDistribution.slice(0, 5).map(item => ({
-              name: `.${item.extension}`,
-              value: item.count
-            }))
-          };
-        }
-        break;
-
-      default:
-        return null;
+  switch (field.fieldType) {
+    case 'text_input_field':
+    case 'text_area_field': {
+      const a = field.textAnalytics;
+      if (a?.wordCloud?.length) return <MiniWordCloud words={a.wordCloud} />;
+      if (a?.recentResponses?.length) return <MiniRecentList values={a.recentResponses.slice(0, 4).map((r) => r.value)} more={Math.max(0, field.totalResponses - 4)} />;
+      break;
     }
-    return null;
-  };
-
-  const previewData = getRealPreviewData(field);
-  if (!previewData) {
-    return (
-      <div className="flex items-center justify-center h-16 text-muted-foreground text-sm">
-        {tCommon('noDataAvailable')}
-      </div>
-    );
-  }
-
-  switch (previewData.type) {
-    case 'wordcloud':
-      return <MiniWordCloud words={previewData.data as Array<{ word: string; count: number }>} />;
-    case 'bar':
-      return (
-        <MiniBarChart
-          data={previewData.data as Array<{ name: string; value: number }>}
-          limit={field.fieldType === 'rating_field' ? previewData.data.length : undefined}
-        />
-      );
-    case 'pie':
-      return <MiniPieChart data={previewData.data as Array<{ name: string; value: number }>} />;
-    case 'list':
-      return <MiniRecentList values={previewData.data as string[]} />;
+    case 'phone_number_field':
+    case 'url_field':
+    case 'hidden_field': {
+      const recent = field.textAnalytics?.recentResponses;
+      if (recent?.length) {
+        const shown = recent.slice(0, 4);
+        return <MiniRecentList values={shown.map((r) => r.value)} more={Math.max(0, field.totalResponses - shown.length)} />;
+      }
+      break;
+    }
+    case 'number_field':
+    case 'slider_field': {
+      const d = field.numberAnalytics?.distribution;
+      if (d?.length) return columns(d.map((x) => ({ name: x.range, value: x.count })));
+      break;
+    }
+    case 'rating_field': {
+      const d = field.ratingAnalytics?.distribution;
+      if (d?.length) return columns(d.map((x) => ({ name: String(x.value), value: x.count })));
+      break;
+    }
+    case 'matrix_field': {
+      const rows = field.matrixAnalytics?.rows;
+      if (rows?.length) return <MiniBars ariaLabel={label} items={rows.map((r) => ({ label: r.label, value: r.answered }))} />;
+      break;
+    }
+    case 'email_field': {
+      const d = field.emailAnalytics?.domains;
+      if (d?.length) return <MiniBars ariaLabel={label} items={d.map((x) => ({ label: x.domain, value: x.count, percentage: x.percentage }))} />;
+      break;
+    }
+    case 'date_field': {
+      const d = field.dateAnalytics?.monthlyDistribution;
+      if (d?.length) return columns(d.map((x) => ({ name: x.month, value: x.count })));
+      break;
+    }
+    case 'time_field': {
+      if (sel?.length) return columns(sel.map((x) => ({ name: x.option, value: x.count })));
+      break;
+    }
+    case 'select_field':
+    case 'radio_field':
+    case 'yes_no_field': {
+      if (sel?.length) {
+        const rows = sel.map((x) => ({ name: x.option, value: x.count }));
+        return sel.length <= 6 ? <MiniPieChart data={rows} yesNo={field.fieldType === 'yes_no_field'} /> : <MiniBars ariaLabel={label} categorical items={sel.map((x) => ({ label: x.option, value: x.count, percentage: x.percentage }))} />;
+      }
+      break;
+    }
+    case 'address_field': {
+      if (sel?.length) return <MiniBars ariaLabel={label} items={sel.map((x) => ({ label: x.option, value: x.count, percentage: x.percentage }))} />;
+      break;
+    }
+    case 'signature_field': {
+      if (sel?.length) {
+        const items = sel.map((x) => {
+          const signed = x.option === 'Signed';
+          const notSigned = x.option === 'Not signed';
+          return {
+            label: signed ? tSel('signature.signed') : notSigned ? tSel('signature.notSigned') : x.option,
+            value: x.count,
+            percentage: x.percentage,
+            color: signed ? SIGNATURE.signed : notSigned ? SIGNATURE.notSigned : NEUTRAL,
+          };
+        });
+        return <MiniBars ariaLabel={label} items={items} />;
+      }
+      break;
+    }
+    case 'ranking_field': {
+      const o = field.rankingAnalytics?.options;
+      if (o?.length) return <MiniBars ariaLabel={label} items={o.map((x) => ({ label: x.option, value: x.firstPlaceCount, percentage: x.firstPlacePercentage }))} />;
+      break;
+    }
+    case 'checkbox_field':
+    case 'image_choice_field': {
+      const o = field.checkboxAnalytics?.individualOptions;
+      if (o?.length) return <MiniBars ariaLabel={label} items={[...o].sort((a, b) => b.count - a.count).map((x) => ({ label: x.option, value: x.count, percentage: x.percentage }))} />;
+      break;
+    }
+    case 'file_upload_field': {
+      const e = field.fileUploadAnalytics?.extensionDistribution;
+      if (e?.length) return <MiniBars ariaLabel={label} items={e.map((x) => ({ label: `.${x.extension}`, value: x.count, percentage: x.percentage }))} />;
+      break;
+    }
     default:
-      return null;
+      break;
   }
+  return <NoPreviewData />;
 };

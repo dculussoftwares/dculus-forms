@@ -169,7 +169,8 @@ describe('fieldAnalytics/textFieldAnalytics', () => {
 
       const result = processTextFieldAnalytics(fieldResponses, 'field-1', 'Text', 5);
 
-      expect(result.totalResponses).toBe(2);
+      // Whitespace-only answers are not answers
+      expect(result.totalResponses).toBe(0);
       expect(result.wordCloud).toEqual([]);
     });
 
@@ -182,7 +183,8 @@ describe('fieldAnalytics/textFieldAnalytics', () => {
 
       const result = processTextFieldAnalytics(fieldResponses, 'field-1', 'Text', 5);
 
-      expect(result.totalResponses).toBe(3);
+      // null is not an answer (extractFieldValues drops it before it gets here)
+      expect(result.totalResponses).toBe(2);
       expect(result.averageLength).toBeGreaterThan(0);
     });
 

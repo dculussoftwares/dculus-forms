@@ -5,7 +5,8 @@
  * for retrieving field analytics.
  */
 
-import { FieldType, isLayoutField } from '@dculus/types';
+import { FieldType, resolveLabelForDisplay } from '@dculus/types';
+import { logger } from '../../lib/logger.js';
 import { formRepository } from '../../repositories/index.js';
 import { getFormSchemaFromHocuspocus } from '../hocuspocus.js';
 
@@ -37,9 +38,22 @@ import { processSignatureFieldAnalytics } from './signatureFieldAnalytics.js';
 import { processAddressFieldAnalytics } from './addressFieldAnalytics.js';
 import { processRankingFieldAnalytics } from './rankingFieldAnalytics.js';
 import {
+  analyticsConfigArgs,
+  extractFieldAnalyticsConfig,
+  isAnalyticsSupportedFieldType,
+  type FieldAnalyticsExtras,
+} from './fieldConfig.js';
+import {
   isResponseFileKeyForForm,
   loadFileRecords,
 } from '../responseFiles/responseFileCatalog.js';
+
+// URL, phone and hidden answers are counted as whole values (domain / country code / value), not as prose
+const TEXT_KIND_BY_TYPE: Partial<Record<FieldType, 'url' | 'phone' | 'hidden'>> = {
+  [FieldType.URL_FIELD]: 'url',
+  [FieldType.PHONE_NUMBER_FIELD]: 'phone',
+  [FieldType.HIDDEN_FIELD]: 'hidden',
+};
 
 /**
  * Main function to get field analytics for any field type
@@ -52,10 +66,11 @@ export const getFieldAnalytics = async (
   fileUploadConfig?: FileUploadFieldConfig,
   ratingConfig?: RatingFieldConfig,
   yesNoConfig?: YesNoFieldConfig,
-  matrixConfig?: MatrixFieldConfig
+  matrixConfig?: MatrixFieldConfig,
+  extras?: FieldAnalyticsExtras
 ): Promise<FieldAnalytics> => {
-  // Get all form responses
-  const responses = await getFormResponses(formId);
+  // Use the caller's already-loaded responses when given (getAllFieldsAnalytics loads them once)
+  const responses = extras?.responses ?? (await getFormResponses(formId));
   const totalFormResponses = responses.length;
 
   // Extract field values
@@ -79,7 +94,8 @@ export const getFieldAnalytics = async (
           fieldResponses,
           fieldId,
           fieldLabel,
-          totalFormResponses
+          totalFormResponses,
+          ...(TEXT_KIND_BY_TYPE[fieldType] ? [TEXT_KIND_BY_TYPE[fieldType]!] : [])
         ),
         fieldType,
       } as FieldAnalytics;
@@ -93,7 +109,8 @@ export const getFieldAnalytics = async (
           fieldResponses,
           fieldId,
           fieldLabel,
-          totalFormResponses
+          totalFormResponses,
+          ...(fieldType === FieldType.SLIDER_FIELD && extras?.sliderConfig ? [extras.sliderConfig] : [])
         ),
         fieldType,
       } as FieldAnalytics;
@@ -116,7 +133,8 @@ export const getFieldAnalytics = async (
           fieldResponses,
           fieldId,
           fieldLabel,
-          totalFormResponses
+          totalFormResponses,
+          ...(extras?.options ? [extras.options] : [])
         ),
         fieldType,
       } as FieldAnalytics;
@@ -150,7 +168,8 @@ export const getFieldAnalytics = async (
         fieldResponses,
         fieldId,
         fieldLabel,
-        totalFormResponses
+        totalFormResponses,
+        ...(extras?.addressConfig ? [extras.addressConfig] : [])
       ) as FieldAnalytics;
       break;
 
@@ -159,7 +178,8 @@ export const getFieldAnalytics = async (
         fieldResponses,
         fieldId,
         fieldLabel,
-        totalFormResponses
+        totalFormResponses,
+        ...(extras?.options ? [extras.options] : [])
       ) as FieldAnalytics;
       break;
 
@@ -190,7 +210,8 @@ export const getFieldAnalytics = async (
           fieldResponses,
           fieldId,
           fieldLabel,
-          totalFormResponses
+          totalFormResponses,
+          ...(extras?.options ? [extras.options] : [])
         ),
         fieldType,
       } as FieldAnalytics;
@@ -278,65 +299,31 @@ export const getAllFieldsAnalytics = async (
     }
   }
 
+  // Load the responses once and share them with every field
   const responses = await getFormResponses(formId);
   const totalResponses = responses.length;
 
-  // Extract all fields from all pages
-  const allFields: Array<{
-    id: string;
-    type: FieldType;
-    label: string;
-    fileUploadConfig?: FileUploadFieldConfig;
-    ratingConfig?: RatingFieldConfig;
-    yesNoConfig?: YesNoFieldConfig;
-    matrixConfig?: MatrixFieldConfig;
-  }> = [];
+  const allFields: Array<{ id: string; type: FieldType; label: string; config: ReturnType<typeof extractFieldAnalyticsConfig> }> = [];
 
-  if (formSchema.pages) {
-    formSchema.pages.forEach((page: any) => {
-      if (page.fields) {
-        page.fields.forEach((field: any) => {
-          // Only process fillable fields
-          if (
-            !isLayoutField(field) &&
-            field.type !== FieldType.RICH_TEXT_FIELD &&
-            field.type !== FieldType.FORM_FIELD &&
-            field.type !== FieldType.FILLABLE_FORM_FIELD &&
-            field.type !== FieldType.NON_FILLABLE_FORM_FIELD
-          ) {
-            const fieldLabel = field.label || `Field ${field.id}`;
-            allFields.push({
-              id: field.id,
-              type: field.type,
-              label: fieldLabel,
-              ...(field.type === FieldType.FILE_UPLOAD_FIELD && {
-                fileUploadConfig: {
-                  maxFileSizeMb: field.maxFileSizeMb,
-                  maxFiles: field.maxFiles,
-                  allowedMimeTypes: field.allowedMimeTypes,
-                },
-              }),
-              ...(field.type === FieldType.RATING_FIELD && {
-                ratingConfig: {
-                  ratingStyle: field.ratingStyle,
-                  minValue: field.minValue,
-                  maxValue: field.maxValue,
-                },
-              }),
-              ...(field.type === FieldType.YES_NO_FIELD && {
-                yesNoConfig: {
-                  yesLabel: field.yesLabel,
-                  noLabel: field.noLabel,
-                },
-              }),
-              ...(field.type === FieldType.MATRIX_FIELD && {
-                matrixConfig: { rows: field.rows, columns: field.columns },
-              }),
-            });
-          }
+  const pages: any[] = Array.isArray(formSchema.pages) ? formSchema.pages : [];
+  for (const page of pages) {
+    const fields: any[] = Array.isArray(page?.fields) ? page.fields : [];
+    for (const field of fields) {
+      try {
+        // Allow-list: layout, rich text, legacy ('text') and newer-client types are skipped, never fatal.
+        // Soft-deleted fields are skipped too, like the response export does.
+        if (!field || field.deleted || typeof field.id !== 'string') continue;
+        if (!isAnalyticsSupportedFieldType(field.type)) continue;
+        allFields.push({
+          id: field.id,
+          type: field.type,
+          label: resolveLabelForDisplay(field.label, formSchema) || `Field ${field.id}`,
+          config: extractFieldAnalyticsConfig(field),
         });
+      } catch (error) {
+        logger.warn(`Skipping field in analytics (bad config): ${field?.id}`, error);
       }
-    });
+    }
   }
 
   // Process fields in batches to avoid overwhelming the system
@@ -346,19 +333,23 @@ export const getAllFieldsAnalytics = async (
   for (let i = 0; i < allFields.length; i += batchSize) {
     const batch = allFields.slice(i, i + batchSize);
     const batchResults = await Promise.all(
-      batch.map((field) =>
-        field.matrixConfig
-          ? getFieldAnalytics(formId, field.id, field.type, field.label, undefined, undefined, undefined, field.matrixConfig)
-          : field.yesNoConfig
-          ? getFieldAnalytics(formId, field.id, field.type, field.label, undefined, undefined, field.yesNoConfig)
-          : field.fileUploadConfig
-          ? getFieldAnalytics(formId, field.id, field.type, field.label, field.fileUploadConfig)
-          : field.ratingConfig
-            ? getFieldAnalytics(formId, field.id, field.type, field.label, undefined, field.ratingConfig)
-            : getFieldAnalytics(formId, field.id, field.type, field.label)
-      )
+      batch.map(async (field) => {
+        try {
+          return await getFieldAnalytics(
+            formId,
+            field.id,
+            field.type,
+            field.label,
+            ...analyticsConfigArgs(field.config, { responses })
+          );
+        } catch (error) {
+          // One broken field must not fail the whole page
+          logger.warn(`Skipping field analytics for ${field.id} (${field.type}):`, error);
+          return null;
+        }
+      })
     );
-    fieldAnalytics.push(...batchResults);
+    fieldAnalytics.push(...batchResults.filter((result): result is FieldAnalytics => result !== null));
   }
 
   return {
@@ -370,3 +361,4 @@ export const getAllFieldsAnalytics = async (
 
 // Re-export all types for external use
 export * from './types.js';
+export * from './fieldConfig.js';

@@ -4,6 +4,12 @@
  * A signature answer is a stored image key, so the useful question is "signed or not". It is
  * reported in the selection shape with two options: Signed (a valid answer) and Not signed
  * (every other response to the form).
+ *
+ * Eligibility (conditional logic, skipped pages) is not tracked server-side, so "Not signed" is
+ * simply form responses minus signatures: it can include respondents who never saw the field.
+ * Consistency rules: totalResponses is the signed count and responseRate is signed / form
+ * responses (like every other field); the option counts add up to the form's response count and
+ * their percentages are shares of it.
  */
 
 import { FieldType, isSignatureAnswerKeys } from '@dculus/types';

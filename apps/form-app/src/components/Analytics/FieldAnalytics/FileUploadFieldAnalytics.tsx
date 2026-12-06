@@ -12,7 +12,6 @@ import {
   Upload,
 } from 'lucide-react';
 import {
-  CHART_COLORS,
   EnhancedLineChart,
   EnhancedPieChart,
   FieldAnalyticsEmpty,
@@ -21,6 +20,7 @@ import {
   StatCard,
 } from './BaseChartComponents';
 import type { FileUploadFieldAnalyticsData } from '../../../hooks/useFieldAnalytics';
+import { CATEGORICAL, POSITIVE, SERIES_PRIMARY, categoricalColor } from './analyticsColors';
 import { useResponseFileUrl } from '../../../hooks/useResponseFileUrl';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { formatBytes, isPreviewable, responseLabel } from '../../../utils/responseFiles';
@@ -174,8 +174,8 @@ const UploadLimits: React.FC<{ limits: FileUploadFieldAnalyticsData['limits'] }>
             ))}
           </ul>
         ) : (
-          <div className="flex items-center gap-2 rounded-lg bg-[#e6f7f4] p-3 text-sm text-[#0E8C70]">
-            <CheckCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2 rounded-lg bg-[var(--tf-faint)] p-3 text-sm text-foreground">
+            <CheckCircle className="h-4 w-4 shrink-0" style={{ color: POSITIVE }} aria-hidden="true" />
             <span>{t('limits.insights.healthy')}</span>
           </div>
         )}
@@ -213,16 +213,26 @@ export const FileUploadFieldAnalytics: React.FC<FileUploadFieldAnalyticsProps> =
     [data?.sizeDistribution, t]
   );
 
-  const perResponseData = useMemo(
-    () =>
-      (data?.filesPerResponseDistribution ?? []).map((item) => ({
-        range:
-          item.fileCount === 0 ? t('perResponse.none') : t('perResponse.count', { values: { count: item.fileCount } }),
+  // The "No files" bucket must agree with responsesWithoutFiles shown elsewhere on this page
+  const perResponseData = useMemo(() => {
+    if (!data) return [];
+    const answered = data.responsesWithFiles + data.responsesWithoutFiles;
+    const rows = (data.filesPerResponseDistribution ?? [])
+      .filter((item) => item.fileCount > 0)
+      .map((item) => ({
+        range: t('perResponse.count', { values: { count: item.fileCount } }),
         count: item.responseCount,
         percentage: item.percentage,
-      })),
-    [data?.filesPerResponseDistribution, t]
-  );
+      }));
+    if (data.responsesWithoutFiles > 0) {
+      rows.unshift({
+        range: t('perResponse.none'),
+        count: data.responsesWithoutFiles,
+        percentage: answered > 0 ? (data.responsesWithoutFiles / answered) * 100 : 0,
+      });
+    }
+    return rows;
+  }, [data, t]);
 
   // Small daily totals would round to 0 MB, so plot in KB until a day reaches 1 MB.
   const storageUnit = useMemo(
@@ -248,7 +258,7 @@ export const FileUploadFieldAnalytics: React.FC<FileUploadFieldAnalyticsProps> =
   if (!data || data.totalFilesUploaded === 0) {
     return (
       <FieldAnalyticsEmpty
-        icon={<Upload className="h-8 w-8 text-[#0E8C70]" />}
+        icon={<Upload className="h-8 w-8 text-muted-foreground" />}
         title={t('emptyState.title')}
         subtitle={t('emptyState.subtitle')}
       />
@@ -299,7 +309,7 @@ export const FileUploadFieldAnalytics: React.FC<FileUploadFieldAnalyticsProps> =
         <CardContent>
           <div className="flex items-center gap-4">
             <div
-              className="flex-1 bg-[#ebe9ec] rounded-full h-4"
+              className="flex-1 bg-[var(--tf-faint)] rounded-full h-4"
               role="progressbar"
               aria-label={t('coverage.title')}
               aria-valuemin={0}
@@ -307,8 +317,8 @@ export const FileUploadFieldAnalytics: React.FC<FileUploadFieldAnalyticsProps> =
               aria-valuenow={Math.round(coverage)}
             >
               <div
-                className="bg-[#0E8C70] h-4 rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(100, coverage)}%` }}
+                className="h-4 rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(100, coverage)}%`, backgroundColor: SERIES_PRIMARY }}
               />
             </div>
             <span className="text-sm font-medium text-foreground min-w-[3rem]">{coverage.toFixed(1)}%</span>
@@ -323,6 +333,7 @@ export const FileUploadFieldAnalytics: React.FC<FileUploadFieldAnalyticsProps> =
         <EnhancedPieChart
           data={categoryData}
           title={t('fileTypes.categoryTitle')}
+          colorPalette={[...CATEGORICAL]}
           height={280}
           showPercentage={true}
         />
@@ -340,8 +351,8 @@ export const FileUploadFieldAnalytics: React.FC<FileUploadFieldAnalyticsProps> =
                   </span>
                   <div className="flex-1 bg-background rounded-full h-3">
                     <div
-                      className="bg-[#0E8C70] h-3 rounded-full"
-                      style={{ width: `${Math.max(2, ext.percentage)}%` }}
+                      className="h-3 rounded-full"
+                      style={{ width: `${Math.max(2, ext.percentage)}%`, backgroundColor: SERIES_PRIMARY }}
                     />
                   </div>
                   <span className="text-sm text-foreground min-w-[5rem] text-right">
@@ -361,7 +372,7 @@ export const FileUploadFieldAnalytics: React.FC<FileUploadFieldAnalyticsProps> =
               data={sizeData}
               title={t('sizes.title')}
               height={260}
-              color={CHART_COLORS.primary[2]}
+              color={categoricalColor(2)}
               showPercentage={true}
             />
             {filesWithUnknownSize > 0 && (
@@ -375,7 +386,7 @@ export const FileUploadFieldAnalytics: React.FC<FileUploadFieldAnalyticsProps> =
           data={perResponseData}
           title={t('perResponse.title')}
           height={260}
-          color={CHART_COLORS.primary[1]}
+          color={categoricalColor(1)}
           showPercentage={true}
         />
       </div>

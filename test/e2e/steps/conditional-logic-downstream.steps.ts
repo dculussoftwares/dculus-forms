@@ -329,31 +329,13 @@ Then(
     // Wait for the field grid cards to render
     await this.page.waitForTimeout(3000);
 
-    const actualCount = await this.page.evaluate((label) => {
-      const divs = Array.from(document.querySelectorAll('div'));
-      // Find the div that has the exact field label text
-      const labelDiv = divs.find(d => {
-        // Only match divs that don't have child divs to find the leaf text element
-        return d.textContent?.trim() === label && d.querySelector('div') === null;
-      }) || divs.find(d => d.textContent?.trim() === label);
-
-      if (!labelDiv) return -1;
-
-      // Find the card container
-      const card = labelDiv.closest('[class*="cursor-pointer"]');
-      if (!card) return -2;
-
-      // Find the "Responses" text div inside this card
-      const cardDivs = Array.from(card.querySelectorAll('div'));
-      const respDiv = cardDivs.find(d => d.textContent?.trim() === 'Responses');
-      if (!respDiv) return -3;
-
-      // The count is the sibling div immediately following it
-      const countDiv = respDiv.nextElementSibling;
-      if (!countDiv) return -4;
-
-      return parseInt(countDiv.textContent?.trim() ?? '', 10);
-    }, fieldLabel);
+    // Each question card carries its label and answered count as data attributes
+    const safeLabel = fieldLabel.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const card = this.page.locator(`[data-testid="field-analytics-card"][data-field-label="${safeLabel}"]`);
+    await card.first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined);
+    const answered = card.first().getByTestId('field-analytics-answered');
+    const attr = (await answered.count()) > 0 ? await answered.getAttribute('data-count') : null;
+    const actualCount = attr === null ? -1 : parseInt(attr, 10);
 
     expect(
       actualCount,

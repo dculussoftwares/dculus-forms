@@ -1,244 +1,116 @@
-import React, { useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@dculus/ui';
-import { StatCard, CHART_COLORS, FieldAnalyticsLoader, FieldAnalyticsEmpty } from './BaseChartComponents';
-import { TextFieldAnalyticsData } from '../../../hooks/useFieldAnalytics';
-import { FileText, Hash, Type, MessageSquare } from 'lucide-react';
-import { MetricHelper, METRIC_HELPERS } from './MetricHelper';
+import React, { useMemo, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { Card, CardContent, CardHeader, CardTitle } from '@dculus/ui';
+import { FileText, Hash, Type, Users, Search } from 'lucide-react';
+import { FieldAnalyticsLoader } from './BaseChartComponents';
+import { TextFieldAnalyticsData } from '../../../hooks/useFieldAnalytics';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { StatTile, EmptyState, HorizontalBars, DataTableToggle } from './shared';
+import { SERIES_PRIMARY, categoricalColor } from './analyticsColors';
 
 interface TextFieldAnalyticsProps {
   data: TextFieldAnalyticsData;
-  fieldLabel: string;
+  fieldLabel?: string;
+  /** Raw field type ('phone_number_field', 'url_field', 'hidden_field', ...). */
+  fieldType?: string;
   totalResponses: number;
+  answeredResponses?: number;
   loading?: boolean;
 }
 
-// Simple Word Cloud Component (using CSS for visual effect)
-const SimpleWordCloud: React.FC<{ 
-  words: Array<{ word: string; count: number; weight: number }>;
-  loading?: boolean;
-  t: (key: string) => string;
-}> = ({ words, loading, t }) => {
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('wordCloud.title')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="animate-pulse">
-            <div className="h-64 bg-[#ebe9ec] rounded"></div>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+/** Below this many answers a word cloud says nothing; show the answers themselves. */
+const WORD_CLOUD_MIN_ANSWERS = 30;
+/** Phone / URL / hidden fields report whole values (or domains), not words. */
+const TOP_VALUE_TYPES = new Set(['phone_number_field', 'url_field', 'hidden_field']);
 
-  if (!words || words.length === 0) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('wordCloud.title')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-center h-64 text-muted-foreground">
-            {t('wordCloud.noData')}
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+// Code-point aware, so Tamil and emoji are not split mid-character
+const charCount = (value: string) => Array.from(value).length;
 
-  const maxWeight = Math.max(...words.map(w => w.weight));
-  const minWeight = Math.min(...words.map(w => w.weight));
-
-  const getFontSize = (weight: number, word: string) => {
-    const normalized = (weight - minWeight) / (maxWeight - minWeight);
-    const byWeight = 12 + normalized * 36;
-    // Prevent long words from overflowing: ~480px usable width / (chars * 0.6 avg char ratio)
-    const byLength = Math.floor(480 / Math.max(1, word.length * 0.6));
-    return Math.max(12, Math.min(42, byWeight, byLength));
-  };
-
-  const getOpacity = (weight: number) => {
-    const normalized = (weight - minWeight) / (maxWeight - minWeight);
-    return Math.max(0.4, 0.4 + normalized * 0.6);
-  };
-
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>{t('wordCloud.mostCommon')}</CardTitle>
-          <MetricHelper {...METRIC_HELPERS.WORD_CLOUD} compact />
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className="h-64 flex flex-wrap items-center justify-center gap-2 p-4 bg-[#e6f7f4] rounded-lg overflow-hidden">
-          {words.slice(0, 30).map((word, index) => (
-            <span
-              key={word.word}
-              className="inline-block cursor-default transition-all duration-200 hover:scale-110"
-              style={{
-                fontSize: `${getFontSize(word.weight, word.word)}px`,
-                color: CHART_COLORS.primary[index % CHART_COLORS.primary.length],
-                opacity: getOpacity(word.weight),
-                fontWeight: word.weight > 0.7 ? 'bold' : word.weight > 0.4 ? '600' : 'normal',
-              }}
-              title={`"${word.word}" appears ${word.count} times`}
-            >
-              {word.word}
-            </span>
-          ))}
-        </div>
-        <div className="mt-4 text-sm text-foreground text-center">
-          Hover over words to see frequency • Showing top {Math.min(30, words.length)} words
-        </div>
-      </CardContent>
-    </Card>
-  );
-};
-
-// Recent Responses Component
-const RecentResponses: React.FC<{
-  responses: Array<{ value: string; submittedAt: string; responseId: string }>;
-  fieldLabel: string;
-  loading?: boolean;
-}> = ({ responses, fieldLabel: _fieldLabel, loading }) => {
-  const { t, locale } = useTranslation('textFieldAnalytics');
-  
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('recentResponses.title')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="animate-pulse space-y-3">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="h-16 bg-[#ebe9ec] rounded"></div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (!responses || responses.length === 0) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('recentResponses.title')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-center h-32 text-muted-foreground">
-            {t('recentResponses.noData')}
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat(locale, {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    }).format(date);
-  };
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('recentResponses.title')} ({responses.length})</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-3 max-h-96 overflow-y-auto">
-          {responses.map((response, index) => (
-            <div 
-              key={response.responseId} 
-              className="p-3 bg-background rounded-lg border border-gray-100 hover:bg-background transition-colors"
-            >
-              <div className="flex justify-between items-start mb-2">
-                <span className="text-xs text-muted-foreground">
-                  #{index + 1} • {formatDate(response.submittedAt)}
-                </span>
-                <div className="text-xs text-muted-foreground">
-                  {response.value.length} chars
-                </div>
-              </div>
-              <p className="text-sm text-primary break-words">
-                {response.value.length > 200 
-                  ? `${response.value.substring(0, 200)}...` 
-                  : response.value
-                }
-              </p>
-            </div>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
-  );
-};
-
-// Common Phrases Component
-const CommonPhrases: React.FC<{ 
-  phrases: Array<{ phrase: string; count: number }>;
-  loading?: boolean;
-}> = ({ phrases, loading }) => {
+const WordCloud: React.FC<{ words: TextFieldAnalyticsData['wordCloud'] }> = ({ words }) => {
   const { t } = useTranslation('textFieldAnalytics');
-  
-  if (loading || !phrases || phrases.length === 0) {
-    return null;
-  }
+  const shown = words.slice(0, 30);
+  const weights = shown.map((w) => w.weight);
+  const max = Math.max(...weights);
+  const min = Math.min(...weights);
+  const span = max - min;
+  const norm = (w: number) => (span > 0 ? (w - min) / span : 0.5);
 
-  const chartData = phrases.slice(0, 10).map(phrase => ({
-    name: phrase.phrase.length > 25 ? `${phrase.phrase.substring(0, 25)}...` : phrase.phrase,
-    value: phrase.count,
-    fullPhrase: phrase.phrase
-  }));
+  return (
+    <DataTableToggle
+      caption={t('wordCloud.title')}
+      columns={[t('wordCloud.word'), t('topWords.count')]}
+      rows={shown.map((w) => [w.word, w.count])}
+    >
+      <ul className="flex min-h-48 flex-wrap items-center justify-center gap-x-3 gap-y-1 overflow-hidden rounded-lg bg-[var(--tf-faint)] p-4" aria-label={t('wordCloud.title')}>
+        {shown.map((word, index) => (
+          <li
+            key={word.word}
+            className="max-w-full break-all"
+            style={{
+              fontSize: `${Math.round(13 + norm(word.weight) * 25)}px`,
+              color: categoricalColor(index),
+              fontWeight: norm(word.weight) > 0.6 ? 700 : 500,
+              lineHeight: 1.2,
+            }}
+            title={t('wordCloud.appearsTimes', { values: { word: word.word, count: word.count } })}
+          >
+            {word.word}
+          </li>
+        ))}
+      </ul>
+    </DataTableToggle>
+  );
+};
+
+const AnswersList: React.FC<{ responses: TextFieldAnalyticsData['recentResponses'] }> = ({ responses }) => {
+  const { t, locale } = useTranslation('textFieldAnalytics');
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLocaleLowerCase(locale);
+  const filtered = needle ? responses.filter((r) => r.value.toLocaleLowerCase(locale).includes(needle)) : responses;
+  const format = (iso: string) =>
+    new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>{t('commonPhrases.title')}</CardTitle>
-          <MetricHelper {...METRIC_HELPERS.COMMON_PHRASES} compact />
-        </div>
+        <CardTitle>
+          {t('recentResponses.title')} ({responses.length})
+        </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="space-y-2">
-          {chartData.map((item, index) => (
-            <div 
-              key={item.fullPhrase}
-              className="flex items-center justify-between p-2 bg-background rounded-lg hover:bg-background transition-colors"
-              title={item.fullPhrase}
-            >
-              <div className="flex items-center gap-3 flex-1 min-w-0">
-                <div 
-                  className="w-4 h-4 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: CHART_COLORS.primary[index % CHART_COLORS.primary.length] }}
-                />
-                <span className="text-sm text-primary truncate">
-                  "{item.fullPhrase}"
-                </span>
-              </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
-                <span className="text-sm font-medium text-primary">
-                  {item.value}
-                </span>
-                <span className="text-xs text-muted-foreground">uses</span>
-              </div>
+        {responses.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">{t('recentResponses.noData')}</p>
+        ) : (
+          <>
+            <div className="relative mb-3">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t('recentResponses.search')}
+                aria-label={t('recentResponses.search')}
+                className="w-full rounded-md border border-[var(--tf-border-medium)] bg-background py-2 pl-9 pr-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              />
             </div>
-          ))}
-        </div>
-        {phrases.length > 10 && (
-          <div className="mt-4 text-center text-sm text-muted-foreground">
-            Showing top 10 of {phrases.length} common phrases
-          </div>
+            {filtered.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">{t('recentResponses.noMatches')}</p>
+            ) : (
+              <ul className="max-h-96 space-y-2 overflow-y-auto" aria-live="polite">
+                {filtered.map((response) => (
+                  <li key={response.responseId} className="rounded-lg border border-[var(--tf-border-medium)] p-3">
+                    <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span>{format(response.submittedAt)}</span>
+                      <span className="flex-shrink-0">{t(charCount(response.value) === 1 ? 'recentResponses.charsOne' : 'recentResponses.chars', { values: { count: charCount(response.value) } })}</span>
+                    </div>
+                    <p className="whitespace-pre-wrap break-words text-sm text-primary [overflow-wrap:anywhere]">
+                      {charCount(response.value) > 300 ? `${Array.from(response.value).slice(0, 300).join('')}…` : response.value}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </CardContent>
     </Card>
@@ -247,122 +119,119 @@ const CommonPhrases: React.FC<{
 
 export const TextFieldAnalytics: React.FC<TextFieldAnalyticsProps> = ({
   data,
-  fieldLabel,
+  fieldType,
   totalResponses,
-  loading
+  answeredResponses,
+  loading,
 }) => {
   const { t } = useTranslation('textFieldAnalytics');
 
-  const lengthChartData = useMemo(() => {
-    if (!data?.lengthDistribution) return [];
-    return data.lengthDistribution.map(item => ({
-      range: item.range,
-      count: item.count
-    }));
-  }, [data?.lengthDistribution]);
+  const lengthChartData = useMemo(
+    () => (data?.lengthDistribution ?? []).map((item) => ({ range: item.range, count: item.count })),
+    [data?.lengthDistribution]
+  );
 
   if (loading) return <FieldAnalyticsLoader />;
 
   if (!data) {
-    return (
-      <FieldAnalyticsEmpty
-        icon={<FileText className="h-8 w-8 text-[#0E8C70]" />}
-        title={t('emptyState.title')}
-        subtitle={t('emptyState.subtitle')}
-      />
-    );
+    return <EmptyState title={t('emptyState.title')} description={t('emptyState.subtitle')} icon={<FileText className="h-6 w-6" />} />;
   }
+
+  const type = fieldType ?? (data as { fieldType?: string }).fieldType;
+  const topValues = type ? TOP_VALUE_TYPES.has(type) : false;
+  const answers = answeredResponses ?? data.recentResponses.length;
+  const answeredPct = totalResponses > 0 ? Math.min(100, (answers / totalResponses) * 100) : 0;
+  const showCloud = !topValues && answers >= WORD_CLOUD_MIN_ANSWERS && data.wordCloud.length > 0;
+  const phrases = data.commonPhrases ?? [];
 
   return (
     <div className="space-y-6">
-      {/* Statistics Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title={t('stats.averageLength')}
-          value={`${Math.round(data.averageLength)} ${t('stats.chars')}`}
-          subtitle={t('stats.averageLengthSubtitle')}
-          icon={<Type className="h-5 w-5" />}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatTile
+          label={t('stats.answers')}
+          value={answers.toLocaleString()}
+          hint={t('stats.ofResponses', { values: { total: totalResponses, percentage: answeredPct.toFixed(0) } })}
+          icon={<Users className="h-4 w-4" />}
         />
-        <StatCard
-          title={t('stats.shortestResponse')}
-          value={`${data.minLength} ${t('stats.chars')}`}
-          subtitle={t('stats.minLength')}
-          icon={<Hash className="h-5 w-5" />}
+        <StatTile
+          label={t('stats.averageLength')}
+          value={`${Math.round(data.averageLength)} ${t(Math.round(data.averageLength) === 1 ? 'stats.charsOne' : 'stats.chars')}`}
+          hint={t('stats.averageLengthSubtitle')}
+          icon={<Type className="h-4 w-4" />}
         />
-        <StatCard
-          title={t('stats.longestResponse')}
-          value={`${data.maxLength} ${t('stats.chars')}`}
-          subtitle={t('stats.maxLength')}
-          icon={<Hash className="h-5 w-5" />}
-        />
-        <StatCard
-          title={t('stats.totalWords')}
-          value={data.wordCloud.reduce((sum, word) => sum + word.count, 0)}
-          subtitle={t('stats.uniqueWords')}
-          icon={<MessageSquare className="h-5 w-5" />}
-        />
+        <StatTile label={t('stats.shortestResponse')} value={`${data.minLength} ${t(data.minLength === 1 ? 'stats.charsOne' : 'stats.chars')}`} icon={<Hash className="h-4 w-4" />} />
+        <StatTile label={t('stats.longestResponse')} value={`${data.maxLength} ${t(data.maxLength === 1 ? 'stats.charsOne' : 'stats.chars')}`} icon={<Hash className="h-4 w-4" />} />
       </div>
 
-      {/* Main Visualizations */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <SimpleWordCloud 
-          words={data.wordCloud}
-          t={t}
-        />
+        {topValues ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>{t('topValues.title')}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {data.wordCloud.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">{t('topValues.noData')}</p>
+              ) : (
+                <HorizontalBars
+                  ariaLabel={t('topValues.title')}
+                  color={SERIES_PRIMARY}
+                  maxItems={10}
+                  items={data.wordCloud.map((w) => ({ label: w.word, value: w.count }))}
+                />
+              )}
+            </CardContent>
+          </Card>
+        ) : showCloud ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>{t('wordCloud.mostCommon')}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <WordCloud words={data.wordCloud} />
+            </CardContent>
+          </Card>
+        ) : (
+          <AnswersList responses={data.recentResponses} />
+        )}
+
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>{t('responseLength.title')}</CardTitle>
-              <MetricHelper {...METRIC_HELPERS.LENGTH_DISTRIBUTION} compact />
-            </div>
+            <CardTitle>{t('responseLength.title')}</CardTitle>
           </CardHeader>
           <CardContent>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={lengthChartData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="range" />
-                <YAxis />
-                <Tooltip />
-                <Bar dataKey="count" fill={CHART_COLORS.primary[1]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <div role="img" aria-label={t('responseLength.title')}>
+              <ResponsiveContainer width="100%" height={280}>
+                <BarChart data={lengthChartData} margin={{ top: 10, right: 20, left: 0, bottom: 10 }}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="range" tick={{ fontSize: 12 }} />
+                  <YAxis allowDecimals={false} />
+                  <Tooltip />
+                  <Bar dataKey="count" fill={SERIES_PRIMARY} radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Additional Insights */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <CommonPhrases phrases={data.commonPhrases} />
-        <RecentResponses responses={data.recentResponses} fieldLabel={fieldLabel} />
-      </div>
+      {!topValues && phrases.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('commonPhrases.title')}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <HorizontalBars
+              ariaLabel={t('commonPhrases.title')}
+              color={categoricalColor(2)}
+              maxItems={10}
+              items={phrases.map((p) => ({ label: p.phrase, value: p.count }))}
+            />
+          </CardContent>
+        </Card>
+      )}
 
-      {/* Summary Card */}
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('summary.title')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-            <div className="flex justify-between">
-              <span className="text-foreground">{t('summary.responseRate')}</span>
-              <span className="font-medium">
-                {totalResponses > 0 ? 
-                  `${((data.recentResponses.length / totalResponses) * 100).toFixed(1)}%` : 
-                  '0%'
-                }
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-foreground">{t('summary.uniqueWords')}</span>
-              <span className="font-medium">{data.wordCloud.length}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-foreground">{t('summary.commonPhrases')}</span>
-              <span className="font-medium">{data.commonPhrases.length}</span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {(topValues || showCloud) && <AnswersList responses={data.recentResponses} />}
     </div>
   );
 };
