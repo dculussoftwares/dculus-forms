@@ -1,3 +1,4 @@
+import { trackFormEvent } from '../lib/productAnalyticsContext.js';
 import { existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname, join, basename, extname } from 'node:path';
@@ -989,6 +990,8 @@ export async function resolveResponsePdfAttachment(
     responseId: string;
     deserializedSchema: any;
     responseData: Record<string, any>;
+    /** `pdf_generated` trigger label for product analytics. */
+    analyticsTrigger?: 'email_attachment' | 'respondent_copy';
   }
 ): Promise<{ attachment?: ResponsePdfAttachment; error?: string }> {
   const { pdfTemplateId, formId, responseId, deserializedSchema, responseData } = params;
@@ -1007,6 +1010,10 @@ export async function resolveResponsePdfAttachment(
       fileKey: pdfTemplate.fileKey,
       deserializedSchema,
       responseData,
+    });
+
+    trackFormEvent('pdf_generated', formId, {
+      properties: { trigger: params.analyticsTrigger ?? 'email_attachment', count: 1 },
     });
 
     return {

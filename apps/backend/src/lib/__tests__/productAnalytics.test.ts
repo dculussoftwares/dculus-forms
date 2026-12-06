@@ -25,6 +25,8 @@ import {
   isProductAnalyticsEnabled,
   resetProductAnalyticsForTests,
   sanitizeProperties,
+  sendServerEvent,
+  trackServerEventDeferred,
   serverEnvironment,
   trackServerEvent,
 } from '../productAnalytics.js';
@@ -144,5 +146,34 @@ describe('productAnalytics', () => {
     // Empty string, not undefined: undefined would fall back to the ambient BETTER_AUTH_URL.
     expect(serverEnvironment('')).toBe('local');
     expect(serverEnvironment('not a url')).toBe('local');
+  });
+
+  it('awaits sends without rejecting', async () => {
+    process.env.OPENPANEL_CLIENT_ID = 'client';
+    process.env.OPENPANEL_CLIENT_SECRET = 'secret';
+    track.mockRejectedValue(new Error('down'));
+    await expect(sendServerEvent('org_daily_snapshot', { properties: { organization_id: 'o1' } })).resolves.toBeUndefined();
+    expect(track).toHaveBeenCalledWith('org_daily_snapshot', { organization_id: 'o1' });
+  });
+
+  it('does not build deferred events when disabled', async () => {
+    const build = vi.fn();
+    trackServerEventDeferred('form_created', build);
+    expect(build).not.toHaveBeenCalled();
+  });
+
+  it('builds deferred events off the call path and skips null results', async () => {
+    process.env.OPENPANEL_CLIENT_ID = 'client';
+    process.env.OPENPANEL_CLIENT_SECRET = 'secret';
+    trackServerEventDeferred('form_created', async () => ({ profileId: 'u1', properties: { is_first: true } }));
+    trackServerEventDeferred('form_published', async () => null);
+    trackServerEventDeferred('form_deleted', async () => {
+      throw new Error('db down');
+    });
+    expect(track).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith('form_created', { is_first: true, profileId: 'u1' });
+    expect(logger.debug).toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { trackFormEvent } from '../lib/productAnalyticsContext.js';
 import type { Template, Font } from '@pdfme/common';
 import { deserializeFormSchema } from '@dculus/types';
 import { generateId } from '@dculus/utils';
@@ -238,6 +239,11 @@ export const runPdfGenerationLoop = async (
       status: 'completed',
       completedAt: new Date(),
     });
+    if (succeeded > 0) {
+      trackFormEvent('pdf_generated', generator.formId, {
+        properties: { trigger: 'generator', count: succeeded, failed },
+      });
+    }
   } catch (error: any) {
     logger.error(`[PDF Generator] Run ${runId} failed`, error);
     // Own try/catch: this runs inside a fire-and-forget `void` call, so if the

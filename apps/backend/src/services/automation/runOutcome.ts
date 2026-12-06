@@ -4,6 +4,31 @@ import { automationRepository } from '../../repositories/index.js';
 import { prisma } from '../../lib/prisma.js';
 import { sendAutomationFailureEmail } from '../emailService.js';
 import { unscheduleAutomationCron } from './cronSchedule.js';
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
+
+/** `automation_run_finished`: status, duration and step count of a settled run (test runs flagged). */
+function trackRunFinished(
+  automation: { id: string; organizationId: string; triggerType: string },
+  runId: string,
+  status: string
+): void {
+  trackOrgEvent('automation_run_finished', automation.organizationId, {
+    properties: { automation_id: automation.id, trigger_type: automation.triggerType, status },
+    extra: async () => {
+      const run = await prisma.automationRun.findUnique({
+        where: { id: runId },
+        select: { startedAt: true, completedAt: true, context: true, _count: { select: { stepRuns: true } } },
+      });
+      if (!run) return {};
+      const finishedAt = run.completedAt ?? new Date();
+      return {
+        duration_ms: Math.max(0, finishedAt.getTime() - run.startedAt.getTime()),
+        steps: run._count.stepRuns,
+        is_test: Boolean((run.context as { test?: boolean } | null)?.test),
+      };
+    },
+  });
+}
 
 /**
  * Records how a run ended on its automation, and decides whether anyone needs telling (gap G).
@@ -59,6 +84,8 @@ export async function recordRunOutcome(
           : {}),
     });
 
+    trackRunFinished(automation, runId, status);
+
     if (streak !== 'failure') return;
 
     const failures = automation.consecutiveFailureCount;
@@ -84,8 +111,11 @@ export async function recordRunOutcome(
  * receiver that is not coming back, and buries the run history under identical failures. Pausing
  * is reversible by the user in one click, which is why it is the safe side to err on.
  */
-async function pauseBrokenAutomation(automation: { id: string; triggerType: string }): Promise<void> {
+async function pauseBrokenAutomation(automation: { id: string; organizationId: string; triggerType: string }): Promise<void> {
   await automationRepository.updateAutomation(automation.id, { status: 'PAUSED', updatedAt: new Date() });
+  trackOrgEvent('automation_paused', automation.organizationId, {
+    properties: { automation_id: automation.id, trigger_type: automation.triggerType, reason: 'auto_failures' },
+  });
   if (automation.triggerType === 'schedule') {
     await unscheduleAutomationCron(automation.id);
   }
@@ -95,7 +125,7 @@ async function pauseBrokenAutomation(automation: { id: string; triggerType: stri
 }
 
 async function notifyOwner(
-  automation: { id: string; name: string; formId: string; createdBy: string },
+  automation: { id: string; name: string; formId: string; organizationId: string; createdBy: string },
   runId: string,
   reason: 'first-failure' | 'auto-paused'
 ): Promise<void> {
@@ -120,5 +150,6 @@ async function notifyOwner(
     runId,
     reason,
     consecutiveFailures: reason === 'auto-paused' ? AUTO_PAUSE_AFTER_FAILURES : 1,
+    organizationId: automation.organizationId,
   });
 }

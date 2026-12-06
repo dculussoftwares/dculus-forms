@@ -4,6 +4,7 @@ import { logger } from '../lib/logger.js';
 import { chargebeeConfig } from '../lib/env.js';
 import { webhookEventRepository } from '../repositories/webhookEventRepository.js';
 import { trackServerEvent } from '../lib/productAnalytics.js';
+import { describeChargebeeEvent, type SubscriptionSyncResult } from '../lib/productAnalyticsEvents.js';
 import {
   syncSubscriptionFromWebhook,
   handleSubscriptionRenewal,
@@ -81,8 +82,9 @@ router.post('/webhooks/chargebee', async (req, res) => {
       return res.status(200).json({ received: true, duplicate: true });
     }
 
+    let sync: SubscriptionSyncResult | undefined;
     try {
-      await processEvent(event);
+      sync = await processEvent(event);
     } catch (processingError) {
       if (eventId) {
         await webhookEventRepository.release(eventId).catch((releaseError) => {
@@ -92,7 +94,7 @@ router.post('/webhooks/chargebee', async (req, res) => {
       throw processingError;
     }
 
-    trackSubscriptionChange(event);
+    trackBillingEvents(event, sync);
     res.status(200).json({ received: true });
   } catch (error: any) {
     logger.error('[Chargebee Webhook] Error processing webhook:', error);
@@ -101,35 +103,21 @@ router.post('/webhooks/chargebee', async (req, res) => {
   }
 });
 
-interface ChargebeeSubscriptionLike {
-  status?: unknown;
-  customer_id?: unknown;
-  subscription_items?: Array<{ item_type?: unknown; item_price_id?: unknown }>;
+/**
+ * Product analytics (OpenPanel) for a processed, non-duplicate webhook. Subscription lifecycle
+ * events need `sync` (the event was applied to the org's row); payments and refunds do not.
+ */
+function trackBillingEvents(event: unknown, sync: SubscriptionSyncResult | undefined): void {
+  try {
+    for (const described of describeChargebeeEvent(event, sync)) {
+      trackServerEvent(described.name, { properties: described.properties });
+    }
+  } catch (error) {
+    logger.debug('[Chargebee Webhook] Could not describe event for analytics:', error);
+  }
 }
 
-/** Product analytics (OpenPanel) for processed subscription lifecycle events. Ids and status only. */
-function trackSubscriptionChange(event: {
-  event_type?: unknown;
-  content?: { subscription?: ChargebeeSubscriptionLike };
-}): void {
-  const subscription = event?.content?.subscription;
-  const eventType = String(event?.event_type ?? '');
-  if (!subscription || !eventType.startsWith('subscription_')) return;
-  const customerId = typeof subscription.customer_id === 'string' ? subscription.customer_id : '';
-  const planItem = Array.isArray(subscription.subscription_items)
-    ? subscription.subscription_items.find((item) => item?.item_type === 'plan')
-    : undefined;
-  trackServerEvent('subscription_changed', {
-    properties: {
-      chargebee_event: eventType,
-      status: typeof subscription.status === 'string' ? subscription.status : undefined,
-      organization_id: customerId.startsWith('org_') ? customerId.slice('org_'.length) : undefined,
-      plan_item_price_id: typeof planItem?.item_price_id === 'string' ? planItem.item_price_id : undefined,
-    },
-  });
-}
-
-async function processEvent(event: any): Promise<void> {
+async function processEvent(event: any): Promise<SubscriptionSyncResult | undefined> {
   const subscription = event.content?.subscription;
   // Chargebee `occurred_at` is epoch seconds; used to ignore reordered/late events.
   const occurredAt =
@@ -140,7 +128,7 @@ async function processEvent(event: any): Promise<void> {
     case 'subscription_started':
       // New subscription created — may intentionally replace the stored one
       if (subscription) {
-        await syncSubscriptionFromWebhook(subscription, { allowTakeover: true, occurredAt });
+        return syncSubscriptionFromWebhook(subscription, { allowTakeover: true, occurredAt });
       }
       break;
 
@@ -154,7 +142,7 @@ async function processEvent(event: any): Promise<void> {
     case 'subscription_cancelled':
     case 'subscription_paused':
       if (subscription) {
-        await syncSubscriptionFromWebhook(subscription, { occurredAt });
+        return syncSubscriptionFromWebhook(subscription, { occurredAt });
       }
       break;
 
@@ -163,13 +151,13 @@ async function processEvent(event: any): Promise<void> {
       // which the sync below then overwrites.
       if (subscription) {
         await handleSubscriptionRenewal(subscription, { occurredAt });
-        await syncSubscriptionFromWebhook(subscription, { occurredAt });
+        return syncSubscriptionFromWebhook(subscription, { occurredAt });
       }
       break;
 
     case 'subscription_deleted':
       if (subscription) {
-        await syncSubscriptionFromWebhook(subscription, { occurredAt, forceStatus: 'cancelled' });
+        return syncSubscriptionFromWebhook(subscription, { occurredAt, forceStatus: 'cancelled' });
       }
       break;
 
@@ -180,7 +168,7 @@ async function processEvent(event: any): Promise<void> {
     case 'payment_succeeded':
       // The only event that proves dunning ended: may clear a past_due status
       if (subscription) {
-        await syncSubscriptionFromWebhook(subscription, { occurredAt, clearPastDue: true });
+        return syncSubscriptionFromWebhook(subscription, { occurredAt, clearPastDue: true });
       }
       break;
 
@@ -192,6 +180,7 @@ async function processEvent(event: any): Promise<void> {
     default:
       logger.info('[Chargebee Webhook] Unhandled event type:', event.event_type);
   }
+  return undefined;
 }
 
 export { router as chargebeeWebhookRouter };

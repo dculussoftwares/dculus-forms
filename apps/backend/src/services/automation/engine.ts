@@ -826,7 +826,8 @@ async function handleActionNode(
         // Same value as the synthetic plugin id above, and stable for the same reason: `runId`
         // and `nodeId` both survive a retry, so every attempt at this delivery carries one key
         // while a different node or run gets its own.
-        `${run.id}:${node.id}`
+        `${run.id}:${node.id}`,
+        { kind: 'automation', organizationId: event.organizationId }
       )
     );
   } catch (error: any) {

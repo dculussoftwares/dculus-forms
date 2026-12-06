@@ -6,7 +6,7 @@ import {
   getResponseById,
   getAllResponsesByFormId,
 } from '../../services/responseService.js';
-import { sendEmail, type EmailOptions } from '../../services/emailService.js';
+import { sendEmail, type EmailAnalyticsContext, type EmailOptions } from '../../services/emailService.js';
 import { logger } from '../../lib/logger.js';
 import type { PluginConfig } from './types.js';
 
@@ -78,7 +78,9 @@ export const createPluginContext = (
       'updatePluginConfig was not configured for this PluginContext — the caller of createPluginContext() must supply a persistence strategy before invoking a handler that calls it'
     );
   },
-  idempotencyKey?: string
+  idempotencyKey?: string,
+  /** Labels the emails this handler sends for product analytics (`email_sent` kind + org). */
+  emailAnalytics?: EmailAnalyticsContext
 ): PluginContext => ({
   prisma,
   getFormById: getFormWithLiveSchema,
@@ -94,7 +96,7 @@ export const createPluginContext = (
   getUserById: (userId: string) =>
     prisma.user.findUnique({ where: { id: userId } }),
 
-  sendEmail,
+  sendEmail: (options: EmailOptions) => sendEmail({ ...options, analytics: options.analytics ?? emailAnalytics }),
 
   updatePluginConfig,
 

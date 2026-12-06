@@ -351,13 +351,8 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
         id: formId,
         input: { isPublished: true },
       },
-    }).then((result) => {
-      if (result.data?.updateForm?.isPublished) {
-        const tokens = useFormBuilderStore.getState().layout?.tokens;
-        const branded = Boolean(tokens && Object.keys(tokens).some((k) => k !== 'version'));
-        trackEvent('form_published', { surface: 'builder', branded });
-      }
     });
+    // form_published is tracked by the backend (the source of truth for data changes).
   }, [formId, updateForm]);
 
   const handleUnpublish = useCallback(() => {

@@ -23,7 +23,8 @@ import { sanitizeQuizSettings, type FormSettings } from '@dculus/types';
 import { checkUsageExceeded } from '../../subscriptions/usageService.js';
 import { logger } from '../../lib/logger.js';
 import { shouldShowBranding } from '../../lib/branding.js';
-import { trackServerEvent } from '../../lib/productAnalytics.js';
+import { trackOrgEvent, isOnlyLiveForm, isOnlyPublishedForm } from '../../lib/productAnalyticsContext.js';
+import { countSchemaFields, deriveFormCreationSource } from '../../lib/productAnalyticsEvents.js';
 import { enforceTimeWindow } from '../../lib/timeWindowEnforcement.js';
 import { resolveAccessStatus, requiresRespondentIdentity } from '../../lib/accessControlEnforcement.js';
 import { toRespondentForm } from '../../lib/respondentAccess.js';
@@ -356,6 +357,7 @@ export const formsResolvers = {
       const newFormId = generateId();
 
       let formSchema: any;
+      let templateInfo: { id: string; slug: string | null; category: string | null; isPublic: boolean } | null = null;
 
       // 📋 Get schema from template OR use provided schema
       if (hasTemplateId) {
@@ -365,6 +367,12 @@ export const formsResolvers = {
           throw createGraphQLError('Template not found', GRAPHQL_ERROR_CODES.TEMPLATE_NOT_FOUND);
         }
         formSchema = JSON.parse(JSON.stringify(template.formSchema));
+        templateInfo = {
+          id: template.id,
+          slug: (template as { slug?: string | null }).slug ?? null,
+          category: template.category ?? null,
+          isPublic: Boolean((template as { isPublic?: boolean }).isPublic),
+        };
 
         // Native Quiz (epic #289): FormTemplate has no dedicated settings
         // column, so a quiz template (e.g. seed-templates.ts's "General
@@ -465,14 +473,36 @@ export const formsResolvers = {
       // Forms started from a template take the organisation's default brand kit
       const newForm = await createForm(formData, formSchema, { useDefaultBrandKit: hasTemplateId });
 
-      trackServerEvent('form_created', {
-        profileId: context.auth.user!.id,
+      const userId = context.auth.user!.id;
+      trackOrgEvent('form_created', input.organizationId, {
+        profileId: userId,
         properties: {
           form_id: newFormId,
-          organization_id: input.organizationId,
-          source: hasTemplateId ? 'template' : 'schema',
+          source: deriveFormCreationSource({
+            hasTemplateId,
+            quizEnabled: Boolean(settings?.quiz?.enabled),
+            fieldCount: countSchemaFields(formSchema),
+          }),
+          field_count: countSchemaFields(formSchema),
+          template_id: templateInfo?.id,
+          quiz: Boolean(settings?.quiz?.enabled),
         },
+        extra: async () => ({ is_first: await isOnlyLiveForm(input.organizationId) }),
       });
+      if (templateInfo) {
+        // `source` (dculus.com link vs in-app gallery) is only known in the browser; is_public
+        // tells the public-gallery templates apart.
+        trackOrgEvent('template_used', input.organizationId, {
+          profileId: userId,
+          properties: {
+            form_id: newFormId,
+            template_id: templateInfo.id,
+            slug: templateInfo.slug ?? undefined,
+            category: templateInfo.category ?? undefined,
+            is_public: templateInfo.isPublic,
+          },
+        });
+      }
 
       // NOW create the FormFile record after the form exists in the database
       if (copiedFileInfo) {
@@ -667,10 +697,23 @@ export const formsResolvers = {
         updatedAt: new Date(),
       };
       const updatedForm = await updateForm(id, updateData, context.auth.user!.id);
+      const organizationId = accessCheck.form.organizationId;
       if (input.isPublished === true && !accessCheck.form.isPublished) {
-        trackServerEvent('form_published', {
+        trackOrgEvent('form_published', organizationId, {
           profileId: context.auth.user!.id,
-          properties: { form_id: id, organization_id: accessCheck.form.organizationId },
+          properties: { form_id: id, has_brand_kit: Boolean((accessCheck.form as { brandKitId?: string | null }).brandKitId) },
+          extra: async () => ({ is_first: await isOnlyPublishedForm(organizationId, id) }),
+        });
+      } else if (input.isPublished === false && accessCheck.form.isPublished) {
+        trackOrgEvent('form_unpublished', organizationId, {
+          profileId: context.auth.user!.id,
+          properties: { form_id: id },
+        });
+      }
+      if (input.settings?.quiz?.enabled === true && !(persistedSettings as FormSettings | null)?.quiz?.enabled) {
+        trackOrgEvent('quiz_enabled', organizationId, {
+          profileId: context.auth.user!.id,
+          properties: { form_id: id, grade_release: input.settings.quiz.gradeRelease },
         });
       }
       return updatedForm;
@@ -684,7 +727,14 @@ export const formsResolvers = {
         throw createGraphQLError('Access denied: Only the form owner can delete this form', GRAPHQL_ERROR_CODES.NO_ACCESS);
       }
 
-      return await deleteForm(id, context.auth.user!.id);
+      const deleted = await deleteForm(id, context.auth.user!.id);
+      if (deleted) {
+        trackOrgEvent('form_deleted', accessCheck.form.organizationId, {
+          profileId: context.auth.user!.id,
+          properties: { form_id: id, was_published: Boolean(accessCheck.form.isPublished) },
+        });
+      }
+      return deleted;
     },
     regenerateShortUrl: async (_: any, { id }: { id: string }, context: { auth: BetterAuthContext }) => {
       requireAuth(context.auth);

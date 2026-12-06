@@ -24,8 +24,10 @@ vi.mock('../../subscriptions/events.js', () => ({
 }));
 
 vi.mock('../chargebeeService.js', () => ({ getPlanLimits: vi.fn() }));
+vi.mock('../../lib/productAnalyticsContext.js', () => ({ trackOrgEvent: vi.fn() }));
 
 import { getPlanLimits } from '../chargebeeService.js';
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
 import { logger } from '../../lib/logger.js';
 import {
   checkAITokenBudget,
@@ -113,6 +115,28 @@ describe('aiUsageService', () => {
         81
       );
       expect(emitUsageLimitExceeded).not.toHaveBeenCalled();
+    });
+
+    it('tracks limit_reached from the increment result, not the earlier read', async () => {
+      vi.mocked(prisma.subscription.findUnique).mockResolvedValue({ planId: 'starter', aiCreditsLimit: 100 } as any);
+
+      // Sequential: 79 -> 81 credits crosses 80%.
+      vi.mocked(prisma.aIUsage.findFirst).mockResolvedValue({ creditsUsedMilli: 79_000 } as any);
+      vi.mocked(prisma.aIUsage.upsert).mockResolvedValue({ creditsUsedMilli: 81_000 } as any);
+      await recordAITokenUsage('org-analytics', 2000, 'nano');
+      expect(trackOrgEvent).toHaveBeenCalledTimes(1);
+      expect(trackOrgEvent).toHaveBeenCalledWith(
+        'limit_reached',
+        'org-analytics',
+        expect.objectContaining({ properties: expect.objectContaining({ limit: 'ai_credits', percent: 80, used: 81 }) })
+      );
+
+      // Concurrent: this request also read 79, but another write landed first, so its own
+      // increment went 81 -> 83 and crossed nothing.
+      vi.mocked(trackOrgEvent).mockClear();
+      vi.mocked(prisma.aIUsage.upsert).mockResolvedValue({ creditsUsedMilli: 83_000 } as any);
+      await recordAITokenUsage('org-analytics', 2000, 'nano');
+      expect(trackOrgEvent).not.toHaveBeenCalled();
     });
 
     it('does not re-emit USAGE_LIMIT_REACHED when usage was already past 80% before this request', async () => {

@@ -2,12 +2,21 @@ import { useNavigate } from 'react-router';
 import { Button, Card } from '@dculus/ui';
 import { XCircle, ArrowLeft, TrendingUp, HelpCircle } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { pricingPath, trackCheckoutCancelled } from '../../lib/upgradeAnalytics';
 
 export const CheckoutCancel = () => {
   const { t } = useTranslation('checkoutCancel');
   const navigate = useNavigate();
   const [showUpgrade, setShowUpgrade] = useState(false);
+
+  // Once per visit: the ref survives StrictMode's development-only second effect run.
+  const cancelTracked = useRef(false);
+  useEffect(() => {
+    if (cancelTracked.current) return;
+    cancelTracked.current = true;
+    trackCheckoutCancelled();
+  }, []);
 
   return (
     <div className="min-h-screen bg-background dark:bg-gray-900 flex items-center justify-center p-4">
@@ -67,7 +76,7 @@ export const CheckoutCancel = () => {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => navigate('/pricing')}
+                  onClick={() => navigate(pricingPath('checkout_cancel'))}
                   className="text-primary border-primary/30"
                 >
                   {t('reasons.comparePlans.button')}

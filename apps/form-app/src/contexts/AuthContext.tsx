@@ -1,11 +1,11 @@
-import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { useQuery } from '@apollo/client/react';
 import { useSession } from '../lib/auth-client';
 import { gql } from '@apollo/client';
 import type { TypedDocumentNode } from '@apollo/client';
 import { toastError } from '@dculus/ui';
-import { clearAnalyticsUser, identifyUser } from '@dculus/utils';
+import { useProductAnalyticsIdentity } from '../hooks/useProductAnalyticsIdentity';
 import { useTranslation } from '../hooks/useTranslation';
 import {
   GRAPHQL_ERROR_CODES,
@@ -44,6 +44,11 @@ interface AuthContextType {
   activeOrganization: Organization | null;
   /** True while the active-organization query has not answered yet. */
   isOrganizationLoading: boolean;
+  /**
+   * Product analytics context (user, organization_id, plan) is applied, or there is no signed-in
+   * user. Events sent on mount wait for it so they carry the organization and plan.
+   */
+  isAnalyticsReady: boolean;
   organizationError: string | null;
   organizationErrorCode: GraphQLErrorCode | null;
   refetchOrganization: () => void;
@@ -91,19 +96,14 @@ export const AuthProvider = ({
     errorPolicy: 'all',
   });
 
-  // Product analytics: identify by internal user id only (no email/name); clear on sign-out.
-  const sessionUserId = session?.user?.id ?? null;
-  const identifiedUserId = useRef<string | null>(null);
-  useEffect(() => {
-    if (isPending) return;
-    if (sessionUserId && sessionUserId !== identifiedUserId.current) {
-      identifyUser(sessionUserId);
-      identifiedUserId.current = sessionUserId;
-    } else if (!sessionUserId && identifiedUserId.current) {
-      clearAnalyticsUser();
-      identifiedUserId.current = null;
-    }
-  }, [sessionUserId, isPending]);
+  // Product analytics: profile = internal user id (email/name on the profile only), plus
+  // organization_id/plan on every frontend event; cleared on sign-out.
+  const isAnalyticsReady = useProductAnalyticsIdentity(
+    session?.user ?? null,
+    orgData?.activeOrganization ?? null,
+    isPending,
+    !!session?.user && orgLoading
+  );
 
   // Handle organization query errors
   useEffect(() => {
@@ -142,6 +142,7 @@ export const AuthProvider = ({
     isAuthenticated: !!session?.user,
     activeOrganization: orgData?.activeOrganization || null,
     isOrganizationLoading: !!session?.user && orgLoading,
+    isAnalyticsReady,
     organizationError,
     organizationErrorCode,
     refetchOrganization: refetchOrg,

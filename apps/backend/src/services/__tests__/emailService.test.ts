@@ -5,6 +5,7 @@ import {
   sendOTPEmail,
   sendResetPasswordEmail,
   sendInvitationEmail,
+  setEmailSentObserver,
 } from '../emailService.js';
 import nodemailer from 'nodemailer';
 import { emailConfig } from '../../lib/env.js';
@@ -43,6 +44,33 @@ describe('Email Service', () => {
 
   describe('sendEmail', () => {
     const message = { to: 'recipient@example.com', subject: 'Subject', html: '<p>Hi</p>' };
+
+    it('reports each delivery outcome to the email_sent observer, never the recipient', async () => {
+      const observer = vi.fn();
+      setEmailSentObserver(observer);
+      try {
+        mockTransporter.sendMail.mockResolvedValueOnce({});
+        await sendEmail({ ...message, analytics: { kind: 'respondent_copy', organizationId: 'o1' } });
+        expect(observer).toHaveBeenLastCalledWith({ kind: 'respondent_copy', organizationId: 'o1' }, 'sent');
+
+        mockTransporter.sendMail.mockRejectedValueOnce(new Error('smtp down'));
+        await expect(sendEmail(message)).rejects.toThrow();
+        expect(observer).toHaveBeenLastCalledWith(undefined, 'failed');
+
+        mockTransporter.sendMail.mockResolvedValue({});
+        await sendOTPEmail({ to: 'a@example.com', otp: '123456', type: 'sign-in' });
+        expect(observer).toHaveBeenLastCalledWith({ kind: 'otp' }, 'sent');
+        await sendInvitationEmail({ to: 'a@example.com', invitationId: 'i1', organizationName: 'Acme', inviterName: 'Jo', organizationId: 'o2' });
+        expect(observer).toHaveBeenLastCalledWith({ kind: 'invitation', organizationId: 'o2' }, 'sent');
+
+        observer.mockImplementation(() => {
+          throw new Error('analytics broke');
+        });
+        await expect(sendEmail(message)).resolves.toBeUndefined();
+      } finally {
+        setEmailSentObserver(null);
+      }
+    });
 
     it('uses plain SMTP without credentials for a local mail catcher', async () => {
       vi.mocked(emailConfig).host = '127.0.0.1';

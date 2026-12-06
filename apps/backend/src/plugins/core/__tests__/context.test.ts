@@ -114,11 +114,24 @@ describe('context', () => {
       expect(typeof context.getResponsesByFormId).toBe('function');
     });
 
-    it('includes email service function', () => {
+    it('includes email service function', async () => {
       const context = createPluginContext();
 
-      expect(context.sendEmail).toBe(sendEmail);
       expect(typeof context.sendEmail).toBe('function');
+      await context.sendEmail({ to: 'a@example.com', subject: 's', html: 'h' });
+      expect(sendEmail).toHaveBeenCalledWith({ to: 'a@example.com', subject: 's', html: 'h', analytics: undefined });
+    });
+
+    it('labels emails with the analytics context unless the caller sets one', async () => {
+      const context = createPluginContext(undefined, undefined, { kind: 'automation', organizationId: 'o1' });
+
+      await context.sendEmail({ to: 'a@example.com', subject: 's', html: 'h' });
+      expect(sendEmail).toHaveBeenLastCalledWith(
+        expect.objectContaining({ analytics: { kind: 'automation', organizationId: 'o1' } })
+      );
+
+      await context.sendEmail({ to: 'a@example.com', subject: 's', html: 'h', analytics: { kind: 'other' } });
+      expect(sendEmail).toHaveBeenLastCalledWith(expect.objectContaining({ analytics: { kind: 'other' } }));
     });
 
     it('includes logger with info, error, and warn methods', () => {
@@ -398,7 +411,6 @@ describe('context', () => {
 
       expect(context1.getFormById).toBe(context2.getFormById);
       expect(context1.getResponseById).toBe(context2.getResponseById);
-      expect(context1.sendEmail).toBe(context2.sendEmail);
     });
 
     it('logger instances are independent but call same underlying logger', () => {

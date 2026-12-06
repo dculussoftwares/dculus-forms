@@ -6,6 +6,34 @@ import * as automationService from '../../services/automationService.js';
 import { userRepository } from '../../repositories/index.js';
 import { graphHasOffPlatformDelivery } from '../../services/automation/externalDelivery.js';
 import { audit } from '../../lib/audit.js';
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
+import { describeAutomationGraph } from '../../lib/productAnalyticsEvents.js';
+
+/**
+ * Product analytics for an automation going live or stopping. Only real transitions are
+ * tracked: re-activating an ACTIVE automation is not a new activation.
+ */
+function trackAutomationStatusChange(
+  automation: { id: string; organizationId: string; triggerType: string; graph: unknown },
+  from: string | undefined,
+  to: string,
+  userId: string,
+  via: 'status' | 'publish'
+): void {
+  if (from === to) return;
+  const name = to === 'ACTIVE' ? 'automation_activated' : to === 'PAUSED' ? 'automation_paused' : null;
+  if (!name) return;
+  trackOrgEvent(name, automation.organizationId, {
+    profileId: userId,
+    properties: {
+      automation_id: automation.id,
+      trigger_type: automation.triggerType,
+      ...describeAutomationGraph(automation.graph),
+      via,
+      reason: name === 'automation_paused' ? 'user' : undefined,
+    },
+  });
+}
 import { redactAutomationGraph, redactRunOutput } from '../../lib/secretRedaction.js';
 
 /**
@@ -199,6 +227,16 @@ export const automationsResolvers = {
         template,
         createdBy: context.auth.user!.id,
       });
+      trackOrgEvent('automation_created', created.organizationId, {
+        profileId: context.auth.user!.id,
+        properties: {
+          automation_id: created.id,
+          form_id: formId,
+          trigger_type: created.triggerType,
+          template: template ?? undefined,
+          ...describeAutomationGraph(created.graph),
+        },
+      });
       return forEditor(created, accessCheck.permission);
     },
 
@@ -306,6 +344,7 @@ export const automationsResolvers = {
       );
 
       const published = await automationService.publishAutomation(automation, { baseRevision, activate }, context.auth.user!.id);
+      trackAutomationStatusChange(published, automation.status, published.status, context.auth.user!.id, 'publish');
       return forEditor(published, accessCheck.permission);
     },
 
@@ -346,6 +385,7 @@ export const automationsResolvers = {
       }
 
       const updated = await automationService.setAutomationStatus(automation, status);
+      trackAutomationStatusChange(updated, automation.status, status, context.auth.user!.id, 'status');
       await audit(
         'automation.status_changed',
         'Automation',

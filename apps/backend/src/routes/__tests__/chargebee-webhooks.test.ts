@@ -10,9 +10,11 @@ import {
 } from '../../services/chargebeeService.js';
 import { logger } from '../../lib/logger.js';
 import { webhookEventRepository } from '../../repositories/webhookEventRepository.js';
+import { trackServerEvent } from '../../lib/productAnalytics.js';
 
 // Mock dependencies
 vi.mock('../../services/chargebeeService.js');
+vi.mock('../../lib/productAnalytics.js', () => ({ trackServerEvent: vi.fn() }));
 vi.mock('../../repositories/webhookEventRepository.js', () => ({
   webhookEventRepository: { claim: vi.fn(), release: vi.fn() },
 }));
@@ -403,6 +405,7 @@ describe('Chargebee Webhook Routes', () => {
       });
       vi.mocked(syncSubscriptionFromWebhook).mockImplementation(async () => {
         order.push('sync');
+        return undefined;
       });
 
       await request(app)
@@ -531,6 +534,57 @@ describe('Chargebee Webhook Routes', () => {
           expect.any(Object)
         );
       }
+    });
+  });
+
+  describe('product analytics', () => {
+    const subscription = {
+      id: 'sub_1',
+      customer_id: 'org_o1',
+      subscription_items: [{ item_type: 'plan', item_id: 'advanced', item_price_id: 'advanced-usd-yearly' }],
+    };
+
+    it('tracks a plan change only when the sync applied it', async () => {
+      vi.mocked(syncSubscriptionFromWebhook).mockResolvedValueOnce({
+        organizationId: 'o1',
+        previousPlanId: 'starter',
+        previousStatus: 'active',
+        planId: 'advanced',
+        status: 'active',
+      });
+      await request(app).post('/webhooks/chargebee').set('Authorization', VALID_AUTH)
+        .send({ id: 'ev_a', ...createWebhookEvent('subscription_changed', subscription) });
+      expect(trackServerEvent).toHaveBeenCalledWith('subscription_upgraded', {
+        properties: expect.objectContaining({ organization_id: 'o1', plan: 'advanced', previous_plan: 'starter', period: 'yearly' }),
+      });
+
+      vi.mocked(trackServerEvent).mockClear();
+      vi.mocked(syncSubscriptionFromWebhook).mockResolvedValueOnce(undefined);
+      await request(app).post('/webhooks/chargebee').set('Authorization', VALID_AUTH)
+        .send({ id: 'ev_b', ...createWebhookEvent('subscription_changed', subscription) });
+      expect(trackServerEvent).not.toHaveBeenCalled();
+    });
+
+    it('does not track duplicate deliveries', async () => {
+      vi.mocked(webhookEventRepository.claim).mockResolvedValueOnce(false);
+      await request(app).post('/webhooks/chargebee').set('Authorization', VALID_AUTH)
+        .send({ id: 'ev_dup', event_type: 'payment_succeeded', content: { subscription, transaction: { amount: 1000 } } });
+      expect(trackServerEvent).not.toHaveBeenCalled();
+    });
+
+    it('does not track events whose processing failed', async () => {
+      vi.mocked(syncSubscriptionFromWebhook).mockRejectedValueOnce(new Error('db down'));
+      await request(app).post('/webhooks/chargebee').set('Authorization', VALID_AUTH)
+        .send({ id: 'ev_c', event_type: 'payment_succeeded', content: { subscription, transaction: { amount: 1000 } } });
+      expect(trackServerEvent).not.toHaveBeenCalled();
+    });
+
+    it('tracks a processed payment', async () => {
+      await request(app).post('/webhooks/chargebee').set('Authorization', VALID_AUTH)
+        .send({ id: 'ev_d', event_type: 'payment_succeeded', content: { subscription, transaction: { amount: 1000, currency_code: 'USD' } } });
+      expect(trackServerEvent).toHaveBeenCalledWith('payment_succeeded', {
+        properties: expect.objectContaining({ organization_id: 'o1', amount: 10, __revenue: 1000, currency: 'USD' }),
+      });
     });
   });
 });

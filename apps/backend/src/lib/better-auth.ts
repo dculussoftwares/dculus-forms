@@ -8,6 +8,8 @@ import { authAdminRoles, authRateLimitRules, mayReceiveResetEmail } from './auth
 import { logger } from '../lib/logger.js';
 import { audit } from './audit.js';
 import { trackServerEvent } from './productAnalytics.js';
+import { trackOrgEvent } from './productAnalyticsContext.js';
+import { signupMethodFromAuthPath } from './productAnalyticsEvents.js';
 import { buildAuthAuditEvent, isAuditedAuthPath } from './authAudit.js';
 import { assertUserCanBeDeleted, deleteSoloOrganizations } from './userDeletionGuard.js';
 import { anonymizeUserData } from './userDataErasure.js';
@@ -73,6 +75,13 @@ export const auth = betterAuth({
       }).catch((error) => {
         logger.error('Failed to send password reset email', { userId: user.id, error });
       });
+    },
+  },
+
+  emailVerification: {
+    // Product analytics: fires for both the link and the email-OTP verification paths.
+    afterEmailVerification: async (user) => {
+      trackServerEvent('email_verified', { profileId: user.id });
     },
   },
 
@@ -147,6 +156,7 @@ export const auth = betterAuth({
           invitationId: invitation.id,
           organizationName: organization.name,
           inviterName: inviter.user.name,
+          organizationId: organization.id,
         });
       },
       invitationExpiresIn: 60 * 60 * 24 * 2, // 2 days
@@ -164,6 +174,18 @@ export const auth = betterAuth({
               message: 'Too many invitations sent. Please try again later.',
             });
           }
+        },
+        afterCreateInvitation: async ({ invitation, inviter, organization }: any) => {
+          trackOrgEvent('member_invited', organization?.id, {
+            profileId: inviter?.id,
+            properties: { role: invitation?.role },
+          });
+        },
+        afterAcceptInvitation: async ({ invitation, member, user, organization }: any) => {
+          trackOrgEvent('invitation_accepted', organization?.id, {
+            profileId: user?.id,
+            properties: { role: member?.role ?? invitation?.role },
+          });
         },
         afterCreateOrganization: async ({ organization, user }: any) => {
           trackServerEvent('organization_created', {
@@ -302,9 +324,16 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        // Product analytics (OpenPanel): internal id only, no email/name.
-        after: async (user) => {
-          trackServerEvent('user_signed_up', { profileId: user.id });
+        // Product analytics (OpenPanel): internal id only, no email/name. The template a visitor
+        // picked on dculus.com is only known to the browser, so it is reported by template_used.
+        after: async (user, context) => {
+          trackServerEvent('user_signed_up', {
+            profileId: user.id,
+            properties: {
+              method: signupMethodFromAuthPath(context?.path, context?.params as Record<string, unknown> | undefined),
+              email_verified: Boolean(user.emailVerified),
+            },
+          });
         },
       },
       delete: {
