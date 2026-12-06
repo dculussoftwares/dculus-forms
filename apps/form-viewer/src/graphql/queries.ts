@@ -44,6 +44,7 @@ export const GET_FORM_BY_SHORT_URL: TypedDocumentNode<GetFormByShortUrlQuery, Ge
       shortUrl
       formSchemaPublic
       accessStatus
+      showBranding
       # The signed-in respondent's own verified email + avatar (null unless
       # this form captures respondent identity and the caller is
       # authenticated). Drives the account header so a shared browser can't

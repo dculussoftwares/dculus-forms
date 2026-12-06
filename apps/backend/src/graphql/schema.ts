@@ -230,6 +230,9 @@ export const typeDefs = gql`
     formSchemaPublic: JSON
     settings: FormSettings
     accessStatus: FormAccessStatus!
+    # True when the public viewer should show the "Powered by Dculus" banner
+    # (free-plan organizations on the cloud edition). Carries no plan details.
+    showBranding: Boolean!
     # The signed-in respondent's OWN verified email, or null. Only ever
     # derived from the caller's validated session — never a DB lookup of
     # another user — and only surfaced for forms that capture respondent

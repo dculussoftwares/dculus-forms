@@ -39,6 +39,7 @@ import {
 } from '../locales/quizResult';
 import SignInGate from '../components/SignInGate';
 import AccessDeniedScreen from '../components/AccessDeniedScreen';
+import PoweredByBanner from '../components/PoweredByBanner';
 import RespondentBadge from '../components/RespondentBadge';
 import SaveProgressPrompt from '../components/SaveProgressPrompt';
 import OfflineSubmitNotice from '../components/OfflineSubmitNotice';
@@ -1111,6 +1112,8 @@ const FormViewer: React.FC<FormViewerProps> = ({
           onDismissSubmitError={submit.reset}
         />
       )}
+
+      {form.showBranding && <PoweredByBanner embedded={embedded} />}
 
       {/* Re-auth overlay — token expired/revoked mid-fill. Rendered on top of
           the still-mounted FormRenderer (not an early return) so in-progress
