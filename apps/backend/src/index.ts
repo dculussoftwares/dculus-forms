@@ -14,7 +14,8 @@ import morgan from 'morgan';
 import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import depthLimit from 'graphql-depth-limit';
-import { validate } from 'graphql';
+import { GraphQLError, validate } from 'graphql';
+import { liveInsightsPubSub } from './services/liveInsightsPubSub.js';
 import { createQueryCostRule } from './graphql/validationRules.js';
 import { toNodeHandler, fromNodeHeaders } from 'better-auth/node';
 import { auth, DEV_ORIGINS } from './lib/better-auth.js';
@@ -341,6 +342,9 @@ const sentryApolloPlugin = {
   },
 };
 
+const MAX_SUBSCRIPTIONS_PER_CONNECTION = 10;
+const MAX_GRAPHQL_WS_CONNECTIONS = 2000;
+
 // Shared by ApolloServer (HTTP) and graphql-ws so both enforce the same limits.
 const graphqlValidationRules = [depthLimit(8), createQueryCostRule()];
 
@@ -504,30 +508,47 @@ async function startServer() {
     );
   });
 
-  // GraphQL real-time subscriptions (graphql-ws) — separate path from Hocuspocus
-  // NOTE: graphqlLimiter (Express middleware) does not apply to WebSocket connections.
-  // The per-org AI token budget in checkAITokenBudget() provides the primary abuse guard
-  // for aiChatStream subscriptions. A per-connection rate limit should be added before
-  // high-traffic production use.
-
-  // TODO(ai-redesign): gqlWss is dead code — schema no longer has a Subscription type.
-  // The frontend GraphQLWsLink has been removed. This backend WS server can also be
-  // cleaned up when convenient (requires removing useServer, WebSocketServer, and
-  // the upgrade handler below).
+  // GraphQL real-time subscriptions (graphql-ws) on /graphql — separate WebSocketServer from
+  // Hocuspocus (/collaboration); the single upgrade router below dispatches by path.
+  // graphqlLimiter (Express middleware) does not apply to WebSocket connections, so abuse is
+  // bounded here instead: a per-connection cap on concurrent subscriptions, and per-form
+  // coalescing of published events (services/liveInsightsPubSub.ts, max 1 event/sec).
   const gqlWss = new WebSocketServer({ noServer: true, maxPayload: GRAPHQL_BODY_LIMIT_ANONYMOUS_BYTES });
   ({ dispose: disposeGqlWs } = useServer(
     {
       schema,
       validate: (schema, document) => validate(schema, document, graphqlValidationRules),
-      context: async (ctx: { connectionParams?: Record<string, unknown> }) => {
-        const token = ctx.connectionParams?.token as string | undefined;
-        if (!token) {
-          return { auth: { user: null, session: null, isAuthenticated: false } };
+      onSubscribe: (ctx) => {
+        if (Object.keys(ctx.subscriptions).length >= MAX_SUBSCRIPTIONS_PER_CONNECTION) {
+          return [new GraphQLError('Too many active subscriptions on this connection')];
         }
+        return undefined;
+      },
+      context: async (ctx: {
+        connectionParams?: Record<string, unknown>;
+        extra?: { request?: { headers?: Record<string, string | string[] | undefined>; socket?: { remoteAddress?: string } } };
+      }) => {
+        // Best-effort client address for the anonymous (public live results) rate limits.
+        const headers = ctx.extra?.request?.headers ?? {};
+        const forwarded = headers['cf-connecting-ip'] ?? headers['x-forwarded-for'];
+        const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
+        const req = { ip: first || ctx.extra?.request?.socket?.remoteAddress };
+        const anonymous = { req, auth: { user: null, session: null, isAuthenticated: false } };
+        const token = ctx.connectionParams?.token as string | undefined;
+        // The browser keeps the bearer token per tab (sessionStorage), so a fresh tab or a restored session
+        // connects without one. Fall back to the session cookie, but only for allow-listed origins: a cookie
+        // is sent by the browser on any page's WebSocket, so an unchecked Origin would let another site ride it.
+        const cookie = headers['cookie'];
+        const origin = headers['origin'];
+        const cookieAllowed = typeof cookie === 'string' && typeof origin === 'string' && allOrigins.includes(origin);
+        let sessionHeaders: Headers | null = null;
+        if (token) sessionHeaders = new Headers({ authorization: `Bearer ${token}` });
+        else if (cookieAllowed) sessionHeaders = new Headers({ cookie: cookie as string });
+        if (!sessionHeaders) return anonymous;
         try {
-          const headers = new Headers({ authorization: `Bearer ${token}` });
-          const sessionData = await auth.api.getSession({ headers });
+          const sessionData = await auth.api.getSession({ headers: sessionHeaders });
           return {
+            req,
             auth: {
               user: sessionData?.user ?? null,
               session: sessionData?.session ?? null,
@@ -535,7 +556,7 @@ async function startServer() {
             },
           };
         } catch {
-          return { auth: { user: null, session: null, isAuthenticated: false } };
+          return anonymous;
         }
       },
     },
@@ -549,6 +570,11 @@ async function startServer() {
     if (pathname === '/collaboration') {
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
     } else if (pathname === '/graphql') {
+      if (gqlWss.clients.size >= MAX_GRAPHQL_WS_CONNECTIONS) {
+        socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
       gqlWss.handleUpgrade(req, socket, head, (ws) => gqlWss.emit('connection', ws, req));
     } else {
       socket.destroy();
@@ -581,6 +607,7 @@ startServer().catch((error) => {
 const shutdown = async (signal: string) => {
   logger.info(`${signal} received — shutting down gracefully`);
   // Dispose graphql-ws server before closing HTTP server
+  liveInsightsPubSub.close();
   if (disposeGqlWs) await Promise.resolve(disposeGqlWs()).catch(() => {});
   httpServer.close(async () => {
     try {

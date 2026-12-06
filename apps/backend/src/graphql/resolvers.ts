@@ -11,6 +11,7 @@ import { guardBillingResolvers } from './billingGuard.js';
 import { instanceResolvers } from './resolvers/instance.js';
 import { analyticsResolvers } from './resolvers/analytics.js';
 import { fieldAnalyticsResolvers } from './resolvers/fieldAnalytics.js';
+import { insightsResolvers } from './resolvers/insights.js';
 import { invitationResolvers } from './resolvers/invitations.js';
 import { formSharingResolvers } from './resolvers/formSharing.js';
 import { pluginsResolvers } from './resolvers/plugins.js';
@@ -55,6 +56,7 @@ const baseResolvers = {
     ...adminResolvers.Query,
     ...analyticsResolvers.Query,
     ...fieldAnalyticsResolvers.Query,
+    ...insightsResolvers.Query,
     ...invitationResolvers.Query,
     ...formSharingResolvers.Query,
     ...pluginsResolvers.Query,
@@ -78,6 +80,7 @@ const baseResolvers = {
     ...unifiedExportResolvers.Mutation,
     ...analyticsResolvers.Mutation,
     ...fieldAnalyticsResolvers.Mutation,
+    ...insightsResolvers.Mutation,
     ...formSharingResolvers.Mutation,
     ...pluginsResolvers.Mutation,
     ...automationsResolvers.Mutation,
@@ -91,6 +94,7 @@ const baseResolvers = {
     ...myResponseResolvers.Mutation,
     ...adminResolvers.Mutation,
   },
+  Subscription: insightsResolvers.Subscription,
   PublicTemplate: templatesResolvers.PublicTemplate,
   OrganizationBrandKit: brandKitResolvers.OrganizationBrandKit,
   Form: {

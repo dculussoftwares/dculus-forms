@@ -274,6 +274,11 @@ export const typeDefs = gql`
     updatedAt: String!
     metadata: FormMetadata
     dashboardStats: FormDashboardStats
+    # Public live-results link state. Both are null unless the caller has
+    # EDITOR+ access; the token is also null while live results are off.
+    liveResultsEnabled: Boolean
+    liveResultsToken: String
+    liveResultsQuestions: [String!]
   }
 
   type FormMetadata {
@@ -1346,6 +1351,8 @@ export const typeDefs = gql`
     option: String!
     count: Int!
     percentage: Float!
+    # Stored answer value when it differs from the displayed label (Yes/No custom labels)
+    value: String
   }
 
   type SelectionTrend {
@@ -1521,7 +1528,10 @@ export const typeDefs = gql`
 
   type AllFieldsAnalytics {
     formId: ID!
+    # Responses matching every filter and the date range
     totalResponses: Int!
+    # All responses regardless of filters and range
+    overallResponses: Int!
     fields: [FieldAnalytics!]!
   }
 
@@ -2070,8 +2080,12 @@ export const typeDefs = gql`
     orgDailyUsage(organizationId: ID!, periodStart: String!, periodEnd: String!): [OrgDailyUsageDay!]!
 
     # Field Analytics Queries
-    fieldAnalytics(formId: ID!, fieldId: ID!): FieldAnalytics!
-    allFieldsAnalytics(formId: ID!): AllFieldsAnalytics!
+    # Optional cross-filters (ANDed across questions; a question ignores its own filters) and a
+    # submission date range (inclusive). Omit both for the unscoped numbers.
+    fieldAnalytics(formId: ID!, fieldId: ID!, filters: [ResponseFilterInput!], dateRange: DateRangeInput): FieldAnalytics!
+    allFieldsAnalytics(formId: ID!, filters: [ResponseFilterInput!], dateRange: DateRangeInput): AllFieldsAnalytics!
+    # Responses matching ALL filters and the date range (previous-period comparison)
+    analyticsResponseCount(formId: ID!, filters: [ResponseFilterInput!], dateRange: DateRangeInput): Int!
 
     # Plugin Queries
     formPlugins(formId: ID!): [FormPlugin!]!
@@ -2531,6 +2545,53 @@ export const typeDefs = gql`
     createdAt: String!
   }
 
+
+  # Field Insights: saved dashboard layout, live updates, public live results
+  type FieldAnalyticsUpdate {
+    formId: ID!
+    totalResponses: Int!
+    responseId: ID
+  }
+
+  type PublicLiveOption {
+    label: String!
+    count: Int!
+    percent: Float!
+  }
+
+  type PublicLiveRow {
+    label: String!
+    options: [PublicLiveOption!]!
+  }
+
+  type PublicLiveQuestion {
+    fieldId: ID!
+    label: String!
+    type: String!
+    options: [PublicLiveOption!]!
+    rows: [PublicLiveRow!]
+  }
+
+  type PublicLiveResults {
+    formTitle: String!
+    totalResponses: Int!
+    questions: [PublicLiveQuestion!]!
+  }
+
+  extend type Query {
+    formInsightsLayout(formId: ID!): JSON
+    publicLiveResults(token: String!): PublicLiveResults
+  }
+
+  extend type Mutation {
+    saveFormInsightsLayout(formId: ID!, layout: JSON!): JSON
+    setFormLiveResults(formId: ID!, enabled: Boolean!): String
+  }
+
+  type Subscription {
+    fieldAnalyticsUpdated(formId: ID!): FieldAnalyticsUpdate!
+    publicLiveResultsUpdated(token: String!): FieldAnalyticsUpdate!
+  }
+
   scalar Upload
 `;
-

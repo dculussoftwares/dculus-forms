@@ -1,3 +1,4 @@
+import { notifyFormInsightsChanged } from './liveInsightsPubSub.js';
 import { FormResponse, type EditType } from '@dculus/types';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { createGraphQLError } from '#graphql-errors';
@@ -878,11 +879,12 @@ export const updateResponse = async (
 
 export const deleteResponse = async (id: string): Promise<boolean> => {
   try {
-    await responseRepository.update({
+    const deleted = await responseRepository.update({
       where: { id },
       data: { deletedAt: new Date() },
     });
     await purgeResponseSideDataSafely([id]);
+    if (deleted?.formId) notifyFormInsightsChanged(deleted.formId);
     return true;
   } catch (error) {
     logger.error('Error deleting response:', error);
@@ -894,6 +896,7 @@ export const deleteResponses = async (formId: string, ids: string[]): Promise<bo
   try {
     await responseRepository.softDeleteMany(formId, ids);
     await purgeResponseSideDataSafely(ids);
+    notifyFormInsightsChanged(formId);
     return true;
   } catch (error) {
     logger.error('Error bulk-deleting responses:', error);

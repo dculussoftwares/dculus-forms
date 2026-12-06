@@ -21,6 +21,13 @@ import {
 
 // Import base utilities
 import { getFormResponses, extractFieldValues } from './base.js';
+import {
+  hasActiveScope,
+  loadScopedRows,
+  rowsForField,
+  toAnalyticsResponses,
+  type AnalyticsScope,
+} from './responseScope.js';
 
 // Import field processors
 import { processTextFieldAnalytics } from './textFieldAnalytics.js';
@@ -267,10 +274,13 @@ export const getFieldAnalytics = async (
  * Get analytics for all fields in a form
  */
 export const getAllFieldsAnalytics = async (
-  formId: string
+  formId: string,
+  scope?: AnalyticsScope | null
 ): Promise<{
   formId: string;
   totalResponses: number;
+  /** Every response regardless of scope (what live updates count against). */
+  overallResponses: number;
   fields: FieldAnalytics[];
 }> => {
   // First, get the form to extract field information
@@ -294,14 +304,18 @@ export const getAllFieldsAnalytics = async (
       return {
         formId,
         totalResponses: 0,
+        overallResponses: 0,
         fields: [],
       };
     }
   }
 
-  // Load the responses once and share them with every field
-  const responses = await getFormResponses(formId);
+  // Load the responses once and share them with every field. With a scope (cross-filters / date
+  // range) each field gets the responses matching every filter except its own.
+  const scoped = hasActiveScope(scope) ? await loadScopedRows(formId, scope) : null;
+  const responses = scoped ? toAnalyticsResponses(rowsForField(scoped)) : await getFormResponses(formId);
   const totalResponses = responses.length;
+  const overallResponses = scoped ? scoped.overall : totalResponses;
 
   const allFields: Array<{ id: string; type: FieldType; label: string; config: ReturnType<typeof extractFieldAnalyticsConfig> }> = [];
 
@@ -340,7 +354,9 @@ export const getAllFieldsAnalytics = async (
             field.id,
             field.type,
             field.label,
-            ...analyticsConfigArgs(field.config, { responses })
+            ...analyticsConfigArgs(field.config, {
+              responses: scoped ? toAnalyticsResponses(rowsForField(scoped, field.id)) : responses,
+            })
           );
         } catch (error) {
           // One broken field must not fail the whole page
@@ -355,6 +371,7 @@ export const getAllFieldsAnalytics = async (
   return {
     formId,
     totalResponses,
+    overallResponses,
     fields: fieldAnalytics,
   };
 };

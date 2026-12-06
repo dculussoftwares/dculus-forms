@@ -18,6 +18,41 @@ import { getFormById } from '../../services/formService.js';
 import { getFormSchemaFromHocuspocus } from '../../services/hocuspocus.js';
 import { logger } from '../../lib/logger.js';
 import { checkFormAccess, PermissionLevel } from './formSharing.js';
+import type { ResponseFilter } from '../../services/responseFilterService.js';
+import {
+  hasActiveScope,
+  loadScopedRows,
+  rowsForField,
+  toAnalyticsResponses,
+  validateScope,
+  type AnalyticsDateRange,
+  type AnalyticsScope,
+} from '../../services/fieldAnalytics/responseScope.js';
+
+export interface ScopeArgs {
+  filters?: ResponseFilter[] | null;
+  dateRange?: AnalyticsDateRange | null;
+}
+
+/** GraphQL passes unset input fields as null; the filter engine expects them absent. */
+const toScope = (args: ScopeArgs): AnalyticsScope => ({
+  filters: (args.filters ?? []).map((f) => ({
+    fieldId: f.fieldId,
+    operator: f.operator,
+    ...(f.value != null ? { value: f.value } : {}),
+    ...(f.values != null ? { values: f.values } : {}),
+    ...(f.dateRange != null ? { dateRange: f.dateRange } : {}),
+    ...(f.numberRange != null ? { numberRange: f.numberRange } : {}),
+  })),
+  dateRange: args.dateRange ?? null,
+});
+
+const checkedScope = (args: ScopeArgs): AnalyticsScope => {
+  const scope = toScope(args);
+  const check = validateScope(scope);
+  if (!check.ok) throw createGraphQLError(check.message, GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
+  return scope;
+};
 
 /**
  * Get field info from form schema
@@ -239,9 +274,10 @@ export const fieldAnalyticsResolvers = {
      */
     fieldAnalytics: async (
       _: any,
-      { formId, fieldId }: { formId: string; fieldId: string },
+      args: { formId: string; fieldId: string } & ScopeArgs,
       context: { auth: BetterAuthContext }
     ) => {
+      const { formId, fieldId } = args;
       requireAuth(context.auth);
 
       // Check form access — uses comprehensive permission check (respects NO_ACCESS, sharing scopes)
@@ -250,6 +286,7 @@ export const fieldAnalyticsResolvers = {
         throw createGraphQLError('Form not found or access denied', GRAPHQL_ERROR_CODES.FORBIDDEN);
       }
       const form = accessResult.form;
+      const scope = checkedScope(args);
 
       logger.info(
         '🔍 Getting form schema from Hocuspocus collaborative document...'
@@ -329,12 +366,16 @@ export const fieldAnalyticsResolvers = {
       }
 
       try {
+        // This question ignores its own filters, like in the board (see responseScope.ts)
+        const responses = hasActiveScope(scope)
+          ? toAnalyticsResponses(rowsForField(await loadScopedRows(formId, scope), fieldId))
+          : undefined;
         const analytics = await getFieldAnalytics(
           formId,
           fieldId,
           fieldInfo.type,
           fieldInfo.label,
-          ...analyticsConfigArgs(fieldInfo)
+          ...analyticsConfigArgs(fieldInfo, responses ? { responses } : undefined)
         );
 
         return transformAnalyticsToGraphQL(analytics);
@@ -352,9 +393,10 @@ export const fieldAnalyticsResolvers = {
      */
     allFieldsAnalytics: async (
       _: any,
-      { formId }: { formId: string },
+      args: { formId: string } & ScopeArgs,
       context: { auth: BetterAuthContext }
     ) => {
+      const { formId } = args;
       requireAuth(context.auth);
 
       // Check form access — uses comprehensive permission check (respects NO_ACCESS, sharing scopes)
@@ -362,13 +404,15 @@ export const fieldAnalyticsResolvers = {
       if (!accessResult.hasAccess) {
         throw createGraphQLError('Form not found or access denied', GRAPHQL_ERROR_CODES.FORBIDDEN);
       }
+      const scope = checkedScope(args);
 
       try {
-        const analytics = await getAllFieldsAnalytics(formId);
+        const analytics = await getAllFieldsAnalytics(formId, scope);
 
         return {
           formId: analytics.formId,
           totalResponses: analytics.totalResponses,
+          overallResponses: analytics.overallResponses,
           fields: analytics.fields.map(transformAnalyticsToGraphQL),
         };
       } catch (error) {
@@ -377,6 +421,30 @@ export const fieldAnalyticsResolvers = {
           'Failed to get all fields analytics',
           GRAPHQL_ERROR_CODES.INTERNAL_SERVER_ERROR
         );
+      }
+    },
+
+    /**
+     * Number of responses matching the scope (used for previous-period comparison). Every filter
+     * applies here: there is no question to exclude.
+     */
+    analyticsResponseCount: async (
+      _: any,
+      args: { formId: string } & ScopeArgs,
+      context: { auth: BetterAuthContext }
+    ) => {
+      const { formId } = args;
+      requireAuth(context.auth);
+      const accessResult = await checkFormAccess(context.auth.user!.id, formId, PermissionLevel.VIEWER);
+      if (!accessResult.hasAccess) {
+        throw createGraphQLError('Form not found or access denied', GRAPHQL_ERROR_CODES.FORBIDDEN);
+      }
+      const scope = checkedScope(args);
+      try {
+        return rowsForField(await loadScopedRows(formId, scope)).length;
+      } catch (error) {
+        logger.error('Error counting analytics responses:', error);
+        throw createGraphQLError('Failed to count responses', GRAPHQL_ERROR_CODES.INTERNAL_SERVER_ERROR);
       }
     },
   },

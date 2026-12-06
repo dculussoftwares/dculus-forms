@@ -30,6 +30,8 @@ import { resolveAccessStatus, requiresRespondentIdentity } from '../../lib/acces
 import { toRespondentForm } from '../../lib/respondentAccess.js';
 import { getMyResponse } from '../../services/myResponseService.js';
 import { canUseDrafts } from '../../services/responseDraftService.js';
+import { formRepository } from '../../repositories/index.js';
+import { listShareableQuestionLabels } from '../../services/liveInsightsService.js';
 import { hasFormViewerAccess, requireFormViewerAccess } from '../../lib/formFieldAccess.js';
 import {
   mergeFormSettings,
@@ -41,6 +43,30 @@ import {
 // each other's resolved output, so both `accessStatus` and
 // `formSchemaPublic` independently parse `parent.settings` via this helper.
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
+
+/**
+ * Live-results link state for a form, or null unless the caller has EDITOR+
+ * access (the token is a bearer secret for an unauthenticated page).
+ */
+async function getLiveResultsStateForEditor(
+  formId: string,
+  context: { auth?: BetterAuthContext | null }
+): Promise<{ enabled: boolean; token: string | null } | null> {
+  const userId = context?.auth?.user?.id;
+  if (!userId) return null;
+  try {
+    const access = await checkFormAccess(userId, formId, PermissionLevel.EDITOR);
+    if (!access.hasAccess) return null;
+  } catch (error) {
+    if (error instanceof GraphQLError) return null;
+    throw error;
+  }
+  const row = await formRepository.findUnique({
+    where: { id: formId },
+    select: { liveResultsEnabled: true, liveResultsToken: true },
+  });
+  return row ? { enabled: !!row.liveResultsEnabled, token: row.liveResultsToken ?? null } : null;
+}
 
 /**
  * Why the form no longer accepts new responses (maximum reached or outside
@@ -137,6 +163,23 @@ export const formsResolvers = {
         backgroundDominantColor: metadata.backgroundDominantColor,
         lastUpdated: metadata.lastUpdated.toISOString(),
       };
+    },
+    // Live-results link state: EDITOR+ only (the token is a bearer secret for
+    // an unauthenticated page), null for everyone else.
+    liveResultsEnabled: async (parent: any, _args: any, context: { auth: BetterAuthContext }) => {
+      const state = await getLiveResultsStateForEditor(parent.id, context);
+      return state ? state.enabled : null;
+    },
+    liveResultsToken: async (parent: any, _args: any, context: { auth: BetterAuthContext }) => {
+      const state = await getLiveResultsStateForEditor(parent.id, context);
+      return state && state.enabled ? state.token : null;
+    },
+    // Labels of the questions a public live link would show (EDITOR+ only; titles, never answers).
+    liveResultsQuestions: async (parent: any, _args: any, context: { auth: BetterAuthContext }) => {
+      const state = await getLiveResultsStateForEditor(parent.id, context);
+      if (!state) return null;
+      const schema = (await getFormSchemaFromHocuspocus(parent.id)) ?? parent.formSchema ?? null;
+      return listShareableQuestionLabels(schema);
     },
     formSchema: async (parent: any, _args: any, context: { auth: BetterAuthContext }) => {
       const formId = parent.id;

@@ -383,16 +383,19 @@ const trackFormSubmission = async (
   }
 };
 
-// Helper function to generate date range for time series
-const generateDateRange = (start: Date, end: Date): string[] => {
+// Helper function to generate date range for time series.
+// Buckets are UTC calendar days (the raw rows are grouped by UTC date), so walk UTC midnights from the
+// start's day to the end's day inclusive; stepping 24h from the start instant dropped the last day
+// whenever the window did not begin at UTC midnight (e.g. a local-day window in a UTC+5:30 browser).
+export const generateDateRange = (start: Date, end: Date): string[] => {
   const dates: string[] = [];
-  const currentDate = new Date(start);
-  
-  while (currentDate <= end) {
-    dates.push(currentDate.toISOString().split('T')[0]); // YYYY-MM-DD format
-    currentDate.setDate(currentDate.getDate() + 1);
+  const day = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
+  const last = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
+
+  for (let t = day; t <= last; t += 86_400_000) {
+    dates.push(new Date(t).toISOString().split('T')[0]); // YYYY-MM-DD format
   }
-  
+
   return dates;
 };
 

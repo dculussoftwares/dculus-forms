@@ -28,7 +28,11 @@ export const processYesNoFieldAnalytics = (
 
   return {
     ...analytics,
-    options: analytics.options.map((option) => ({ ...option, option: label(option.option) })),
+    options: analytics.options.map((option) => ({
+      ...option,
+      option: label(option.option),
+      ...(isYesNoValue(option.option) ? { value: option.option } : {}),
+    })),
     trend: analytics.trend.map((day) => ({
       ...day,
       options: day.options.map((option) => ({ ...option, option: label(option.option) })),

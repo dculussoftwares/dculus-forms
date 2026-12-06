@@ -20,6 +20,7 @@ import { getFormSchemaFromHocuspocus } from './hocuspocus.js';
 import { copyFileForForm } from './fileUploadService.js';
 import { disableFormIntegrations } from './formDeletionCleanup.js';
 import { formRepository, createFormRepository } from '../repositories/index.js';
+import type { Prisma } from '#prisma-client';
 import { withPrisma } from '../repositories/baseRepository.js';
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
@@ -342,6 +343,14 @@ export const duplicateForm = async (formId: string, userId: string): Promise<For
     copyAutomationsToForm(formId, newFormId, userId),
     copyPluginsToForm(formId, newFormId),
     copyPdfTemplatesToForm(formId, newFormId, userId),
+    // Field Insights dashboard layout: field ids are preserved on duplication, so no remapping.
+    // The public live-results link is deliberately NOT copied.
+    existingForm.insightsLayout
+      ? formRepository.update({
+          where: { id: newFormId },
+          data: { insightsLayout: existingForm.insightsLayout as Prisma.InputJsonValue },
+        })
+      : Promise.resolve(null),
   ]);
   for (const outcome of copyOutcomes) {
     if (outcome.status === 'rejected') {

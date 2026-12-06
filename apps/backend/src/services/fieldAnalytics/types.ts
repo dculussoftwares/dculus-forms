@@ -51,6 +51,8 @@ export interface SelectionFieldAnalytics {
     option: string;
     count: number;
     percentage: number;
+    /** Stored answer value, set when it differs from the label (Yes/No). */
+    value?: string;
   }>;
   trend: Array<{
     date: string;
