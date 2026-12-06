@@ -1,342 +1,96 @@
 import React, { useMemo } from 'react';
-import { parseCalendarDate } from '@dculus/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@dculus/ui';
-import { StatCard, CHART_COLORS, FieldAnalyticsLoader, FieldAnalyticsEmpty } from './BaseChartComponents';
+import { Calendar } from 'lucide-react';
+import { FieldAnalyticsLoader, FieldAnalyticsEmpty } from './BaseChartComponents';
 import { DateFieldAnalyticsData } from '../../../hooks/useFieldAnalytics';
-import { Calendar, Clock, TrendingUp, Sunrise, Snowflake, Flower, Sun, Leaf } from 'lucide-react';
-import { MetricHelper, METRIC_HELPERS } from './MetricHelper';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { SERIES_PRIMARY, sequentialBlue } from './analyticsColors';
 
 interface DateFieldAnalyticsProps {
   data: DateFieldAnalyticsData;
   fieldLabel: string;
   totalResponses: number;
+  /** Responses that answered this field (the server count) */
+  answeredResponses?: number;
   loading?: boolean;
 }
 
-// Calendar Heatmap Component
-const CalendarHeatmap: React.FC<{
-  dateDistribution: Array<{ date: string; count: number }>;
-  loading?: boolean;
-}> = ({ dateDistribution, loading }) => {
-  const { t, locale } = useTranslation('dateFieldAnalytics');
-  
-  const heatmapData = useMemo(() => {
-    if (!dateDistribution || dateDistribution.length === 0) return { months: [], maxCount: 0 };
+const WEEKDAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS_EN = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-    const counts = new Map<string, number>();
-    let maxCount = 0;
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
-    dateDistribution.forEach(item => {
-      counts.set(item.date, item.count);
-      maxCount = Math.max(maxCount, item.count);
-    });
-
-    // Group dates by month for display
-    const monthsMap = new Map<string, Array<{ date: string; count: number; day: number }>>();
-    
-    dateDistribution.forEach(item => {
-      const date = parseCalendarDate(item.date);
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-
-      if (!monthsMap.has(monthKey)) {
-        monthsMap.set(monthKey, []);
-      }
-
-      monthsMap.get(monthKey)!.push({
-        date: item.date,
-        count: item.count,
-        day: date.getDate()
-      });
-    });
-
-    const months = Array.from(monthsMap.entries())
-      .map(([monthKey, days]) => ({
-        month: monthKey,
-        monthName: parseCalendarDate(monthKey + '-01').toLocaleDateString(locale, { month: 'long', year: 'numeric' }),
-        days: days.sort((a, b) => a.day - b.day)
-      }))
-      .sort((a, b) => a.month.localeCompare(b.month));
-
-    return { months, maxCount };
-  }, [dateDistribution]);
-
-  const getIntensityColor = (count: number, maxCount: number) => {
-    if (maxCount === 0) return 'bg-background';
-    const intensity = count / maxCount;
-    if (intensity === 0) return 'bg-background';
-    if (intensity <= 0.25) return 'bg-[#f4a79e]';
-    if (intensity <= 0.5) return 'bg-[#e8735f]';
-    if (intensity <= 0.75) return 'bg-[#E85D4A]';
-    return 'bg-[#a83f2e]';
-  };
-
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('calendar.title')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="animate-pulse">
-            <div className="h-64 bg-[#ebe9ec] rounded"></div>
-          </div>
-        </CardContent>
-      </Card>
-    );
+/**
+ * Turn whatever the API sent into a local calendar day, or null.
+ * The server serialises Date objects through GraphQL's String scalar, which yields
+ * "Sat Dec 05 2026 00:00:00 GMT+0000 (...)", not "YYYY-MM-DD". Date-only strings are read as
+ * local calendar days; everything else is a UTC-midnight instant, so its UTC parts are the day.
+ */
+export const toCalendarDay = (value: unknown): Date | null => {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'string') {
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+    if (dateOnly) {
+      return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]));
+    }
   }
-
-  if (!dateDistribution || dateDistribution.length === 0) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('calendar.title')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-center text-muted-foreground py-8">
-            {t('calendar.noDateData')}
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('calendar.title')}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-6">
-          {heatmapData.months.map(month => (
-            <div key={month.month} className="space-y-2">
-              <h4 className="font-medium text-primary">{month.monthName}</h4>
-              <div className="grid grid-cols-7 gap-1">
-                {/* Day headers */}
-                {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => (
-                  <div key={index} className="text-xs text-muted-foreground text-center p-1">
-                    {day}
-                  </div>
-                ))}
-                
-                {/* Calendar days */}
-                {month.days.map(dayData => {
-                  const date = parseCalendarDate(dayData.date);
-                  const dayOfWeek = date.getDay();
-                  const intensity = getIntensityColor(dayData.count, heatmapData.maxCount);
-
-                  return (
-                    <div
-                      key={dayData.date}
-                      className={`h-8 w-8 ${intensity} rounded flex items-center justify-center text-xs text-white font-medium cursor-pointer hover:ring-2 hover:ring-blue-300 transition-all`}
-                      title={`${date.toLocaleDateString()}: ${dayData.count} selections`}
-                      style={{ gridColumn: dayOfWeek + 1 }}
-                    >
-                      {dayData.day}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-        
-        <div className="mt-6 flex items-center justify-between">
-          <div className="text-sm text-foreground">
-            {t('calendar.intensityScale')}
-          </div>
-          <div className="flex items-center gap-1">
-            <span className="text-xs text-muted-foreground">{t('calendar.less')}</span>
-            <div className="flex gap-1">
-              {['bg-background', 'bg-[#f4a79e]', 'bg-[#e8735f]', 'bg-[#E85D4A]', 'bg-[#a83f2e]'].map((color, index) => (
-                <div key={index} className={`w-3 h-3 ${color} rounded`} />
-              ))}
-            </div>
-            <span className="text-xs text-muted-foreground">{t('calendar.more')}</span>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
+  const instant =
+    typeof value === 'number' || (typeof value === 'string' && /^\d{9,}$/.test(value.trim()))
+      ? new Date(Number(value))
+      : new Date(value as string);
+  if (Number.isNaN(instant.getTime())) return null;
+  return new Date(instant.getUTCFullYear(), instant.getUTCMonth(), instant.getUTCDate());
 };
 
-// Seasonal Analysis Component
-const SeasonalAnalysis: React.FC<{
-  seasonalPatterns: Array<{ season: string; count: number; percentage: number }>;
-  loading?: boolean;
-}> = ({ seasonalPatterns, loading }) => {
-  const { t } = useTranslation('dateFieldAnalytics');
-  
-  const getSeasonIcon = (season: string) => {
-    switch (season.toLowerCase()) {
-      case 'spring': return <Flower className="h-6 w-6 text-primary" />;
-      case 'summer': return <Sun className="h-6 w-6 text-yellow-500" />;
-      case 'fall': case 'autumn': return <Leaf className="h-6 w-6 text-orange-500" />;
-      case 'winter': return <Snowflake className="h-6 w-6 text-blue-500" />;
-      default: return <Calendar className="h-6 w-6 text-muted-foreground" />;
-    }
-  };
+const dayDiff = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / DAY_MS);
 
-  const getSeasonColor = (season: string) => {
-    switch (season.toLowerCase()) {
-      case 'spring': return 'bg-primary/10 border-primary/30';
-      case 'summer': return 'bg-yellow-100 border-yellow-300';
-      case 'fall': case 'autumn': return 'bg-orange-100 border-orange-300';
-      case 'winter': return 'bg-[#e8f0fe] border-[#93c5fd]';
-      default: return 'bg-background border-[var(--tf-border-strong)]';
-    }
-  };
+const StatTile: React.FC<{ label: string; value: string; hint?: string; testId?: string }> = ({
+  label,
+  value,
+  hint,
+  testId,
+}) => (
+  <div className="rounded-xl border border-[var(--tf-border-medium)] bg-white p-4" data-testid={testId}>
+    <div className="text-xs font-medium text-muted-foreground">{label}</div>
+    <div className="mt-1 text-lg font-semibold text-primary sm:text-xl">{value}</div>
+    {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
+  </div>
+);
 
-  if (loading || !seasonalPatterns || seasonalPatterns.length === 0) {
-    return null;
-  }
-
-  const totalSeasonalResponses = seasonalPatterns.reduce((sum, season) => sum + season.count, 0);
-  const topSeason = seasonalPatterns.reduce((max, season) => 
-    season.count > max.count ? season : max, seasonalPatterns[0]);
-
+/** A strip of labelled cells shaded by share, always with the count printed. */
+const HeatStrip: React.FC<{
+  title: string;
+  ariaLabel: string;
+  testId: string;
+  cells: Array<{ key: string; label: string; count: number; percentage: number }>;
+}> = ({ title, ariaLabel, testId, cells }) => {
+  const max = Math.max(1, ...cells.map((c) => c.count));
   return (
-    <Card>
+    <Card data-testid={testId}>
       <CardHeader>
-        <CardTitle>{t('seasonal.title')}</CardTitle>
+        <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          {seasonalPatterns.map((season, _index) => {
-            const isTopSeason = season.season === topSeason.season;
+        <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }} role="img" aria-label={ariaLabel}>
+          {cells.map((cell) => {
+            const ratio = cell.count / max;
             return (
-              <div 
-                key={season.season}
-                className={`border-2 rounded-lg p-4 transition-all ${
-                  isTopSeason ? 'border-[#f4a79e] bg-[#fdecea]' : getSeasonColor(season.season)
-                }`}
+              <div
+                key={cell.key}
+                className="flex flex-col items-center rounded-md px-0.5 py-2 text-center"
+                style={{ backgroundColor: sequentialBlue(ratio * 0.85), color: ratio > 0.5 ? '#fff' : undefined }}
+                title={`${cell.label}: ${cell.count} (${cell.percentage.toFixed(1)}%)`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    {getSeasonIcon(season.season)}
-                    <span className="font-medium text-primary">{season.season}</span>
-                  </div>
-                  {isTopSeason && (
-                    <div className="text-xs bg-[#E85D4A] text-white px-2 py-1 rounded-full">
-                      {t('seasonal.peak')}
-                    </div>
-                  )}
-                </div>
-                <div className="text-2xl font-bold text-primary mb-1">
-                  {season.percentage.toFixed(1)}%
-                </div>
-                <div className="text-sm text-foreground">
-                  {season.count} {t('seasonal.selections')}
-                </div>
-                <div className="w-full bg-[#ebe9ec] rounded-full h-2 mt-2">
-                  <div 
-                    className={`h-2 rounded-full transition-all duration-500 ${
-                      isTopSeason ? 'bg-[#E85D4A]' :
-                      season.season.toLowerCase() === 'spring' ? 'bg-primary' :
-                      season.season.toLowerCase() === 'summer' ? 'bg-yellow-500' :
-                      season.season.toLowerCase() === 'fall' ? 'bg-orange-500' :
-                      'bg-blue-400'
-                    }`}
-                    style={{ width: `${season.percentage}%` }}
-                  />
-                </div>
+                <span className="text-[11px] font-medium">{cell.label}</span>
+                <span className="mt-1 text-sm font-semibold tabular-nums">{cell.count}</span>
+                <span className="text-[10px] tabular-nums opacity-80">{cell.percentage.toFixed(0)}%</span>
               </div>
             );
           })}
-        </div>
-        
-        <div className="p-4 bg-background rounded-lg">
-          <div className="flex items-center gap-2 mb-2">
-            <TrendingUp className="h-4 w-4 text-[#E85D4A]" />
-            <span className="font-medium text-primary">{t('seasonal.insightsTitle')}</span>
-          </div>
-          <div className="text-sm text-foreground space-y-1">
-            <p>• {t('seasonal.mostPopularSeason', { values: { season: topSeason.season, percentage: topSeason.percentage.toFixed(1) } })}</p>
-            <p>• {t('seasonal.totalCoverage', { values: { count: totalSeasonalResponses } })}</p>
-            {seasonalPatterns.length === 4 && (
-              <p>• {t('seasonal.' + (
-                Math.max(...seasonalPatterns.map(s => s.percentage)) - 
-                Math.min(...seasonalPatterns.map(s => s.percentage)) < 15 ? 
-                'evenDistribution' : 'somePreferences'
-              ))}</p>
-            )}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-};
-
-// Date Range Analysis
-const DateRangeAnalysis: React.FC<{
-  earliestDate: string;
-  latestDate: string;
-  mostCommonDate: string;
-  totalResponses: number;
-}> = ({ earliestDate, latestDate, mostCommonDate, totalResponses }) => {
-  const { t, locale } = useTranslation('dateFieldAnalytics');
-  
-  const dateRange = useMemo(() => {
-    const earliest = parseCalendarDate(earliestDate);
-    const latest = parseCalendarDate(latestDate);
-    const common = parseCalendarDate(mostCommonDate);
-    
-    const daysDifference = Math.ceil((latest.getTime() - earliest.getTime()) / (1000 * 60 * 60 * 24));
-    
-    return {
-      earliest: earliest.toLocaleDateString(locale, { 
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
-      }),
-      latest: latest.toLocaleDateString(locale, { 
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
-      }),
-      common: common.toLocaleDateString(locale, { 
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
-      }),
-      daysDifference
-    };
-  }, [earliestDate, latestDate, mostCommonDate, locale]);
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('rangeOverview.title')}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="text-center p-4 bg-[#fdecea] rounded-lg">
-              <Calendar className="h-8 w-8 mx-auto mb-2 text-[#E85D4A]" />
-              <div className="text-sm font-medium text-foreground mb-1">{t('rangeOverview.earliest')}</div>
-              <div className="text-sm text-primary">{dateRange.earliest}</div>
-            </div>
-
-            <div className="text-center p-4 bg-primary/5 rounded-lg">
-              <Sunrise className="h-8 w-8 mx-auto mb-2 text-primary" />
-              <div className="text-sm font-medium text-foreground mb-1">{t('rangeOverview.mostCommon')}</div>
-              <div className="text-sm text-primary">{dateRange.common}</div>
-            </div>
-
-            <div className="text-center p-4 bg-[#e6f7f4] rounded-lg">
-              <Clock className="h-8 w-8 mx-auto mb-2 text-[#0E8C70]" />
-              <div className="text-sm font-medium text-foreground mb-1">{t('rangeOverview.latest')}</div>
-              <div className="text-sm text-primary">{dateRange.latest}</div>
-            </div>
-          </div>
-          
-          <div className="p-4 bg-background rounded-lg">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-foreground">{t('rangeOverview.timeSpan')}:</span>
-              <span className="font-medium text-primary">
-                {dateRange.daysDifference} {t('rangeOverview.days')}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-sm mt-2">
-              <span className="text-foreground">{t('rangeOverview.totalDateResponses')}:</span>
-              <span className="font-medium text-primary">{totalResponses}</span>
-            </div>
-          </div>
         </div>
       </CardContent>
     </Card>
@@ -347,62 +101,51 @@ export const DateFieldAnalytics: React.FC<DateFieldAnalyticsProps> = ({
   data,
   fieldLabel: _fieldLabel,
   totalResponses,
-  loading
+  answeredResponses,
+  loading,
 }) => {
-  const { t } = useTranslation('dateFieldAnalytics');
+  const { t, locale } = useTranslation('dateFieldAnalytics');
 
-  const weekdayChartData = useMemo(() => {
-    if (!data?.weekdayDistribution) return [];
-    const weekdayOrder = [
-      t('daysOfWeek.sunday'),
-      t('daysOfWeek.monday'),
-      t('daysOfWeek.tuesday'),
-      t('daysOfWeek.wednesday'),
-      t('daysOfWeek.thursday'),
-      t('daysOfWeek.friday'),
-      t('daysOfWeek.saturday')
-    ];
-    return weekdayOrder.map(weekday => {
-      const found = data.weekdayDistribution.find(item => item.weekday === weekday);
+  const days = useMemo(
+    () =>
+      (data?.dateDistribution ?? [])
+        .map((item) => ({ day: toCalendarDay(item.date), count: finite(item.count) ? item.count : 0 }))
+        .filter((item): item is { day: Date; count: number } => item.day !== null && item.count > 0)
+        .sort((a, b) => a.day.getTime() - b.day.getTime()),
+    [data?.dateDistribution]
+  );
+
+  const weekdayCells = useMemo(() => {
+    const byName = new Map((data?.weekdayDistribution ?? []).map((w) => [w.weekday, w]));
+    return WEEKDAYS_EN.map((name, index) => {
+      const found = byName.get(name);
+      // 2024-01-07 is a Sunday
+      const label = new Date(2024, 0, 7 + index).toLocaleDateString(locale, { weekday: 'short' });
       return {
-        name: weekday.substring(0, 3), // Mon, Tue, etc.
-        value: found ? found.count : 0,
-        percentage: found ? found.percentage : 0,
-        fullName: weekday
+        key: name,
+        label,
+        count: finite(found?.count) ? found!.count : 0,
+        percentage: finite(found?.percentage) ? found!.percentage : 0,
       };
     });
-  }, [data?.weekdayDistribution, t]);
+  }, [data?.weekdayDistribution, locale]);
 
-  const monthlyChartData = useMemo(() => {
-    if (!data?.monthlyDistribution) return [];
-    const monthOrder = [
-      t('months.january'),
-      t('months.february'),
-      t('months.march'),
-      t('months.april'),
-      t('months.may'),
-      t('months.june'),
-      t('months.july'),
-      t('months.august'),
-      t('months.september'),
-      t('months.october'),
-      t('months.november'),
-      t('months.december')
-    ];
-    return monthOrder.map(month => {
-      const found = data.monthlyDistribution.find(item => item.month === month);
+  const monthCells = useMemo(() => {
+    const byName = new Map((data?.monthlyDistribution ?? []).map((m) => [m.month, m]));
+    return MONTHS_EN.map((name, index) => {
+      const found = byName.get(name);
       return {
-        name: month.substring(0, 3), // Jan, Feb, etc.
-        value: found ? found.count : 0,
-        percentage: found ? found.percentage : 0,
-        fullName: month
+        key: name,
+        label: new Date(2024, index, 1).toLocaleDateString(locale, { month: 'short' }),
+        count: finite(found?.count) ? found!.count : 0,
+        percentage: finite(found?.percentage) ? found!.percentage : 0,
       };
     });
-  }, [data?.monthlyDistribution, t]);
+  }, [data?.monthlyDistribution, locale]);
 
   if (loading) return <FieldAnalyticsLoader />;
 
-  if (!data || !data.dateDistribution || data.dateDistribution.length === 0) {
+  if (!data || days.length === 0) {
     return (
       <FieldAnalyticsEmpty
         icon={<Calendar className="h-8 w-8 text-[#E85D4A]" />}
@@ -412,248 +155,135 @@ export const DateFieldAnalytics: React.FC<DateFieldAnalyticsProps> = ({
     );
   }
 
-  const totalDateResponses = data.dateDistribution.reduce((sum, item) => sum + item.count, 0);
-  const dateRange = Math.ceil(
-    (new Date(data.latestDate).getTime() - new Date(data.earliestDate).getTime()) / (1000 * 60 * 60 * 24)
-  );
-  const mostPopularWeekday = data.weekdayDistribution.reduce((max, day) => 
-    day.count > max.count ? day : max, data.weekdayDistribution[0]);
-  const mostPopularMonth = data.monthlyDistribution.reduce((max, month) => 
-    month.count > max.count ? month : max, data.monthlyDistribution[0]);
+  const answered = answeredResponses ?? days.reduce((sum, d) => sum + d.count, 0);
+  const earliest = days[0].day;
+  const latest = days[days.length - 1].day;
+  const spanDays = dayDiff(earliest, latest);
+  const mostCommon = days.reduce((best, d) => (d.count > best.count ? d : best), days[0]);
+
+  const fmtLong = (d: Date) =>
+    d.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' });
+  const fmtShort = (d: Date) => d.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+
+  // Timeline: one bar per day for short spans, one per month for long ones
+  const byMonth = spanDays > 90;
+  const timeline: Array<{ key: string; label: string; count: number }> = [];
+  if (byMonth) {
+    const counts = new Map<string, { label: string; count: number }>();
+    days.forEach(({ day, count }) => {
+      const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}`;
+      const entry = counts.get(key) ?? {
+        label: day.toLocaleDateString(locale, { month: 'short', year: '2-digit' }),
+        count: 0,
+      };
+      entry.count += count;
+      counts.set(key, entry);
+    });
+    Array.from(counts.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .forEach(([key, entry]) => timeline.push({ key, ...entry }));
+  } else {
+    const counts = new Map(days.map((d) => [d.day.getTime(), d.count]));
+    for (let i = 0; i <= spanDays; i += 1) {
+      const day = new Date(earliest.getFullYear(), earliest.getMonth(), earliest.getDate() + i);
+      timeline.push({ key: String(i), label: fmtShort(day), count: counts.get(day.getTime()) ?? 0 });
+    }
+  }
+  const maxCount = Math.max(1, ...timeline.map((b) => b.count));
+  const labelEvery = Math.max(1, Math.ceil(timeline.length / 8));
+
+  const peak = (cells: typeof weekdayCells) => cells.reduce((a, b) => (b.count > a.count ? b : a), cells[0]);
+  const peakWeekday = peak(weekdayCells);
+  const peakMonth = peak(monthCells);
 
   return (
-    <div className="space-y-6">
-      {/* Key Statistics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title={t('stats.totalResponses')}
-          value={totalDateResponses}
-          subtitle={t('stats.dateSelectionsMade')}
-          icon={<Calendar className="h-5 w-5" />}
+    <div className="space-y-6" data-testid="date-analytics">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <StatTile
+          label={t('stats.totalResponses')}
+          value={String(answered)}
+          hint={t('stats.ofFormResponses', { values: { count: totalResponses } })}
+          testId="date-stat-responses"
         />
-        <StatCard
-          title={t('stats.dateRange')}
-          value={`${dateRange} ${t('rangeOverview.days')}`}
-          subtitle={t('stats.fromEarliestToLatest')}
-          icon={<Clock className="h-5 w-5" />}
+        <StatTile label={t('rangeOverview.earliest')} value={fmtLong(earliest)} testId="date-stat-earliest" />
+        <StatTile label={t('rangeOverview.latest')} value={fmtLong(latest)} testId="date-stat-latest" />
+        <StatTile
+          label={t('rangeOverview.mostCommon')}
+          value={fmtLong(mostCommon.day)}
+          hint={t('stats.onThatDay', { values: { count: mostCommon.count } })}
+          testId="date-stat-common"
         />
-        <StatCard
-          title={t('stats.popularDay')}
-          value={mostPopularWeekday.weekday}
-          subtitle={`${mostPopularWeekday.percentage.toFixed(1)}% of selections`}
-          icon={<Sunrise className="h-5 w-5" />}
-        />
-        <StatCard
-          title={t('stats.popularMonth')}
-          value={mostPopularMonth.month.substring(0, 3)}
-          subtitle={`${mostPopularMonth.count} ${t('seasonal.selections')}`}
-          icon={<TrendingUp className="h-5 w-5" />}
+        <StatTile
+          label={t('rangeOverview.timeSpan')}
+          value={`${spanDays} ${t('rangeOverview.days')}`}
+          testId="date-stat-span"
         />
       </div>
 
-      {/* Date Range Overview */}
-      <DateRangeAnalysis
-        earliestDate={data.earliestDate}
-        latestDate={data.latestDate}
-        mostCommonDate={data.mostCommonDate}
-        totalResponses={totalDateResponses}
-      />
-
-      {/* Calendar Heatmap */}
-      <div className="space-y-4">
-        <MetricHelper {...METRIC_HELPERS.DATE_DISTRIBUTION} compact />
-        <CalendarHeatmap dateDistribution={data.dateDistribution} />
-      </div>
-
-      {/* Weekday and Monthly Analysis */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="space-y-4">
-          <MetricHelper {...METRIC_HELPERS.WEEKDAY_PATTERNS} compact />
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('dayOfWeek.title')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart
-                  data={weekdayChartData}
-                  margin={{ top: 20, right: 30, left: 20, bottom: 20 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis 
-                    dataKey="name" 
-                    tick={{ fontSize: 12 }}
-                    interval={0}
-                  />
-                  <YAxis 
-                    label={{ value: t('dayOfWeek.selections'), angle: -90, position: 'insideLeft' }}
-                  />
-                  <Tooltip 
-                    content={({ active, payload, label: _label }) => {
-                      if (active && payload && payload.length) {
-                        const data = payload[0].payload;
-                        return (
-                          <div className="bg-white p-3 border rounded-lg shadow-lg border-[var(--tf-border-medium)]">
-                            <p className="font-medium text-primary mb-2">
-                              {data.fullName}
-                            </p>
-                            <div className="flex items-center gap-2 text-sm">
-                              <div className="w-3 h-3 rounded-full bg-blue-600" />
-                              <span className="text-foreground">
-                                {t('dayOfWeek.selections')}: {data.value} ({data.percentage.toFixed(1)}%)
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      }
-                      return null;
-                    }}
-                  />
-                  <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                    {weekdayChartData.map((_entry, index) => (
-                      <Cell 
-                        key={`cell-${index}`} 
-                        fill={CHART_COLORS.primary[1]} 
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-        </div>
-        <div className="space-y-4">
-          <MetricHelper {...METRIC_HELPERS.MONTHLY_TRENDS} compact />
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('monthly.title')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart
-                  data={monthlyChartData}
-                  margin={{ top: 20, right: 30, left: 20, bottom: 20 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis 
-                    dataKey="name" 
-                    tick={{ fontSize: 12 }}
-                    interval={0}
-                  />
-                  <YAxis 
-                    label={{ value: t('monthly.count'), angle: -90, position: 'insideLeft' }}
-                  />
-                  <Tooltip 
-                    content={({ active, payload, label: _label }) => {
-                      if (active && payload && payload.length) {
-                        const data = payload[0].payload;
-                        return (
-                          <div className="bg-white p-3 border rounded-lg shadow-lg border-[var(--tf-border-medium)]">
-                            <p className="font-medium text-primary mb-2">
-                              {data.fullName}
-                            </p>
-                            <div className="flex items-center gap-2 text-sm">
-                              <div className="w-3 h-3 rounded-full bg-primary" />
-                              <span className="text-foreground">
-                                {t('dayOfWeek.selections')}: {data.value} ({data.percentage.toFixed(1)}%)
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      }
-                      return null;
-                    }}
-                  />
-                  <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                    {monthlyChartData.map((_entry, index) => (
-                      <Cell 
-                        key={`cell-${index}`} 
-                        fill={CHART_COLORS.primary[2]} 
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* Seasonal Analysis */}
-      <div className="space-y-4">
-        <MetricHelper {...METRIC_HELPERS.SEASONAL_ANALYSIS} compact />
-        <SeasonalAnalysis seasonalPatterns={data.seasonalPatterns} />
-      </div>
-
-      {/* Summary Statistics */}
       <Card>
         <CardHeader>
-          <CardTitle>{t('summary.title')}</CardTitle>
+          <CardTitle>{t('timeline.title')}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 text-sm">
-            <div className="space-y-2">
-              <h4 className="font-medium text-primary">{t('summary.rangeTitle')}</h4>
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.span')}</span>
-                  <span className="font-medium">{dateRange} {t('rangeOverview.days')}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.earliest')}</span>
-                  <span className="font-medium">{new Date(data.earliestDate).toLocaleDateString()}</span>
-                </div>
+          <p className="mb-2 text-xs text-muted-foreground">
+            {byMonth ? t('timeline.perMonth') : t('timeline.perDay')}
+          </p>
+          <div
+            className="flex h-40 items-end gap-0.5"
+            role="img"
+            aria-label={t('timeline.ariaLabel', {
+              values: { count: answered, from: fmtLong(earliest), to: fmtLong(latest) },
+            })}
+          >
+            {timeline.map((bucket) => (
+              <div
+                key={bucket.key}
+                className="flex h-full min-w-0 flex-1 flex-col justify-end"
+                title={`${bucket.label}: ${bucket.count}`}
+              >
+                {bucket.count > 0 && timeline.length <= 40 && (
+                  <div className="text-center text-[10px] tabular-nums text-foreground">{bucket.count}</div>
+                )}
+                <div
+                  className="w-full rounded-t-sm"
+                  style={{
+                    height: `${bucket.count > 0 ? Math.max(3, (bucket.count / maxCount) * 80) : 0}%`,
+                    backgroundColor: SERIES_PRIMARY,
+                  }}
+                />
               </div>
-            </div>
-            
-            <div className="space-y-2">
-              <h4 className="font-medium text-primary">{t('summary.patternsTitle')}</h4>
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.popularDay')}</span>
-                  <span className="font-medium">{mostPopularWeekday.weekday}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.popularMonth')}</span>
-                  <span className="font-medium">{mostPopularMonth.month}</span>
-                </div>
+            ))}
+          </div>
+          <div className="mt-1 flex gap-0.5 text-[10px] text-muted-foreground">
+            {timeline.map((bucket, index) => (
+              <div key={bucket.key} className="min-w-0 flex-1 overflow-visible whitespace-nowrap text-center">
+                {index % labelEvery === 0 ? bucket.label : ''}
               </div>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="font-medium text-primary">{t('summary.distributionTitle')}</h4>
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.responses')}</span>
-                  <span className="font-medium">{data.dateDistribution.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.uniqueDates')}</span>
-                  <span className="font-medium">{data.dateDistribution.filter(d => d.count > 0).length}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="font-medium text-primary">{t('summary.dataQualityTitle')}</h4>
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.completeness')}</span>
-                  <span className="font-medium">
-                    {totalResponses > 0 ? ((totalDateResponses / totalResponses) * 100).toFixed(1) : '0'}%
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-foreground">{t('summary.temporalSpread')}</span>
-                  <span className="font-medium">
-                    {data.seasonalPatterns.length === 4 ? t('summary.allSeasons') : t('summary.partial')}
-                  </span>
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
         </CardContent>
       </Card>
+
+      <HeatStrip
+        title={t('dayOfWeek.title')}
+        testId="date-weekday-strip"
+        cells={weekdayCells}
+        ariaLabel={t('dayOfWeek.ariaLabel', {
+          values: { summary: weekdayCells.map((c) => `${c.label} ${c.count}`).join(', ') },
+        })}
+      />
+      <HeatStrip
+        title={t('monthly.title')}
+        testId="date-month-strip"
+        cells={monthCells}
+        ariaLabel={t('monthly.ariaLabel', {
+          values: { summary: monthCells.map((c) => `${c.label} ${c.count}`).join(', ') },
+        })}
+      />
+
+      <p className="text-sm text-muted-foreground">
+        {t('insights.peak', { values: { day: peakWeekday.label, month: peakMonth.label } })}
+      </p>
     </div>
   );
 };

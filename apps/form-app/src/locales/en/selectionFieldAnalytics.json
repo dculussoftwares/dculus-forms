@@ -2,80 +2,65 @@
   "title": "Selection Analytics",
   "emptyState": {
     "title": "No responses yet",
-    "subtitle": "This {{fieldType}} field hasn't received any responses yet."
+    "subtitle": "This field hasn't received any responses yet."
   },
-  "distribution": {
-    "title": "Response Distribution",
+  "buckets": {
+    "removed": "Other (removed options)",
+    "unknown": "Unknown",
+    "other": "Other"
+  },
+  "yesNo": {
+    "yes": "Yes",
+    "no": "No"
+  },
+  "distributionTitle": {
+    "choice": "Responses by option",
+    "yesno": "Yes and No answers",
+    "time": "Responses by time of day",
+    "address": "Responses by country"
+  },
+  "timeNote": "Times are grouped by hour and ranked by number of responses.",
+  "stats": {
+    "answered": "Answered",
+    "ofResponses": "{{percentage}}% of {{total}} responses",
+    "topOption": "Top option",
+    "peakTime": "Peak time",
+    "topCountry": "Top country",
+    "topShare": "{{count}} responses ({{percentage}}%)",
+    "options": "Options",
+    "countries": "Countries",
+    "timeSlots": "Time slots",
+    "unusedHint": "{{count}} never chosen",
+    "allUsed": "All were chosen",
+    "closeRace": "Close race",
+    "clearWinner": "Clear winner",
+    "points": "pts",
+    "leadOver": "ahead of {{option}}",
+    "noRunnerUp": "No runner-up yet"
+  },
+  "choice": {
+    "viewSwitch": "Chart type",
+    "view": {
+      "bars": "Bars",
+      "donut": "Donut"
+    },
     "option": "Option",
+    "share": "Share",
     "responses": "Responses",
-    "totalSelections": "Total Selections",
-    "fromResponses": "from {{count}} responses",
-    "availableOptions": "Available Options",
-    "choicesProvided": "choices provided",
-    "selectionRate": "Selection Rate",
-    "completionRate": "completion rate",
-    "optionPopularity": "Option Popularity",
-    "numberOfSelections": "Number of Selections",
-    "selectionsCount": "{{count}} selections ({{percentage}}%)"
-  },
-  "topChoices": {
-    "title": "Top Choices",
-    "mostPopular": "Most popular",
-    "leastPopular": "Least popular",
-    "topOption": "Top Option"
-  },
-  "insights": {
-    "title": "Insights",
-    "popularChoices": "Popular Choices",
-    "distribution": "Distribution",
-    "performance": "Performance",
-    "mostPopular": "Most popular:",
-    "leastPopular": "Least popular:",
-    "type": "Type:",
-    "balanced": "Balanced",
-    "skewed": "Skewed",
-    "optionsUsed": "Options used:",
-    "unusedOptions": "Unused options:",
-    "competitionLevel": "Competition level:",
-    "high": "High",
-    "medium": "Medium",
-    "low": "Low"
-  },
-  "quickInsights": {
-    "title": "Quick Insights",
-    "mostPopular": "Most Popular",
-    "ofResponses": "{{percentage}}% of responses",
-    "clearWinner": "Clear Winner",
-    "closeCompetition": "Close Competition",
-    "marginAhead": "margin ahead",
-    "differenceBetweenTopOptions": "difference between top options",
-    "responseRate": "Response Rate",
-    "ofFormSubmissions": "of form submissions",
-    "lowPerforming": "Low Performing",
-    "optionUnder5": "option under 5%",
-    "optionsUnder5": "options under 5%"
-  },
-  "optionPerformance": {
-    "title": "Option Performance",
-    "showingAll": "Showing all {{count}} options",
-    "responses": "{{count}} responses"
-  },
-  "pieChart": {
-    "title": "{{fieldType}} Distribution",
-    "selection": "Selection",
-    "choice": "Choice"
+    "otherFolded": "Other ({{count}} more)"
   },
   "trendsOverTime": {
-    "title": "Selection Trends Over Time"
-  },
-  "distributionDescriptions": {
-    "concentrated": "One option dominates with {{percentage}}% of responses",
-    "even": "Responses are fairly distributed across all options",
-    "polarized": "Responses are split between a few popular options",
-    "unavailable": "Distribution analysis unavailable"
+    "title": "Top options over time"
   },
   "signature": {
+    "title": "Signed and not signed",
     "signed": "Signed",
-    "notSigned": "Not signed"
+    "notSigned": "Not signed",
+    "signedCount": "Signed",
+    "notSignedCount": "Not signed",
+    "ofResponses": "of {{total}} responses",
+    "rate": "Signature rate",
+    "rateHint": "of {{total}} form responses",
+    "status": "Status"
   }
 }

@@ -26,7 +26,9 @@
     "signature_field": "கையொப்பம்",
     "matrix_field": "மேட்ரிக்ஸ்",
     "address_field": "முகவரி",
-    "ranking_field": "தரவரிசை"
+    "ranking_field": "தரவரிசை",
+    "rich_text_field": "வளமான உரை",
+    "grid_field": "கட்ட அமைப்பு"
   },
   "miniChart": {
     "noData": "வார்த்தை தரவு இல்லை",
@@ -81,7 +83,11 @@
   "miniCharts": {
     "noWordData": "வார்த்தை தரவு இல்லை",
     "noChartData": "விளக்கப்பட தரவு இல்லை",
-    "noSelectionData": "தேர்வு தரவு இல்லை"
+    "noSelectionData": "தேர்வு தரவு இல்லை",
+    "noData": "இன்னும் தரவு இல்லை",
+    "more": "+{{count}} மேலும்",
+    "signed": "கையொப்பமிடப்பட்டது",
+    "notSigned": "கையொப்பமிடப்படவில்லை"
   },
   "fieldList": {
     "noFieldsTitle": "புலங்கள் எதுவும் கிடைக்கவில்லை",
@@ -121,7 +127,10 @@
     "dateAnalytics": "தேதி பகுப்பாய்வு தரவு இல்லை",
     "emailAnalytics": "மின்னஞ்சல் பகுப்பாய்வு தரவு இல்லை",
     "ratingAnalytics": "மதிப்பீட்டுப் பகுப்பாய்வு தரவு இல்லை",
-    "matrixAnalytics": "மேட்ரிக்ஸ் பகுப்பாய்வு தரவு இல்லை"
+    "matrixAnalytics": "மேட்ரிக்ஸ் பகுப்பாய்வு தரவு இல்லை",
+    "rankingAnalytics": "தரவரிசை பகுப்பாய்வு தரவு இல்லை",
+    "fileUploadAnalytics": "கோப்பு பதிவேற்ற பகுப்பாய்வு தரவு இல்லை",
+    "default": "பகுப்பாய்வு தரவு இன்னும் இல்லை"
   },
   "fieldHeader": {
     "responsesCount": "{{count}} பதில்கள்",
@@ -130,5 +139,68 @@
   },
   "description": {
     "analyzePerformance": "{{count}} படிவ மறுமொழிகளில் தனிப்பட்ட புல செயல்திறனை பகுப்பாய்வு செய்யவும்"
+  },
+  "shared": {
+    "showLess": "குறைவாகக் காட்டு",
+    "moreItems": "+{{count}} மேலும்",
+    "viewAsTable": "அட்டவணையாகப் பார்க்க",
+    "viewAsChart": "விளக்கப்படமாகப் பார்க்க"
+  },
+  "overview": {
+    "answeredResponses": "பதில்கள்",
+    "questions": "கேள்விகள்",
+    "avgResponseRate": "சராசரி பதில் விகிதம்",
+    "mostAnswered": "அதிகம் பதிலளிக்கப்பட்டது",
+    "leastAnswered": "குறைவாகப் பதிலளிக்கப்பட்டது",
+    "answeredHint": "{{answered}} இல் பதில்கள் உள்ளன"
+  },
+  "list": {
+    "searchPlaceholder": "கேள்விகளைத் தேடுக",
+    "searchLabel": "கேள்விகளைத் தேடுக",
+    "filterLabel": "கேள்வி வகையால் வடிகட்டு",
+    "allTypes": "அனைத்தும்",
+    "answeredBadge": "{{total}} இல் {{answered}} பதிலளிக்கப்பட்டது",
+    "noMatchesTitle": "பொருந்தும் கேள்விகள் இல்லை",
+    "noMatchesDescription": "வேறு தேடலை முயற்சிக்கவும் அல்லது வகை வடிகட்டியை அழிக்கவும்.",
+    "clearFilters": "வடிகட்டிகளை அழி",
+    "showingCount": "{{total}} கேள்விகளில் {{shown}} காட்டப்படுகிறது",
+    "openQuestion": "{{label}} பகுப்பாய்வைத் திற",
+    "headline": {
+      "average": "சராசரி {{value}}",
+      "top": "முதன்மை: {{value}}",
+      "topValue": "முதன்மை: {{value}}",
+      "nps": "NPS {{value}}",
+      "files": "{{count}} கோப்புகள்",
+      "valid": "{{value}}% செல்லுபடியாகும்",
+      "common": "மிகப் பொதுவானது: {{value}}",
+      "avgLength": "சராசரி {{value}} எழுத்துகள்",
+      "signedRate": "{{value}}% கையொப்பமிடப்பட்டது",
+      "noAnswers": "இன்னும் பதில்கள் இல்லை"
+    }
+  },
+  "detail": {
+    "previous": "முந்தைய கேள்வி",
+    "next": "அடுத்த கேள்வி",
+    "questionOf": "{{total}} இல் கேள்வி {{current}}",
+    "backToQuestions": "அனைத்து கேள்விகள்",
+    "answeredStat": "{{total}} இல் {{answered}} பதிலளிக்கப்பட்டது",
+    "answeredRate": "{{rate}}% பதிலளிக்கப்பட்டது",
+    "noResponsesYet": "இன்னும் பதில்கள் இல்லை",
+    "tableCaption": "{{label}} க்கான தரவு"
+  },
+  "table": {
+    "range": "வரம்பு",
+    "count": "எண்ணிக்கை",
+    "percentage": "பங்கு",
+    "value": "மதிப்பு",
+    "row": "வரிசை",
+    "column": "நெடுவரிசை",
+    "domain": "டொமைன்",
+    "month": "மாதம்",
+    "option": "விருப்பம்",
+    "averageRank": "சராசரி தரவரிசை",
+    "firstPlace": "முதலிடம்",
+    "extension": "நீட்டிப்பு",
+    "word": "சொல்"
   }
 }

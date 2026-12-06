@@ -15,6 +15,16 @@
     "answered": "{{count}} பதிலளிக்கப்பட்டது",
     "average": "சராசரி நிலை {{value}}",
     "barLabel": "{{row}}: {{summary}}",
-    "entry": "{{label}}: {{count}} ({{percentage}}%)"
+    "entry": "{{label}}: {{count}} ({{percentage}}%)",
+    "topTwo": "முதல் 2 நெடுவரிசைகள் {{value}}%"
+  },
+  "view": {
+    "label": "காட்சி",
+    "chart": "விளக்கப்படம்",
+    "table": "அட்டவணை"
+  },
+  "table": {
+    "row": "வரிசை",
+    "mean": "சராசரி நிலை"
   }
 }

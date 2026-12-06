@@ -14,7 +14,9 @@
   "distribution": {
     "title": "மதிப்பீட்டுப் பகிர்வு",
     "xAxis": "மதிப்பீடு",
-    "yAxis": "பதில்கள்"
+    "yAxis": "பதில்கள்",
+    "ariaLabel": "ஒவ்வொரு மதிப்பீட்டிற்கும் பதில்கள்: {{summary}}",
+    "bar": "மதிப்பீடு {{value}}: {{count}} பதில்கள் ({{percentage}}%)"
   },
   "nps": {
     "title": "நெட் ப்ரோமோட்டர் ஸ்கோர் விவரம்",
@@ -25,6 +27,7 @@
     "passivesRange": "மதிப்பீடுகள் 7 முதல் 8 வரை",
     "promoters": "ஆதரவாளர்கள்",
     "promotersRange": "மதிப்பீடுகள் 9 முதல் 10 வரை",
-    "countAndPercentage": "{{count}} பதில்கள் ({{percentage}}%)"
+    "countAndPercentage": "{{count}} பதில்கள் ({{percentage}}%)",
+    "gaugeLabel": "-100 முதல் 100 வரையிலான அளவில் நெட் ப்ரோமோட்டர் ஸ்கோர் {{score}}"
   }
 }

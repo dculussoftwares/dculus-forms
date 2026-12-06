@@ -17,10 +17,10 @@ import {
   TrendingUp,
   Users,
   Eye,
-  ChevronLeft,
-  ChevronRight,
+  ListChecks,
   ArrowLeft,
 } from 'lucide-react';
+import { StatTile } from './shared';
 import { FieldSelectionGrid } from './FieldSelectionGrid';
 import { FieldAnalyticsPanel } from './FieldAnalyticsPanel';
 
@@ -158,8 +158,21 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
     }
   };
 
-  const canNavigatePrev = () => getCurrentFieldIndex() > 0;
-  const canNavigateNext = () => getCurrentFieldIndex() < allFields.length - 1;
+
+  const avgRate = allFields.length
+    ? Math.round(allFields.reduce((sum, f) => sum + (Number.isFinite(f.responseRate) ? f.responseRate : 0), 0) / allFields.length)
+    : 0;
+  const mostAnswered = allFields.length
+    ? allFields.reduce((a, b) => (b.responseRate > a.responseRate ? b : a))
+    : null;
+  const leastAnswered = allFields.length > 1
+    ? allFields.reduce((a, b) => (b.responseRate < a.responseRate ? b : a))
+    : null;
+  const currentFieldId = getFieldIdFromUrlParam(selectedFieldIdFromUrl || '');
+  const currentField =
+    selectedField && selectedField.fieldId === currentFieldId
+      ? selectedField
+      : allFields.find((f) => f.fieldId === currentFieldId) ?? null;
 
   if (allFieldsLoading) {
     return (
@@ -210,7 +223,7 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
               className="mb-4 text-foreground hover:text-primary p-0 h-auto font-normal"
             >
               <ArrowLeft className="h-4 w-4 mr-1" />
-              {t('navigation.allFields')}
+              {t('detail.backToQuestions')}
             </Button>
           )}
           <h1 className="text-2xl font-bold text-primary">
@@ -223,38 +236,6 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
           )}
         </div>
 
-        {/* Field Navigation - only show in analytics view */}
-        {view === 'analytics' && allFields.length > 1 && (
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={handlePrevField}
-              variant="outline"
-              size="sm"
-              disabled={!canNavigatePrev()}
-              title={t('navigation.previousField')}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <span className="text-sm text-foreground px-2">
-              {t('navigation.fieldOfTotal', {
-                values: {
-                  current: getCurrentFieldIndex() + 1,
-                  total: allFields.length
-                }
-              })}
-            </span>
-            <Button
-              onClick={handleNextField}
-              variant="outline"
-              size="sm"
-              disabled={!canNavigateNext()}
-              title={t('navigation.nextField')}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
-
         <div className="flex items-center gap-2">
           <Button
             onClick={handleRefresh}
@@ -266,80 +247,47 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
             {t('buttons.refresh')}
           </Button>
 
-          {totalResponses > 0 && (
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-[#f6fafd] text-[#01487f] rounded-lg text-sm">
-              <Eye className="h-4 w-4" />
-              {t('responseCount', { values: { count: totalResponses } })}
-            </div>
-          )}
         </div>
       </div>
 
       {/* Content */}
       {view === 'grid' ? (
         <>
-          {/* Overview Stats */}
+          {/* Overview strip */}
           {allFields.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <Card>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-[#e6f7f4] text-[#0E8C70] rounded-lg">
-                      <BarChart3 className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="text-2xl font-bold text-primary">{allFields.length}</div>
-                      <div className="text-sm text-foreground">{t('overviewStats.analyzableFields')}</div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-primary/10 text-primary rounded-lg">
-                      <TrendingUp className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="text-2xl font-bold text-primary">
-                        {allFields.filter(f => f.responseRate >= 80).length}
-                      </div>
-                      <div className="text-sm text-foreground">{t('overviewStats.highEngagement')}</div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-[#fef3e2] text-[#D97706] rounded-lg">
-                      <Users className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="text-2xl font-bold text-primary">
-                        {Math.round(allFields.reduce((sum, f) => sum + f.responseRate, 0) / allFields.length) || 0}%
-                      </div>
-                      <div className="text-sm text-foreground">{t('overviewStats.avgResponseRate')}</div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-[#e8f0fe] text-[#2563EB] rounded-lg">
-                      <Eye className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="text-2xl font-bold text-primary">{totalResponses}</div>
-                      <div className="text-sm text-foreground">{t('overviewStats.formResponses')}</div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3" role="group" aria-label={t('titles.fieldAnalytics')}>
+              <StatTile
+                label={t('overview.answeredResponses')}
+                value={totalResponses.toLocaleString()}
+                icon={<Eye className="h-4 w-4" />}
+              />
+              <StatTile
+                label={t('overview.questions')}
+                value={allFields.length}
+                hint={t('overview.answeredHint', { values: { answered: allFields.filter((f) => f.totalResponses > 0).length } })}
+                icon={<ListChecks className="h-4 w-4" />}
+              />
+              <StatTile
+                label={t('overview.avgResponseRate')}
+                value={`${avgRate}%`}
+                icon={<Users className="h-4 w-4" />}
+              />
+              {mostAnswered && (
+                <StatTile
+                  label={t('overview.mostAnswered')}
+                  value={`${Math.round(mostAnswered.responseRate)}%`}
+                  hint={mostAnswered.fieldLabel || mostAnswered.fieldId}
+                  icon={<TrendingUp className="h-4 w-4" />}
+                />
+              )}
+              {leastAnswered && (
+                <StatTile
+                  label={t('overview.leastAnswered')}
+                  value={`${Math.round(leastAnswered.responseRate)}%`}
+                  hint={leastAnswered.fieldLabel || leastAnswered.fieldId}
+                  icon={<BarChart3 className="h-4 w-4" />}
+                />
+              )}
             </div>
           )}
 
@@ -352,12 +300,15 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
             t={t}
           />
         </>
-      ) : selectedField ? (
+      ) : currentField ? (
         <FieldAnalyticsPanel
-          field={selectedField}
+          field={currentField}
           totalFormResponses={totalResponses}
-          loading={selectedFieldLoading}
+          loading={selectedFieldLoading && currentField === selectedField}
           t={t}
+          position={{ current: getCurrentFieldIndex() + 1, total: allFields.length }}
+          onPrev={handlePrevField}
+          onNext={handleNextField}
         />
       ) : (
         <div className="text-center py-8 text-muted-foreground">

@@ -1,87 +1,74 @@
 /**
- * Field Analytics Panel Component
- *
- * Displays detailed analytics for a selected field.
- * Uses the analytics registry to dynamically render the appropriate component.
+ * Per-question page: header (type icon, label, answered stats, prev/next) and a content slot
+ * where the per-type analytics component renders, with an accessible "View as table" toggle.
  */
 
-import React from 'react';
-import { BarChart3 } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { getFieldTypeDisplayName } from '@dculus/utils';
+import { Button } from '@dculus/ui';
 import { FieldAnalyticsData } from '../../../hooks/useFieldAnalytics';
 import { getAnalyticsComponent, getAnalyticsDataKey, getAnalyticsIcon } from './registry';
+import { EmptyState, DataTableToggle, getFieldTheme, getFieldTableData, FIELD_ICON_THEME, DEFAULT_ICON_THEME } from './shared';
 
-export const FIELD_ICON_THEME: Record<string, { bg: string; color: string }> = {
-  text_input_field:  { bg: '#e6f7f4', color: '#0E8C70' },
-  text_area_field:   { bg: '#e6f7f4', color: '#0E8C70' },
-  number_field:      { bg: '#fef3e2', color: '#D97706' },
-  rating_field:      { bg: '#fef3e2', color: '#D97706' },
-  slider_field:      { bg: '#fef3e2', color: '#D97706' },
-  image_choice_field: { bg: '#f0ebff', color: '#7C3AAE' },
-  select_field:      { bg: '#f0ebff', color: '#7C3AAE' },
-  radio_field:       { bg: '#f0ebff', color: '#7C3AAE' },
-  checkbox_field:    { bg: '#e8f0fe', color: '#2563EB' },
-  date_field:        { bg: '#fdecea', color: '#E85D4A' },
-  email_field:       { bg: '#e8f0fe', color: '#2563EB' },
-  file_upload_field: { bg: '#e6f7f4', color: '#0E8C70' },
-  url_field:         { bg: '#e8f0fe', color: '#2563EB' },
-  time_field:        { bg: '#fdecea', color: '#E85D4A' },
-  yes_no_field:      { bg: '#f0ebff', color: '#7C3AAE' },
-  signature_field:   { bg: '#e6f7f4', color: '#0E8C70' },
-  matrix_field:      { bg: '#f0ebff', color: '#7C3AAE' },
-  address_field:     { bg: '#e6f7f4', color: '#0E8C70' },
-  ranking_field:     { bg: '#f0ebff', color: '#7C3AAE' },
-  hidden_field:      { bg: '#f1f0f1', color: '#4c414e' },
-};
+// Re-exported for backwards compatibility with earlier imports
+export { FIELD_ICON_THEME, DEFAULT_ICON_THEME };
 
-export const DEFAULT_ICON_THEME = { bg: '#e8f0fe', color: '#2563EB' };
+type TFn = (key: string, options?: { values?: Record<string, string | number>; defaultValue?: string }) => string;
 
 interface FieldAnalyticsPanelProps {
   field: FieldAnalyticsData;
   totalFormResponses: number;
   loading: boolean;
-  t: (key: string, options?: { values?: Record<string, string | number>; defaultValue?: string }) => string;
+  t: TFn;
+  /** 1-based position and total, for prev/next navigation. */
+  position?: { current: number; total: number };
+  onPrev?: () => void;
+  onNext?: () => void;
 }
+
+const TYPES_WITH_OWN_TABLE_TOGGLE = new Set<string>([
+  'select_field', 'radio_field', 'yes_no_field', 'time_field', 'address_field', 'signature_field',
+  'checkbox_field', 'image_choice_field', 'email_field', 'matrix_field',
+  'text_input_field', 'text_area_field', 'phone_number_field', 'url_field', 'hidden_field',
+]);
 
 export const FieldAnalyticsPanel: React.FC<FieldAnalyticsPanelProps> = ({
   field,
   totalFormResponses,
   loading,
-  t
+  t,
+  position,
+  onPrev,
+  onNext,
 }) => {
-  /**
-   * Render field-specific analytics component using registry
-   */
+  const Icon = getAnalyticsIcon(field.fieldType as any);
+  const theme = getFieldTheme(field.fieldType);
+  const label = field.fieldLabel || `${t('fieldHeader.fieldPrefix')} ${field.fieldId}`;
+  // These components render their own chart/table toggle; wrapping them again stacks two toggles
+  const tableData = useMemo(
+    () => (TYPES_WITH_OWN_TABLE_TOGGLE.has(field.fieldType) ? null : getFieldTableData(field, t)),
+    [field, t]
+  );
+
   const renderAnalytics = () => {
-    // Get component and data key from registry
     const Component = getAnalyticsComponent(field.fieldType as any);
     const dataKey = getAnalyticsDataKey(field.fieldType as any);
 
-    // Check if field type is supported
     if (!Component || !dataKey) {
       return (
-        <div className="text-center py-8 text-muted-foreground">
-          <BarChart3 className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-          <p>{t('detailView.notSupported')}</p>
-          <p className="text-sm mt-2">{t('detailView.fieldType')}: {field.fieldType}</p>
-        </div>
+        <EmptyState
+          title={t('detailView.notSupported')}
+          description={`${t('detailView.fieldType')}: ${field.fieldType}`}
+        />
       );
     }
 
-    // Get analytics data for this field type
     const data = field[dataKey];
-
-    // Check if data is available
     if (!data) {
-      return (
-        <div className="text-center py-8 text-muted-foreground">
-          {t(`noDataMessages.${dataKey}`)}
-        </div>
-      );
+      return <EmptyState title={t(`noDataMessages.${String(dataKey)}`, { defaultValue: t('noDataMessages.default') })} />;
     }
 
-    // Render the analytics component with appropriate props
-    // Handle special case for selection field type
     const props: any = {
       data,
       fieldLabel: field.fieldLabel,
@@ -90,45 +77,56 @@ export const FieldAnalyticsPanel: React.FC<FieldAnalyticsPanelProps> = ({
       answeredResponses: field.totalResponses,
       loading,
     };
+    // Raw type for every field: shared processors (selection, text) specialise on it
+    // (yes/no, time, address, phone/url/hidden "top values")
+    props.fieldType = field.fieldType;
+    const chart = <Component {...props} />;
 
-    // Add fieldType for selection analytics (select vs radio)
-    if (field.fieldType === 'select_field' || field.fieldType === 'radio_field') {
-      props.fieldType = field.fieldType === 'select_field' ? 'select' : 'radio';
-    }
-
-    return <Component {...props} />;
+    return tableData ? (
+      <DataTableToggle columns={tableData.columns} rows={tableData.rows} caption={t('detail.tableCaption', { values: { label } })}>
+        {chart}
+      </DataTableToggle>
+    ) : (
+      chart
+    );
   };
-
-  // Get icon for field type from registry
-  const Icon = getAnalyticsIcon(field.fieldType as any);
 
   return (
     <div className="w-full">
-      {/* Field Header */}
-      <div className="mb-6 pb-4 border-b border-[var(--tf-border-medium)]">
-        <div className="flex items-center gap-3 mb-2">
-          <div
-            className="p-2 rounded-xl flex-shrink-0"
-            style={{ backgroundColor: (FIELD_ICON_THEME[field.fieldType] ?? DEFAULT_ICON_THEME).bg }}
-          >
-            <Icon
-              className="h-5 w-5"
-              style={{ color: (FIELD_ICON_THEME[field.fieldType] ?? DEFAULT_ICON_THEME).color }}
-            />
+      <header className="mb-6 rounded-xl border border-[var(--tf-border-medium)] bg-card p-4 sm:p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="p-2.5 rounded-xl flex-shrink-0" style={{ backgroundColor: theme.bg, color: theme.color }} aria-hidden="true">
+              <Icon className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold text-primary break-words">{label}</h2>
+              <p className="text-sm text-foreground">
+                {getFieldTypeDisplayName(field.fieldType, (key: string) => t(key))}
+                {' • '}
+                {t('detail.answeredStat', { values: { answered: field.totalResponses, total: totalFormResponses } })}
+                {' • '}
+                {t('detail.answeredRate', { values: { rate: Number.isFinite(field.responseRate) ? field.responseRate.toFixed(1) : '0' } })}
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-xl font-bold text-primary">
-              {field.fieldLabel || `${t('fieldHeader.fieldPrefix')} ${field.fieldId}`}
-            </h2>
-            <p className="text-sm text-foreground">
-              {getFieldTypeDisplayName(field.fieldType, (key: string) => t(key))} • {t('fieldHeader.responsesCount', { values: { count: field.totalResponses } })} • {t('fieldHeader.responseRateText', { values: { rate: field.responseRate.toFixed(1) } })}
-            </p>
-          </div>
+          {position && position.total > 1 && (
+            <nav className="flex items-center gap-2 flex-shrink-0" aria-label={t('detail.questionOf', { values: { current: position.current, total: position.total } })}>
+              <Button onClick={onPrev} variant="outline" size="sm" disabled={position.current <= 1} aria-label={t('detail.previous')} title={t('detail.previous')}>
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <span className="text-sm text-foreground px-1 tabular-nums" aria-live="polite">
+                {t('detail.questionOf', { values: { current: position.current, total: position.total } })}
+              </span>
+              <Button onClick={onNext} variant="outline" size="sm" disabled={position.current >= position.total} aria-label={t('detail.next')} title={t('detail.next')}>
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </nav>
+          )}
         </div>
-      </div>
+      </header>
 
-      {/* Analytics Content */}
-      {renderAnalytics()}
+      <section aria-label={label}>{renderAnalytics()}</section>
     </div>
   );
 };

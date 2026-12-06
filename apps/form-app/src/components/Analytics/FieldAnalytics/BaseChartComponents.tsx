@@ -4,6 +4,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Line,
   LineChart,
   Pie,
@@ -17,39 +18,13 @@ import { Card, CardContent, CardHeader, CardTitle, Button } from '@dculus/ui';
 import { cn } from '@dculus/utils';
 import { HelpCircle } from 'lucide-react';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { CATEGORICAL, NEUTRAL, NEUTRAL_SOFT } from './analyticsColors';
 
-// Color palettes for different chart types — Typeform design system aligned
+// Colour palettes: thin aliases over analyticsColors.ts (the single source of truth)
 export const CHART_COLORS = {
-  primary: [
-    '#2563EB', // Blue    (matches --chart-3 hue)
-    '#0E8C70', // Emerald (matches --chart-2 hue)
-    '#D97706', // Amber
-    '#E85D4A', // Coral   (matches --chart-5 hue)
-    '#7C3AAE', // Violet  (matches --chart-1 hue) — 5th series onward, not the default
-    '#1E50C8', // Deep blue
-    '#1D7A64', // Deep emerald
-    '#9B5CB5', // Soft violet
-  ],
-  secondary: [
-    '#e8f0fe', // Light blue
-    '#e6f7f4', // Light emerald
-    '#fef3e2', // Light amber
-    '#fdecea', // Light coral
-    '#f0ebff', // Light violet
-    '#dbeafe', // Soft blue
-    '#d1fae5', // Soft emerald
-    '#ede9fe', // Soft violet
-  ],
-  gradient: [
-    '#667eea',
-    '#764ba2',
-    '#f093fb',
-    '#f5576c',
-    '#4facfe',
-    '#00f2fe',
-    '#43e97b',
-    '#38f9d7',
-  ],
+  primary: [...CATEGORICAL] as string[],
+  secondary: CATEGORICAL.map((c) => `${c}1F`) as string[],
+  gradient: [...CATEGORICAL] as string[],
 };
 
 // Helper tooltip component
@@ -151,11 +126,11 @@ export const StatCard: React.FC<StatCardProps> = ({
         <CardContent className="p-6">
           <div className="animate-pulse">
             <div className="flex items-center justify-between mb-2">
-              <div className="h-4 bg-[#ebe9ec] rounded w-20"></div>
-              {icon && <div className="h-8 w-8 bg-[#ebe9ec] rounded"></div>}
+              <div className="h-4 bg-[var(--tf-faint)] rounded w-20"></div>
+              {icon && <div className="h-8 w-8 bg-[var(--tf-faint)] rounded"></div>}
             </div>
-            <div className="h-8 bg-[#ebe9ec] rounded w-16 mb-2"></div>
-            {subtitle && <div className="h-3 bg-[#ebe9ec] rounded w-24"></div>}
+            <div className="h-8 bg-[var(--tf-faint)] rounded w-16 mb-2"></div>
+            {subtitle && <div className="h-3 bg-[var(--tf-faint)] rounded w-24"></div>}
           </div>
         </CardContent>
       </Card>
@@ -206,7 +181,7 @@ export const FieldAnalyticsLoader: React.FC<{ statCount?: number; chartCount?: n
     </div>
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {Array.from({ length: chartCount }).map((_, i) => (
-        <div key={i} className="animate-pulse h-96 bg-[#ebe9ec] rounded-xl" />
+        <div key={i} className="animate-pulse h-96 bg-[var(--tf-faint)] rounded-xl" />
       ))}
     </div>
   </div>
@@ -250,7 +225,7 @@ export const MetricItem: React.FC<MetricItemProps> = ({
       <div className="text-lg font-bold text-primary">{value}</div>
       <div className="text-sm text-foreground">{label}</div>
       {progress !== undefined && (
-        <div className="w-full bg-[#ebe9ec] rounded-full h-2 mt-2">
+        <div className="w-full bg-[var(--tf-faint)] rounded-full h-2 mt-2">
           <div
             className={cn('h-2 rounded-full transition-all duration-500', progressColor)}
             style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
@@ -294,7 +269,7 @@ export const EnhancedPieChart: React.FC<EnhancedPieChartProps> = ({
         </CardHeader>
         <CardContent>
           <div className="animate-pulse">
-            <div className="h-64 bg-[#ebe9ec] rounded-xl"></div>
+            <div className="h-64 bg-[var(--tf-faint)] rounded-xl"></div>
           </div>
         </CardContent>
       </Card>
@@ -329,6 +304,7 @@ export const EnhancedPieChart: React.FC<EnhancedPieChartProps> = ({
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>
+        <div role="img" aria-label={title}>
         <ResponsiveContainer width="100%" height={height}>
           <PieChart>
             <Pie
@@ -355,6 +331,7 @@ export const EnhancedPieChart: React.FC<EnhancedPieChartProps> = ({
             <Tooltip content={<CustomTooltip formatter={tooltipFormatter} />} />
           </PieChart>
         </ResponsiveContainer>
+        </div>
       </CardContent>
     </Card>
   );
@@ -397,7 +374,7 @@ export const EnhancedBarChart: React.FC<EnhancedBarChartProps> = ({
         </CardHeader>
         <CardContent>
           <div className="animate-pulse">
-            <div className="h-64 bg-[#ebe9ec] rounded-xl"></div>
+            <div className="h-64 bg-[var(--tf-faint)] rounded-xl"></div>
           </div>
         </CardContent>
       </Card>
@@ -425,18 +402,19 @@ export const EnhancedBarChart: React.FC<EnhancedBarChartProps> = ({
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>
+        <div role="img" aria-label={title}>
         <ResponsiveContainer width="100%" height={height}>
           <BarChart
             data={data}
-            layout={horizontal ? 'horizontal' : 'vertical'}
+            layout={horizontal ? 'vertical' : 'horizontal'}
             margin={{ top: 20, right: 30, left: 20, bottom: 20 }}
           >
-            {showGrid && <CartesianGrid stroke="rgba(81,76,84,0.06)" strokeDasharray="0" vertical={false} />}
+            {showGrid && <CartesianGrid stroke={NEUTRAL_SOFT} strokeDasharray="0" vertical={false} />}
             {horizontal ? (
               <>
                 <XAxis
                   type="number"
-                  tick={{ fill: '#a09aa2', fontSize: 11 }}
+                  tick={{ fill: NEUTRAL, fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                   label={
@@ -453,7 +431,7 @@ export const EnhancedBarChart: React.FC<EnhancedBarChartProps> = ({
                   dataKey="name"
                   type="category"
                   width={120}
-                  tick={{ fontSize: 11, fill: '#a09aa2' }}
+                  tick={{ fontSize: 11, fill: NEUTRAL }}
                   axisLine={false}
                   tickLine={false}
                   interval={0}
@@ -463,7 +441,7 @@ export const EnhancedBarChart: React.FC<EnhancedBarChartProps> = ({
               <>
                 <XAxis
                   dataKey="name"
-                  tick={{ fill: '#a09aa2', fontSize: 11 }}
+                  tick={{ fill: NEUTRAL, fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                   label={
@@ -477,7 +455,8 @@ export const EnhancedBarChart: React.FC<EnhancedBarChartProps> = ({
                   }
                 />
                 <YAxis
-                  tick={{ fill: '#a09aa2', fontSize: 11 }}
+                  allowDecimals={false}
+                  tick={{ fill: NEUTRAL, fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                   label={
@@ -497,9 +476,16 @@ export const EnhancedBarChart: React.FC<EnhancedBarChartProps> = ({
               dataKey="value"
               fill={colorPalette[0]}
               radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}
-            />
+            >
+              <LabelList
+                dataKey="value"
+                position={horizontal ? 'right' : 'top'}
+                style={{ fontSize: 11, fill: 'var(--foreground)' }}
+              />
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
+        </div>
       </CardContent>
     </Card>
   );
@@ -542,7 +528,7 @@ export const EnhancedLineChart: React.FC<EnhancedLineChartProps> = ({
         </CardHeader>
         <CardContent>
           <div className="animate-pulse">
-            <div className="h-64 bg-[#ebe9ec] rounded-xl"></div>
+            <div className="h-64 bg-[var(--tf-faint)] rounded-xl"></div>
           </div>
         </CardContent>
       </Card>
@@ -570,15 +556,16 @@ export const EnhancedLineChart: React.FC<EnhancedLineChartProps> = ({
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>
+        <div role="img" aria-label={title}>
         <ResponsiveContainer width="100%" height={height}>
           <LineChart
             data={data}
             margin={{ top: 20, right: 30, left: 20, bottom: 20 }}
           >
-            {showGrid && <CartesianGrid stroke="rgba(81,76,84,0.06)" strokeDasharray="0" vertical={false} />}
+            {showGrid && <CartesianGrid stroke={NEUTRAL_SOFT} strokeDasharray="0" vertical={false} />}
             <XAxis
               dataKey="name"
-              tick={{ fill: '#a09aa2', fontSize: 11 }}
+              tick={{ fill: NEUTRAL, fontSize: 11 }}
               axisLine={false}
               tickLine={false}
               label={
@@ -588,7 +575,7 @@ export const EnhancedLineChart: React.FC<EnhancedLineChartProps> = ({
               }
             />
             <YAxis
-              tick={{ fill: '#a09aa2', fontSize: 11 }}
+              tick={{ fill: NEUTRAL, fontSize: 11 }}
               axisLine={false}
               tickLine={false}
               label={
@@ -604,10 +591,11 @@ export const EnhancedLineChart: React.FC<EnhancedLineChartProps> = ({
               stroke={color}
               strokeWidth={2}
               dot={showDots ? { fill: color, strokeWidth: 2, r: 4 } : false}
-              activeDot={{ r: 6, stroke: color, strokeWidth: 2, fill: '#fff' }}
+              activeDot={{ r: 6, stroke: color, strokeWidth: 2, fill: 'var(--card)' }}
             />
           </LineChart>
         </ResponsiveContainer>
+        </div>
       </CardContent>
     </Card>
   );
@@ -644,7 +632,7 @@ export const Histogram: React.FC<HistogramProps> = ({
         </CardHeader>
         <CardContent>
           <div className="animate-pulse">
-            <div className="h-64 bg-[#ebe9ec] rounded-xl"></div>
+            <div className="h-64 bg-[var(--tf-faint)] rounded-xl"></div>
           </div>
         </CardContent>
       </Card>
@@ -684,18 +672,22 @@ export const Histogram: React.FC<HistogramProps> = ({
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>
+        <div role="img" aria-label={title}>
         <ResponsiveContainer width="100%" height={height}>
           <BarChart
             data={data}
             margin={{ top: 20, right: 30, left: 20, bottom: 20 }}
           >
-            <CartesianGrid stroke="rgba(81,76,84,0.06)" strokeDasharray="0" vertical={false} />
-            <XAxis dataKey="range" tick={{ fill: '#a09aa2', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fill: '#a09aa2', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <CartesianGrid stroke={NEUTRAL_SOFT} strokeDasharray="0" vertical={false} />
+            <XAxis dataKey="range" tick={{ fill: NEUTRAL, fontSize: 11 }} axisLine={false} tickLine={false} />
+            <YAxis allowDecimals={false} tick={{ fill: NEUTRAL, fontSize: 11 }} axisLine={false} tickLine={false} />
             <Tooltip content={<CustomTooltip formatter={tooltipFormatter} />} />
-            <Bar dataKey="count" fill={color} radius={[4, 4, 0, 0]} />
+            <Bar dataKey="count" fill={color} radius={[4, 4, 0, 0]}>
+              <LabelList dataKey="count" position="top" style={{ fontSize: 11, fill: 'var(--foreground)' }} />
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
+        </div>
       </CardContent>
     </Card>
   );
@@ -732,7 +724,7 @@ export const MultiBarChart: React.FC<MultiBarChartProps> = ({
         </CardHeader>
         <CardContent>
           <div className="animate-pulse">
-            <div className="h-64 bg-[#ebe9ec] rounded-xl"></div>
+            <div className="h-64 bg-[var(--tf-faint)] rounded-xl"></div>
           </div>
         </CardContent>
       </Card>
@@ -760,14 +752,15 @@ export const MultiBarChart: React.FC<MultiBarChartProps> = ({
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>
+        <div role="img" aria-label={title}>
         <ResponsiveContainer width="100%" height={height}>
           <BarChart
             data={data}
             margin={{ top: 20, right: 30, left: 20, bottom: 20 }}
           >
-            <CartesianGrid stroke="rgba(81,76,84,0.06)" strokeDasharray="0" vertical={false} />
-            <XAxis dataKey="name" tick={{ fill: '#a09aa2', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fill: '#a09aa2', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <CartesianGrid stroke={NEUTRAL_SOFT} strokeDasharray="0" vertical={false} />
+            <XAxis dataKey="name" tick={{ fill: NEUTRAL, fontSize: 11 }} axisLine={false} tickLine={false} />
+            <YAxis allowDecimals={false} tick={{ fill: NEUTRAL, fontSize: 11 }} axisLine={false} tickLine={false} />
             <Tooltip content={<CustomTooltip />} />
             {series.map((s, index) => (
               <Bar
@@ -781,6 +774,7 @@ export const MultiBarChart: React.FC<MultiBarChartProps> = ({
             ))}
           </BarChart>
         </ResponsiveContainer>
+        </div>
       </CardContent>
     </Card>
   );

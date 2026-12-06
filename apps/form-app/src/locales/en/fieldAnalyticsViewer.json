@@ -26,7 +26,9 @@
     "signature_field": "Signature",
     "matrix_field": "Matrix",
     "address_field": "Address",
-    "ranking_field": "Ranking"
+    "ranking_field": "Ranking",
+    "rich_text_field": "Rich text",
+    "grid_field": "Grid layout"
   },
   "miniChart": {
     "noData": "No word data",
@@ -81,7 +83,11 @@
   "miniCharts": {
     "noWordData": "No word data",
     "noChartData": "No chart data",
-    "noSelectionData": "No selection data"
+    "noSelectionData": "No selection data",
+    "noData": "No data yet",
+    "more": "+{{count}} more",
+    "signed": "Signed",
+    "notSigned": "Not signed"
   },
   "fieldList": {
     "noFieldsTitle": "No Fields Available",
@@ -121,7 +127,10 @@
     "dateAnalytics": "No date analytics data available",
     "emailAnalytics": "No email analytics data available",
     "ratingAnalytics": "No rating analytics data available",
-    "matrixAnalytics": "No matrix analytics data available"
+    "matrixAnalytics": "No matrix analytics data available",
+    "rankingAnalytics": "No ranking analytics data available",
+    "fileUploadAnalytics": "No file upload analytics data available",
+    "default": "No analytics data available yet"
   },
   "fieldHeader": {
     "responsesCount": "{{count}} responses",
@@ -130,5 +139,68 @@
   },
   "description": {
     "analyzePerformance": "Analyze individual field performance across {{count}} form responses"
+  },
+  "shared": {
+    "showLess": "Show less",
+    "moreItems": "+{{count}} more",
+    "viewAsTable": "View as table",
+    "viewAsChart": "View as chart"
+  },
+  "overview": {
+    "answeredResponses": "Responses",
+    "questions": "Questions",
+    "avgResponseRate": "Avg response rate",
+    "mostAnswered": "Most answered",
+    "leastAnswered": "Least answered",
+    "answeredHint": "{{answered}} have answers"
+  },
+  "list": {
+    "searchPlaceholder": "Search questions",
+    "searchLabel": "Search questions",
+    "filterLabel": "Filter by question type",
+    "allTypes": "All",
+    "answeredBadge": "{{answered}} of {{total}} answered",
+    "noMatchesTitle": "No questions match",
+    "noMatchesDescription": "Try a different search or clear the type filter.",
+    "clearFilters": "Clear filters",
+    "showingCount": "Showing {{shown}} of {{total}} questions",
+    "openQuestion": "Open analytics for {{label}}",
+    "headline": {
+      "average": "Avg {{value}}",
+      "top": "Top: {{value}}",
+      "topValue": "Top: {{value}}",
+      "nps": "NPS {{value}}",
+      "files": "{{count}} files",
+      "valid": "{{value}}% valid",
+      "common": "Most common: {{value}}",
+      "avgLength": "Avg {{value}} chars",
+      "signedRate": "{{value}}% signed",
+      "noAnswers": "No answers yet"
+    }
+  },
+  "detail": {
+    "previous": "Previous question",
+    "next": "Next question",
+    "questionOf": "Question {{current}} of {{total}}",
+    "backToQuestions": "All questions",
+    "answeredStat": "{{answered}} of {{total}} answered",
+    "answeredRate": "{{rate}}% answered",
+    "noResponsesYet": "No responses yet",
+    "tableCaption": "Data for {{label}}"
+  },
+  "table": {
+    "range": "Range",
+    "count": "Count",
+    "percentage": "Share",
+    "value": "Value",
+    "row": "Row",
+    "column": "Column",
+    "domain": "Domain",
+    "month": "Month",
+    "option": "Option",
+    "averageRank": "Average rank",
+    "firstPlace": "First place",
+    "extension": "Extension",
+    "word": "Word"
   }
 }

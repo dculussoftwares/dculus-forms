@@ -14,7 +14,9 @@
   "distribution": {
     "title": "Rating distribution",
     "xAxis": "Rating",
-    "yAxis": "Responses"
+    "yAxis": "Responses",
+    "ariaLabel": "Responses per rating: {{summary}}",
+    "bar": "Rating {{value}}: {{count}} responses ({{percentage}}%)"
   },
   "nps": {
     "title": "Net Promoter Score breakdown",
@@ -25,6 +27,7 @@
     "passivesRange": "Ratings 7 to 8",
     "promoters": "Promoters",
     "promotersRange": "Ratings 9 to 10",
-    "countAndPercentage": "{{count}} responses ({{percentage}}%)"
+    "countAndPercentage": "{{count}} responses ({{percentage}}%)",
+    "gaugeLabel": "Net Promoter Score {{score}} on a scale from -100 to 100"
   }
 }

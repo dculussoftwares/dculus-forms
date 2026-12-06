@@ -10,7 +10,9 @@
     "popularDay": "பிரபலமான நாள்",
     "popularMonth": "பிரபலமான மாதம்",
     "dateSelectionsMade": "தேதி தேர்வு செய்யப்பட்டது",
-    "fromEarliestToLatest": "ஆரம்பம் முதல் சமீபத்தியது வரை"
+    "fromEarliestToLatest": "ஆரம்பம் முதல் சமீபத்தியது வரை",
+    "ofFormResponses": "{{count}} படிவ பதில்களில்",
+    "onThatDay": "அந்த நாளில் {{count}}"
   },
   "calendar": {
     "title": "தேதி தேர்வு காலண்டர்",
@@ -41,12 +43,14 @@
   "dayOfWeek": {
     "title": "வாரத்தின் நாள் விநியோகம்",
     "day": "நாள்",
-    "selections": "தேர்வுகள்"
+    "selections": "தேர்வுகள்",
+    "ariaLabel": "வாரநாள் வாரியான பதில்கள்: {{summary}}"
   },
   "monthly": {
     "title": "மாதாந்திர விநியோகம்",
     "month": "மாதம்",
-    "count": "எண்ணு"
+    "count": "எண்ணு",
+    "ariaLabel": "மாதம் வாரியான பதில்கள்: {{summary}}"
   },
   "summary": {
     "title": "தேதி பகுப்பாய்வு சுருக்கம்",
@@ -83,7 +87,10 @@
   "timeline": {
     "title": "தேதி விநியோகம்",
     "date": "தேதி",
-    "responses": "பதில்கள்"
+    "responses": "பதில்கள்",
+    "perDay": "நாள் வாரியாக பதில்கள்",
+    "perMonth": "மாதம் வாரியாக பதில்கள்",
+    "ariaLabel": "{{from}} முதல் {{to}} வரை {{count}} தேதி பதில்கள்"
   },
   "dateRange": {
     "title": "தேதி வரம்பு",
@@ -102,7 +109,8 @@
     "title": "நுண்ணறிவு",
     "dateSpan": "தேதிகள் {{days}} நாட்கள்",
     "mostCommonDate": "மிகவும் பொதுவானது: {{date}}",
-    "peakPeriod": "உச்ச காலம்: {{period}}"
+    "peakPeriod": "உச்ச காலம்: {{period}}",
+    "peak": "அதிக பதில்கள் வந்த வாரநாள்: {{day}}. அதிக பதில்கள் வந்த மாதம்: {{month}}."
   },
   "daysOfWeek": {
     "monday": "திங்கட்கிழமை",
