@@ -1,0 +1,192 @@
+{
+  "toolbar": {
+    "editLayout": "Edit layout",
+    "save": "Save layout",
+    "saving": "Saving...",
+    "cancel": "Cancel",
+    "reset": "Reset to default",
+    "editingHint": "Drag a widget by its handle, or focus the handle and use the arrow keys to move it. Hold Shift with the arrow keys to resize. You can also drag a corner to resize.",
+    "unsaved": "Unsaved changes",
+    "layoutLoadError": "Could not load your saved layout, so the default layout is shown.",
+    "groupLabel": "Insights layout"
+  },
+  "widgets": {
+    "stat": "Total responses",
+    "viewsOverTime": "Views over time",
+    "completionRate": "Completion rate",
+    "hiddenBadge": "Hidden",
+    "board": "Insights widgets",
+    "fieldFallback": "Question {{id}}"
+  },
+  "stat": {
+    "responses": "Responses",
+    "avgRate": "Avg response rate",
+    "questions": "Questions",
+    "answered": "{{count}} of {{total}} questions answered",
+    "answeredOne": "{{count}} of 1 question answered"
+  },
+  "completion": {
+    "noViews": "No views yet",
+    "ofViews": "{{submissions}} of {{views}} views",
+    "submissions": "Submissions",
+    "views": "Views"
+  },
+  "views": {
+    "totalViews": "Views",
+    "pastDays": "Past 30 days",
+    "submissions": "Submissions",
+    "chartLabel": "Views over the past 30 days",
+    "chartLabelRange": "Views over time, {{range}}",
+    "notEnoughData": "Not enough data for a trend yet"
+  },
+  "field": {
+    "answered": "Answered",
+    "responseRate": "Response rate",
+    "noChartData": "No data to chart yet",
+    "tableCaption": "Answers for {{label}}",
+    "count": "Count",
+    "value": "Value",
+    "percentage": "Share"
+  },
+  "menu": {
+    "open": "Widget options for {{title}}",
+    "rename": "Rename",
+    "renameLabel": "Widget title",
+    "hide": "Hide widget",
+    "show": "Show widget",
+    "size": "Size",
+    "chartType": "Chart type",
+    "sizes": {
+      "S": "Small",
+      "M": "Medium",
+      "L": "Large",
+      "full": "Full width"
+    },
+    "chartTypes": {
+      "default": "Default",
+      "bar": "Bar",
+      "donut": "Donut",
+      "table": "Table"
+    }
+  },
+  "handle": {
+    "label": "Move or resize {{title}}",
+    "help": "Arrow keys move the widget. Shift plus arrow keys resize it."
+  },
+  "announce": {
+    "editOn": "Layout editing is on.",
+    "editOff": "Layout editing is off.",
+    "moved": "{{title}} moved to column {{col}}, row {{row}}.",
+    "resized": "{{title}} resized to {{w}} columns by {{h}} rows, {{size}}.",
+    "hidden": "{{title}} hidden.",
+    "shown": "{{title}} shown.",
+    "renamed": "Widget renamed to {{title}}.",
+    "reset": "Layout reset to default.",
+    "saved": "Layout saved."
+  },
+  "save": {
+    "successTitle": "Layout saved",
+    "successDescription": "Your Insights layout was saved for this form.",
+    "errorTitle": "Could not save the layout",
+    "errorDescription": "Your changes are still here. Please try again."
+  },
+  "empty": {
+    "allHiddenTitle": "All widgets are hidden",
+    "allHiddenDescription": "Turn on Edit layout and show a widget to see it here.",
+    "noResponsesTitle": "No responses yet",
+    "noResponsesDescription": "Share your form to start collecting responses. Insights appear here as soon as the first one arrives."
+  },
+  "live": {
+    "group": "Live updates",
+    "label": "Live",
+    "connecting": "Connecting",
+    "reconnecting": "Reconnecting",
+    "paused": "Paused",
+    "pause": "Pause live updates",
+    "resume": "Resume live updates",
+    "newResponses": "+{{count}} new responses",
+    "newResponsesLabel": "Show {{count}} new responses",
+    "announceNew": "{{count}} new responses are available.",
+    "refresh": "Refresh now"
+  },
+  "present": {
+    "button": "Present",
+    "widgetAction": "Present this question",
+    "widgetActionLabel": "Present {{title}}",
+    "setupTitle": "Present questions",
+    "setupDescription": "Show questions full screen with live results. Choose one or more; several rotate automatically.",
+    "questionsLabel": "Questions to present",
+    "selectAll": "Select all",
+    "clearAll": "Clear",
+    "start": "Start presenting",
+    "noneSelected": "Select at least one question.",
+    "noQuestions": "There are no questions to present yet.",
+    "dialogLabel": "Presenter view",
+    "exit": "Exit presenter",
+    "previous": "Previous question",
+    "next": "Next question",
+    "pauseRotation": "Pause rotation",
+    "resumeRotation": "Resume rotation",
+    "interval": "Switch every",
+    "intervalOption": "{{count}} seconds",
+    "position": "Question {{current}} of {{total}}",
+    "announce": "Question {{current}} of {{total}}: {{title}}",
+    "responses": "Responses",
+    "answered": "Answered",
+    "keysHint": "Esc exits, arrow keys change question, Space pauses rotation.",
+    "keysHintSingle": "Esc exits.",
+    "noData": "No answers yet",
+    "cancel": "Cancel",
+    "countdown": "Next question in {{count}}s",
+    "countdownPaused": "Auto-advance paused"
+  },
+  "guard": {
+    "title": "Leave without saving?",
+    "description": "You have unsaved layout changes. If you leave now they will be lost.",
+    "stay": "Keep editing",
+    "leave": "Leave and discard"
+  },
+  "filters": {
+    "groupLabel": "Active filters",
+    "chip": "{{question}} = {{answer}}",
+    "removeLabel": "Remove filter: {{question}} is {{answer}}",
+    "clearAll": "Clear all filters",
+    "summary": "Showing {{matching}} of {{total}} responses",
+    "announce": "{{count}} filters active. {{matching}} of {{total}} responses match.",
+    "cleared": "Filters cleared.",
+    "optionLabel": "Filter other questions by {{question}}: {{option}}, {{count}} responses",
+    "hint": "Click a bar to filter all widgets.",
+    "trafficNote": "Views are not affected by question filters.",
+    "updating": "Updating..."
+  },
+  "range": {
+    "groupLabel": "Date range and comparison",
+    "compareLabel": "Compare to previous period",
+    "compareNeedsRange": "Choose a date range to compare",
+    "labels": {
+      "7d": "Past 7 days",
+      "30d": "Past 30 days",
+      "90d": "Past 90 days",
+      "custom": "Custom range",
+      "all": "All time"
+    },
+    "summary": "Showing responses from {{range}}",
+    "announce": "Date range changed to {{range}}."
+  },
+  "compare": {
+    "previousPeriod": "Previous period",
+    "newShort": "New",
+    "up": "Up {{percent}}% compared with the previous period (was {{previous}})",
+    "down": "Down {{percent}}% compared with the previous period (was {{previous}})",
+    "flat": "No change compared with the previous period (was {{previous}})",
+    "new": "New: there were none in the previous period"
+  },
+  "updated": {
+    "justNow": "Updated just now",
+    "seconds": "Updated {{count}}s ago",
+    "minutes": "Updated {{count}}m ago"
+  },
+  "hint": {
+    "dismiss": "Dismiss tip"
+  }
+}

@@ -106,6 +106,20 @@ export type VerifyBotChallengeMutationVariables = Exact<{
 
 export type VerifyBotChallengeMutation = { verifyBotChallenge: { botPass: string | null, expiresAt: string | null } };
 
+export type PublicLiveResultsQueryVariables = Exact<{
+  token: string;
+}>;
+
+
+export type PublicLiveResultsQuery = { publicLiveResults: { formTitle: string, totalResponses: number, questions: Array<{ fieldId: string, label: string, type: string, options: Array<{ label: string, count: number, percent: number }>, rows: Array<{ label: string, options: Array<{ label: string, count: number, percent: number }> }> | null }> } | null };
+
+export type PublicLiveResultsUpdatedSubscriptionVariables = Exact<{
+  token: string;
+}>;
+
+
+export type PublicLiveResultsUpdatedSubscription = { publicLiveResultsUpdated: { totalResponses: number } };
+
 export type TrackFormViewMutationVariables = Exact<{
   input: TrackFormViewInput;
 }>;

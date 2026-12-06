@@ -10,6 +10,10 @@ import type {
   MyQuizResultQuery,
   MyQuizResultQueryVariables,
   MyResponseFieldsFragment,
+  PublicLiveResultsQuery,
+  PublicLiveResultsQueryVariables,
+  PublicLiveResultsUpdatedSubscription,
+  PublicLiveResultsUpdatedSubscriptionVariables,
   ResponseDraftFieldsFragment,
   SaveResponseDraftMutation,
   SaveResponseDraftMutationVariables,
@@ -240,6 +244,46 @@ export const VERIFY_BOT_CHALLENGE: TypedDocumentNode<
     verifyBotChallenge(formId: $formId, token: $token) {
       botPass
       expiresAt
+    }
+  }
+`;
+
+/** Choice-field tallies for the public live-results page; null for an unknown or disabled token. */
+export const PUBLIC_LIVE_RESULTS: TypedDocumentNode<PublicLiveResultsQuery, PublicLiveResultsQueryVariables> = gql`
+  query PublicLiveResults($token: String!) {
+    publicLiveResults(token: $token) {
+      formTitle
+      totalResponses
+      questions {
+        fieldId
+        label
+        type
+        options {
+          label
+          count
+          percent
+        }
+        rows {
+          label
+          options {
+            label
+            count
+            percent
+          }
+        }
+      }
+    }
+  }
+`;
+
+/** Nudge (throttled server-side to 1/sec) that new responses arrived; carries no answer data. */
+export const PUBLIC_LIVE_RESULTS_UPDATED: TypedDocumentNode<
+  PublicLiveResultsUpdatedSubscription,
+  PublicLiveResultsUpdatedSubscriptionVariables
+> = gql`
+  subscription PublicLiveResultsUpdated($token: String!) {
+    publicLiveResultsUpdated(token: $token) {
+      totalResponses
     }
   }
 `;

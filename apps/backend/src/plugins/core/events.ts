@@ -3,6 +3,7 @@ import { executePluginsForForm } from './executor.js';
 import type { PluginEvent } from './types.js';
 import { logger } from '../../lib/logger.js';
 import { stripReservedKeys } from '../../lib/reservedKeys.js';
+import { notifyFormInsightsChanged } from '../../services/liveInsightsPubSub.js';
 
 const pluginEventEmitter = new EventEmitter();
 pluginEventEmitter.setMaxListeners(100);
@@ -39,6 +40,10 @@ export const emitFormSubmitted = (
     data: stripReservedKeys(responseData),
     timestamp: new Date(),
   } satisfies PluginEvent);
+  // Live Field Insights (previews are never stored as responses)
+  if (!responseData?.isPreview) {
+    notifyFormInsightsChanged(formId, typeof responseData?.responseId === 'string' ? responseData.responseId : undefined);
+  }
 };
 
 /**
@@ -60,6 +65,7 @@ export const emitResponseEdited = (
     data: stripReservedKeys(data),
     timestamp: new Date(),
   } satisfies PluginEvent);
+  notifyFormInsightsChanged(formId, typeof data?.responseId === 'string' ? data.responseId : undefined);
 };
 
 export const emitPluginTest = (

@@ -13,6 +13,7 @@ const Header = lazy(() => import('./components/Header'));
 const Home = lazy(() => import('./pages/Home'));
 const DemoPage = lazy(() => import('./components/DemoPage'));
 const QuizResultPage = lazy(() => import('./pages/QuizResultPage'));
+const LiveResults = lazy(() => import('./pages/LiveResults'));
 const OAuthCallback = lazy(() => import('./pages/OAuthCallback'));
 // Form Embed v1 — lazy because it is never on the critical path for a direct
 // visit, and the bridge/ResizeObserver code has no business in that bundle.
@@ -62,6 +63,8 @@ function App() {
                 `frame-ancestors` allows any site here and only 'self' there
                 (see public/_headers). */}
             <Route path="/embed/:shortUrl" element={<FormViewerErrorBoundary><Suspense fallback={<PageFallback />}><EmbedFormViewer /></Suspense></FormViewerErrorBoundary>} />
+            {/* Public live results share link (read-only tallies, no sign-in). */}
+            <Route path="/live/:token" element={<FormViewerErrorBoundary><Suspense fallback={<PageFallback />}><LiveResults /></Suspense></FormViewerErrorBoundary>} />
             {/* Respondent sign-in redirect target (Google + one-time-token bridge) */}
             <Route path="/auth/callback" element={<FormViewerErrorBoundary><Suspense fallback={<PageFallback />}><OAuthCallback /></Suspense></FormViewerErrorBoundary>} />
             {/* Legacy URL format support (without /f/ prefix) */}

@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter } from 'react-router';
+import { RouterProvider, createBrowserRouter } from 'react-router';
 import { ApolloProvider } from '@apollo/client/react';
 import * as Sentry from '@sentry/react';
 import { getRuntimeConfig, initOpenPanel } from '@dculus/utils';
@@ -27,12 +27,14 @@ initOpenPanel({ clientId: getOpenPanelClientId(), apiUrl: getOpenPanelApiUrl(), 
 // Before routing: remember ?template=<slug> from dculus.com template pages.
 capturePendingTemplateFromUrl();
 
+// A data router (instead of <BrowserRouter>) so `useBlocker` can guard unsaved edits.
+// App owns all route definitions, so a single splat route renders it unchanged.
+const router = createBrowserRouter([{ path: '*', element: <App /> }]);
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ApolloProvider client={client}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </ApolloProvider>
   </React.StrictMode>
 ); 

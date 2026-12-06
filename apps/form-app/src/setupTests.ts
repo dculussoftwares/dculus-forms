@@ -1,5 +1,9 @@
 import '@testing-library/jest-dom';
 import React from 'react';
+import { TextDecoder, TextEncoder } from 'util';
+
+// react-router (data routers) needs these; jsdom does not provide them
+Object.assign(global, { TextEncoder, TextDecoder });
 
 // Mock ResizeObserver
 global.ResizeObserver = class ResizeObserver {

@@ -200,7 +200,7 @@ importers:
     dependencies:
       '@apollo/client':
         specifier: ^4.3.3
-        version: 4.3.3(graphql@16.14.2)(react-dom@18.3.1)(react@18.3.1)(rxjs@7.8.2)
+        version: 4.3.3(graphql-ws@6.4.1)(graphql@16.14.2)(react-dom@18.3.1)(react@18.3.1)(rxjs@7.8.2)
       '@dculus/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -574,7 +574,7 @@ importers:
         version: 4.0.146(react@18.3.1)(zod@4.6.7)
       '@apollo/client':
         specifier: ^4.3.3
-        version: 4.3.3(graphql@16.14.2)(react-dom@18.3.1)(react@18.3.1)(rxjs@7.8.2)
+        version: 4.3.3(graphql-ws@6.4.1)(graphql@16.14.2)(react-dom@18.3.1)(react@18.3.1)(rxjs@7.8.2)
       '@azure/msal-browser':
         specifier: ^5.25.1
         version: 5.25.1
@@ -659,6 +659,9 @@ importers:
       graphql:
         specifier: ^16.14.1
         version: 16.14.2
+      graphql-ws:
+        specifier: 6.4.1
+        version: 6.4.1(graphql@16.14.2)(ws@8.23.1)
       html-to-image:
         specifier: 1.11.11
         version: 1.11.11
@@ -677,6 +680,9 @@ importers:
       react-dom:
         specifier: ^18.3.0
         version: 18.3.1(react@18.3.1)
+      react-grid-layout:
+        specifier: ^2.4.0
+        version: 2.4.0(react-dom@18.3.1)(react@18.3.1)
       react-hook-form:
         specifier: 7.90.0
         version: 7.90.0(@types/react@18.3.31)(react@18.3.1)
@@ -791,7 +797,7 @@ importers:
     dependencies:
       '@apollo/client':
         specifier: ^4.3.3
-        version: 4.3.3(graphql@16.14.2)(react-dom@18.3.1)(react@18.3.1)(rxjs@7.8.2)
+        version: 4.3.3(graphql-ws@6.4.1)(graphql@16.14.2)(react-dom@18.3.1)(react@18.3.1)(rxjs@7.8.2)
       '@dculus/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -810,6 +816,9 @@ importers:
       graphql:
         specifier: ^16.14.1
         version: 16.14.2
+      graphql-ws:
+        specifier: 6.4.1
+        version: 6.4.1(graphql@16.14.2)(ws@8.23.1)
       react:
         specifier: ^18.3.0
         version: 18.3.1
@@ -976,7 +985,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^4.1.11
-        version: 4.1.11(@types/node@20.19.43)(jsdom@29.1.1)(vite@7.3.7)
+        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(@vitest/coverage-v8@4.1.11)(@vitest/ui@4.1.11)(vite@7.3.7)
 
   packages/ui:
     dependencies:
@@ -1181,7 +1190,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^4.1.11
-        version: 4.1.11(@types/node@20.19.43)(jsdom@29.1.1)(vite@7.3.7)
+        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(@vitest/coverage-v8@4.1.11)(@vitest/ui@4.1.11)(vite@7.3.7)
 
   packages/utils:
     dependencies:
@@ -1209,7 +1218,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^4.1.11
-        version: 4.1.11(@types/node@20.19.43)(jsdom@29.1.1)(vite@7.3.7)
+        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(@vitest/coverage-v8@4.1.11)(@vitest/ui@4.1.11)(vite@7.3.7)
 
 packages:
 
@@ -1410,7 +1419,7 @@ packages:
       graphql: 16.14.2
     dev: false
 
-  /@apollo/client@4.3.3(graphql@16.14.2)(react-dom@18.3.1)(react@18.3.1)(rxjs@7.8.2):
+  /@apollo/client@4.3.3(graphql-ws@6.4.1)(graphql@16.14.2)(react-dom@18.3.1)(react@18.3.1)(rxjs@7.8.2):
     resolution: {integrity: sha512-wMfOUaFKLgNsu0OMCg50gfhEHTV9/GyO7DxQvut7iSBUoePy0kvll3oWeY8KVPRfnVhYEzcwPJ/Jwz4uSe3fQA==}
     peerDependencies:
       graphql: ^16.0.0 || ^17.0.0
@@ -1435,6 +1444,7 @@ packages:
       '@wry/trie': 0.5.0
       graphql: 16.14.2
       graphql-tag: 2.12.7(graphql@16.14.2)
+      graphql-ws: 6.4.1(graphql@16.14.2)(ws@8.23.1)
       optimism: 0.18.1
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
@@ -13306,6 +13316,10 @@ packages:
   /fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
+  /fast-equals@4.0.3:
+    resolution: {integrity: sha512-G3BSX9cfKttjr+2o1O22tYMLq0DPluZnYtq1rXumE1SpL/F/SLIfHx08WYQoWSIpeMYf8sRbJ8++71+v6Pnxfg==}
+    dev: false
+
   /fast-fifo@1.3.2:
     resolution: {integrity: sha512-/d9sfos4yxzpwkDkuN7k2SqFKtYNmCTzgfEpz82x34IM9/zc8KGxQoXg1liNC/izpRM/MBdt44Nmx41ZWqk+FQ==}
 
@@ -17443,6 +17457,14 @@ packages:
       sisteransi: 1.0.5
     dev: true
 
+  /prop-types@15.8.1:
+    resolution: {integrity: sha512-oj87CgZICdulUohogVAR7AjlC0327U4el4L6eAvOqCeudMDVU0NThNaV+b9Df4dXgSP1gXMTnPdhfe/2qDH5cg==}
+    dependencies:
+      loose-envify: 1.4.0
+      object-assign: 4.1.1
+      react-is: 16.13.1
+    dev: false
+
   /property-expr@2.0.6:
     resolution: {integrity: sha512-SVtmxhRE/CGkn3eZY1T6pC8Nln6Fr/lu1mKSgRud0eC73whjGfoAogbn78LkD8aFL0zz3bAFerKSnOl7NlErBA==}
     dev: true
@@ -17644,6 +17666,32 @@ packages:
       react: 18.3.1
       scheduler: 0.23.2
 
+  /react-draggable@4.7.2(react-dom@18.3.1)(react@18.3.1):
+    resolution: {integrity: sha512-pmqDx72EqhMGoJe/x42ZO2wJ9TIz7qJ5OPnFu6lVWWznEuJumlSjR+J0V4tNyDFhUo6dVvv56FeiTqN+arTgnw==}
+    peerDependencies:
+      react: ^18.3.0
+      react-dom: ^18.3.0
+    dependencies:
+      clsx: 2.1.1
+      prop-types: 15.8.1
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+    dev: false
+
+  /react-grid-layout@2.4.0(react-dom@18.3.1)(react@18.3.1):
+    resolution: {integrity: sha512-z8SAWuz2OJtSI4rsxUT0Wzv7GQhTPeFupsmxlbRbq4fj2utR+g7ktPa+y9dscb+54imiPJScSuwwHK1LJRNJ3Q==}
+    peerDependencies:
+      react: ^18.3.0
+      react-dom: ^18.3.0
+    dependencies:
+      clsx: 2.1.1
+      fast-equals: 4.0.3
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+      react-draggable: 4.7.2(react-dom@18.3.1)(react@18.3.1)
+      react-resizable: 3.2.0(react-dom@18.3.1)(react@18.3.1)
+    dev: false
+
   /react-hook-form@7.90.0(@types/react@18.3.31)(react@18.3.1):
     resolution: {integrity: sha512-+NdG0FLzCPhFOp2NNxaUYLF9fyZhNjx9FTBBSYWF71/l6BBlmIc/j6xlp3DbaHWLJbIG7Zd8oznA19xJClU97w==}
     engines: {node: '>=18.0.0'}
@@ -17656,6 +17704,10 @@ packages:
     dependencies:
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
+
+  /react-is@16.13.1:
+    resolution: {integrity: sha512-24e6ynE2H+OKt4kqsOvNd8kBpV65zoxbA4BVsEOB3ARVWQki/DHzaUoC5KuON/BiccDaCCTZBuOcfZs70kR8bQ==}
     dev: false
 
   /react-is@17.0.2:
@@ -17788,6 +17840,18 @@ packages:
     dependencies:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
+    dev: false
+
+  /react-resizable@3.2.0(react-dom@18.3.1)(react@18.3.1):
+    resolution: {integrity: sha512-3NKQ0SLZV7rs3LQHeXlOzDSRQfFrkX6TVet77/Qk03zqiZyee37b7N8/gwDJAA8UUjRz7PdWCCy49hcso45SMQ==}
+    peerDependencies:
+      react: ^18.3.0
+      react-dom: ^18.3.0
+    dependencies:
+      prop-types: 15.8.1
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+      react-draggable: 4.7.2(react-dom@18.3.1)(react@18.3.1)
     dev: false
 
   /react-router@7.18.7(@types/react@18.3.31)(react-dom@18.3.1)(react@18.3.1):

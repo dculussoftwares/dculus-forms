@@ -8,6 +8,15 @@ export function getGraphQLUrl(): string {
   return getRuntimeConfig('VITE_GRAPHQL_URL', import.meta.env.VITE_GRAPHQL_URL) || `${getApiBaseUrl()}/graphql`;
 }
 
+/**
+ * GraphQL WebSocket (graphql-ws) endpoint, used only by the public live-results
+ * page. Derived from the HTTP GraphQL URL unless VITE_GRAPHQL_WS_URL is set.
+ */
+export function getGraphQLWsUrl(): string {
+  const url = getRuntimeConfig('VITE_GRAPHQL_WS_URL', import.meta.env.VITE_GRAPHQL_WS_URL);
+  return url || getGraphQLUrl().replace(/^http/, 'ws');
+}
+
 export function getUploadUrl(): string {
   return `${getApiBaseUrl()}/upload`;
 }

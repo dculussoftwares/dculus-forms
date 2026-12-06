@@ -1,7 +1,10 @@
-import { ApolloClient, InMemoryCache, createHttpLink, CombinedGraphQLErrors } from '@apollo/client';
+import { ApolloClient, ApolloLink, InMemoryCache, createHttpLink, CombinedGraphQLErrors } from '@apollo/client';
+import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
+import { getMainDefinition } from '@apollo/client/utilities';
+import { createClient } from 'graphql-ws';
 import { SetContextLink } from '@apollo/client/link/context';
 import { ErrorLink } from '@apollo/client/link/error';
-import { getGraphQLUrl } from '../lib/config';
+import { getGraphQLUrl, getGraphQLWsUrl } from '../lib/config';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql';
 import { getBearerToken } from '../lib/auth-client';
 
@@ -62,8 +65,31 @@ const errorLink = new ErrorLink(({ error }) => {
   }
 });
 
+// Subscriptions (e.g. live Insights updates) go over graphql-ws on the /graphql endpoint. The
+// socket is lazy (only opens while a subscription is active) and authenticates with the bearer
+// token in connectionParams; the token is re-read on every (re)connect.
+const wsLink = new GraphQLWsLink(
+  createClient({
+    url: getGraphQLWsUrl(),
+    connectionParams: () => ({ token: getBearerToken() }),
+    lazy: true,
+    retryAttempts: 3,
+  })
+);
+
+const httpChain = errorLink.concat(authLink).concat(httpLink);
+
+const splitLink = ApolloLink.split(
+  ({ query }) => {
+    const definition = getMainDefinition(query);
+    return definition.kind === 'OperationDefinition' && definition.operation === 'subscription';
+  },
+  wsLink,
+  httpChain
+);
+
 export const client = new ApolloClient({
-  link: errorLink.concat(authLink).concat(httpLink),
+  link: splitLink,
   cache: new InMemoryCache(),
   defaultOptions: {
     watchQuery: {

@@ -8,31 +8,29 @@
 import React, { useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 import { Card, CardContent, Button } from '@dculus/ui';
-import { useFieldAnalyticsManager } from '@/hooks/useFieldAnalytics.ts';
 import { usePerformanceMonitor, useMemoryTracker } from '@/hooks/usePerformanceMonitor.ts';
 import { useTranslation } from '../../../hooks/useTranslation';
-import {
-  RefreshCw,
-  BarChart3,
-  TrendingUp,
-  Users,
-  Eye,
-  ListChecks,
-  ArrowLeft,
-} from 'lucide-react';
-import { StatTile } from './shared';
-import { FieldSelectionGrid } from './FieldSelectionGrid';
+import { RefreshCw, BarChart3, ArrowLeft } from 'lucide-react';
+import { InsightsDashboard } from './insights/InsightsDashboard';
+import { useInsightsData } from './insights/useInsightsData';
+import { ActiveFilterChips } from './insights/ActiveFilterChips';
 import { FieldAnalyticsPanel } from './FieldAnalyticsPanel';
 
 interface FieldAnalyticsViewerProps {
   formId: string;
   initialSelectedFieldId?: string | null;
+  /** Owners/editors may customise and save the Insights board layout. */
+  canEdit?: boolean;
+  /** Extra Insights toolbar actions (the public-link share button). */
+  toolbarExtra?: React.ReactNode;
 }
 
 // Main Component
 export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
   formId,
   initialSelectedFieldId,
+  canEdit = false,
+  toolbarExtra,
 }) => {
   const { t } = useTranslation('fieldAnalyticsViewer');
   const [searchParams, setSearchParams] = useSearchParams();
@@ -44,6 +42,7 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
   // Determine view based on whether a field is selected
   const view = selectedFieldIdFromUrl ? 'analytics' : 'grid';
 
+  const insightsData = useInsightsData(formId);
   const {
     allFields,
     allFieldsLoading,
@@ -57,7 +56,7 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
     clearSelection,
     refreshAll,
     loading
-  } = useFieldAnalyticsManager(formId);
+  } = insightsData;
 
   // Field URL helpers - convert between fieldId and URL-friendly parameter
   const getFieldUrlParam = (fieldId: string) => {
@@ -159,15 +158,6 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
   };
 
 
-  const avgRate = allFields.length
-    ? Math.round(allFields.reduce((sum, f) => sum + (Number.isFinite(f.responseRate) ? f.responseRate : 0), 0) / allFields.length)
-    : 0;
-  const mostAnswered = allFields.length
-    ? allFields.reduce((a, b) => (b.responseRate > a.responseRate ? b : a))
-    : null;
-  const leastAnswered = allFields.length > 1
-    ? allFields.reduce((a, b) => (b.responseRate < a.responseRate ? b : a))
-    : null;
   const currentFieldId = getFieldIdFromUrlParam(selectedFieldIdFromUrl || '');
   const currentField =
     selectedField && selectedField.fieldId === currentFieldId
@@ -211,9 +201,9 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
   }
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div className="flex-1 min-w-0">
           {view === 'analytics' && (
             <Button
@@ -226,17 +216,18 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
               {t('detail.backToQuestions')}
             </Button>
           )}
-          <h1 className="text-2xl font-bold text-primary">
+          <h1 className="text-xl font-bold text-primary">
             {view === 'grid' ? t('titles.fieldAnalytics') : t('titles.fieldInsights')}
           </h1>
           {view === 'grid' && (
-            <p className="text-foreground mt-1">
+            <p className="text-sm text-muted-foreground mt-0.5">
               {t('description.analyzePerformance', { values: { count: totalResponses } })}
             </p>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* The board has its own Live pill and refresh affordance in its toolbar */}
+        <div className={view === 'grid' ? 'hidden' : 'flex items-center gap-2'}>
           <Button
             onClick={handleRefresh}
             variant="outline"
@@ -253,54 +244,25 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
       {/* Content */}
       {view === 'grid' ? (
         <>
-          {/* Overview strip */}
-          {allFields.length > 0 && (
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3" role="group" aria-label={t('titles.fieldAnalytics')}>
-              <StatTile
-                label={t('overview.answeredResponses')}
-                value={totalResponses.toLocaleString()}
-                icon={<Eye className="h-4 w-4" />}
-              />
-              <StatTile
-                label={t('overview.questions')}
-                value={allFields.length}
-                hint={t('overview.answeredHint', { values: { answered: allFields.filter((f) => f.totalResponses > 0).length } })}
-                icon={<ListChecks className="h-4 w-4" />}
-              />
-              <StatTile
-                label={t('overview.avgResponseRate')}
-                value={`${avgRate}%`}
-                icon={<Users className="h-4 w-4" />}
-              />
-              {mostAnswered && (
-                <StatTile
-                  label={t('overview.mostAnswered')}
-                  value={`${Math.round(mostAnswered.responseRate)}%`}
-                  hint={mostAnswered.fieldLabel || mostAnswered.fieldId}
-                  icon={<TrendingUp className="h-4 w-4" />}
-                />
-              )}
-              {leastAnswered && (
-                <StatTile
-                  label={t('overview.leastAnswered')}
-                  value={`${Math.round(leastAnswered.responseRate)}%`}
-                  hint={leastAnswered.fieldLabel || leastAnswered.fieldId}
-                  icon={<BarChart3 className="h-4 w-4" />}
-                />
-              )}
-            </div>
-          )}
-
-          {/* Field Selection Grid */}
-          <FieldSelectionGrid
-            fields={allFields}
-            selectedFieldId={selectedFieldIdFromUrl}
-            onFieldSelect={handleFieldSelect}
-            totalFormResponses={totalResponses}
-            t={t}
+          <InsightsDashboard
+            formId={formId}
+            data={insightsData}
+            canEdit={canEdit}
+            toolbarExtra={toolbarExtra}
+            onOpenField={handleFieldSelect}
           />
         </>
       ) : currentField ? (
+        <>
+        {insightsData.scope.filters.length > 0 ? (
+          <ActiveFilterChips
+            scope={insightsData.scope}
+            fields={allFields}
+            matching={totalResponses}
+            total={insightsData.overallResponses}
+            updating={insightsData.updating}
+          />
+        ) : null}
         <FieldAnalyticsPanel
           field={currentField}
           totalFormResponses={totalResponses}
@@ -310,6 +272,7 @@ export const FieldAnalyticsViewer: React.FC<FieldAnalyticsViewerProps> = ({
           onPrev={handlePrevField}
           onNext={handleNextField}
         />
+        </>
       ) : (
         <div className="text-center py-8 text-muted-foreground">
           {t('loading.fieldAnalytics')}

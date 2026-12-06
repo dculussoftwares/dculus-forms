@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { analyticsService, analyticsInternals } from '../analyticsService.js';
+import { analyticsService, analyticsInternals, generateDateRange } from '../analyticsService.js';
 import {
   formViewAnalyticsRepository,
   formSubmissionAnalyticsRepository,
@@ -836,4 +836,18 @@ describe('Analytics Service', () => {
     });
   });
 
+});
+
+describe('generateDateRange', () => {
+  it('includes every UTC day the window touches, even when it does not start at UTC midnight (local-day window in UTC+5:30)', () => {
+    // 7 local days Nov 30 - Dec 6 in IST = 2026-11-29T18:30Z .. 2026-12-06T18:29:59.999Z
+    const days = generateDateRange(new Date('2026-11-29T18:30:00.000Z'), new Date('2026-12-06T18:29:59.999Z'));
+    expect(days[0]).toBe('2026-11-29');
+    expect(days[days.length - 1]).toBe('2026-12-06');
+    expect(days).toHaveLength(8);
+  });
+
+  it('returns one day for a window inside a single UTC day', () => {
+    expect(generateDateRange(new Date('2026-12-06T01:00:00Z'), new Date('2026-12-06T23:00:00Z'))).toEqual(['2026-12-06']);
+  });
 });

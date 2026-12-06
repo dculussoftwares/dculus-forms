@@ -1,5 +1,5 @@
 import React from 'react';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { AreaChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { TrendingUp, Calendar } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
 
@@ -18,6 +18,8 @@ interface SubmissionsOverTimeData {
 interface ViewsOverTimeChartProps {
   data: ViewsOverTimeData[];
   submissionData?: SubmissionsOverTimeData[];
+  /** Previous period's daily views, drawn as a dashed ghost line aligned by day position. */
+  previousData?: ViewsOverTimeData[];
   loading?: boolean;
   timeRange?: string;
 }
@@ -41,6 +43,7 @@ const CustomTooltip = ({ active, payload, label, t }: any) => {
             else if (entry.dataKey === 'sessions') { color = 'var(--tf-green)'; label = t('legend.viewSessions'); }
             else if (entry.dataKey === 'submissions') { color = '#a25fba'; label = t('legend.submissions'); }
             else if (entry.dataKey === 'submissionSessions') { color = '#d9607a'; label = t('legend.subSessions'); }
+            else if (entry.dataKey === 'previousViews') { color = '#4c8dee'; label = t('legend.previousViews'); }
             
             return (
               <p key={entry.dataKey} className="text-sm" style={{ color }}>
@@ -66,6 +69,7 @@ const formatXAxisDate = (tickItem: string) => {
 export const ViewsOverTimeChart: React.FC<ViewsOverTimeChartProps> = ({
   data,
   submissionData = [],
+  previousData,
   loading = false,
   timeRange = '30d'
 }) => {
@@ -104,8 +108,11 @@ export const ViewsOverTimeChart: React.FC<ViewsOverTimeChartProps> = ({
       }
     });
     
-    return Array.from(dataMap.values()).sort((a, b) => a.date.localeCompare(b.date));
-  }, [data, submissionData]);
+    const merged = Array.from(dataMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+    if (!previousData) return merged;
+    const previous = [...previousData].sort((a, b) => a.date.localeCompare(b.date));
+    return merged.map((row, i) => ({ ...row, previousViews: previous[i]?.views }));
+  }, [data, submissionData, previousData]);
 
   // Check loading state after all hooks are called
   if (loading) {
@@ -126,8 +133,8 @@ export const ViewsOverTimeChart: React.FC<ViewsOverTimeChartProps> = ({
         </div>
         <div className="h-64 flex flex-col items-center justify-center">
           <Calendar className="h-10 w-10 mb-3 text-[var(--tf-icon-gray)]" />
-          <p className="text-sm font-medium text-foreground">No time-series data available</p>
-          <p className="text-xs mt-1 text-muted-foreground">Data will appear once your form receives more activity</p>
+          <p className="text-sm font-medium text-foreground">{t('empty.title')}</p>
+          <p className="text-xs mt-1 text-muted-foreground">{t('empty.hint')}</p>
         </div>
       </div>
     );
@@ -142,10 +149,11 @@ export const ViewsOverTimeChart: React.FC<ViewsOverTimeChartProps> = ({
 
   const getTimeRangeLabel = () => {
     switch (timeRange) {
-      case '7d': return 'Past 7 days';
-      case '30d': return 'Past 30 days';
-      case '90d': return 'Past 90 days';
-      default: return 'Custom range';
+      case '7d': return t('range.7d');
+      case '30d': return t('range.30d');
+      case '90d': return t('range.90d');
+      case 'all': return t('range.all');
+      default: return t('range.custom');
     }
   };
 
@@ -179,6 +187,9 @@ export const ViewsOverTimeChart: React.FC<ViewsOverTimeChartProps> = ({
             <XAxis dataKey="date" tickFormatter={formatXAxisDate} tick={{ fontSize: 11, fill: 'var(--tf-muted)' }} axisLine={false} tickLine={false} />
             <YAxis tick={{ fontSize: 11, fill: 'var(--tf-muted)' }} axisLine={false} tickLine={false} />
             <Tooltip content={<CustomTooltip t={t} />} />
+            {previousData ? (
+              <Line type="monotone" dataKey="previousViews" stroke={TF.views} strokeOpacity={0.45} strokeDasharray="5 5" strokeWidth={2} dot={false} />
+            ) : null}
             <Area type="monotone" dataKey="views" stroke={TF.views} strokeWidth={2} fill={`url(#grad-views)`} />
             <Area type="monotone" dataKey="sessions" stroke={TF.sessions} strokeWidth={2} fill={`url(#grad-sessions)`} />
             <Area type="monotone" dataKey="submissions" stroke={TF.submissions} strokeWidth={2} fill={`url(#grad-submissions)`} />
@@ -211,6 +222,7 @@ export const ViewsOverTimeChart: React.FC<ViewsOverTimeChartProps> = ({
           { color: TF.sessions, label: t('legendItems.viewSessions') },
           { color: TF.submissions, label: t('legendItems.submissions') },
           { color: TF.subSessions, label: t('legendItems.submissionSessions') },
+          ...(previousData ? [{ color: TF.views, label: t('legendItems.previousViews') }] : []),
         ].map(({ color, label }) => (
           <div key={label} className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: color }} />

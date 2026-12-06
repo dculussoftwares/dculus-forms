@@ -945,7 +945,7 @@ describe('Field Analytics Resolvers', () => {
         mockContext
       );
 
-      expect(fieldAnalyticsService.getAllFieldsAnalytics).toHaveBeenCalledWith('form-123');
+      expect(fieldAnalyticsService.getAllFieldsAnalytics).toHaveBeenCalledWith('form-123', { filters: [], dateRange: null });
 
       expect(result.formId).toBe('form-123');
       expect(result.totalResponses).toBe(100);

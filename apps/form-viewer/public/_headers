@@ -37,6 +37,12 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000
 
+/live/*
+  # A live-results share link is a bearer URL: keep it out of search indexes
+  # (the page also sets <meta name="robots">). Adds to the /* headers above.
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
 /embed.js
   # Fetched cross-origin by every host page, and changes rarely. Kept short
   # enough that a protocol fix reaches host pages within the day.

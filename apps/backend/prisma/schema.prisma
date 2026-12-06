@@ -184,6 +184,12 @@ model Form {
   responseDrafts      ResponseDraft[]
   responseFileExports ResponseFileExport[]
 
+  /// Saved Field Insights dashboard layout (validated by lib/insightsLayout.ts)
+  insightsLayout      Json?
+  /// Public read-only live results link: unguessable token, rotated on every re-enable
+  liveResultsEnabled  Boolean                   @default(false)
+  liveResultsToken    String?                   @unique
+
   /// Brand kit this form follows (mirrors layout.tokens.kitId in the Y.js document)
   brandKitId          String?
   brandKit            OrganizationBrandKit?     @relation(fields: [brandKitId], references: [id], onDelete: SetNull)
