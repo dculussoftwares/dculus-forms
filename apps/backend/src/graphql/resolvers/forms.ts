@@ -22,6 +22,7 @@ import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { sanitizeQuizSettings, type FormSettings } from '@dculus/types';
 import { checkUsageExceeded } from '../../subscriptions/usageService.js';
 import { logger } from '../../lib/logger.js';
+import { shouldShowBranding } from '../../lib/branding.js';
 import { trackOrgEvent, isOnlyLiveForm, isOnlyPublishedForm } from '../../lib/productAnalyticsContext.js';
 import { countSchemaFields, deriveFormCreationSource } from '../../lib/productAnalyticsEvents.js';
 import { enforceTimeWindow } from '../../lib/timeWindowEnforcement.js';
@@ -192,6 +193,8 @@ export const formsResolvers = {
     accessStatus: (parent: any, _args: any, context: { auth: BetterAuthContext }) => {
       return getFormAccessStatus(parent, context);
     },
+    // Public: whether the viewer shows the "Powered by Dculus" banner (free plans).
+    showBranding: (parent: any) => shouldShowBranding(parent.organizationId),
     // The caller's OWN verified email, straight from their validated session
     // — never a lookup keyed by anything the client sent, so there is no way
     // to read another respondent's identity through this. Scoped to forms
