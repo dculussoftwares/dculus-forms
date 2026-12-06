@@ -293,6 +293,15 @@ export interface EmailFieldAnalytics {
   }>;
 }
 
+/**
+ * Bucket label for stored answers whose option no longer exists on the field (removed or renamed
+ * after the answer was given). Selection / checkbox analytics lists the field's configured options
+ * (including zero-count ones) and folds every other stored answer into this single entry. The label
+ * is the display string itself so older clients keep working; a client may match this exact text
+ * to translate it.
+ */
+export const REMOVED_OPTIONS_LABEL = 'Other (removed options)';
+
 export interface FieldAnalyticsBase {
   fieldId: string;
   fieldType: FieldType;

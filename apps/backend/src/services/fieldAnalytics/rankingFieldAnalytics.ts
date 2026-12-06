@@ -17,7 +17,9 @@ export const processRankingFieldAnalytics = (
   fieldResponses: FieldResponse[],
   fieldId: string,
   fieldLabel: string,
-  totalFormResponses: number
+  totalFormResponses: number,
+  /** The field's configured options: any nobody ranked is listed last (averageRank 0 = never ranked). */
+  configuredOptions?: string[]
 ): FieldAnalyticsBase & RankingFieldAnalytics => {
   const rankings = fieldResponses.map((r) => r.value).filter(isRanking);
   const totalResponses = rankings.length;
@@ -56,6 +58,18 @@ export const processRankingFieldAnalytics = (
         a.averageRank - b.averageRank || b.firstPlaceCount - a.firstPlaceCount || a.option.localeCompare(b.option)
     );
 
+  (configuredOptions ?? []).forEach((raw) => {
+    const option = String(raw).trim();
+    if (!option || stats.has(option) || options.some((o) => o.option === option)) return;
+    options.push({
+      option,
+      averageRank: 0,
+      firstPlaceCount: 0,
+      firstPlacePercentage: 0,
+      positionCounts: new Array<number>(positions).fill(0),
+    });
+  });
+
   return {
     fieldId,
     fieldType: FieldType.RANKING_FIELD,
@@ -65,6 +79,6 @@ export const processRankingFieldAnalytics = (
     lastUpdated: new Date(),
     positions,
     options,
-    topOption: options.length > 0 ? options[0].option : '',
+    topOption: options.length > 0 && options[0].averageRank > 0 ? options[0].option : '',
   };
 };
