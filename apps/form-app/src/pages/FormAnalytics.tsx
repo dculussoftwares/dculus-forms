@@ -16,6 +16,7 @@ import { ViewsOverTimeChart } from '../components/Analytics/ViewsOverTimeChart';
 import { CompletionTimeChart } from '../components/Analytics/CompletionTimeChart';
 import { CompletionTimePercentiles } from '../components/Analytics/CompletionTimePercentiles';
 import { FieldAnalyticsViewer } from '../components/Analytics/FieldAnalytics/FieldAnalyticsViewer';
+import { ShareLiveResults } from '../components/Analytics/ShareLiveResults';
 import { getFormViewerUrl } from '@/lib/config';
 
 const FormAnalytics: React.FC = () => {
@@ -129,6 +130,12 @@ const FormAnalytics: React.FC = () => {
                 onChange={updateTimeRange}
                 onRefresh={refreshData}
                 loading={analyticsLoading}
+              />
+            )}
+            {activeTab === 'overview' && (
+              <ShareLiveResults
+                formId={form.id}
+                canEdit={form.userPermission === 'OWNER' || form.userPermission === 'EDITOR'}
               />
             )}
             <Button
@@ -273,6 +280,13 @@ const FormAnalytics: React.FC = () => {
           <FieldAnalyticsViewer
             formId={formId || ''}
             initialSelectedFieldId={selectedFieldId}
+            canEdit={data?.form?.userPermission === 'OWNER' || data?.form?.userPermission === 'EDITOR'}
+            toolbarExtra={
+              <ShareLiveResults
+                formId={form.id}
+                canEdit={form.userPermission === 'OWNER' || form.userPermission === 'EDITOR'}
+              />
+            }
           />
         )}
       </div>

@@ -19,8 +19,13 @@ interface TimeRangeSelectorProps {
   value: TimeRangePreset;
   customRange?: TimeRange | null;
   onChange: (preset: TimeRangePreset, customRange?: TimeRange) => void;
-  onRefresh: () => void;
+  onRefresh?: () => void;
   loading?: boolean;
+  /**
+   * Adds an "All time" option. `isAllTime` then wins over `value` for what is shown as selected.
+   */
+  onAllTime?: () => void;
+  isAllTime?: boolean;
 }
 
 export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
@@ -28,7 +33,9 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
   customRange,
   onChange,
   onRefresh,
-  loading = false
+  loading = false,
+  onAllTime,
+  isAllTime = false
 }) => {
   const { t } = useTranslation('timeRangeSelector');
   const [showCustomPicker, setShowCustomPicker] = useState(false);
@@ -48,10 +55,17 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
     { value: '7d', label: t('presets.last7Days') },
     { value: '30d', label: t('presets.last30Days') },
     { value: '90d', label: t('presets.last90Days') },
-    { value: 'custom', label: t('presets.customRange') }
+    { value: 'custom', label: t('presets.customRange') },
+    ...(onAllTime ? [{ value: 'all', label: t('presets.allTime') }] : [])
   ];
+  const selectedValue = isAllTime ? 'all' : value;
 
   const handlePresetChange = (preset: string) => {
+    if (preset === 'all') {
+      setShowCustomPicker(false);
+      onAllTime?.();
+      return;
+    }
     const typedPreset = preset as TimeRangePreset;
 
     if (typedPreset === 'custom') {
@@ -138,6 +152,7 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
   };
 
   const getDisplayText = () => {
+    if (isAllTime) return t('presets.allTime');
     if (value === 'custom' && customRange) {
       const start = new Date(customRange.start).toLocaleDateString();
       const end = new Date(customRange.end).toLocaleDateString();
@@ -156,7 +171,7 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
       </div>
       
       <div className="relative">
-        <Select value={value} onValueChange={handlePresetChange}>
+        <Select value={selectedValue} onValueChange={handlePresetChange}>
           <SelectTrigger className="w-44">
             <SelectValue>
               <span className="text-sm">{getDisplayText()}</span>
@@ -279,16 +294,18 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
         )}
       </div>
 
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onRefresh}
-        disabled={loading}
-        className="h-9"
-      >
-        <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-        <span className="sr-only">{t('refreshButton')}</span>
-      </Button>
+      {onRefresh ? (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onRefresh}
+          disabled={loading}
+          className="h-9"
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          <span className="sr-only">{t('refreshButton')}</span>
+        </Button>
+      ) : null}
     </div>
   );
 };

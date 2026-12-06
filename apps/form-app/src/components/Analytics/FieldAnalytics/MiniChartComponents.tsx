@@ -148,17 +148,18 @@ export const MiniRecentList: React.FC<{ values: string[]; more?: number }> = ({ 
 
 const BARS_LIMIT = 4;
 
-const MiniBars: React.FC<{ items: Array<{ label: string; value: number; percentage?: number; color?: string }>; ariaLabel: string; categorical?: boolean }> = ({ items, ariaLabel, categorical }) => (
+const MiniBars: React.FC<{ items: Array<{ label: string; value: number; percentage?: number; valueText?: string; color?: string }>; ariaLabel: string; categorical?: boolean; large?: boolean }> = ({ items, ariaLabel, categorical, large }) => (
   <div className="w-full px-3 py-2">
-    <HorizontalBars items={items} ariaLabel={ariaLabel} maxItems={BARS_LIMIT} overflow="label" compact categorical={categorical} />
+    <HorizontalBars items={items} ariaLabel={ariaLabel} maxItems={large ? 8 : BARS_LIMIT} overflow="label" compact={!large} large={large} categorical={categorical} />
   </div>
 );
 
 /**
  * Mini Preview Chart Router: a correct preview for every analytics type.
  */
-export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ field }) => {
+export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData; /** Presenter size: bigger bars and type. */ large?: boolean }> = ({ field, large }) => {
   const { t: tSel } = useTranslation('selectionFieldAnalytics');
+  const { t } = useTranslation('fieldAnalyticsViewer');
   const label = field.fieldLabel || field.fieldId;
 
   if (!field.totalResponses) return <NoPreviewData />;
@@ -196,12 +197,27 @@ export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ fiel
     }
     case 'matrix_field': {
       const rows = field.matrixAnalytics?.rows;
-      if (rows?.length) return <MiniBars ariaLabel={label} items={rows.map((r) => ({ label: r.label, value: r.answered }))} />;
+      // Each row reads in respondents ("3 of 3 · 100%"), not as a share of all answers across rows
+      if (rows?.length) {
+        const respondents = field.totalResponses;
+        return (
+          <MiniBars
+            large={large}
+            ariaLabel={label}
+            items={rows.map((r) => ({
+              label: r.label,
+              value: r.answered,
+              percentage: respondents > 0 ? Math.min(100, (r.answered / respondents) * 100) : 0,
+              valueText: t('shared.countOfTotal', { values: { count: r.answered, total: respondents } }),
+            }))}
+          />
+        );
+      }
       break;
     }
     case 'email_field': {
       const d = field.emailAnalytics?.domains;
-      if (d?.length) return <MiniBars ariaLabel={label} items={d.map((x) => ({ label: x.domain, value: x.count, percentage: x.percentage }))} />;
+      if (d?.length) return <MiniBars large={large} ariaLabel={label} items={d.map((x) => ({ label: x.domain, value: x.count, percentage: x.percentage }))} />;
       break;
     }
     case 'date_field': {
@@ -218,12 +234,12 @@ export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ fiel
     case 'yes_no_field': {
       if (sel?.length) {
         const rows = sel.map((x) => ({ name: x.option, value: x.count }));
-        return sel.length <= 6 ? <MiniPieChart data={rows} yesNo={field.fieldType === 'yes_no_field'} /> : <MiniBars ariaLabel={label} categorical items={sel.map((x) => ({ label: x.option, value: x.count, percentage: x.percentage }))} />;
+        return sel.length <= 6 ? <MiniPieChart data={rows} yesNo={field.fieldType === 'yes_no_field'} /> : <MiniBars large={large} ariaLabel={label} categorical items={sel.map((x) => ({ label: x.option, value: x.count, percentage: x.percentage }))} />;
       }
       break;
     }
     case 'address_field': {
-      if (sel?.length) return <MiniBars ariaLabel={label} items={sel.map((x) => ({ label: x.option, value: x.count, percentage: x.percentage }))} />;
+      if (sel?.length) return <MiniBars large={large} ariaLabel={label} items={sel.map((x) => ({ label: x.option, value: x.count, percentage: x.percentage }))} />;
       break;
     }
     case 'signature_field': {
@@ -238,24 +254,24 @@ export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData }> = ({ fiel
             color: signed ? SIGNATURE.signed : notSigned ? SIGNATURE.notSigned : NEUTRAL,
           };
         });
-        return <MiniBars ariaLabel={label} items={items} />;
+        return <MiniBars large={large} ariaLabel={label} items={items} />;
       }
       break;
     }
     case 'ranking_field': {
       const o = field.rankingAnalytics?.options;
-      if (o?.length) return <MiniBars ariaLabel={label} items={o.map((x) => ({ label: x.option, value: x.firstPlaceCount, percentage: x.firstPlacePercentage }))} />;
+      if (o?.length) return <MiniBars large={large} ariaLabel={label} items={o.map((x) => ({ label: x.option, value: x.firstPlaceCount, percentage: x.firstPlacePercentage }))} />;
       break;
     }
     case 'checkbox_field':
     case 'image_choice_field': {
       const o = field.checkboxAnalytics?.individualOptions;
-      if (o?.length) return <MiniBars ariaLabel={label} items={[...o].sort((a, b) => b.count - a.count).map((x) => ({ label: x.option, value: x.count, percentage: x.percentage }))} />;
+      if (o?.length) return <MiniBars large={large} ariaLabel={label} items={[...o].sort((a, b) => b.count - a.count).map((x) => ({ label: x.option, value: x.count, percentage: x.percentage }))} />;
       break;
     }
     case 'file_upload_field': {
       const e = field.fileUploadAnalytics?.extensionDistribution;
-      if (e?.length) return <MiniBars ariaLabel={label} items={e.map((x) => ({ label: `.${x.extension}`, value: x.count, percentage: x.percentage }))} />;
+      if (e?.length) return <MiniBars large={large} ariaLabel={label} items={e.map((x) => ({ label: `.${x.extension}`, value: x.count, percentage: x.percentage }))} />;
       break;
     }
     default:

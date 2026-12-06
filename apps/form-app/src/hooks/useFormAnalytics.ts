@@ -142,24 +142,35 @@ const getTimeRangeFromPreset = (preset: TimeRangePreset): TimeRange | null => {
 interface UseFormAnalyticsOptions {
   formId: string;
   initialTimeRange?: TimeRangePreset;
+  /**
+   * Controlled range: a window to use instead of the internal preset state, or `null` for all time.
+   * Leave undefined for the self-managed behaviour (the overview tab). Keep the object stable.
+   */
+  range?: TimeRange | null;
+  /** Do not run the queries (e.g. the previous-period request while compare is off). */
+  skip?: boolean;
 }
 
-export const useFormAnalytics = ({ formId, initialTimeRange = '30d' }: UseFormAnalyticsOptions) => {
+export const useFormAnalytics = ({ formId, initialTimeRange = '30d', range, skip = false }: UseFormAnalyticsOptions) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [timeRangePreset, setTimeRangePreset] = useState<TimeRangePreset>(initialTimeRange);
   const [customTimeRange, setCustomTimeRange] = useState<TimeRange | null>(null);
   
   // Memoize the time range to prevent infinite re-renders
+  const controlled = range !== undefined;
   const timeRange = useMemo(() => {
+    if (controlled) return range;
     return timeRangePreset === 'custom' ? customTimeRange : getTimeRangeFromPreset(timeRangePreset);
-  }, [timeRangePreset, customTimeRange]);
+  }, [controlled, range, timeRangePreset, customTimeRange]);
+  // Self-managed mode needs a window; a controlled `null` means "all time" and runs unbounded
+  const skipQueries = skip || !formId || (!controlled && !timeRange) || !isAuthenticated || authLoading;
   
   const { data, loading, error, refetch } = useQuery(GET_FORM_ANALYTICS, {
     variables: {
       formId,
       timeRange
     },
-    skip: !formId || !timeRange || !isAuthenticated || authLoading,
+    skip: skipQueries,
     errorPolicy: 'all',
     fetchPolicy: 'cache-and-network',
     notifyOnNetworkStatusChange: true
@@ -175,7 +186,7 @@ export const useFormAnalytics = ({ formId, initialTimeRange = '30d' }: UseFormAn
       formId,
       timeRange
     },
-    skip: !formId || !timeRange || !isAuthenticated || authLoading,
+    skip: skipQueries,
     errorPolicy: 'all',
     fetchPolicy: 'cache-and-network',
     notifyOnNetworkStatusChange: true

@@ -6,7 +6,8 @@
     "last30Days": "Last 30 days",
     "last60Days": "Last 60 days",
     "last90Days": "Last 90 days",
-    "customRange": "Custom range"
+    "customRange": "Custom range",
+    "allTime": "All time"
   },
   "customPicker": {
     "title": "Select Custom Date Range",

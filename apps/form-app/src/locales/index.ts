@@ -188,7 +188,11 @@ import taBrowserOSCharts from './ta/browserOSCharts.json';
 import enCompletionTimePercentiles from './en/completionTimePercentiles.json';
 import taCompletionTimePercentiles from './ta/completionTimePercentiles.json';
 import enFieldAnalyticsViewer from './en/fieldAnalyticsViewer.json';
+import enInsights from './en/insights.json';
 import taFieldAnalyticsViewer from './ta/fieldAnalyticsViewer.json';
+import taInsights from './ta/insights.json';
+import enShareLiveResults from './en/shareLiveResults.json';
+import taShareLiveResults from './ta/shareLiveResults.json';
 import enTextFieldAnalytics from './en/textFieldAnalytics.json';
 import taTextFieldAnalytics from './ta/textFieldAnalytics.json';
 import enSelectionFieldAnalytics from './en/selectionFieldAnalytics.json';
@@ -399,6 +403,8 @@ const enTranslations = {
   browserOSCharts: enBrowserOSCharts,
   completionTimePercentiles: enCompletionTimePercentiles,
   fieldAnalyticsViewer: enFieldAnalyticsViewer,
+  insights: enInsights,
+  shareLiveResults: enShareLiveResults,
   textFieldAnalytics: enTextFieldAnalytics,
   selectionFieldAnalytics: enSelectionFieldAnalytics,
   numberFieldAnalytics: enNumberFieldAnalytics,
@@ -553,6 +559,8 @@ const taTranslations = {
   browserOSCharts: taBrowserOSCharts,
   completionTimePercentiles: taCompletionTimePercentiles,
   fieldAnalyticsViewer: taFieldAnalyticsViewer,
+  insights: taInsights,
+  shareLiveResults: taShareLiveResults,
   textFieldAnalytics: taTextFieldAnalytics,
   selectionFieldAnalytics: taSelectionFieldAnalytics,
   numberFieldAnalytics: taNumberFieldAnalytics,

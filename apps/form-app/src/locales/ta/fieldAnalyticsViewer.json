@@ -77,7 +77,7 @@
     "loadingFieldAnalytics": "இந்தப் புலத்தின் பகுப்பாய்வுகளை ஏற்றுவதில் பிழை."
   },
   "titles": {
-    "fieldAnalytics": "களப் பகுப்பாய்வு",
+    "fieldAnalytics": "புல நுண்ணறிவு",
     "fieldInsights": "புல நுண்ணறிவு"
   },
   "miniCharts": {
@@ -144,7 +144,8 @@
     "showLess": "குறைவாகக் காட்டு",
     "moreItems": "+{{count}} மேலும்",
     "viewAsTable": "அட்டவணையாகப் பார்க்க",
-    "viewAsChart": "விளக்கப்படமாகப் பார்க்க"
+    "viewAsChart": "விளக்கப்படமாகப் பார்க்க",
+    "countOfTotal": "{{total}} இல் {{count}}"
   },
   "overview": {
     "answeredResponses": "பதில்கள்",

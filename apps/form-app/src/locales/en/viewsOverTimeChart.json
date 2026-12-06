@@ -4,7 +4,8 @@
     "totalViews": "Total Views",
     "viewSessions": "View Sessions",
     "submissions": "Submissions",
-    "subSessions": "Sub Sessions"
+    "subSessions": "Sub Sessions",
+    "previousViews": "Previous period views"
   },
   "stats": {
     "totalViews": "Total Views",
@@ -18,6 +19,18 @@
     "views": "Views",
     "viewSessions": "View Sessions",
     "submissions": "Submissions",
-    "submissionSessions": "Submission Sessions"
+    "submissionSessions": "Submission Sessions",
+    "previousViews": "Previous period views"
+  },
+  "range": {
+    "7d": "Past 7 days",
+    "30d": "Past 30 days",
+    "90d": "Past 90 days",
+    "all": "All time",
+    "custom": "Custom range"
+  },
+  "empty": {
+    "title": "No time-series data available",
+    "hint": "Data will appear once your form receives more activity"
   }
 }

@@ -68,8 +68,8 @@ const FILE_UPLOAD_ANALYTICS_FRAGMENT = gql`
 `;
 
 const GET_FIELD_ANALYTICS : TypedDocumentNode<any, any> = gql`
-  query GetFieldAnalytics($formId: ID!, $fieldId: ID!) {
-    fieldAnalytics(formId: $formId, fieldId: $fieldId) {
+  query GetFieldAnalytics($formId: ID!, $fieldId: ID!, $filters: [ResponseFilterInput!], $dateRange: DateRangeInput) {
+    fieldAnalytics(formId: $formId, fieldId: $fieldId, filters: $filters, dateRange: $dateRange) {
       fieldId
       fieldType
       fieldLabel
@@ -184,6 +184,7 @@ const GET_FIELD_ANALYTICS : TypedDocumentNode<any, any> = gql`
           option
           count
           percentage
+          value
         }
         trend {
           date
@@ -280,10 +281,11 @@ const GET_FIELD_ANALYTICS : TypedDocumentNode<any, any> = gql`
 `;
 
 const GET_ALL_FIELDS_ANALYTICS : TypedDocumentNode<any, any> = gql`
-  query GetAllFieldsAnalytics($formId: ID!) {
-    allFieldsAnalytics(formId: $formId) {
+  query GetAllFieldsAnalytics($formId: ID!, $filters: [ResponseFilterInput!], $dateRange: DateRangeInput) {
+    allFieldsAnalytics(formId: $formId, filters: $filters, dateRange: $dateRange) {
       formId
       totalResponses
+      overallResponses
       fields {
         fieldId
         fieldType
@@ -399,6 +401,7 @@ const GET_ALL_FIELDS_ANALYTICS : TypedDocumentNode<any, any> = gql`
             option
             count
             percentage
+            value
           }
           trend {
             date
@@ -589,7 +592,8 @@ export interface NumberFieldAnalyticsData {
 }
 
 export interface SelectionFieldAnalyticsData {
-  options: Array<{ option: string; count: number; percentage: number }>;
+  /** `value` is the stored answer when it differs from the label (Yes/No custom labels). */
+  options: Array<{ option: string; count: number; percentage: number; value?: string | null }>;
   trend: Array<{
     date: string;
     options: Array<{ option: string; count: number }>;
@@ -708,14 +712,29 @@ export interface FileUploadFieldAnalyticsData {
 
 export interface AllFieldsAnalyticsData {
   formId: string;
+  /** Responses matching every filter and the date range. */
   totalResponses: number;
+  /** All responses, ignoring filters and range. */
+  overallResponses: number;
   fields: FieldAnalyticsData[];
 }
 
+/** Cross-filters and date range sent with the analytics queries. Keep the object referentially stable. */
+export interface AnalyticsScopeVariables {
+  filters?: Array<{ fieldId: string; operator: string; values?: string[]; value?: string }>;
+  dateRange?: { from: string; to: string } | null;
+}
+
+export const GET_ANALYTICS_RESPONSE_COUNT: TypedDocumentNode<any, any> = gql`
+  query GetAnalyticsResponseCount($formId: ID!, $filters: [ResponseFilterInput!], $dateRange: DateRangeInput) {
+    analyticsResponseCount(formId: $formId, filters: $filters, dateRange: $dateRange)
+  }
+`;
+
 // Hook for single field analytics
-export const useFieldAnalytics = (formId: string, fieldId: string) => {
-  const { data, loading, error, refetch } = useQuery(GET_FIELD_ANALYTICS, {
-    variables: { formId, fieldId },
+export const useFieldAnalytics = (formId: string, fieldId: string, scope?: AnalyticsScopeVariables) => {
+  const { data, previousData, loading, error, refetch } = useQuery(GET_FIELD_ANALYTICS, {
+    variables: { formId, fieldId, filters: scope?.filters, dateRange: scope?.dateRange },
     skip: !formId || !fieldId,
     errorPolicy: 'all',
     fetchPolicy: 'cache-and-network', // Always fetch fresh data; cache serves stale data immediately
@@ -748,7 +767,9 @@ export const useFieldAnalytics = (formId: string, fieldId: string) => {
   }, [refetch]);
 
   return {
-    data: data?.fieldAnalytics as FieldAnalyticsData | null,
+    // While a filter change reloads, keep showing this question's previous numbers instead of blanking
+    data: (data?.fieldAnalytics ??
+      (previousData?.fieldAnalytics?.fieldId === fieldId ? previousData.fieldAnalytics : null)) as FieldAnalyticsData | null,
     loading,
     error,
     refreshData,
@@ -756,9 +777,9 @@ export const useFieldAnalytics = (formId: string, fieldId: string) => {
 };
 
 // Hook for all fields analytics
-export const useAllFieldsAnalytics = (formId: string) => {
-  const { data, loading, error, refetch } = useQuery(GET_ALL_FIELDS_ANALYTICS, {
-    variables: { formId },
+export const useAllFieldsAnalytics = (formId: string, scope?: AnalyticsScopeVariables) => {
+  const { data, previousData, loading, error, refetch } = useQuery(GET_ALL_FIELDS_ANALYTICS, {
+    variables: { formId, filters: scope?.filters, dateRange: scope?.dateRange },
     skip: !formId,
     errorPolicy: 'all',
     fetchPolicy: 'cache-and-network', // Always fetch fresh data; cache serves stale data immediately
@@ -791,8 +812,12 @@ export const useAllFieldsAnalytics = (formId: string) => {
   }, [refetch]);
 
   return {
-    data: data?.allFieldsAnalytics as AllFieldsAnalyticsData | null,
-    loading,
+    // Keep the previous numbers on screen while a filter / range change reloads, so the board never blanks
+    data: (data?.allFieldsAnalytics ?? previousData?.allFieldsAnalytics ?? null) as AllFieldsAnalyticsData | null,
+    /** True only while there is nothing to show yet. */
+    loading: loading && !data && !previousData,
+    /** True during any in-flight load, including refreshes behind existing numbers. */
+    fetching: loading,
     error,
     refreshData,
   };
@@ -850,11 +875,11 @@ export const useFieldAnalyticsCacheStats = () => {
   };
 };
 
-export const useFieldAnalyticsManager = (formId: string) => {
+export const useFieldAnalyticsManager = (formId: string, scope?: AnalyticsScopeVariables) => {
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
 
-  const allFieldsQuery = useAllFieldsAnalytics(formId);
-  const fieldQuery = useFieldAnalytics(formId, selectedFieldId || '');
+  const allFieldsQuery = useAllFieldsAnalytics(formId, scope);
+  const fieldQuery = useFieldAnalytics(formId, selectedFieldId || '', scope);
 
   const selectField = useCallback((fieldId: string) => {
     setSelectedFieldId(fieldId);
@@ -880,6 +905,9 @@ export const useFieldAnalyticsManager = (formId: string) => {
     allFieldsLoading: allFieldsQuery.loading,
     allFieldsError: allFieldsQuery.error,
     totalResponses: allFieldsQuery.data?.totalResponses || 0,
+    overallResponses: allFieldsQuery.data?.overallResponses ?? allFieldsQuery.data?.totalResponses ?? 0,
+    /** A scope change (or refresh) is loading behind numbers that are still shown. */
+    updating: allFieldsQuery.fetching,
 
     // Selected field data
     selectedFieldId,
