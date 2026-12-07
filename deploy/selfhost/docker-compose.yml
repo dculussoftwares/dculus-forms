@@ -70,6 +70,28 @@ services:
       "
     restart: "no"
 
+  # OPTIONAL, off by default (compose profile "redis"). Only needed when you run more than
+  # one backend replica; see "Running more than one backend" in docs/self-hosting.md.
+  # Holds only temporary data (pub/sub, locks, rate-limit counters): no persistence.
+  redis:
+    image: redis:7.4-alpine
+    profiles: ["redis"]
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    entrypoint:
+      - sh
+      - -c
+      - >
+        [ -n "$$REDIS_PASSWORD" ] || { echo "set REDIS_PASSWORD in .env to use the redis profile" >&2; exit 1; };
+        exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no
+        --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   backend:
     image: ghcr.io/dculussoftwares/dculus-forms-backend:${DCULUS_VERSION:?set DCULUS_VERSION in .env}
     restart: unless-stopped
@@ -108,6 +130,10 @@ services:
       EMAIL_USER: ${EMAIL_USER:-}
       EMAIL_PASSWORD: ${EMAIL_PASSWORD:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
+      # One machine, one backend process, no Redis (the default). To run several backend
+      # replicas, enable the "redis" profile and set REDIS_URL and DCULUS_SINGLE_NODE=false in .env.
+      DCULUS_SINGLE_NODE: ${DCULUS_SINGLE_NODE:-true}
+      REDIS_URL: ${REDIS_URL:-}
       # Single-organization options (see docs/self-hosting.md)
       SELF_HOSTED_AUTO_JOIN_DOMAINS: ${SELF_HOSTED_AUTO_JOIN_DOMAINS:-}
 

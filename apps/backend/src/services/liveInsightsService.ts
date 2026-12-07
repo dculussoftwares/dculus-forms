@@ -8,6 +8,9 @@ import { analyticsConfigArgs, extractFieldAnalyticsConfig } from './fieldAnalyti
 import { REMOVED_OPTIONS_LABEL } from './fieldAnalytics/types.js';
 import { logger } from '../lib/logger.js';
 import { liveInsightsPubSub } from './liveInsightsPubSub.js';
+import { INSIGHTS_ORIGIN_ID } from './liveInsightsPubSub.js';
+import { isClusterMode } from '../lib/cluster.js';
+import { getRealtimeBus } from '../lib/realtimeBus.js';
 export { liveInsightsPubSub, notifyFormInsightsChanged, type FieldAnalyticsUpdate } from './liveInsightsPubSub.js';
 
 // ---------------------------------------------------------------------------
@@ -155,8 +158,38 @@ export const regenerateLiveResults = async (formId: string): Promise<string | nu
 
 // Disabled / rotated links end the public subscriptions that were opened on the old token.
 const closeListeners = new Map<string, Set<() => void>>();
-const closeLiveLink = (formId: string): void => {
+const closeLiveLinkLocal = (formId: string): void => {
   for (const fn of [...(closeListeners.get(formId) ?? [])]) fn();
+};
+
+// Cluster mode: other replicas hold their own subscriptions and public-results cache.
+const LIVE_LINK_CHANNEL = 'dculus:live-link:closed';
+const LIVE_LINK_ORIGIN = INSIGHTS_ORIGIN_ID;
+let liveLinkBridge = false;
+const ensureLiveLinkBridge = (): void => {
+  if (liveLinkBridge || !isClusterMode()) return;
+  liveLinkBridge = true;
+  getRealtimeBus()
+    .subscribe(LIVE_LINK_CHANNEL, (raw) => {
+      try {
+        const { o, f } = JSON.parse(raw) as { o?: string; f?: string };
+        if (!f || o === LIVE_LINK_ORIGIN) return;
+        invalidatePublicLiveCache();
+        closeLiveLinkLocal(f);
+      } catch {
+        // ignore malformed message
+      }
+    })
+    .catch(() => {
+      liveLinkBridge = false;
+    });
+};
+
+const closeLiveLink = (formId: string): void => {
+  closeLiveLinkLocal(formId);
+  if (isClusterMode()) {
+    void getRealtimeBus().publish(LIVE_LINK_CHANNEL, JSON.stringify({ o: LIVE_LINK_ORIGIN, f: formId }));
+  }
 };
 
 /**
@@ -164,6 +197,7 @@ const closeLiveLink = (formId: string): void => {
  * response id), completing as soon as the link is disabled or its token rotated.
  */
 export const subscribePublicLiveUpdates = (formId: string): AsyncGenerator<{ totalResponses: number }, void, undefined> => {
+  ensureLiveLinkBridge();
   const inner = liveInsightsPubSub.subscribe(formId);
   const done: IteratorResult<{ totalResponses: number }, void> = { value: undefined, done: true };
   let ended = false;
@@ -240,6 +274,7 @@ export const hasFreshPublicLiveResults = (token: string, now: number = Date.now(
 };
 
 export const getPublicLiveResultsCached = (token: string): Promise<PublicLiveResults | null> => {
+  ensureLiveLinkBridge();
   const now = Date.now();
   const entry = publicLiveCache.get(token);
   if (entry && now - entry.at < PUBLIC_LIVE_CACHE_TTL_MS) return entry.promise;

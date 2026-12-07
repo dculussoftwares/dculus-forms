@@ -101,6 +101,7 @@
     "label": "Live",
     "connecting": "Connecting",
     "reconnecting": "Reconnecting",
+    "stale": "Stale",
     "paused": "Paused",
     "pause": "Pause live updates",
     "resume": "Resume live updates",

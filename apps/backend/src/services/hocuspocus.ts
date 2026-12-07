@@ -26,7 +26,14 @@ import {
 import { auth } from '../lib/better-auth.js';
 import { collaborativeDocumentRepository } from '../repositories/index.js';
 import { logger } from '../lib/logger.js';
-import { registerHocuspocusServer } from './collaborationConnections.js';
+import {
+  getHocuspocusServer,
+  registerHocuspocusServer,
+  terminateTrackedWebSocketClients,
+} from './collaborationConnections.js';
+import { getRedisUrl, isClusterMode } from '../lib/cluster.js';
+import os from 'node:os';
+import { randomUUID } from 'node:crypto';
 
 // Debounce configuration for metadata updates
 const METADATA_UPDATE_DEBOUNCE_MS = 5000; // 5 seconds
@@ -63,7 +70,35 @@ export const flushBrandReconcile = async (documentName: string, document: Y.Doc)
   return ranChanges || pendingChanges;
 };
 const BRAND_RECONCILE_DEBOUNCE_MS = 1500;
-const metadataUpdateTimeouts = new Map<string, NodeJS.Timeout>();
+
+// Debounced metadata refresh per document. Process-local on purpose: in cluster mode every replica
+// holding the document refreshes it (an idempotent upsert of values derived from the synced document),
+// so no cross-replica coordination is needed. Flushed on shutdown so the last edits are not lost.
+const metadataUpdateTimeouts = new Map<string, { timer: NodeJS.Timeout; run: () => Promise<void> }>();
+
+const scheduleMetadataUpdate = (documentName: string, document: Y.Doc): void => {
+  const existing = metadataUpdateTimeouts.get(documentName);
+  if (existing) clearTimeout(existing.timer);
+  else logger.info(`📊 [onChange] Scheduling metadata update for form: ${documentName}`);
+
+  const run = async () => {
+    metadataUpdateTimeouts.delete(documentName);
+    try {
+      logger.info(`🔄 [Metadata] Updating metadata for form: ${documentName}`);
+      // Extract stats from the current YJS document
+      const stats = extractFormStatsFromYDoc(document);
+      // Update metadata cache
+      await updateFormMetadata(documentName, stats);
+      logger.info(`✅ [Metadata] Updated for form ${documentName}:`, stats);
+    } catch (error) {
+      logger.error(`❌ [Metadata] Failed to update for form ${documentName}:`, error);
+    }
+  };
+  const timer = setTimeout(() => void run(), METADATA_UPDATE_DEBOUNCE_MS);
+  metadataUpdateTimeouts.set(documentName, { timer, run });
+};
+
+let collaborationShuttingDown = false;
 
 // Helper function to validate user session and form access.
 // Accepts either a bearer token OR a cookie string (WebSocket upgrade
@@ -124,10 +159,130 @@ export const MAX_COLLAB_DOCUMENT_BYTES = 5 * 1024 * 1024;
 // ws frame ceiling for the collaboration socket; real Y.js updates are far smaller.
 export const COLLAB_MAX_WS_PAYLOAD_BYTES = 1024 * 1024;
 
-export const createHocuspocusServer = () => {
+/**
+ * CRDT union of the persisted state and a live document, as one compact update.
+ * Used in cluster mode so a store never drops what another replica persisted since this
+ * replica last saw it: Y.js merges are commutative, idempotent and keep deletions.
+ * A corrupt stored blob is ignored (the live state alone is written) rather than blocking saves.
+ */
+export const mergeStoredState = (stored: Uint8Array | null | undefined, live: Y.Doc | Uint8Array): Uint8Array => {
+  const scratch = new Y.Doc();
+  try {
+    if (stored && stored.length > 0) {
+      try {
+        Y.applyUpdate(scratch, stored);
+      } catch (error) {
+        logger.warn('[Hocuspocus] Stored state could not be merged, writing live state only:', error);
+      }
+    }
+    Y.applyUpdate(scratch, live instanceof Y.Doc ? Y.encodeStateAsUpdate(live) : live);
+    return Y.encodeStateAsUpdate(scratch);
+  } finally {
+    scratch.destroy();
+  }
+};
+
+/**
+ * Persists a collaborative document: compacts it, in cluster mode merges it with the stored
+ * state first (never overwrites another replica's updates), enforces the size cap and saves.
+ * `ydoc` may be omitted (tests) in which case `state` is stored as is.
+ * Returns false when nothing was written.
+ */
+export const persistCollaborativeDocument = async (
+  documentName: string,
+  state: Uint8Array,
+  ydoc?: Y.Doc | null
+): Promise<boolean> => {
+  // P4-03: Compact the Y.js document before persisting.
+  // Y.encodeStateAsUpdate captures the full current state in a single
+  // compact update, discarding the accumulated delta chain. This prevents
+  // unbounded growth of the stored binary blob over time.
+  let stateToStore: Uint8Array;
+  if (ydoc) {
+    try {
+      stateToStore = Y.encodeStateAsUpdate(ydoc);
+      logger.info(
+        `[Hocuspocus] Storing document ${documentName}: original=${state.length}B compacted=${stateToStore.length}B`
+      );
+    } catch (compactError) {
+      // Fall back to raw state if compaction fails for any reason
+      logger.warn(
+        `[Hocuspocus] Compaction failed for ${documentName}, falling back to raw state:`,
+        compactError
+      );
+      stateToStore = state;
+      logger.info(
+        `[Hocuspocus] Storing document ${documentName} with state length: ${state.length}`
+      );
+    }
+  } else {
+    // No ydoc available (e.g. in tests) — store raw state
+    stateToStore = state;
+    logger.info(
+      `[Hocuspocus] Storing document ${documentName} with state length: ${state.length}`
+    );
+  }
+
+  if (isClusterMode()) {
+    // Another replica may have stored newer updates; fold them in. If the stored copy cannot be
+    // read, skip this save (the live document stays in memory and the next store retries):
+    // writing blind could erase another replica's work.
+    const stored = await collaborativeDocumentRepository.fetchDocumentWithState(documentName);
+    stateToStore = mergeStoredState(stored?.state ? new Uint8Array(stored.state) : null, stateToStore);
+  }
+
+  if (stateToStore.length > MAX_COLLAB_DOCUMENT_BYTES) {
+    logger.error(
+      `[Hocuspocus] Refusing to persist ${documentName}: ${stateToStore.length}B exceeds ${MAX_COLLAB_DOCUMENT_BYTES}B cap`
+    );
+    return false;
+  }
+
+  await collaborativeDocumentRepository.saveDocumentState(
+    documentName,
+    Buffer.from(stateToStore),
+    (name) => `collab-${name}`
+  );
+  return true;
+};
+
+/**
+ * Extensions needed only when several backend replicas share Redis (REDIS_URL set); [] otherwise.
+ * The Redis extension syncs live documents and awareness between replicas and serialises stores
+ * with a per-document Redlock (a replica that loses the lock skips its store: the winner holds
+ * the same synced state). Imported lazily so single-node deployments never load Redis code.
+ */
+export const createClusterExtensions = async (): Promise<unknown[]> => {
+  const url = getRedisUrl();
+  if (!url) return [];
+  const [{ Redis }, { Redis: IORedis }] = await Promise.all([
+    import('@hocuspocus/extension-redis'),
+    import('ioredis'),
+  ]);
+  // The identifier prefixes every message (1 length byte), so keep it short; unique per process.
+  const identifier = `${os.hostname().slice(0, 64)}-${randomUUID()}`;
+  const createClient = () => {
+    const client = new IORedis(url);
+    client.on('error', (error: Error) => logger.error('[Hocuspocus] Redis error:', error.message));
+    return client;
+  };
+  logger.info(`[Hocuspocus] Cluster mode: syncing documents through Redis as ${identifier}`);
+  return [
+    new Redis({
+      createClient,
+      identifier,
+      prefix: 'dculus:collab',
+      // Store = one read + one write; the default 1s lock could expire mid-store.
+      lockTimeout: 10_000,
+    }),
+  ];
+};
+
+export const createHocuspocusServer = (clusterExtensions: unknown[] = []) => {
   const server = new Hocuspocus({
     quiet: true,
     extensions: [
+      ...(clusterExtensions as any[]),
       new Database({
         fetch: async ({ documentName }) => {
           try {
@@ -166,52 +321,11 @@ export const createHocuspocusServer = () => {
         },
         store: async ({ documentName, state, document: ydoc }) => {
           try {
-            // P4-03: Compact the Y.js document before persisting.
-            // Y.encodeStateAsUpdate captures the full current state in a single
-            // compact update, discarding the accumulated delta chain. This prevents
-            // unbounded growth of the stored binary blob over time.
-            let stateToStore: Uint8Array;
-            if (ydoc) {
-              try {
-                stateToStore = Y.encodeStateAsUpdate(ydoc);
-                logger.info(
-                  `[Hocuspocus] Storing document ${documentName}: original=${state.length}B compacted=${stateToStore.length}B`
-                );
-              } catch (compactError) {
-                // Fall back to raw state if compaction fails for any reason
-                logger.warn(
-                  `[Hocuspocus] Compaction failed for ${documentName}, falling back to raw state:`,
-                  compactError
-                );
-                stateToStore = state;
-                logger.info(
-                  `[Hocuspocus] Storing document ${documentName} with state length: ${state.length}`
-                );
-              }
-            } else {
-              // No ydoc available (e.g. in tests) — store raw state
-              stateToStore = state;
+            if (await persistCollaborativeDocument(documentName, state, ydoc)) {
               logger.info(
-                `[Hocuspocus] Storing document ${documentName} with state length: ${state.length}`
+                `[Hocuspocus] Document ${documentName} stored successfully`
               );
             }
-
-            if (stateToStore.length > MAX_COLLAB_DOCUMENT_BYTES) {
-              logger.error(
-                `[Hocuspocus] Refusing to persist ${documentName}: ${stateToStore.length}B exceeds ${MAX_COLLAB_DOCUMENT_BYTES}B cap`
-              );
-              return;
-            }
-
-            await collaborativeDocumentRepository.saveDocumentState(
-              documentName,
-              Buffer.from(stateToStore),
-              (name) => `collab-${name}`
-            );
-
-            logger.info(
-              `[Hocuspocus] Document ${documentName} stored successfully`
-            );
           } catch (error) {
             logger.error(
               `[Hocuspocus] Error storing document ${documentName}:`,
@@ -237,6 +351,8 @@ export const createHocuspocusServer = () => {
         hasParams: !!requestParameters,
         restKeys: Object.keys(rest),
       });
+
+      if (collaborationShuttingDown) throw new Error('Server is shutting down');
 
       try {
         if (!documentName || documentName.trim() === '') {
@@ -346,11 +462,7 @@ export const createHocuspocusServer = () => {
       try {
         const changed = await flushBrandReconcile(documentName, document);
         if (changed) {
-          await collaborativeDocumentRepository.saveDocumentState(
-            documentName,
-            Buffer.from(Y.encodeStateAsUpdate(document)),
-            (name) => `collab-${name}`
-          );
+          await persistCollaborativeDocument(documentName, Y.encodeStateAsUpdate(document), document);
         }
       } catch (error) {
         // Never block the unload; the next brand edit reconciles again
@@ -394,77 +506,56 @@ export const createHocuspocusServer = () => {
       }
 
       // Debounce metadata updates to handle frequent collaborative changes
-      if (!metadataUpdateTimeouts.has(documentName)) {
-        logger.info(
-          `📊 [onChange] Scheduling metadata update for form: ${documentName}`
-        );
-
-        const timeoutId = setTimeout(async () => {
-          try {
-            logger.info(
-              `🔄 [Metadata] Updating metadata for form: ${documentName}`
-            );
-
-            // Extract stats from the current YJS document
-            const stats = extractFormStatsFromYDoc(document);
-
-            // Update metadata cache
-            await updateFormMetadata(documentName, stats);
-
-            logger.info(
-              `✅ [Metadata] Updated for form ${documentName}:`,
-              stats
-            );
-          } catch (error) {
-            logger.error(
-              `❌ [Metadata] Failed to update for form ${documentName}:`,
-              error
-            );
-          } finally {
-            // Clean up timeout reference
-            metadataUpdateTimeouts.delete(documentName);
-          }
-        }, METADATA_UPDATE_DEBOUNCE_MS);
-
-        metadataUpdateTimeouts.set(documentName, timeoutId);
-      } else {
-        // Reset the existing timeout
-        const existingTimeout = metadataUpdateTimeouts.get(documentName)!;
-        clearTimeout(existingTimeout);
-
-        const timeoutId = setTimeout(async () => {
-          try {
-            logger.info(
-              `🔄 [Metadata] Updating metadata for form: ${documentName}`
-            );
-
-            // Extract stats from the current YJS document
-            const stats = extractFormStatsFromYDoc(document);
-
-            // Update metadata cache
-            await updateFormMetadata(documentName, stats);
-
-            logger.info(
-              `✅ [Metadata] Updated for form ${documentName}:`,
-              stats
-            );
-          } catch (error) {
-            logger.error(
-              `❌ [Metadata] Failed to update for form ${documentName}:`,
-              error
-            );
-          } finally {
-            // Clean up timeout reference
-            metadataUpdateTimeouts.delete(documentName);
-          }
-        }, METADATA_UPDATE_DEBOUNCE_MS);
-
-        metadataUpdateTimeouts.set(documentName, timeoutId);
-      }
+      scheduleMetadataUpdate(documentName, document);
     },
   });
   registerHocuspocusServer(server);
   return server;
+};
+
+/**
+ * Graceful stop of the collaboration server (call before closing the HTTP server):
+ * refuses new editors, runs pending metadata refreshes, closes every editor socket, persists
+ * every debounced document (and flushes pending brand reconciles through the unload hook),
+ * waits until all documents are unloaded, then releases extensions (Redis connections).
+ * Bounded by `timeoutMs`; sockets that do not complete the close handshake are terminated.
+ */
+export const shutdownCollaboration = async (timeoutMs = 10_000): Promise<void> => {
+  collaborationShuttingDown = true;
+  const server = getHocuspocusServer();
+  if (!server) return;
+  const deadline = Date.now() + timeoutMs;
+  const remaining = () => Math.max(0, deadline - Date.now());
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  try {
+    const pendingMetadata = [...metadataUpdateTimeouts.values()];
+    pendingMetadata.forEach(({ timer }) => clearTimeout(timer));
+    await Promise.race([Promise.allSettled(pendingMetadata.map(({ run }) => run())), sleep(Math.min(remaining(), 3_000))]);
+
+    server.closeConnections();
+    server.flushPendingStores();
+
+    // Clients normally answer the close frame at once; after a short grace, drop the rest
+    // (ws would otherwise wait up to 30s for the peer's close frame).
+    const terminateAt = Date.now() + Math.min(2_000, remaining());
+    let terminated = false;
+    while (server.documents.size > 0 || server.loadingDocuments.size > 0) {
+      if (remaining() === 0) {
+        logger.warn(`[Hocuspocus] Shutdown timeout with ${server.documents.size} document(s) still loaded`);
+        break;
+      }
+      if (!terminated && Date.now() >= terminateAt) {
+        terminated = true;
+        terminateTrackedWebSocketClients();
+      }
+      server.flushPendingStores();
+      await sleep(50);
+    }
+    await Promise.race([server.hooks('onDestroy', { instance: server }), sleep(remaining())]);
+  } catch (error) {
+    logger.error('[Hocuspocus] Error during collaboration shutdown:', error);
+  }
 };
 
 /**

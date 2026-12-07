@@ -1,5 +1,6 @@
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
+import { clusterRateLimitStore } from '../lib/redisRateLimitStore.js';
 import {
   getFormShareMeta,
   renderFormShareImage,
@@ -18,6 +19,7 @@ export const ogRouter: import('express').Router = Router();
 // Without TRUST_PROXY_HOPS every client shares the proxy's IP, so the ceiling is
 // per-instance rather than per-client (same trade-off as the limiters in index.ts).
 const ogLimiter = rateLimit({
+  ...clusterRateLimitStore('og'),
   windowMs: 60_000,
   max: process.env.NODE_ENV === 'test' ? 10_000 : proxyConfig.trustProxyHops !== undefined ? 120 : 3000,
   standardHeaders: true,

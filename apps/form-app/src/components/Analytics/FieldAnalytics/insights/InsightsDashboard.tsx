@@ -352,7 +352,7 @@ export const InsightsDashboard: React.FC<Props> = ({ formId, data, canEdit, tool
           ) : null}
           {!editing ? (
             <>
-              <LivePill status={data.live.status} enabled={data.live.enabled} onToggle={() => data.live.setEnabled(!data.live.enabled)} />
+              <LivePill status={data.live.status} enabled={data.live.enabled} stale={data.live.stale} lastUpdatedAt={data.live.lastUpdatedAt} onToggle={() => data.live.setEnabled(!data.live.enabled)} />
               <UpdatedAgo stamp={updatedAt} />
               {!data.live.enabled ? (
                 <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => data.refresh()} aria-label={t('live.refresh')} title={t('live.refresh')}>

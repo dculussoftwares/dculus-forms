@@ -145,7 +145,7 @@ export const PresenterMode: React.FC<Props> = ({ data, fieldIds, initialInterval
       className="fixed inset-0 z-[1000] flex h-screen w-screen flex-col bg-background text-foreground outline-none"
     >
       <div className="flex flex-wrap items-center gap-3 px-6 py-4 md:px-10">
-        <LivePill status={data.live.status} enabled={data.live.enabled} onToggle={() => data.live.setEnabled(!data.live.enabled)} large />
+        <LivePill status={data.live.status} enabled={data.live.enabled} stale={data.live.stale} lastUpdatedAt={data.live.lastUpdatedAt} onToggle={() => data.live.setEnabled(!data.live.enabled)} large />
         {multiple ? (
           <>
             <span className="text-base text-muted-foreground tabular-nums" data-testid="presenter-position">

@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { collaborativeDocumentRepository } from '../repositories/index.js';
 import { getHocuspocusServer } from './collaborationConnections.js';
+import { isClusterMode } from '../lib/cluster.js';
 
 /**
  * Server-side writes to a form's `layout.tokens`.
@@ -109,6 +110,12 @@ export async function updateFormTokens(formId: string, update: TokensUpdater): P
       } finally {
         await connection.disconnect();
       }
+    } else if (isClusterMode()) {
+      // No collaboration server in this process (script/CLI) while replicas share Redis: the
+      // document may be open on another replica, and writing the stored row would overwrite it.
+      // Go through a running backend (openDirectConnection syncs via Redis) instead.
+      logger.error(`[BrandKit] Not patching ${formId}: no collaboration server in this process while REDIS_URL is set`);
+      return 'failed';
     } else {
       const stored = await collaborativeDocumentRepository.fetchDocumentWithState(formId);
       if (stored?.state) {

@@ -24,3 +24,28 @@ export const closeFormCollaborationConnections = (formId: string): void => {
     logger.error(`[Hocuspocus] Failed to close connections for ${formId}:`, error);
   }
 };
+
+// WebSocket servers whose sockets must be torn down on shutdown. Upgraded sockets are not tracked
+// by http.Server, so without this httpServer.close() waits on every open editor/subscription socket.
+type TrackedSocket = { terminate(): void };
+const trackedWebSocketServers: Array<{ clients: Set<TrackedSocket> }> = [];
+
+export const trackWebSocketServer = (wss: { clients: Set<TrackedSocket> }): void => {
+  trackedWebSocketServers.push(wss);
+};
+
+/** Hard-closes every socket of the tracked servers; returns how many were open. */
+export const terminateTrackedWebSocketClients = (): number => {
+  let count = 0;
+  for (const wss of trackedWebSocketServers) {
+    for (const client of wss.clients) {
+      count += 1;
+      try {
+        client.terminate();
+      } catch (error) {
+        logger.warn('[Shutdown] Failed to terminate a WebSocket client:', error);
+      }
+    }
+  }
+  return count;
+};

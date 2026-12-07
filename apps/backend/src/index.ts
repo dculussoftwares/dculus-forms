@@ -1,5 +1,7 @@
 import './instrument.js';
 import { sentryEnabled } from './instrument.js';
+import { closeRealtimeBus } from './lib/realtimeBus.js';
+import { closeSharedRedis } from './lib/redisClient.js';
 import * as Sentry from '@sentry/node';
 import express from 'express';
 import { createServer } from 'http';
@@ -13,6 +15,9 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import compression from 'compression';
 import rateLimit from 'express-rate-limit';
+import { clusterRateLimitStore } from './lib/redisRateLimitStore.js';
+import { describeTopology } from './lib/cluster.js';
+import { runExclusive } from './lib/clusterLock.js';
 import depthLimit from 'graphql-depth-limit';
 import { GraphQLError, validate } from 'graphql';
 import { liveInsightsPubSub } from './services/liveInsightsPubSub.js';
@@ -40,12 +45,15 @@ import { createBetterAuthContext } from './middleware/better-auth-middleware.js'
 import { prisma } from './lib/prisma.js';
 import {
   createHocuspocusServer,
+  createClusterExtensions,
+  shutdownCollaboration,
   COLLAB_MAX_WS_PAYLOAD_BYTES,
 } from './services/hocuspocus.js';
 import { appConfig, proxyConfig } from './lib/env.js';
 import { resolveClientIp, createConnectionLimiter } from './lib/clientIp.js';
 import { initializePluginSystem } from './plugins/index.js';
 import { initializeSubscriptionSystem } from './subscriptions/index.js';
+import { trackWebSocketServer, terminateTrackedWebSocketClients } from './services/collaborationConnections.js';
 import { initializeAutomationEngine, shutdownAutomationEngine } from './services/automation/engine.js';
 import { initializeAutomationTriggers, initializeAutomationScheduleTrigger } from './services/automation/triggerService.js';
 import { startPeriodicCleanup, tempFilesMockStore } from './services/temporaryFileService.js';
@@ -160,6 +168,7 @@ const isTestEnv = appConfig.nodeEnv === 'test';
 // With no trusted-proxy hop count configured every visitor shares one bucket, so
 // the limit has to stay high; once req.ip is the real client it can be tight.
 const authLimiter = rateLimit({
+  ...clusterRateLimitStore('auth'),
   windowMs: 60_000,
   max: isTestEnv ? 10_000 : proxyConfig.trustProxyHops !== undefined ? 300 : 5000,
   standardHeaders: true,
@@ -169,6 +178,7 @@ const authLimiter = rateLimit({
 });
 
 const uploadLimiter = rateLimit({
+  ...clusterRateLimitStore('upload'),
   windowMs: 60_000,
   max: isTestEnv ? 10_000 : 5000,
   standardHeaders: true,
@@ -178,6 +188,7 @@ const uploadLimiter = rateLimit({
 });
 
 const graphqlLimiter = rateLimit({
+  ...clusterRateLimitStore('graphql'),
   windowMs: 60_000,
   max: isTestEnv ? 10_000 : 5000,
   standardHeaders: true,
@@ -479,7 +490,7 @@ async function startServer() {
   app.use(errorHandler);
 
   // Create Hocuspocus Server for collaborative editing
-  const hocuspocusServer = createHocuspocusServer();
+  const hocuspocusServer = createHocuspocusServer(await createClusterExtensions());
 
   // Use noServer:true on both WebSocket servers and route upgrades manually.
   // If both servers share httpServer with path options, ws v8 calls abortHandshake(400)
@@ -488,6 +499,7 @@ async function startServer() {
   const { WebSocketServer } = await import('ws');
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: COLLAB_MAX_WS_PAYLOAD_BYTES });
+  trackWebSocketServer(wss);
   wss.on('connection', (ws, request) => {
     logger.info('🔌 WebSocket connection established');
     // v4 handleConnection expects a Fetch API Request; bridge from Node IncomingMessage
@@ -518,6 +530,7 @@ async function startServer() {
   // bounded here instead: a per-connection cap on concurrent subscriptions, and per-form
   // coalescing of published events (services/liveInsightsPubSub.ts, max 1 event/sec).
   const gqlWss = new WebSocketServer({ noServer: true, maxPayload: GRAPHQL_BODY_LIMIT_ANONYMOUS_BYTES });
+  trackWebSocketServer(gqlWss);
   ({ dispose: disposeGqlWs } = useServer(
     {
       schema,
@@ -595,15 +608,19 @@ async function startServer() {
     logger.info(`🚀 Server running on http://localhost:${PORT}`);
     logger.info(`📊 GraphQL endpoint: http://localhost:${PORT}/graphql`);
     logger.info(`🤝 Hocuspocus WebSocket server integrated on port ${PORT}`);
+    logger.info(`🧭 Topology: ${describeTopology()}`);
     // P3-06: Start periodic 30-min cleanup (also runs immediately on startup)
     startPeriodicCleanup();
 
     // Run analytics, expired-draft and unused-upload cleanup daily (every 24h)
+    // In cluster mode only one replica per day wins the Redis lease and runs the jobs.
     setInterval(() => {
-      cleanupOldAnalytics().catch(err => logger.warn('Analytics cleanup failed:', err));
-      deleteExpiredDrafts().catch(err => logger.warn('Response draft cleanup failed:', err));
-      sweepUnusedResponseUploads().catch(err => logger.warn('Response upload sweep failed:', err));
-      runDataRetention().catch(err => logger.warn('Data retention job failed:', err));
+      void runExclusive('daily-cleanup', 23 * 60 * 60 * 1000, () => {
+        cleanupOldAnalytics().catch(err => logger.warn('Analytics cleanup failed:', err));
+        deleteExpiredDrafts().catch(err => logger.warn('Response draft cleanup failed:', err));
+        sweepUnusedResponseUploads().catch(err => logger.warn('Response upload sweep failed:', err));
+        runDataRetention().catch(err => logger.warn('Data retention job failed:', err));
+      });
     }, 24 * 60 * 60 * 1000).unref(); // .unref() so it doesn't prevent process exit
   });
 }
@@ -614,25 +631,41 @@ startServer().catch((error) => {
   process.exit(1);
 });
 
+// Container Apps gives a replica 30s after SIGTERM before SIGKILL; stay under it.
+const SHUTDOWN_FORCE_EXIT_MS = 25_000;
+const COLLAB_SHUTDOWN_BUDGET_MS = 12_000;
+
 const shutdown = async (signal: string) => {
   logger.info(`${signal} received — shutting down gracefully`);
-  // Dispose graphql-ws server before closing HTTP server
-  liveInsightsPubSub.close();
-  if (disposeGqlWs) await Promise.resolve(disposeGqlWs()).catch(() => {});
-  httpServer.close(async () => {
-    try {
-      await server.stop();
-      await shutdownAutomationEngine();
-      await prisma.$disconnect();
-      logger.info('Graceful shutdown complete');
-      process.exit(0);
-    } catch (err) {
-      logger.error('Error during shutdown:', err);
-      process.exit(1);
+  // Force exit if graceful shutdown stalls (armed first so nothing below can outlive it)
+  setTimeout(() => { logger.error('Forced shutdown after timeout'); process.exit(1); }, SHUTDOWN_FORCE_EXIT_MS).unref();
+  try {
+    liveInsightsPubSub.close();
+    // Stop accepting new connections now; the callback fires once every connection has ended.
+    const httpClosed = new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    // Persist and close editors before anything else: open sockets would keep close() pending,
+    // and debounced edits would be lost.
+    await shutdownCollaboration(COLLAB_SHUTDOWN_BUDGET_MS);
+    if (disposeGqlWs) {
+      await Promise.race([
+        Promise.resolve(disposeGqlWs()).catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
+      ]);
     }
-  });
-  // Force exit after 15s if graceful shutdown stalls
-  setTimeout(() => { logger.error('Forced shutdown after timeout'); process.exit(1); }, 15_000).unref();
+    terminateTrackedWebSocketClients();
+    httpServer.closeIdleConnections?.();
+    await httpClosed;
+    await server.stop();
+    await shutdownAutomationEngine();
+    await closeRealtimeBus().catch(() => {});
+    await closeSharedRedis().catch(() => {});
+    await prisma.$disconnect();
+    logger.info('Graceful shutdown complete');
+    process.exit(0);
+  } catch (err) {
+    logger.error('Error during shutdown:', err);
+    process.exit(1);
+  }
 };
 
 process.on('SIGTERM', () => shutdown('SIGTERM'));

@@ -76,6 +76,25 @@ The localhost trial publishes extra ports (3000, 3001, 4000, 9000) through
 `docker-compose.localhost.yml`, which `.env.example` enables with `COMPOSE_FILE`.
 Delete that line from `.env` when you switch to real domains.
 
+## Running more than one backend
+
+The default stack is one machine running one backend process and **no Redis**. That is the supported setup for almost every installation, and the compose file sets `DCULUS_SINGLE_NODE=true` for you.
+
+You need Redis only if you run **more than one backend replica** (for example several containers behind a load balancer or `docker compose up --scale backend=2`). Live Field Insights updates, real-time form collaboration and rate limits keep part of their state inside each backend process; Redis lets replicas share it. It holds only temporary data (messages, locks, counters), so it needs no volume and no backups.
+
+To enable it, add these lines to `.env` and run `docker compose up -d`:
+
+```
+COMPOSE_PROFILES=redis
+REDIS_PASSWORD=<a long random string>
+REDIS_URL=redis://:<the same password>@redis:6379
+DCULUS_SINGLE_NODE=false
+```
+
+`REDIS_URL` set means cluster mode; unset means single-node. Use an external Redis instead by setting only `REDIS_URL` (no profile). Redis is capped at 256 MB with least-recently-used eviction and is never exposed outside the compose network.
+
+If Redis is unreachable, the backend keeps serving requests; features that need cross-replica sharing (live updates reaching other replicas, shared rate limits and locks) are degraded until it reconnects, and the backend logs the connection errors. Do not run several replicas without Redis: each would only see its own state. A backend started without `REDIS_URL` and without `DCULUS_SINGLE_NODE=true` logs a warning to remind you.
+
 ## Upgrading
 
 Change `DCULUS_VERSION` in `.env`, then:
@@ -126,5 +145,8 @@ Edition-specific variables (all other backend variables are described in
 | `DCULUS_EDITION` | backend | `selfhosted` turns on single-organization mode and turns off billing. Unset means `cloud`. |
 | `VITE_DCULUS_EDITION` | web `/config.js` | Same value for the web apps: hides billing screens. Written by the `web` container. |
 | `SELF_HOSTED_AUTO_JOIN_DOMAINS` | backend | Comma-separated email domains whose verified users join automatically. |
+| `REDIS_URL` | backend | Unset: single-node mode (default). Set: cluster mode, replicas coordinate through Redis. |
+| `DCULUS_SINGLE_NODE` | backend | `true` declares one machine and one backend process (the compose default). Set `false` with Redis. |
+| `REDIS_PASSWORD` | `redis` profile | Password for the optional bundled Redis. |
 | `S3_FORCE_PATH_STYLE` | backend | `true` for RustFS, MinIO and most self-hosted S3 servers. |
 | `S3_PRESIGNED_URL_ORIGIN` | backend | Origin browsers use for signed download links when it differs from `PUBLIC_S3_ENDPOINT`. |

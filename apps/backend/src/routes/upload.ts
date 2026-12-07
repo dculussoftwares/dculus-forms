@@ -6,6 +6,7 @@ import {
   type RequestHandler,
 } from 'express';
 import rateLimit from 'express-rate-limit';
+import { clusterRateLimitStore } from '../lib/redisRateLimitStore.js';
 import multer from 'multer';
 import { Readable } from 'stream';
 import { uploadFile } from '../services/fileUploadService.js';
@@ -61,6 +62,7 @@ const MAX_CONCURRENT_ANONYMOUS_UPLOADS = 4;
 const isTestEnv = process.env.NODE_ENV === 'test';
 
 const anonymousUploadLimiter = rateLimit({
+  ...clusterRateLimitStore('upload-anon'),
   windowMs: 60_000,
   max: 300,
   standardHeaders: true,

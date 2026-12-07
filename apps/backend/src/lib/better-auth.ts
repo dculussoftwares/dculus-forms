@@ -16,6 +16,7 @@ import { anonymizeUserData } from './userDataErasure.js';
 import { autoJoinInstanceOrganization, mayCreateOrganization } from './selfHostedOrganization.js';
 import { isSelfHosted } from './edition.js';
 import { checkInvitationEmailLimit, recordInvitationEmail } from './invitationRateLimit.js';
+import { betterAuthClusterRateLimitStorage } from './redisRateLimitStore.js';
 import {
   sendInvitationEmail,
   sendMagicLinkEmail,
@@ -45,6 +46,8 @@ const getTrustedOrigins = (): string[] => {
 // Organizations to delete once a user's deletion has gone through (user id -> org ids),
 // filled by the user delete `before` hook and drained by its `after` hook.
 const pendingSoloOrganizations = new Map<string, string[]>();
+
+const clusterAuthRateLimitStorage = betterAuthClusterRateLimitStorage();
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -256,6 +259,8 @@ export const auth = betterAuth({
   rateLimit: {
     enabled: process.env.NODE_ENV !== 'test',
     customRules: authRateLimitRules,
+    // Cluster mode: share counters across replicas through Redis (undefined = better-auth default).
+    ...(clusterAuthRateLimitStorage ? { customStorage: clusterAuthRateLimitStorage } : {}),
   },
   advanced: {
     // The client IP keys the rate limiter. Set AUTH_IP_ADDRESS_HEADERS to the
