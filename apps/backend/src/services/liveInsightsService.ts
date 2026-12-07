@@ -214,13 +214,18 @@ export const subscribePublicLiveUpdates = (formId: string, token?: string): Asyn
 
   // Safety net for a missed revocation broadcast (Redis blip, another replica): re-check the token
   // against the database now and then, so a disabled or rotated link cannot keep streaming.
+  let failedChecks = 0;
   const revalidate = token
     ? setInterval(() => {
         findFormByLiveResultsToken(token)
           .then((form) => {
+            failedChecks = 0;
             if (!form || form.id !== formId) onClose();
           })
-          .catch(() => {});
+          .catch(() => {
+            // A lookup that keeps failing must not keep a possibly revoked link streaming.
+            if (++failedChecks >= 3) onClose();
+          });
       }, PUBLIC_LIVE_REVALIDATE_MS)
     : undefined;
   revalidate?.unref?.();

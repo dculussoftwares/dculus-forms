@@ -116,7 +116,13 @@ export const useInsightsData = (formId: string) => {
         runs.push(previousCount.refetch());
       }
     }
-    return Promise.all(runs);
+    // errorPolicy 'all' resolves with { error } instead of rejecting: surface it so the poll is not counted as success.
+    return Promise.all(runs).then((results) => {
+      for (const result of results.flat()) {
+        const error = (result as { error?: unknown } | undefined)?.error;
+        if (error) throw error;
+      }
+    });
   }, [manager.refreshAll, manager.selectedFieldId, traffic.refreshData, previousTraffic.refreshData, previousCount.refetch, compareOn]);
   const refetchRef = useRef(refetchVisible);
   refetchRef.current = refetchVisible;

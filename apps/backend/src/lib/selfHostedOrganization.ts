@@ -66,7 +66,7 @@ export async function ensureSingleOrganizationIndex(): Promise<void> {
     let present = false;
     try {
       const rows = await prisma.$queryRawUnsafe<Array<{ ok: number }>>(
-        `SELECT 1 AS ok FROM pg_indexes WHERE indexname = '${SINGLE_ORGANIZATION_INDEX}'`
+        `SELECT 1 AS ok FROM pg_indexes WHERE indexname = '${SINGLE_ORGANIZATION_INDEX}' AND tablename = 'organization' AND schemaname = current_schema()`
       );
       present = rows.length > 0;
     } catch {
