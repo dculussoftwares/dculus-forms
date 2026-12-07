@@ -2,6 +2,9 @@ import { act, renderHook } from '@testing-library/react';
 import {
   LIVE_DEBOUNCE_MS,
   LIVE_POLL_MS,
+  LIVE_SAFETY_POLL_MAX_MS,
+  LIVE_SAFETY_POLL_MS,
+  LIVE_STALE_MS,
   LIVE_SETTLE_MS,
   LIVE_STORAGE_KEY,
   useLiveInsights,
@@ -101,8 +104,9 @@ describe('useLiveInsights', () => {
     act(() => { jest.advanceTimersByTime(LIVE_SETTLE_MS); }); // the retried socket survived
     expect(result.current.status).toBe('live');
     const calls = refetch.mock.calls.length;
+    // The 15s reconnect cadence is gone; only the 30s safety net remains (one poll per 30s).
     act(() => { jest.advanceTimersByTime(LIVE_POLL_MS * 2); });
-    expect(refetch).toHaveBeenCalledTimes(calls);
+    expect(refetch.mock.calls.length - calls).toBeLessThanOrEqual(1);
   });
 
   it('pausing unsubscribes, persists the choice, and resuming resubscribes', () => {
@@ -164,5 +168,97 @@ describe('useLiveInsights', () => {
     const { unmount } = setup();
     unmount();
     expect(unsubscribes[0]).toHaveBeenCalled();
+  });
+
+  describe('safety-net polling and staleness', () => {
+    const flushPromises = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
+
+    it('polls every 30s even while the socket looks healthy, and a poll refreshes lastUpdatedAt', async () => {
+      const { result, refetch } = setup();
+      act(() => { jest.advanceTimersByTime(LIVE_SETTLE_MS); });
+      expect(result.current.status).toBe('live');
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS); });
+      await flushPromises();
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(result.current.stale).toBe(false);
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS); });
+      await flushPromises();
+      expect(refetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not poll while the tab is hidden and resumes on visibility', async () => {
+      const { refetch } = setup();
+      act(() => setVisibility('hidden'));
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS * 3); });
+      expect(refetch).not.toHaveBeenCalled();
+      act(() => setVisibility('visible')); // one catch-up refetch
+      await flushPromises();
+      expect(refetch).toHaveBeenCalledTimes(1);
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS); });
+      await flushPromises();
+      expect(refetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('never overlaps requests: waits for the in-flight refetch', async () => {
+      let resolve!: () => void;
+      const refetch = jest.fn(() => new Promise<void>((r) => { resolve = r; }));
+      renderHook(() => useLiveInsights({ formId: 'f1', refetch, shownTotal: 0 }));
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS); });
+      expect(refetch).toHaveBeenCalledTimes(1);
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS * 0 + 1); });
+      await act(async () => { resolve(); await Promise.resolve(); });
+      await flushPromises();
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS); });
+      expect(refetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('backs off exponentially after failures and resets after a success', async () => {
+      let fail = true;
+      const refetch = jest.fn(() => (fail ? Promise.reject(new Error('net')) : Promise.resolve()));
+      renderHook(() => useLiveInsights({ formId: 'f1', refetch, shownTotal: 0 }));
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS); });
+      await flushPromises();
+      expect(refetch).toHaveBeenCalledTimes(1);
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS); }); // next delay is 60s
+      expect(refetch).toHaveBeenCalledTimes(1);
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS); });
+      await flushPromises();
+      expect(refetch).toHaveBeenCalledTimes(2);
+      fail = false;
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS * 4); });
+      await flushPromises();
+      expect(refetch).toHaveBeenCalledTimes(3);
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS); }); // reset to 30s
+      await flushPromises();
+      expect(refetch).toHaveBeenCalledTimes(4);
+      expect(LIVE_SAFETY_POLL_MAX_MS).toBeGreaterThan(LIVE_SAFETY_POLL_MS);
+    });
+
+    it('turns stale when no event or successful poll arrives for the threshold, and recovers on an event', async () => {
+      const refetch = jest.fn(() => Promise.reject(new Error('net')));
+      const { result } = renderHook(() => useLiveInsights({ formId: 'f1', refetch, shownTotal: 0 }));
+      act(() => { jest.advanceTimersByTime(LIVE_SETTLE_MS); });
+      expect(result.current.stale).toBe(false);
+      await act(async () => { jest.advanceTimersByTime(LIVE_STALE_MS + 10_000); });
+      expect(result.current.status).toBe('live');
+      expect(result.current.stale).toBe(true);
+      act(() => { last().next(event(1)); });
+      expect(result.current.stale).toBe(false);
+    });
+
+    it('is stale immediately when the socket is down, and not stale while paused', () => {
+      const { result } = setup();
+      act(() => { last().error(new Error('closed')); });
+      expect(result.current.stale).toBe(true);
+      act(() => result.current.setEnabled(false));
+      expect(result.current.stale).toBe(false);
+    });
+
+    it('cancels the safety poll on unmount', async () => {
+      const { unmount, refetch } = setup();
+      unmount();
+      await act(async () => { jest.advanceTimersByTime(LIVE_SAFETY_POLL_MS * 3); });
+      expect(refetch).not.toHaveBeenCalled();
+    });
   });
 });

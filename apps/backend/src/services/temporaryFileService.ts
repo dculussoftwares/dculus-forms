@@ -8,6 +8,7 @@ import { s3Config } from '../lib/env.js';
 import { toBrowserPresignedUrl } from '../lib/presignedUrl.js';
 import { logger } from '../lib/logger.js';
 import * as Sentry from '@sentry/node';
+import { runExclusive } from '../lib/clusterLock.js';
 
 // Initialize S3 client for Cloudflare R2
 const s3Client = new S3Client({
@@ -204,11 +205,15 @@ export async function deleteTemporaryFile(fileKey: string): Promise<boolean> {
  */
 export const startPeriodicCleanup = (): void => {
   // Run immediately on startup to clear any files from the previous process
-  cleanupExpiredFiles().catch(err => logger.warn('Startup temp-file cleanup failed:', err));
+  const run = (label: string) =>
+    runExclusive('temp-file-cleanup', 25 * 60 * 1000, () =>
+      cleanupExpiredFiles().then(() => undefined).catch(err => logger.warn(`${label} temp-file cleanup failed:`, err))
+    );
+  void run('Startup');
 
   // Then run every 30 minutes
   setInterval(() => {
-    cleanupExpiredFiles().catch(err => logger.warn('Periodic temp-file cleanup failed:', err));
+    void run('Periodic');
   }, 30 * 60 * 1000).unref();
 };
 

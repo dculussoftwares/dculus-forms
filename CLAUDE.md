@@ -319,6 +319,12 @@ Temporary export files expire after 5 hours and use the key pattern `temp-export
 - Single-org rules (first account creates the org, then invitation or `SELF_HOSTED_AUTO_JOIN_DOMAINS`) live in `lib/selfHostedOrganization.ts`.
 - Cloud behaviour must stay unchanged when the variable is unset. CI runs `scripts/selfhost-smoke.mjs` against the backend in self-hosted mode. `.github/workflows/selfhost-stack.yml` starts the whole Docker stack (`deploy/selfhost`) and runs `deploy/selfhost/test/stack-e2e.mjs` on PRs touching it and weekly (third-party images can disappear, as MinIO's did). Packaging: `deploy/selfhost/`; guide: `docs/self-hosting.md`.
 
+## Replicas: single-node vs cluster
+
+Process-local state (live Field Insights fan-out, Hocuspocus Y.js docs, rate limiters, 24h cleanups) needs Redis only when more than one backend replica runs. `REDIS_URL` unset = single-node (self-host default, `DCULUS_SINGLE_NODE=true`, behaviour unchanged); set = cluster (`lib/realtimeBus.ts`, Hocuspocus Redis extension, Redis rate-limit stores, `lib/clusterLock.ts` for once-per-cluster jobs). Topology helpers: `lib/cluster.ts`; read per call. New process-local state must go through the bus or be documented as per-replica. Redis holds only ephemeral state; Postgres stays the source of truth.
+
+---
+
 ## Subscription / Billing (Chargebee)
 
 Plans are defined in Chargebee (not in code). Target catalog: `free`, `starter`, `standard`, `professional`, `premium` (+ hidden admin-assigned `enterprise`) — see `docs/pricing-plan-catalog.json`. Limits are the `form_views`, `form_submissions`, `emails_sent`, `ai_credits` entitlements; add-on items add per-unit capacity (entitlement × subscription quantity) during webhook sync. Never hardcode plan ids or limits in app code — read them from the catalog (`availablePlans` / admin `adminPlans`, `adminAddons`).
