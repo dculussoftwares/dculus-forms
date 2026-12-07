@@ -223,20 +223,30 @@ export const persistCollaborativeDocument = async (
     );
   }
 
+  const tooLarge = (bytes: Uint8Array): boolean => {
+    if (bytes.length <= MAX_COLLAB_DOCUMENT_BYTES) return false;
+    logger.error(
+      `[Hocuspocus] Refusing to persist ${documentName}: ${bytes.length}B exceeds ${MAX_COLLAB_DOCUMENT_BYTES}B cap`
+    );
+    return true;
+  };
+
   if (isClusterMode()) {
-    // Another replica may have stored newer updates; fold them in. If the stored copy cannot be
-    // read, skip this save (the live document stays in memory and the next store retries):
-    // writing blind could erase another replica's work.
-    const stored = await collaborativeDocumentRepository.fetchDocumentWithState(documentName);
-    stateToStore = mergeStoredState(stored?.state ? new Uint8Array(stored.state) : null, stateToStore);
+    // Another replica may have stored newer updates; fold them in. The read-merge-write runs under a
+    // per-document database lock so two replicas cannot interleave (last write would drop the other's
+    // edits). If the transaction fails the error propagates: the live document stays in memory and
+    // the next store retries; writing blind could erase another replica's work.
+    return collaborativeDocumentRepository.mergeAndSaveDocumentState(
+      documentName,
+      (stored) => {
+        const merged = mergeStoredState(stored, stateToStore);
+        return tooLarge(merged) ? null : merged;
+      },
+      (name) => `collab-${name}`
+    );
   }
 
-  if (stateToStore.length > MAX_COLLAB_DOCUMENT_BYTES) {
-    logger.error(
-      `[Hocuspocus] Refusing to persist ${documentName}: ${stateToStore.length}B exceeds ${MAX_COLLAB_DOCUMENT_BYTES}B cap`
-    );
-    return false;
-  }
+  if (tooLarge(stateToStore)) return false;
 
   await collaborativeDocumentRepository.saveDocumentState(
     documentName,

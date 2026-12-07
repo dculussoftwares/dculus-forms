@@ -760,10 +760,9 @@ export const useFieldAnalytics = (formId: string, fieldId: string, scope?: Analy
     }
   }, [loading, data, startDataFetch, endDataFetch, markLoadComplete]);
 
-  const refreshData = useCallback(() => {
-    if (refetch) {
-      refetch();
-    }
+  // Returns the refetch promise so callers (the live Insights safety-net poll) can tell success from failure.
+  const refreshData = useCallback((): Promise<unknown> => {
+    return refetch ? Promise.resolve(refetch()) : Promise.resolve();
   }, [refetch]);
 
   return {
@@ -805,10 +804,9 @@ export const useAllFieldsAnalytics = (formId: string, scope?: AnalyticsScopeVari
     }
   }, [loading, data, startDataFetch, endDataFetch, markLoadComplete]);
 
-  const refreshData = useCallback(() => {
-    if (refetch) {
-      refetch();
-    }
+  // Returns the refetch promise so callers (the live Insights safety-net poll) can tell success from failure.
+  const refreshData = useCallback((): Promise<unknown> => {
+    return refetch ? Promise.resolve(refetch()) : Promise.resolve();
   }, [refetch]);
 
   return {
@@ -894,11 +892,12 @@ export const useFieldAnalyticsManager = (formId: string, scope?: AnalyticsScopeV
   const availableFields = allFieldsQuery.data?.fields || [];
   const selectedField = fieldQuery.data;
 
-  const refreshAll = useCallback(() => {
-    allFieldsQuery.refreshData();
+  const refreshAll = useCallback((): Promise<unknown> => {
+    const runs = [allFieldsQuery.refreshData()];
     if (selectedFieldId) {
-      fieldQuery.refreshData();
+      runs.push(fieldQuery.refreshData());
     }
+    return Promise.all(runs);
   }, [allFieldsQuery.refreshData, fieldQuery.refreshData, selectedFieldId]);
 
   return {

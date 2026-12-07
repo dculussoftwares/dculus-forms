@@ -128,7 +128,7 @@ const FormAnalytics: React.FC = () => {
                 value={timeRangePreset}
                 customRange={customTimeRange}
                 onChange={updateTimeRange}
-                onRefresh={refreshData}
+                onRefresh={() => void refreshData()}
                 loading={analyticsLoading}
               />
             )}
@@ -176,7 +176,7 @@ const FormAnalytics: React.FC = () => {
                     {analyticsError.message || t('errors.analyticsLoadError')}
                   </p>
                   <Button
-                    onClick={refreshData}
+                    onClick={() => void refreshData()}
                     variant="outline"
                     className="flex items-center gap-1.5 h-7 px-3 text-xs font-medium"
                   >

@@ -107,15 +107,16 @@ export const useInsightsData = (formId: string) => {
   // Board: overview (all questions) + traffic. Question page: overview + that question.
   // Latest values go through a ref so the live subscription never has to resubscribe, and a live
   // refresh always runs with the filters / range that are on screen right now.
-  const refetchVisible = useCallback(() => {
-    manager.refreshAll();
+  const refetchVisible = useCallback((): Promise<unknown> => {
+    const runs: Array<Promise<unknown> | void> = [manager.refreshAll()];
     if (!manager.selectedFieldId) {
-      traffic.refreshData();
+      runs.push(traffic.refreshData({ throwOnError: true }));
       if (compareOn) {
-        previousTraffic.refreshData();
-        void previousCount.refetch();
+        runs.push(previousTraffic.refreshData({ throwOnError: true }));
+        runs.push(previousCount.refetch());
       }
     }
+    return Promise.all(runs);
   }, [manager.refreshAll, manager.selectedFieldId, traffic.refreshData, previousTraffic.refreshData, previousCount.refetch, compareOn]);
   const refetchRef = useRef(refetchVisible);
   refetchRef.current = refetchVisible;

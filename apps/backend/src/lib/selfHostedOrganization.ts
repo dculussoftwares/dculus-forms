@@ -61,6 +61,18 @@ export async function ensureSingleOrganizationIndex(): Promise<void> {
       `CREATE UNIQUE INDEX IF NOT EXISTS "${SINGLE_ORGANIZATION_INDEX}" ON "organization" ((true))`
     );
   } catch (error) {
+    // Replicas booting together race on CREATE INDEX IF NOT EXISTS (pg_class unique violation):
+    // the loser only needs to see that the winner's index now exists.
+    let present = false;
+    try {
+      const rows = await prisma.$queryRawUnsafe<Array<{ ok: number }>>(
+        `SELECT 1 AS ok FROM pg_indexes WHERE indexname = '${SINGLE_ORGANIZATION_INDEX}'`
+      );
+      present = rows.length > 0;
+    } catch {
+      present = false;
+    }
+    if (present) return;
     logger.error(
       '[SelfHosted] Could not create the single-organization index. A self-hosted instance allows one organization; check that the database holds at most one.',
       { error }

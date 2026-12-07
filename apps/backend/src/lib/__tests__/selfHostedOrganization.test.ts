@@ -68,6 +68,14 @@ describe('single-organization index', () => {
     await expect(ensureSingleOrganizationIndex()).rejects.toThrow('could not create unique index');
   });
 
+  it('tolerates losing the boot race when another replica already created the index', async () => {
+    process.env.DCULUS_EDITION = 'selfhosted';
+    db.$executeRawUnsafe.mockRejectedValueOnce(new Error('duplicate key value violates unique constraint "pg_class_relname_nsp_index"'));
+    (db as any).$queryRawUnsafe = vi.fn().mockResolvedValue([{ ok: 1 }]);
+    await expect(ensureSingleOrganizationIndex()).resolves.toBeUndefined();
+    delete (db as any).$queryRawUnsafe;
+  });
+
   it('recognises a violation of the index', () => {
     const violation = Object.assign(
       new Error('Unique constraint failed on the constraint: `organization_selfhosted_single_instance`'),

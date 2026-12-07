@@ -51,7 +51,39 @@ export const createCollaborativeDocumentRepository = (
     });
   };
 
+  /**
+   * Read-merge-write under a per-document transaction advisory lock, so replicas storing the
+   * same document serialise at the database (works through PgBouncer transaction pooling:
+   * the lock is released at commit). `merge` receives the stored state (or null) and returns
+   * the bytes to write, or null to skip the write. Returns whether a write happened.
+   */
+  const mergeAndSaveDocumentState = async (
+    documentName: string,
+    merge: (stored: Uint8Array | null) => Uint8Array | null,
+    idFactory: (documentName: string) => string
+  ): Promise<boolean> =>
+    prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`collab:${documentName}`}, 0))`;
+        const stored = await tx.collaborativeDocument.findUnique({
+          where: { documentName },
+          select: { state: true },
+        });
+        const next = merge(stored?.state ? new Uint8Array(stored.state) : null);
+        if (!next) return false;
+        const bytes = Buffer.from(next) as unknown as Uint8Array<ArrayBuffer>;
+        await tx.collaborativeDocument.upsert({
+          where: { documentName },
+          update: { state: bytes, updatedAt: new Date() },
+          create: { id: idFactory(documentName), documentName, state: bytes, updatedAt: new Date() },
+        });
+        return true;
+      },
+      { timeout: 15_000, maxWait: 10_000 }
+    );
+
   return {
+    mergeAndSaveDocumentState,
     findUnique,
     findMany,
     create,
