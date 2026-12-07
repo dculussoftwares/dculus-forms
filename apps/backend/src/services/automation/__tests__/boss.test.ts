@@ -73,8 +73,17 @@ describe('automation boss', () => {
       expect(PgBoss).toHaveBeenCalledWith({
         connectionString: 'postgres://direct/db',
         schema: 'pgboss',
+        max: 3,
       });
       expect(boss).not.toBeNull();
+    });
+
+    it('lets AUTOMATION_DB_POOL_MAX size the direct pool', () => {
+      process.env.DIRECT_URL = 'postgres://direct/db';
+      process.env.AUTOMATION_DB_POOL_MAX = '5';
+      getBoss();
+      expect(PgBoss).toHaveBeenCalledWith(expect.objectContaining({ max: 5 }));
+      delete process.env.AUTOMATION_DB_POOL_MAX;
     });
 
     it('memoizes the singleton across repeated calls', () => {
