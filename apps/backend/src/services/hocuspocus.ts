@@ -331,7 +331,9 @@ export const createHocuspocusServer = (clusterExtensions: unknown[] = []) => {
               `[Hocuspocus] Error storing document ${documentName}:`,
               error
             );
-            // Don't throw the error to prevent server crashes
+            // Single-node: don't throw (keeps the long-standing behaviour). Cluster: rethrow so Hocuspocus does not
+            // treat a failed merge-read/write as stored and unload a document with unsaved edits.
+            if (isClusterMode()) throw error;
           }
         },
       }),
@@ -535,6 +537,10 @@ export const shutdownCollaboration = async (timeoutMs = 10_000): Promise<void> =
 
     server.closeConnections();
     server.flushPendingStores();
+    // Edits that arrived while the first batch ran queued new refreshes: run those too.
+    const lateMetadata = [...metadataUpdateTimeouts.values()];
+    lateMetadata.forEach(({ timer }) => clearTimeout(timer));
+    await Promise.race([Promise.allSettled(lateMetadata.map(({ run }) => run())), sleep(Math.min(remaining(), 2_000))]);
 
     // Clients normally answer the close frame at once; after a short grace, drop the rest
     // (ws would otherwise wait up to 30s for the peer's close frame).

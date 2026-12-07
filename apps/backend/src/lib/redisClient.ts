@@ -15,6 +15,8 @@ export const createRedisConnection = (role: string, overrides: Record<string, un
   const client = new Redis(url, {
     retryStrategy: backoff,
     maxRetriesPerRequest: 1,
+    // A silent (not closed) server must not hang rate-limited requests or the lease: fail the command fast.
+    commandTimeout: 3_000,
     lazyConnect: false,
     ...overrides,
   });

@@ -85,7 +85,7 @@ services:
       - >
         [ -n "$$REDIS_PASSWORD" ] || { echo "set REDIS_PASSWORD in .env to use the redis profile" >&2; exit 1; };
         exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no
-        --maxmemory 256mb --maxmemory-policy allkeys-lru
+        --maxmemory 256mb --maxmemory-policy volatile-lru
     healthcheck:
       test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
       interval: 10s
@@ -95,6 +95,8 @@ services:
   backend:
     image: ghcr.io/dculussoftwares/dculus-forms-backend:${DCULUS_VERSION:?set DCULUS_VERSION in .env}
     restart: unless-stopped
+    # The backend flushes open collaborative documents on SIGTERM (up to ~25s); compose's 10s default would SIGKILL it first.
+    stop_grace_period: 30s
     depends_on:
       postgres:
         condition: service_healthy

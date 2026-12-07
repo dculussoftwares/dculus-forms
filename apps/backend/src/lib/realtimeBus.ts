@@ -50,6 +50,7 @@ export class InMemoryBus implements RealtimeBus {
 export class RedisBus implements RealtimeBus {
   private pub: Redis | null = null;
   private sub: Redis | null = null;
+  private subscribed = new Set<string>();
   private handlers = new Map<string, Set<(message: string) => void>>();
   private warnedPublish = false;
 
@@ -84,15 +85,22 @@ export class RedisBus implements RealtimeBus {
 
   async subscribe(channel: string, handler: (message: string) => void): Promise<() => Promise<void>> {
     let set = this.handlers.get(channel);
-    const first = !set;
     if (!set) this.handlers.set(channel, (set = new Set()));
     set.add(handler);
-    if (first) await this.getSub().subscribe(channel).catch((e: Error) => logger.warn(`[RealtimeBus] subscribe ${channel} failed: ${e.message}`));
+    // Re-issue SUBSCRIBE on every call while the channel is not confirmed (SUBSCRIBE is idempotent), so one
+    // rejected command cannot leave the channel deaf until the next reconnect.
+    if (!this.subscribed.has(channel)) {
+      await this.getSub()
+        .subscribe(channel)
+        .then(() => void this.subscribed.add(channel))
+        .catch((e: Error) => logger.warn(`[RealtimeBus] subscribe ${channel} failed: ${e.message}`));
+    }
     return async () => {
       const current = this.handlers.get(channel);
       current?.delete(handler);
       if (current && current.size === 0) {
         this.handlers.delete(channel);
+        this.subscribed.delete(channel);
         await this.sub?.unsubscribe(channel).catch(() => {});
       }
     };
@@ -100,6 +108,7 @@ export class RedisBus implements RealtimeBus {
 
   async close(): Promise<void> {
     this.handlers.clear();
+    this.subscribed.clear();
     const sub = this.sub;
     this.sub = null;
     if (sub) await sub.quit().catch(() => sub.disconnect());

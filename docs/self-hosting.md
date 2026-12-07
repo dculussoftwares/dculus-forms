@@ -87,11 +87,11 @@ To enable it, add these lines to `.env` and run `docker compose up -d`:
 ```
 COMPOSE_PROFILES=redis
 REDIS_PASSWORD=<a long random string>
-REDIS_URL=redis://:<the same password>@redis:6379
+REDIS_URL=redis://:<the same password>@redis:6379   # use a URL-safe password: `openssl rand -hex 32`
 DCULUS_SINGLE_NODE=false
 ```
 
-`REDIS_URL` set means cluster mode; unset means single-node. Use an external Redis instead by setting only `REDIS_URL` (no profile). Redis is capped at 256 MB with least-recently-used eviction and is never exposed outside the compose network.
+`REDIS_URL` set means cluster mode; unset means single-node. Use an external Redis instead by setting only `REDIS_URL` (no profile). Redis is capped at 256 MB with least-recently-used eviction of expiring keys only and is never exposed outside the compose network.
 
 If Redis is unreachable, the backend keeps serving requests; features that need cross-replica sharing (live updates reaching other replicas, shared rate limits and locks) are degraded until it reconnects, and the backend logs the connection errors. Do not run several replicas without Redis: each would only see its own state. A backend started without `REDIS_URL` and without `DCULUS_SINGLE_NODE=true` logs a warning to remind you.
 
