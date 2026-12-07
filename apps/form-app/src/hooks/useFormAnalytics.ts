@@ -206,7 +206,7 @@ export const useFormAnalytics = ({ formId, initialTimeRange = '30d', range, skip
   };
 
   // Helper function to refresh data
-  const refreshData = async () => {
+  const refreshData = async (options?: { throwOnError?: boolean }) => {
     console.log('Refreshing analytics data...', { formId, timeRange });
     try {
       const [analyticsResult, submissionResult] = await Promise.all([
@@ -225,6 +225,8 @@ export const useFormAnalytics = ({ formId, initialTimeRange = '30d', range, skip
       });
     } catch (error) {
       console.error('Error refreshing analytics data:', error);
+      // The live Insights safety-net poll passes throwOnError so a failed refresh is not counted as success.
+      if (options?.throwOnError === true) throw error;
     }
   };
 

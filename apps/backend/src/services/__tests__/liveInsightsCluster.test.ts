@@ -63,3 +63,19 @@ describe('live insights across replicas', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+describe('public live stream revalidation', () => {
+  it('ends an open public stream when its token stops resolving (missed revocation broadcast)', async () => {
+    vi.useFakeTimers();
+    const { formRepository } = await import('../../repositories/index.js');
+    const findUnique = vi.spyOn(formRepository, 'findUnique');
+    findUnique.mockResolvedValue({ id: 'f9', title: 't', formSchema: {}, liveResultsEnabled: false, deletedAt: null } as never);
+    const { subscribePublicLiveUpdates, PUBLIC_LIVE_REVALIDATE_MS } = await import('../liveInsightsService.js');
+    const stream = subscribePublicLiveUpdates('f9', 'a'.repeat(43));
+    const next = stream.next();
+    await vi.advanceTimersByTimeAsync(PUBLIC_LIVE_REVALIDATE_MS + 5);
+    expect((await next).done).toBe(true);
+    vi.useRealTimers();
+    findUnique.mockRestore();
+  });
+});

@@ -62,22 +62,31 @@ describe('persistCollaborativeDocument', () => {
     expect(read(new Uint8Array(saved))).toEqual({ a: '1' });
   });
 
-  it('cluster: merges what another replica stored before saving', async () => {
+  // The repository runs the callback under a database lock; emulate it with a stored copy.
+  const withStored = (stored: Uint8Array | null) => {
+    vi.mocked(collaborativeDocumentRepository.mergeAndSaveDocumentState).mockImplementation(async (_name, merge) => {
+      const next = merge(stored);
+      if (!next) return false;
+      vi.mocked(collaborativeDocumentRepository.saveDocumentState)(_name, Buffer.from(next), () => '');
+      return true;
+    });
+  };
+
+  it('cluster: merges what another replica stored before saving, under the database lock', async () => {
     process.env.REDIS_URL = 'redis://localhost:6379';
     const base = Y.encodeStateAsUpdate(docWith('a', '1'));
     const other = docWith('c', '3', base);
-    vi.mocked(collaborativeDocumentRepository.fetchDocumentWithState).mockResolvedValue({
-      state: Buffer.from(Y.encodeStateAsUpdate(other)),
-    } as any);
+    withStored(Y.encodeStateAsUpdate(other));
     const mine = docWith('b', '2', base);
     await persistCollaborativeDocument('form-1', Y.encodeStateAsUpdate(mine), mine);
+    expect(collaborativeDocumentRepository.mergeAndSaveDocumentState).toHaveBeenCalledTimes(1);
     const saved = vi.mocked(collaborativeDocumentRepository.saveDocumentState).mock.calls[0][1] as Buffer;
     expect(read(new Uint8Array(saved))).toEqual({ a: '1', b: '2', c: '3' });
   });
 
-  it('cluster: does not write blind when the stored copy cannot be read', async () => {
+  it('cluster: does not write blind when the locked read-merge-write fails', async () => {
     process.env.REDIS_URL = 'redis://localhost:6379';
-    vi.mocked(collaborativeDocumentRepository.fetchDocumentWithState).mockRejectedValue(new Error('db down'));
+    vi.mocked(collaborativeDocumentRepository.mergeAndSaveDocumentState).mockRejectedValue(new Error('db down'));
     const doc = docWith('a', '1');
     await expect(persistCollaborativeDocument('form-1', Y.encodeStateAsUpdate(doc), doc)).rejects.toThrow('db down');
     expect(collaborativeDocumentRepository.saveDocumentState).not.toHaveBeenCalled();

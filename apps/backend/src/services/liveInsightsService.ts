@@ -196,7 +196,9 @@ const closeLiveLink = (formId: string): void => {
  * Public subscription stream for a form: `{ totalResponses }` per live event (never the form id or
  * response id), completing as soon as the link is disabled or its token rotated.
  */
-export const subscribePublicLiveUpdates = (formId: string): AsyncGenerator<{ totalResponses: number }, void, undefined> => {
+export const PUBLIC_LIVE_REVALIDATE_MS = 30_000;
+
+export const subscribePublicLiveUpdates = (formId: string, token?: string): AsyncGenerator<{ totalResponses: number }, void, undefined> => {
   ensureLiveLinkBridge();
   const inner = liveInsightsPubSub.subscribe(formId);
   const done: IteratorResult<{ totalResponses: number }, void> = { value: undefined, done: true };
@@ -210,9 +212,28 @@ export const subscribePublicLiveUpdates = (formId: string): AsyncGenerator<{ tot
   if (!set) closeListeners.set(formId, (set = new Set()));
   set.add(onClose);
 
+  // Safety net for a missed revocation broadcast (Redis blip, another replica): re-check the token
+  // against the database now and then, so a disabled or rotated link cannot keep streaming.
+  let failedChecks = 0;
+  const revalidate = token
+    ? setInterval(() => {
+        findFormByLiveResultsToken(token)
+          .then((form) => {
+            failedChecks = 0;
+            if (!form || form.id !== formId) onClose();
+          })
+          .catch(() => {
+            // A lookup that keeps failing must not keep a possibly revoked link streaming.
+            if (++failedChecks >= 3) onClose();
+          });
+      }, PUBLIC_LIVE_REVALIDATE_MS)
+    : undefined;
+  revalidate?.unref?.();
+
   const end = async () => {
     if (ended) return;
     ended = true;
+    if (revalidate) clearInterval(revalidate);
     const current = closeListeners.get(formId);
     current?.delete(onClose);
     if (current && current.size === 0) closeListeners.delete(formId);

@@ -121,7 +121,7 @@ export const insightsResolvers = {
         if (!form) {
           throw createGraphQLError('Live results not found', GRAPHQL_ERROR_CODES.NOT_FOUND);
         }
-        return asAsyncIterable(subscribePublicLiveUpdates(form.id));
+        return asAsyncIterable(subscribePublicLiveUpdates(form.id, token));
       },
       // Already stripped to { totalResponses }: never leak the form or which response changed.
       resolve: (payload: { totalResponses: number }) => payload,
