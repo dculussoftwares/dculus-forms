@@ -22,6 +22,11 @@ export function isAutomationEngineEnabled(): boolean {
   return Boolean(process.env.DIRECT_URL);
 }
 
+const bossPoolSize = (): number => {
+  const parsed = Number.parseInt(process.env.AUTOMATION_DB_POOL_MAX ?? '', 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 3;
+};
+
 /**
  * Lazily constructs the pg-boss singleton. Does not start it — call startAutomationBoss()
  * once at boot. Returns null when DIRECT_URL is not configured so callers can degrade
@@ -36,6 +41,10 @@ export function getBoss(): PgBoss | null {
     bossInstance = new PgBoss({
       connectionString: process.env.DIRECT_URL,
       schema: 'pgboss',
+      // pg-boss connects straight to Postgres (not through PgBouncer) and defaults to 10 connections
+      // per process. Every replica opens its own pool, so on a small shared server (50 slots) a few
+      // replicas exhaust it. The queue is low-volume: keep the pool small and tunable.
+      max: bossPoolSize(),
     });
     bossInstance.on('error', (error: Error) => {
       logger.error('[Automation Engine] pg-boss error:', error);
