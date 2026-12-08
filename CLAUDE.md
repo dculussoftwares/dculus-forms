@@ -397,6 +397,7 @@ CHARGEBEE_API_KEY=
 
 # Error monitoring (optional)
 SENTRY_DSN=
+SENTRY_ENVIRONMENT=       # Sentry environment tag (e.g. prod, dev); defaults to NODE_ENV
 
 # Product analytics via self-hosted OpenPanel (optional; no-op when unset)
 OPENPANEL_CLIENT_ID=

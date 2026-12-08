@@ -12,7 +12,8 @@ if (sentryDsn) {
 
   Sentry.init({
     dsn: sentryDsn,
-    environment: appConfig.nodeEnv,
+    // SENTRY_ENVIRONMENT separates deployments that all run NODE_ENV=production (e.g. dev vs prod).
+    environment: process.env.SENTRY_ENVIRONMENT || appConfig.nodeEnv,
     sendDefaultPii: false,
     // Capture fewer transactions in production to limit noise
     tracesSampleRate,

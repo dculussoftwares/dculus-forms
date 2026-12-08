@@ -5,6 +5,12 @@
       "package": "deepmerge-ts@7.1.5",
       "reason": "Only reachable through the Prisma CLI (@prisma/config) merging its own config at generate/migrate time; no untrusted input. Fix needs deepmerge-ts 8.x, which @prisma/config 6.x does not support.",
       "expires": "2027-01-31"
+    },
+    {
+      "id": "GHSA-2756-j7rr-9464",
+      "package": "unzipper@0.10.14",
+      "reason": "Only reachable through exceljs 4.4 when reading or extracting a workbook. The backend only writes workbooks (unifiedExportService, microsoft-sheets handler: new Workbook() + xlsx.writeBuffer), so no untrusted zip is ever parsed. The fix (unzipper 0.12.4) is outside exceljs 4.4's dependency range.",
+      "expires": "2027-02-28"
     }
   ]
 }
