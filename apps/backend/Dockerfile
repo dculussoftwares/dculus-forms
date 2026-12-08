@@ -67,7 +67,7 @@ RUN echo '#!/bin/sh' > /app/apps/backend/start.sh && \
     echo '  echo "⏭️  Skipping seed (RUN_SEED not set to true)"' >> /app/apps/backend/start.sh && \
     echo 'fi' >> /app/apps/backend/start.sh && \
     echo 'echo "🚀 Starting application..."' >> /app/apps/backend/start.sh && \
-    echo 'exec node dist/apps/backend/src/index.js' >> /app/apps/backend/start.sh && \
+    echo 'exec node --import ./dist/apps/backend/src/instrument.js dist/apps/backend/src/index.js' >> /app/apps/backend/start.sh && \
     chmod +x /app/apps/backend/start.sh
 
 # Start the application with startup script
