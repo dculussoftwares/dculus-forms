@@ -10,9 +10,10 @@ const sentryDsn = getRuntimeConfig('VITE_SENTRY_DSN', import.meta.env.VITE_SENTR
 if (sentryDsn) {
   Sentry.init({
     dsn: sentryDsn,
-    environment: import.meta.env.MODE,
+    // VITE_SENTRY_ENVIRONMENT (prod/dev) comes from /config.js; one build serves every environment.
+    environment: getRuntimeConfig('VITE_SENTRY_ENVIRONMENT', import.meta.env.VITE_SENTRY_ENVIRONMENT) || import.meta.env.MODE,
     integrations: [Sentry.browserTracingIntegration()],
-    tracesSampleRate: 0.1,
+    tracesSampleRate: import.meta.env.DEV ? 1.0 : 0.1,
   })
 }
 
