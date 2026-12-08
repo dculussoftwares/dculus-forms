@@ -17,7 +17,7 @@ const SAMPLE_FORM_SCHEMA = {
       "fields": [
         {
           "id": "field-1",
-          "type": "text_input",
+          "type": "text_input_field",
           "label": "Full Name",
           "placeholder": "Enter your name",
           "hint": "Please provide your full name",
@@ -25,7 +25,7 @@ const SAMPLE_FORM_SCHEMA = {
         },
         {
           "id": "field-2",
-          "type": "email",
+          "type": "email_field",
           "label": "Email Address", 
           "placeholder": "your@email.com",
           "hint": "We'll use this to contact you",
@@ -33,7 +33,7 @@ const SAMPLE_FORM_SCHEMA = {
         },
         {
           "id": "field-3",
-          "type": "textarea",
+          "type": "text_area_field",
           "label": "Message",
           "placeholder": "Type your message here...",
           "hint": "Please provide details",
