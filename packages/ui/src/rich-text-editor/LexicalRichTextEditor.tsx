@@ -494,9 +494,12 @@ export const LexicalRichTextEditor: React.FC<LexicalRichTextEditorProps> = ({
         />
         <EditablePlugin editable={editable} />
         {!editable && <ReadOnlyAriaPlugin />}
-        <FocusResyncPlugin />
+        {/* Read-only editors (rich text fields, intro and thank-you messages) must never take
+            focus on mount: focusing scrolls the page to them, e.g. down to a form preview the
+            visitor hasn't reached yet. Autofocus and the mentions focus resync are for editing only. */}
+        {editable && <FocusResyncPlugin />}
         <HistoryPlugin />
-        <AutoFocusPlugin />
+        {editable && <AutoFocusPlugin />}
         <ListPlugin />
         <LinkPlugin />
         {editable && mentionFields.length > 0 && (
