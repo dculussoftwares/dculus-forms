@@ -59,11 +59,9 @@ Images (backend, @vercel/og):
 8. On the landing repo: `TEMPLATES_GRAPHQL_URL=<api>/graphql pnpm sync:templates --dry-run`
    to see the diff. Production syncs itself daily and opens a PR.
 
-**Deploys seed automatically.** `multi-cloud-deployment.yml` runs
-`db:seed-public-templates --confirm` at the end of `terraform-infrastructure-deploy` (after
-`run-migrations`, with that environment's DB + R2 keys + `PEXELS_API_KEY`/`PIXABAY_API_KEY`).
-Merging a new or edited JSON file is enough; the next deploy of each environment publishes
-it. The step never fails a deploy — check its log if a template is missing.
+**Deploys do not seed.** No workflow runs `db:seed-public-templates`: after merging a new
+or edited JSON file, run step 7 by hand against each environment (production: see
+TEMPLATE_FLOW.md §2), then sync the landing site.
 
 Re-running the seed is safe: rows are matched by slug, field ids come from the file, the
 photo is only downloaded when the pinned id changes, and templates whose data hasn't changed

@@ -52,19 +52,19 @@ they live outside `src/`, are not compiled, and `.dockerignore` keeps them out o
 
 ## 2. Seeding a template into an environment
 
-`apps/backend/src/scripts/seed-public-templates.ts`. It runs **automatically on every
-deploy** (GitHub Actions, see below), and you can also run it from a checkout whose `.env`
-points at an environment (dev by default).
+`apps/backend/src/scripts/seed-public-templates.ts`. **It is run by hand, once per
+environment**: no deploy workflow runs it (the deploy only builds and ships the backend
+image). Run it from a checkout whose `.env` points at the environment (dev by default).
+For production, use the infra repo's `scripts/db-access.sh run <script>` to open a
+temporary firewall rule, and take `DATABASE_URL` from Key Vault (`psql-forms-prod-uri`).
+Changing copy only (no new photo) needs no R2 or stock-photo keys: the stored photo is
+reused.
 
 ```mermaid
 flowchart LR
-  M["Merge JSON change to main"] --> B["build.yml → deploy dev"]
-  R["release.yml → deploy prod"] --> D
-  B --> D["multi-cloud-deployment.yml"]
-  D --> MIG["run-migrations"]
-  MIG --> INF["terraform-infrastructure-deploy<br/>(R2 keys from Terraform)"]
-  INF --> S["Seed public templates<br/>(continue-on-error)"]
+  M["Merge JSON change to main"] --> S["Run db:seed-public-templates --confirm<br/>(per environment, by hand)"]
   S --> DB[("that env's DB + R2")]
+  DB --> L["landing: pnpm sync:templates<br/>(daily PR, or by hand)"]
 ```
 
 ```mermaid
