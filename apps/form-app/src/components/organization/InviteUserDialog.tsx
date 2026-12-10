@@ -19,6 +19,7 @@ import {
 } from '@dculus/ui';
 import { Mail, UserPlus } from 'lucide-react';
 import { organization } from '../../lib/auth-client';
+import { isBillingUiEnabled } from '../../lib/edition';
 import { useTranslation } from '../../hooks/useTranslation';
 
 interface InviteUserDialogProps {
@@ -246,7 +247,11 @@ export const InviteUserDialog: React.FC<InviteUserDialogProps> = ({
                   <div className="flex flex-col">
                     <span>{t('inviteDialog.roles.owner.label')}</span>
                     <span className="text-xs text-muted-foreground">
-                      {t('inviteDialog.roles.owner.description')}
+                      {t(
+                        isBillingUiEnabled()
+                          ? 'inviteDialog.roles.owner.description'
+                          : 'inviteDialog.roles.owner.descriptionSelfHosted',
+                      )}
                     </span>
                   </div>
                 </SelectItem>

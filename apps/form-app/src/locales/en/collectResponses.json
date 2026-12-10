@@ -4,6 +4,7 @@
   "draft": {
     "title": "This form is a draft",
     "description": "Visitors opening the link will see “form not found”. Publish it to start collecting responses.",
+    "ownerOnlyDescription": "Visitors opening the link will see “form not found”. Ask the form owner to publish it.",
     "publish": "Publish now",
     "publishing": "Publishing..."
   },

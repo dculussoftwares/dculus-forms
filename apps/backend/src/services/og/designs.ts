@@ -92,6 +92,13 @@ const inputBox = (f: MockField, o: Required<MockOptions>): OgNode => {
       text('+ Upload file', { fontSize: 22 * s, fontWeight: 600, color: dark ? C.light : C.muted })
     );
   }
+  if (f.kind === 'signature') {
+    // An empty pad with a line to sign on
+    return box(
+      { ...base, flexDirection: 'column', justifyContent: 'flex-end', paddingBottom: 12 * s },
+      box({ width: '100%', borderBottom: `${2 * s}px dashed ${dark ? C.light : 'rgba(81,76,84,0.35)'}` })
+    );
+  }
   if (f.kind === 'rating') {
     // A row of empty rating dots, drawn with plain boxes (no glyph that a font might lack)
     return box(

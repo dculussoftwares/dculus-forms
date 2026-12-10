@@ -123,15 +123,16 @@
     "roles": {
       "member": {
         "label": "Member",
-        "description": "Can view and create forms within the organization"
+        "description": "Can create forms and work on forms they own or that are shared with them"
       },
       "admin": {
         "label": "Admin",
-        "description": "Can manage forms and members, but cannot delete the organization"
+        "description": "Member access, plus inviting people and managing members and admins"
       },
       "owner": {
         "label": "Owner",
-        "description": "Full access including member management and organization deletion"
+        "description": "Admin access, plus billing, brand kits and the organization logo. Forms still need to be shared with them",
+        "descriptionSelfHosted": "Admin access, plus brand kits and the organization logo. Forms still need to be shared with them"
       }
     },
     "actions": {

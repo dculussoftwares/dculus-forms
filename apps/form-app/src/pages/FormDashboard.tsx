@@ -224,8 +224,8 @@ const FormDashboard: React.FC = () => {
                 ? () => navigate(`/dashboard/form/${formId}/builder`)
                 : undefined
             }
-            onPublish={form.userPermission === 'OWNER' || form.userPermission === 'EDITOR' ? handlePublish : undefined}
-            onUnpublish={form.userPermission === 'OWNER' || form.userPermission === 'EDITOR' ? () => setShowUnpublishDialog(true) : undefined}
+            onPublish={form.userPermission === 'OWNER' ? handlePublish : undefined}
+            onUnpublish={form.userPermission === 'OWNER' ? () => setShowUnpublishDialog(true) : undefined}
             onDelete={form.userPermission === 'OWNER' ? () => setShowDeleteDialog(true) : undefined}
             onCollectResponses={() => {
               setCollectTab('link');
@@ -315,11 +315,7 @@ const FormDashboard: React.FC = () => {
           isPublished={form.isPublished}
           settings={form.settings}
           userPermission={form.userPermission}
-          onPublish={
-            form.userPermission === 'OWNER' || form.userPermission === 'EDITOR'
-              ? handlePublish
-              : undefined
-          }
+          onPublish={form.userPermission === 'OWNER' ? handlePublish : undefined}
           publishLoading={updateLoading}
         />
 

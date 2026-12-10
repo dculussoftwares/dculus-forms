@@ -6,7 +6,7 @@
 import { sanitizeDesignTokens, stripRecallTokens } from '@dculus/types';
 import { mentionSpansToRecallTokens } from '@dculus/utils';
 
-export type MockFieldKind = 'text' | 'long' | 'choice' | 'multi' | 'select' | 'file' | 'date' | 'phone' | 'rating';
+export type MockFieldKind = 'text' | 'long' | 'choice' | 'multi' | 'select' | 'file' | 'date' | 'phone' | 'rating' | 'signature';
 
 export interface MockField {
   kind: MockFieldKind;
@@ -53,7 +53,7 @@ const KIND: Record<string, MockFieldKind> = {
   yes_no_field: 'choice',
   slider_field: 'text',
   image_choice_field: 'choice',
-  signature_field: 'file',
+  signature_field: 'signature',
   matrix_field: 'choice',
   // A stack of address boxes reads as text; a ranking is drawn as its list of options
   address_field: 'text',
@@ -71,6 +71,7 @@ const SECONDS: Record<MockFieldKind, number> = {
   multi: 12,
   long: 45,
   file: 30,
+  signature: 15,
 };
 
 const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" };

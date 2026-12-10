@@ -201,7 +201,7 @@ export const CollectResponsesPanel: React.FC<CollectResponsesPanelProps> = ({
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-primary">{t('draft.title')}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{t('draft.description')}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{onPublish ? t('draft.description') : t('draft.ownerOnlyDescription')}</p>
               </div>
               {onPublish && (
                 <Button size="sm" onClick={onPublish} disabled={publishLoading} className="shrink-0">

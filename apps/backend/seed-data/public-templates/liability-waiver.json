@@ -1,10 +1,10 @@
 {
   "slug": "liability-waiver",
   "name": "Liability Waiver",
-  "description": "A general activity liability waiver: participant details, emergency contact, assumption of risk and release, typed name and consent.",
+  "description": "A general activity liability waiver: participant details, emergency contact, assumption of risk and release, consent and signature.",
   "category": "Finance & Legal",
   "seoTitle": "Free Liability Waiver Template (Online Form)",
-  "seoDescription": "Liability waiver template for activities and events. Collects participant details, minor info, emergency contact, assumption of risk, typed name and consent.",
+  "seoDescription": "Liability waiver template for activities and events. Collects participant details, guardian name for minors, emergency contact, consent and a signature.",
   "keywords": [
     "liability waiver",
     "liability waiver form",
@@ -12,11 +12,13 @@
     "release of liability form",
     "activity waiver form",
     "online waiver form",
-    "hold harmless waiver"
+    "hold harmless waiver",
+    "waiver form with signature"
   ],
   "tags": [
     "Waiver",
-    "Consent"
+    "Consent",
+    "Signature"
   ],
   "sortOrder": 100,
   "photo": [
@@ -31,7 +33,7 @@
   ],
   "thumbnailAlt": "Liability Waiver form beside a photo of two people kayaking on a river",
   "content": {
-    "intro": "A liability waiver is a form in which a participant acknowledges the risks of an activity, releases the organizer from certain claims, and gives an emergency contact, so the organizer has a record of informed agreement before the activity starts. This template uses plain-language sample terms, a typed full name and a single consent box, and it covers adults signing for themselves or a parent signing for a minor.",
+    "intro": "A liability waiver is a form in which a participant acknowledges the risks of an activity, releases the organizer from certain claims, and gives an emergency contact, so the organizer has a record of informed agreement before the activity starts. This template uses plain-language sample terms, a signature field where the signer can draw or type their name, and a single consent box, and it covers adults signing for themselves or a parent signing for a minor.",
     "audience": "Adventure and outdoor operators, fitness classes, event organizers, rental businesses, clubs and volunteer programs.",
     "useCases": [
       "Kayak, climbing or trampoline park check-in",
@@ -42,16 +44,16 @@
     "tips": [
       "Treat the waiver text as a starting point and have it reviewed by a lawyer for your local rules before you use it.",
       "Show the waiver as a QR code at check-in so participants complete it on their phone before the activity.",
-      "Turn on a PDF template to create a filled waiver PDF for each response, and send the participant an email copy."
+      "Place the signature on a PDF template to create a filled waiver PDF for each response, and attach it to the participant's confirmation email."
     ],
     "faq": [
       {
         "question": "What should a liability waiver include?",
-        "answer": "The participant's name, date of birth and contact details; the activity and date; a clear description of the risks; an assumption of risk and release of claims; permission for emergency medical treatment; an emergency contact; and the participant's typed name, date and agreement. For minors, add the parent or guardian's details."
+        "answer": "The participant's name, date of birth and contact details; the activity and date; a clear description of the risks; an assumption of risk and release of claims; permission for emergency medical treatment; an emergency contact; and the participant's signature, date and agreement. For minors, add the parent or guardian's name and have them sign."
       },
       {
-        "question": "Is a typed name on an online waiver binding?",
-        "answer": "In many places a typed name plus a clear consent box can show agreement, but whether a waiver holds up depends on local law, the wording and the activity. Waivers usually cannot excuse gross negligence. Have yours reviewed by a lawyer for your local rules."
+        "question": "Is an electronic signature on an online waiver binding?",
+        "answer": "In many places a drawn or typed signature plus a clear consent box can show agreement, but whether a waiver holds up depends on local law, the wording and the activity. This form does not verify the signer's identity, and waivers usually cannot excuse gross negligence. Have yours reviewed by a lawyer for your local rules."
       },
       {
         "question": "Can a parent sign a waiver for a child?",
@@ -59,7 +61,7 @@
       },
       {
         "question": "How long should I keep signed waivers?",
-        "answer": "Many organizers keep them at least as long as the time limit for injury claims where they operate, often several years and longer for minors. Responses stay in your account, and you can export them to Excel or CSV for your records."
+        "answer": "Many organizers keep them at least as long as the time limit for injury claims where they operate, often several years and longer for minors. Responses stay in your account. You can export the answers to Excel or CSV and download the signature images as a ZIP."
       }
     ]
   },
@@ -288,18 +290,19 @@
             "__type": "rich_text_field"
           },
           {
-            "id": "554794d3-3cf8-57e0-bb59-b9f316c9be5d",
-            "type": "text_input_field",
-            "label": "Type your full name",
+            "id": "3c33838b-1331-4cf0-9671-ec35645c12f5",
+            "type": "signature_field",
+            "label": "Participant or guardian signature",
             "defaultValue": "",
             "prefix": "",
-            "hint": "Participant, or parent or guardian if under 18",
+            "hint": "Participant signs. Under 18, a parent or legal guardian signs.",
             "placeholder": "",
             "validation": {
               "required": true,
-              "type": "text_field_validation"
+              "type": "fillable_form_field"
             },
-            "__type": "text_input_field"
+            "allowTyped": true,
+            "__type": "signature_field"
           },
           {
             "id": "cfe09fc8-b118-5092-ad4e-e824505c6e59",
@@ -344,7 +347,7 @@
       "textColor": "#1f2937",
       "spacing": "normal",
       "code": "L9",
-      "content": "<h1>Liability waiver</h1><p>Read the terms and confirm before you take part. It takes about two minutes.</p>",
+      "content": "<h1>Liability waiver</h1><p>Read the terms and sign before you take part. It takes about three minutes.</p>",
       "thankYouContent": "<h1>Waiver complete</h1><p>Thank you. Show this screen or give your name at check-in and you're ready to go.</p>",
       "customBackGroundColor": "#ffffff",
       "customCTAButtonName": "Agree and submit",

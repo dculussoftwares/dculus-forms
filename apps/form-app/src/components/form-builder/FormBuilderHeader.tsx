@@ -104,6 +104,8 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
     const [isJsonDebugOpen, setIsJsonDebugOpen] = useState(false);
     const [showPreflight, setShowPreflight] = useState(false);
     const permissions = useFormPermissions();
+    // The server only lets a form's owner publish or unpublish it.
+    const canPublish = permissions.userPermission === 'OWNER';
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     // Dev-only JSON debug view (#234) — replaces the JSON tab that used to live
@@ -326,24 +328,30 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
                                         <ExternalLink className="w-4 h-4 mr-2" />
                                         {t('buttons.viewLiveForm')}
                                     </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem onClick={onUnpublish} data-testid="header-unpublish-item">
-                                        <EyeOff className="w-4 h-4 mr-2" />
-                                        {t('buttons.unpublishForm')}
-                                    </DropdownMenuItem>
+                                    {canPublish && (
+                                        <>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem onClick={onUnpublish} data-testid="header-unpublish-item">
+                                                <EyeOff className="w-4 h-4 mr-2" />
+                                                {t('buttons.unpublishForm')}
+                                            </DropdownMenuItem>
+                                        </>
+                                    )}
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         ) : (
-                            <Button
-                                size="sm"
-                                onClick={() => setShowPreflight(true)}
-                                disabled={updateLoading}
-                                className="h-8 px-3 text-xs"
-                                data-testid="header-publish-button"
-                            >
-                                <Eye className="w-3.5 h-3.5 mr-1.5" />
-                                {updateLoading ? t('buttons.publishing') : t('buttons.publishForm')}
-                            </Button>
+                            <span title={canPublish ? undefined : t('tooltips.ownerOnlyPublish')}>
+                                <Button
+                                    size="sm"
+                                    onClick={() => setShowPreflight(true)}
+                                    disabled={updateLoading || !canPublish}
+                                    className="h-8 px-3 text-xs"
+                                    data-testid="header-publish-button"
+                                >
+                                    <Eye className="w-3.5 h-3.5 mr-1.5" />
+                                    {updateLoading ? t('buttons.publishing') : t('buttons.publishForm')}
+                                </Button>
+                            </span>
                         )
                     )}
 

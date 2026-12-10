@@ -113,7 +113,7 @@ field: `id`, `type`, `label`, `hint`, `placeholder`, `prefix`, `defaultValue`,
 | `yes_no_field` | `yesLabel`, `noLabel` | A two-way answer | Stored as `yes`/`no`, labels are display only; `defaultValue` is `"yes"` or `"no"` |
 | `slider_field` | `minValue`, `maxValue`, `step`, `lowLabel`, `highLabel`, `showValue` | A number on a scale (satisfaction 0-10, budget) | Stored as a number; `defaultValue` is a numeric string on the step grid; no placeholder |
 | `image_choice_field` | `options` (2-12 names), `optionImages` (one `https://` address per option, `""` for none), `multiple` | Picking from pictures (styles, products) | Stored as a list of option names; needs picture URLs that stay online, so use only for templates with hosted images |
-| `signature_field` | `allowTyped` | A drawn signature (consent, agreements) | Stored as one PNG file key; rarely right for a public template |
+| `signature_field` | `allowTyped` | A signature on a waiver, release or agreement | Drawn, or typed when `allowTyped` is on (default). Stored as one PNG file key; no placeholder or `defaultValue` |
 | `matrix_field` | `rows`, `columns` (labels or `{id,label}`), `requireAllRows` | Likert grids, rating several items on one scale | Answer is `{rowId: columnId}`; 1–20 rows, 2–10 columns, unique labels |
 | `address_field` | `shownParts`, `requiredParts` (of `line1`, `line2`, `city`, `state`, `postalCode`, `country`), `defaultCountry` | A postal or delivery address | Stored as an object of text parts; a required part must also be shown; no placeholder or `defaultValue` |
 | `ranking_field` | `options` (2–20, all different) | Put these in order of preference | The answer is every option in rank order; not gradable; no placeholder |
@@ -259,7 +259,7 @@ untouched.
 | `it-access-request-form` | Operations & IT | L2 | 3 | 18 | pexels 31112222 | grid, text_input, email, radio, checkbox, text_area, date, rich_text |
 | `it-support-request-form` | Customer Support | L9 | 1 | 11 | pexels 7639370 | grid, text_input, email, select, radio, text_area, file_upload |
 | `lead-generation-form` | Marketing & Sales | L9 | 1 | 11 | pexels 36766751 | grid, text_input, email, phone_number, radio, text_area, select, checkbox |
-| `liability-waiver` | Finance & Legal | L9 | 1 | 14 | pexels 13737937 | grid, text_input, date, email, phone_number, radio, text_area, rich_text, checkbox |
+| `liability-waiver` | Finance & Legal | L9 | 1 | 14 | pexels 13737937 | grid, text_input, date, email, phone_number, radio, text_area, rich_text, signature, checkbox |
 | `loan-application-form` | Finance & Legal | L6 | 4 | 22 | pexels 8292830 | grid, text_input, email, phone_number, date, text_area, radio, number, select, file_upload, rich_text, checkbox |
 | `maintenance-request-form` | Real Estate | L3 | 1 | 12 | pexels 7641255 | grid, text_input, phone_number, email, select, radio, text_area, file_upload |
 | `medical-history-form` | Healthcare | L6 | 4 | 20 | pexels 7578799 | grid, text_input, date, radio, email, phone_number, checkbox, text_area, rich_text |
