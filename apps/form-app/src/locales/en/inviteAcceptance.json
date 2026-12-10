@@ -32,6 +32,7 @@
       "title": "Invitation Details",
       "email": "Invited to: {{email}}",
       "roleOwner": "Role: Organization Owner",
+      "roleAdmin": "Role: Organization Admin",
       "roleMember": "Role: Team Member"
     },
     "footer": "By creating an account, you'll be able to collaborate on forms, manage responses, and work with your team on Dculus Forms."
@@ -46,6 +47,7 @@
       "role": "Your Role",
       "invitedBy": "Invited By",
       "roleOwner": "Organization Owner",
+      "roleAdmin": "Organization Admin",
       "roleMember": "Team Member"
     },
     "footer": "By accepting this invitation, you'll gain access to collaborate on forms and manage responses with your team."

@@ -232,7 +232,7 @@ export const MembersList: React.FC<MembersListProps> = ({
                           {t('members.actions.changeRole')}
                         </div>
                         {(['owner', 'admin', 'member'] as const)
-                          .filter((r) => r !== member.role)
+                          .filter((r) => r !== member.role && (r !== 'owner' || currentUserRole === 'owner'))
                           .map((role) => (
                             <DropdownMenuItem
                               key={role}

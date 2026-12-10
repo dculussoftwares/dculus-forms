@@ -152,7 +152,12 @@ const InviteAcceptance: React.FC = () => {
   if (!user) {
     const orgName = invitation.organization?.name;
     const inviterName = invitation.inviter?.name;
-    const roleLabel = invitation.role === 'owner' ? t('guestView.details.roleOwner') : t('guestView.details.roleMember');
+    const roleLabel =
+      invitation.role === 'owner'
+        ? t('guestView.details.roleOwner')
+        : invitation.role === 'admin'
+          ? t('guestView.details.roleAdmin')
+          : t('guestView.details.roleMember');
     return (
       <Page>
         <InviteCard maxW="max-w-lg">
@@ -219,7 +224,12 @@ const InviteAcceptance: React.FC = () => {
   /* ── Authenticated + matching email ── */
   const orgName = invitation.organization?.name;
   const inviterName = invitation.inviter?.name;
-  const roleLabel = invitation.role === 'owner' ? t('authenticatedView.summary.roleOwner') : t('authenticatedView.summary.roleMember');
+  const roleLabel =
+      invitation.role === 'owner'
+        ? t('authenticatedView.summary.roleOwner')
+        : invitation.role === 'admin'
+          ? t('authenticatedView.summary.roleAdmin')
+          : t('authenticatedView.summary.roleMember');
   return (
     <Page>
       <InviteCard maxW="max-w-lg">

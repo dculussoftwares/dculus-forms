@@ -28,12 +28,15 @@ interface InvitationsListProps {
   invitations: Invitation[];
   organizationId: string;
   onInvitationAction: () => void;
+  /** Whether the viewer may resend or cancel invitations. */
+  canManage: boolean;
 }
 
 export const InvitationsList: React.FC<InvitationsListProps> = ({
   invitations,
   organizationId,
   onInvitationAction,
+  canManage,
 }) => {
   const [loadingId, setLoadingId] = React.useState<string | null>(null);
   const { t } = useTranslation('settings');
@@ -177,7 +180,7 @@ export const InvitationsList: React.FC<InvitationsListProps> = ({
                 </span>
 
                 {/* Resend — shown for expired invitations */}
-                {isExpired && (
+                {canManage && isExpired && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -191,7 +194,7 @@ export const InvitationsList: React.FC<InvitationsListProps> = ({
                 )}
 
                 {/* Cancel — shown for pending (non-expired) invitations */}
-                {!isExpired && (
+                {canManage && !isExpired && (
                   <Button
                     variant="ghost"
                     size="sm"

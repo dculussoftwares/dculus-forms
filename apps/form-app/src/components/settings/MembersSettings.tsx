@@ -24,6 +24,8 @@ export function MembersSettings() {
   const currentUserRole =
     activeOrganization?.members?.find((m: any) => m.user.id === user?.id)?.role ?? 'member';
   const isOwner = currentUserRole === 'owner';
+  // Mirrors better-auth: only owners and admins may invite, resend or cancel.
+  const canManageInvitations = isOwner || currentUserRole === 'admin';
 
   const fetchInvitations = useCallback(async () => {
     if (!activeOrganization?.id) return;
@@ -108,11 +110,13 @@ export function MembersSettings() {
           <h1 className="text-2xl font-semibold text-[#262627]">{t('membersPage.title')}</h1>
           <p className="mt-1 text-sm text-[#655d67]">{t('membersPage.subtitle')}</p>
         </div>
-        <Button onClick={() => setIsInviteDialogOpen(true)}
-          className="bg-[#3c323e] hover:bg-[#2e2530] text-white">
-          <UserPlus className="mr-2 h-4 w-4" />
-          {t('membersPage.inviteButton')}
-        </Button>
+        {canManageInvitations && (
+          <Button onClick={() => setIsInviteDialogOpen(true)}
+            className="bg-[#3c323e] hover:bg-[#2e2530] text-white">
+            <UserPlus className="mr-2 h-4 w-4" />
+            {t('membersPage.inviteButton')}
+          </Button>
+        )}
       </div>
 
       {/* Org name card — owners only */}
@@ -194,6 +198,7 @@ export function MembersSettings() {
             <InvitationsList
               invitations={pendingInvitations}
               organizationId={activeOrganization.id}
+              canManage={canManageInvitations}
               onInvitationAction={fetchInvitations}
             />
           )}
@@ -204,6 +209,7 @@ export function MembersSettings() {
         isOpen={isInviteDialogOpen}
         onClose={() => setIsInviteDialogOpen(false)}
         organizationId={activeOrganization.id}
+        canInviteOwner={isOwner}
         onInviteSent={() => { fetchInvitations(); setIsInviteDialogOpen(false); }}
       />
     </div>

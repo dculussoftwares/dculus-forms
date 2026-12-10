@@ -26,6 +26,8 @@ interface InviteUserDialogProps {
   isOpen: boolean;
   onClose: () => void;
   organizationId: string;
+  /** Only an owner may invite another owner. */
+  canInviteOwner: boolean;
   onInviteSent: () => void;
 }
 
@@ -82,6 +84,7 @@ export const InviteUserDialog: React.FC<InviteUserDialogProps> = ({
   isOpen,
   onClose,
   organizationId,
+  canInviteOwner,
   onInviteSent,
 }) => {
   const [email, setEmail] = useState('');
@@ -243,18 +246,20 @@ export const InviteUserDialog: React.FC<InviteUserDialogProps> = ({
                     </span>
                   </div>
                 </SelectItem>
-                <SelectItem value="owner">
-                  <div className="flex flex-col">
-                    <span>{t('inviteDialog.roles.owner.label')}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {t(
-                        isBillingUiEnabled()
-                          ? 'inviteDialog.roles.owner.description'
-                          : 'inviteDialog.roles.owner.descriptionSelfHosted',
-                      )}
-                    </span>
-                  </div>
-                </SelectItem>
+                {canInviteOwner && (
+                  <SelectItem value="owner">
+                    <div className="flex flex-col">
+                      <span>{t('inviteDialog.roles.owner.label')}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {t(
+                          isBillingUiEnabled()
+                            ? 'inviteDialog.roles.owner.description'
+                            : 'inviteDialog.roles.owner.descriptionSelfHosted',
+                        )}
+                      </span>
+                    </div>
+                  </SelectItem>
+                )}
               </SelectContent>
             </Select>
           </div>
