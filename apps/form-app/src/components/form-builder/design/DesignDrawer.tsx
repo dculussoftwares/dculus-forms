@@ -1,7 +1,9 @@
 import React, { useEffect, useRef } from 'react';
-import { FormLayout, LayoutCode } from '@dculus/types';
+import { FormLayout, LayoutCode, PageModeType, resolvePageMode } from '@dculus/types';
+import { trackEvent } from '@dculus/utils';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, Label, ScrollArea } from '@dculus/ui';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { isCardFormsEnabled } from '../../../lib/config';
 import { LayoutThumbnails } from '../tabs/layout/LayoutThumbnails';
 import { BackgroundControls } from '../shared/BackgroundControls';
 import { BrandStyleControls } from './BrandStyleControls';
@@ -21,6 +23,30 @@ interface DesignDrawerProps {
   /** Increments on each "more themes" request; expands the theme gallery when focusSection is 'themes'. */
   themesRequest?: number;
 }
+
+/** Tiny decorative sketch: stacked questions (classic) vs one large centred card. */
+const FormStyleIllustration: React.FC<{ cards: boolean }> = ({ cards }) => (
+  <div
+    aria-hidden="true"
+    className="flex h-14 w-full items-center justify-center rounded-md bg-muted/60 p-1.5"
+  >
+    {cards ? (
+      <div className="flex h-full w-3/4 flex-col justify-center gap-1 rounded bg-white p-1.5 shadow-sm dark:bg-gray-800">
+        <div className="h-1.5 w-2/3 rounded-sm bg-gray-400" />
+        <div className="h-2.5 w-full rounded-sm border border-gray-300" />
+      </div>
+    ) : (
+      <div className="flex h-full w-3/4 flex-col justify-between">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex flex-col gap-0.5">
+            <div className="h-1 w-1/2 rounded-sm bg-gray-400" />
+            <div className="h-1.5 w-full rounded-sm border border-gray-300 bg-white dark:bg-gray-800" />
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+);
 
 /**
  * DesignDrawer — the 🎨 Design tool: a Sheet sliding over the right panel
@@ -44,6 +70,31 @@ export const DesignDrawer: React.FC<DesignDrawerProps> = ({
   const { t } = useTranslation('designDrawer');
   const currentLayoutCode = layout?.code || 'L1';
   const brandSectionRef = useRef<HTMLDivElement>(null);
+  const showFormStyle = isCardFormsEnabled();
+  const currentPageMode = resolvePageMode(layout);
+
+  const selectPageMode = (pageMode: PageModeType) => {
+    if (!canEditLayout || pageMode === currentPageMode) return;
+    onLayoutUpdate({ pageMode });
+    trackEvent('form_presentation_changed', { form_id: formId, page_mode: pageMode });
+  };
+
+  const formStyleOptions = [
+    { mode: PageModeType.MULTIPAGE, key: 'classic', testId: 'form-style-classic' },
+    { mode: PageModeType.CARDS, key: 'cards', testId: 'form-style-cards' },
+  ] as const;
+
+  // Roving radio group: arrows move + select, like native radios.
+  const onFormStyleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+    const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+    if (!forward && !back) return;
+    event.preventDefault();
+    const index = formStyleOptions.findIndex((o) => o.mode === currentPageMode);
+    const next = formStyleOptions[(index + (forward ? 1 : -1) + formStyleOptions.length) % formStyleOptions.length];
+    selectPageMode(next.mode);
+    (event.currentTarget.querySelector(`[data-testid="${next.testId}"]`) as HTMLElement | null)?.focus();
+  };
 
   useEffect(() => {
     if (!isOpen || focusSection !== 'brand') return;
@@ -74,6 +125,51 @@ export const DesignDrawer: React.FC<DesignDrawerProps> = ({
 
         <ScrollArea className="min-h-0 flex-1">
           <div className="p-4 space-y-6">
+            {/* Form style (classic pages vs one question at a time) */}
+            {showFormStyle && (
+              <div className="pb-6 border-b border-[var(--tf-border-medium)] dark:border-gray-700">
+                <Label id="form-style-label" className="block text-sm font-medium text-foreground dark:text-gray-300 mb-2">
+                  {t('formStyle.label')}
+                </Label>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="form-style-label"
+                  aria-disabled={!canEditLayout}
+                  className="grid grid-cols-2 gap-2"
+                  onKeyDown={onFormStyleKeyDown}
+                >
+                  {formStyleOptions.map(({ mode, key, testId }) => {
+                    const selected = currentPageMode === mode;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        tabIndex={selected ? 0 : -1}
+                        disabled={!canEditLayout}
+                        data-testid={testId}
+                        onClick={() => selectPageMode(mode)}
+                        className={`rounded-lg border p-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 ${
+                          selected
+                            ? 'border-blue-600 bg-blue-50 dark:bg-blue-950'
+                            : 'border-[var(--tf-border-medium)] hover:bg-muted'
+                        }`}
+                      >
+                        <FormStyleIllustration cards={mode === PageModeType.CARDS} />
+                        <span className="mt-2 block text-sm font-medium text-foreground dark:text-gray-200">
+                          {t(`formStyle.${key}.title`)}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground dark:text-gray-400">
+                          {t(`formStyle.${key}.description`)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Layout family */}
             <div className="pb-6 border-b border-[var(--tf-border-medium)] dark:border-gray-700">
               <Label className="block text-sm font-medium text-foreground dark:text-gray-300 mb-2">

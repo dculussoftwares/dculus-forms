@@ -72,6 +72,14 @@ export function isGridLayoutEnabled(): boolean {
 }
 
 /**
+ * Whether card-based ("one question at a time") forms can be chosen in the builder.
+ * Runtime config first, build-time env second; off unless 'true'.
+ */
+export function isCardFormsEnabled(): boolean {
+  return getRuntimeConfig('VITE_ENABLE_CARD_FORMS', import.meta.env.VITE_ENABLE_CARD_FORMS) === 'true';
+}
+
+/**
  * Get the base Form Viewer URL (without trailing slash)
  */
 export function getFormViewerBaseUrl(): string {
