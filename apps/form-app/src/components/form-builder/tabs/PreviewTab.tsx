@@ -3,7 +3,7 @@ import { useMutation } from '@apollo/client/react';
 import { Monitor, Smartphone } from 'lucide-react';
 import { useFormBuilderStore } from '@/store/useFormBuilderStore.ts';
 import { FormRenderer, toastSuccess, toastError } from '@dculus/ui';
-import { DEFAULT_THANK_YOU_CONTENT, type FormSchema } from '@dculus/types';
+import { DEFAULT_THANK_YOU_CONTENT, PageModeType, type FormSchema } from '@dculus/types';
 import { RendererMode } from '@dculus/utils';
 import { getCdnEndpoint } from '../../../lib/config';
 import { SUBMIT_RESPONSE } from '../../../graphql/mutations';
@@ -46,7 +46,7 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({ formId }) => {
         thankYouContent: DEFAULT_THANK_YOU_CONTENT,
         customBackGroundColor: '',
         backgroundImageKey: '',
-        pageMode: 'single_page' as const,
+        pageMode: PageModeType.MULTIPAGE,
       },
       isShuffleEnabled: false,
       ...(conditions.length > 0 ? { conditions } : {}),

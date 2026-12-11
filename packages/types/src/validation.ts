@@ -1310,7 +1310,7 @@ export const formLayoutValidationSchema = z
         'Invalid hex color format'
       )
       .optional(),
-    pageMode: z.enum(['multipage']),
+    pageMode: z.enum(['multipage', 'cards']),
     tokens: formDesignTokensSchema.optional(),
   })
   // Only one background source is ever active at a time — the builder UI clears the
