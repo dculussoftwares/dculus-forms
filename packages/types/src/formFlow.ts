@@ -174,13 +174,14 @@ export function reconcileStepIndex(
   const visibleIndex = visibleSteps.findIndex((step) => step.key === intendedKey);
   if (visibleIndex >= 0) return visibleIndex;
 
-  const position = allSteps.findIndex((step) => step.key === intendedKey);
-  if (position < 0 && pages) {
+  if (pages) {
     const { anchorId } = parseStepKey(intendedKey);
     if (anchorId !== undefined) {
       const holder = visibleSteps.findIndex((step) => step.fieldIds.includes(anchorId));
       if (holder >= 0) return holder;
     }
+    // Rank every step by page and field order, so steps absent from `allSteps` (card statements)
+    // are placed correctly on both sides of the comparison
     const rank = stepRanker(pages);
     const intendedRank = rank(intendedKey);
     for (let i = visibleSteps.length - 1; i >= 0; i--) {
@@ -189,6 +190,7 @@ export function reconcileStepIndex(
     return 0;
   }
 
+  const position = allSteps.findIndex((step) => step.key === intendedKey);
   for (let i = visibleSteps.length - 1; i >= 0; i--) {
     const visiblePosition = allSteps.findIndex((step) => step.key === visibleSteps[i].key);
     if (visiblePosition <= position) return i;
@@ -232,8 +234,8 @@ export function resolveResumeKey(
   const { pageId } = parseStepKey(savedKey);
   const pageIndex = pages.findIndex((page) => page.id === pageId);
   if (pageIndex < 0) return undefined;
-  if (mode === 'multipage') return pageId;
 
+  // The page's first step, or the next page's when it has none (e.g. a page of only hidden fields)
   for (let i = pageIndex; i < pages.length; i++) {
     const first = allSteps.find((step) => step.pageId === pages[i].id);
     if (first) return first.key;

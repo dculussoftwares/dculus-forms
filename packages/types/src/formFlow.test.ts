@@ -260,6 +260,15 @@ describe('reconcileStepIndex', () => {
     expect(keys(visible)[0]).toBe('p0::a');
   });
 
+  it('ranks a visible statement by its position, not as if it came first', () => {
+    // [a, b, r, c] with b and c hidden: visible [p::a, p::r]; reconciling the hidden b lands on a
+    const ps = [page('p', [text('a'), text('b'), rich('r'), text('c')])];
+    const allCards = buildFlowSteps(ps, 'cards');
+    const visible = buildFlowSteps(ps, 'cards', { hiddenFieldIds: set('b', 'c') });
+    expect(keys(visible)).toEqual(['p::a', 'p::r']);
+    expect(reconcileStepIndex(visible, allCards, 'p::b', ps)).toBe(0);
+  });
+
   it('keeps the old behaviour when pages are not passed', () => {
     const ps = [page('p0', [text('a')]), page('p', [rich('r'), text('q')])];
     const allCards = buildFlowSteps(ps, 'cards');
@@ -282,6 +291,13 @@ describe('resolveResumeKey', () => {
     page('p3', [text('c')]),
     page('p4', [hiddenType('h')]),
   ];
+
+  it('never returns a page that is not a step in the selected flow', () => {
+    // p4 holds only a hidden field, so classic mode skips it and there is no later page
+    expect(resolveResumeKey(pages, 'multipage', 'p4')).toBeUndefined();
+    expect(resolveResumeKey(pages, 'multipage', 'p4::old')).toBeUndefined();
+    expect(resolveResumeKey(pages, 'multipage', 'p1::a')).toBe('p1');
+  });
 
   it('returns nothing for empty or unknown input', () => {
     expect(resolveResumeKey(pages, 'cards', undefined)).toBeUndefined();
