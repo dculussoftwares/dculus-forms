@@ -52,6 +52,18 @@ describe('FormStylePicker', () => {
     fireEvent.click(screen.getByTestId('wizard-form-style-cards'));
     expect(onChange).toHaveBeenCalledWith('cards');
   });
+
+  it('is a roving radio group: only the selected option is tabbable, arrows select and move focus', () => {
+    const onChange = jest.fn();
+    render(<FormStylePicker value="classic" onChange={onChange} />);
+    const classic = screen.getByTestId('wizard-form-style-classic');
+    const cards = screen.getByTestId('wizard-form-style-cards');
+    expect(classic).toHaveAttribute('tabindex', '0');
+    expect(cards).toHaveAttribute('tabindex', '-1');
+    fireEvent.keyDown(classic, { key: 'ArrowRight' });
+    expect(onChange).toHaveBeenCalledWith('cards');
+    expect(document.activeElement).toBe(cards);
+  });
 });
 
 describe('wizard form schema form style', () => {

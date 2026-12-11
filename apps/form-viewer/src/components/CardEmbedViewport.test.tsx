@@ -137,6 +137,7 @@ describe('keeping the focused control above the keyboard', () => {
   class FakeViewport extends EventTarget {
     offsetTop = 0;
     height = 800; // before the keyboard opens
+    scale = 1;
   }
   let viewport: FakeViewport | undefined;
   let scrollIntoView: ReturnType<typeof vi.fn>;
@@ -178,6 +179,18 @@ describe('keeping the focused control above the keyboard', () => {
       viewport!.dispatchEvent(new Event('resize'));
     });
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+  });
+
+  it('a pinch zoom (viewport shrinks with a new scale) does not snap to the control', () => {
+    renderForm(cards);
+    focusInput();
+    rectAt(380, 430);
+    act(() => {
+      viewport!.height = 400;
+      viewport!.scale = 2;
+      viewport!.dispatchEvent(new Event('resize'));
+    });
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   it('never snaps back when the respondent scrolls, pans or the viewport grows', () => {

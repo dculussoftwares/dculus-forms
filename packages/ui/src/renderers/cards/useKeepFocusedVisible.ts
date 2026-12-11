@@ -19,12 +19,16 @@ export function useKeepFocusedVisible(rootRef: RefObject<HTMLElement | null>, en
     const viewport = window.visualViewport;
     if (!viewport) return undefined;
 
-    // Only react when the viewport shrinks (the keyboard opening). Scrolls, pans and zooms are
+    // Only react when the viewport shrinks at the same zoom (the keyboard opening). Scrolls, pans and zooms are
     // the respondent moving the view on purpose and must not snap back to the control.
+    // A pinch zoom also shrinks the visual viewport, but changes its scale; the keyboard does not.
     let lastHeight = viewport.height;
+    let lastScale = viewport.scale ?? 1;
     const keepVisible = () => {
-      const shrank = viewport.height < lastHeight;
+      const scale = viewport.scale ?? 1;
+      const shrank = viewport.height < lastHeight && scale === lastScale;
       lastHeight = viewport.height;
+      lastScale = scale;
       if (!shrank) return;
       const root = rootRef.current;
       const active = document.activeElement;

@@ -61,12 +61,11 @@ Feature: Card-based forms: one question at a time
     And I navigate to the form viewer with the short URL
     Then the viewer should show the card for "logic-show"
     And the viewer card progress should read "1 of 4"
+    # Choice cards auto-advance after a click, so no Next press follows a radio choice
     When I choose viewer radio option "Yes" for "Show the bonus question?"
-    Then the viewer card progress should read "1 of 5"
-    When I click next in the viewer
     Then the viewer should show the card for "logic-skip"
+    And the viewer card progress should read "2 of 5"
     When I choose viewer radio option "No" for "Skip the middle section?"
-    And I click next in the viewer
     Then the viewer should show the card for "logic-bonus"
     When I fill the viewer input "logic-bonus" with "Surprise"
     And I click next in the viewer
@@ -83,8 +82,6 @@ Feature: Card-based forms: one question at a time
     When I click next in the viewer
     Then the viewer should show the card for "logic-skip"
     When I choose viewer radio option "Yes" for "Skip the middle section?"
-    Then the viewer card progress should read "2 of 3"
-    When I click next in the viewer
     Then the viewer should show the card for "logic-end"
     And the viewer card progress should read "3 of 3"
     When I fill the viewer input "logic-end" with "The end"

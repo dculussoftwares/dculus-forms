@@ -204,7 +204,7 @@ export const ImageChoiceInput = React.forwardRef<HTMLDivElement, ImageChoiceInpu
               )}
             >
               <Tile label={label} src={images[index] ?? ''} />
-              {showBadges && (
+              {showBadges && index < 26 && (
                 <span
                   aria-hidden="true"
                   data-testid="option-badge"

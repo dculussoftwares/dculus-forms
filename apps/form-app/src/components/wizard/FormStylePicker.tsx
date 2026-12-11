@@ -29,16 +29,29 @@ export const FormStylePicker: React.FC<FormStylePickerProps> = ({ value, onChang
     { style: 'cards', label: t('ai.formStyleOptions.cards'), sub: t('ai.formStyleOptions.cardsSub') },
   ];
 
+  // Roving radio group: arrows move + select, like native radios (same as the Design drawer)
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+    const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+    if (!forward && !back) return;
+    event.preventDefault();
+    const index = options.findIndex((option) => option.style === value);
+    const next = options[(index + (forward ? 1 : -1) + options.length) % options.length];
+    onChange(next.style);
+    (event.currentTarget.querySelector(`[data-testid="wizard-form-style-${next.style}"]`) as HTMLElement | null)?.focus();
+  };
+
   return (
     <div className="mb-6" data-testid="wizard-form-style-section">
       <h2 className="text-sm font-semibold text-foreground mb-3">{t('ai.formStyle')}</h2>
-      <div role="radiogroup" aria-label={t('ai.formStyle')} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div role="radiogroup" aria-label={t('ai.formStyle')} onKeyDown={onKeyDown} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {options.map((option) => (
           <button
             key={option.style}
             type="button"
             role="radio"
             aria-checked={value === option.style}
+            tabIndex={value === option.style ? 0 : -1}
             data-testid={`wizard-form-style-${option.style}`}
             onClick={() => onChange(option.style)}
             className={cn(
