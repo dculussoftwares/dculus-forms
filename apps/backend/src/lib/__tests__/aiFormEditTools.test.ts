@@ -882,6 +882,7 @@ describe('updateLayout form style', () => {
       pageMode: 'cards',
       cards: { autoAdvance: false, progressStyle: 'none' },
     });
+    expect(await run({ cards: { showQuestionList: true } })).toEqual({ type: 'UPDATE_LAYOUT', cards: { showQuestionList: true } });
     expect(await run({ pageMode: 'multipage' })).toEqual({ type: 'UPDATE_LAYOUT', pageMode: 'multipage' });
   });
 
@@ -901,6 +902,7 @@ describe('updateLayout form style', () => {
     const schema = (makeFullTools().updateLayout as any).inputSchema;
     expect(schema.safeParse({ pageMode: 'single_page' }).success).toBe(false);
     expect(schema.safeParse({ cards: { progressStyle: 'ring' } }).success).toBe(false);
+    expect(schema.safeParse({ cards: { showQuestionList: 'yes' } }).success).toBe(false);
     expect(schema.safeParse({ pageMode: 'cards', cards: { showQuestionNumbers: false } }).success).toBe(true);
   });
 });

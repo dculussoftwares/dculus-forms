@@ -12,7 +12,7 @@ import {
   type FormPage,
 } from '@dculus/types';
 import { RendererMode, cn } from '@dculus/utils';
-import { ArrowDown, ArrowUp, Loader2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ListOrdered, Loader2 } from 'lucide-react';
 import { SinglePageForm, type LayoutStyles } from '../SinglePageForm';
 import type { PageRendererProps } from '../PageRenderer';
 import { useFormResponseContext } from '../FormResponseContext';
@@ -43,6 +43,7 @@ import {
 } from '../navigationShared';
 import { useStableStageHeight } from './useStableStageHeight';
 import { useKeepFocusedVisible } from './useKeepFocusedVisible';
+import { QUESTION_LIST_ATTR, QuestionListPanel } from './QuestionListPanel';
 
 /** True for an answer a respondent has not given (false and 0 are answers). */
 const isEmptyAnswer = (value: unknown): boolean => {
@@ -107,7 +108,11 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
   useKeepFocusedVisible(rootRef);
   const contentRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<FormHandle>(null);
-  const labelId = `${useId()}-card-label`;
+  const baseId = useId();
+  const labelId = `${baseId}-card-label`;
+  const questionListId = `${baseId}-question-list`;
+  const questionListButtonRef = useRef<HTMLButtonElement>(null);
+  const [questionListOpen, setQuestionListOpen] = useState(false);
 
   const [initialKey] = useState(() => resolveResumeKey(pages, 'cards', initialPageId));
   const flow = useFormFlow({ pages, mode: 'cards', hiddenFieldIds, hiddenPageIds, initialKey });
@@ -384,6 +389,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     advance: goNext,
     isAnswerValid,
     enabled: cardOptions.autoAdvance,
+    suspended: questionListOpen,
   });
 
   const goPrev = useCallback(() => {
@@ -392,6 +398,37 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     setPendingErrorKey(undefined);
     goTo(index - 1);
   }, [step, index, goTo]);
+
+  const closeQuestionList = useCallback(() => {
+    setQuestionListOpen(false);
+    questionListButtonRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const toggleQuestionList = () => {
+    if (questionListOpen) {
+      closeQuestionList();
+      return;
+    }
+    // Commit what is typed on this card so the jump limit sees it
+    formRef.current?.submit();
+    setQuestionListOpen(true);
+  };
+
+  const getFirstInvalidKey = useCallback(() => sweepForInvalid()?.stepKey, [sweepForInvalid]);
+
+  // Same movement as the arrows: commit the card, then go. The new card takes focus itself
+  // (see the step-change effect); jumping to the card already shown focuses it here.
+  const jumpTo = useCallback(
+    (target: number) => {
+      if (inFlight.current) return;
+      formRef.current?.submit();
+      setPendingErrorKey(undefined);
+      setQuestionListOpen(false);
+      if (target === index) rootRef.current?.focus({ preventScroll: true });
+      else goTo(target);
+    },
+    [index, goTo]
+  );
 
   if (pages.length === 0) {
     return (
@@ -550,7 +587,39 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
               </span>
             </div>
           )}
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto relative flex items-center gap-1">
+            {cardOptions.showQuestionList && steps.some((candidate) => candidate.kind !== 'statement') && (
+              <>
+                <button
+                  ref={questionListButtonRef}
+                  type="button"
+                  data-testid="viewer-question-list-button"
+                  {...{ [`${QUESTION_LIST_ATTR}-toggle`]: '' }}
+                  onClick={toggleQuestionList}
+                  disabled={isNavigating}
+                  aria-label="Questions"
+                  aria-haspopup="true"
+                  aria-expanded={questionListOpen}
+                  aria-controls={questionListOpen ? questionListId : undefined}
+                  data-df-muted=""
+                  className="rounded-md p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                >
+                  <ListOrdered className="w-4 h-4" aria-hidden="true" />
+                </button>
+                {questionListOpen && (
+                  <QuestionListPanel
+                    id={questionListId}
+                    pages={pages}
+                    steps={steps}
+                    index={index}
+                    showNumbers={cardOptions.showQuestionNumbers}
+                    getFirstInvalidKey={getFirstInvalidKey}
+                    onSelect={jumpTo}
+                    onClose={closeQuestionList}
+                  />
+                )}
+              </>
+            )}
             <button
               type="button"
               data-testid="viewer-prev-button"

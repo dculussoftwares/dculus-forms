@@ -14,9 +14,10 @@ describe('sanitizeCardOptions', () => {
         autoAdvance: false,
         showQuestionNumbers: 'no',
         progressStyle: 'fraction',
+        showQuestionList: true,
         extra: true,
       })
-    ).toEqual({ autoAdvance: false, progressStyle: 'fraction' });
+    ).toEqual({ autoAdvance: false, progressStyle: 'fraction', showQuestionList: true });
   });
 
   it('rejects unknown progress styles', () => {
@@ -25,7 +26,7 @@ describe('sanitizeCardOptions', () => {
 });
 
 describe('resolveCardOptions', () => {
-  const defaults = { autoAdvance: true, showQuestionNumbers: true, progressStyle: 'bar' };
+  const defaults = { autoAdvance: true, showQuestionNumbers: true, progressStyle: 'bar', showQuestionList: false };
 
   it('fills defaults when absent or garbage', () => {
     expect(resolveCardOptions(undefined)).toEqual(defaults);
@@ -42,7 +43,14 @@ describe('resolveCardOptions', () => {
       autoAdvance: true,
       showQuestionNumbers: false,
       progressStyle: 'none',
+      showQuestionList: false,
     });
+  });
+
+  it('defaults showQuestionList to false and honours true', () => {
+    expect(resolveCardOptions({}).showQuestionList).toBe(false);
+    expect(resolveCardOptions({ cards: { showQuestionList: true } }).showQuestionList).toBe(true);
+    expect(resolveCardOptions({ cards: { showQuestionList: 'yes' } }).showQuestionList).toBe(false);
   });
 });
 

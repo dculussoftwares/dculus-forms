@@ -142,7 +142,7 @@ unit-tested.
 | `paywall_shown` | `components/subscription/PaywallImpression.tsx` (in `BillingSettings.tsx`, `AITokenMeter.tsx`) | `gate` (`usage_limit`/`ai_credits`), `surface` |
 | `builder_opened` | `pages/CollaborativeFormBuilder.tsx` | — |
 | `ai_assist_used` | `hooks/useAIChat.ts` | `surface` |
-| `form_presentation_changed` | `components/form-builder/design/DesignDrawer.tsx`, `components/form-builder/CanvasToolbar.tsx` (Pages / Cards switch, `source: toolbar`) | `form_id`, `page_mode` (`multipage`/`cards`), optional `source` (`toolbar`), optional `card_option` (`autoAdvance`/`showQuestionNumbers`/`progressStyle`) and `card_value` (stringified new value; present only when a card option changed). Owner changed the form style (Classic vs One question at a time) or a card-mode option; behind `VITE_ENABLE_CARD_FORMS`. |
+| `form_presentation_changed` | `components/form-builder/design/DesignDrawer.tsx`, `components/form-builder/CanvasToolbar.tsx` (Pages / Cards switch, `source: toolbar`) | `form_id`, `page_mode` (`multipage`/`cards`), optional `source` (`toolbar`), optional `card_option` (`autoAdvance`/`showQuestionNumbers`/`showQuestionList`/`progressStyle`) and `card_value` (stringified new value; present only when a card option changed). Owner changed the form style (Classic vs One question at a time) or a card-mode option; behind `VITE_ENABLE_CARD_FORMS`. |
 | `brand_*` | form-app brand kit and design components | per component |
 | `form_viewed`, `form_submitted` | `apps/form-viewer` | `form_id`, `embed_context` |
 

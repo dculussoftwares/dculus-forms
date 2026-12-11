@@ -103,6 +103,7 @@ export const DesignDrawer: React.FC<DesignDrawerProps> = ({
   const cardSwitches = [
     { key: 'autoAdvance', testId: 'card-option-auto-advance' },
     { key: 'showQuestionNumbers', testId: 'card-option-question-numbers' },
+    { key: 'showQuestionList', testId: 'card-option-question-list' },
   ] as const;
   const progressStyles: CardProgressStyle[] = ['bar', 'fraction', 'none'];
 
