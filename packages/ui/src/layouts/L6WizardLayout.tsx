@@ -12,8 +12,6 @@ import { useIntroContentEditing, IntroEditToolbar, IntroEditor } from './shared/
 import { useResolvedColorScheme, spacingClasses, withSpacing, textColorStyle } from './shared/theme';
 import { themedSurfaceClass, useFormTheme, withTokens } from './shared/tokens';
 import { useScrollReset } from './shared/useScrollReset';
-import { fullscreenScrimClass, isFullscreenCards } from './shared/ScreenShell';
-import { BrandLogo } from './shared/BrandLogo';
 
 /**
  * L6 "Steps" — no intro/pages toggle: a wide image banner, the headline, and
@@ -60,9 +58,6 @@ export const L6WizardLayout: React.FC<LayoutProps> = ({
 
   const theme = useFormTheme();
   const cardBg = themedSurfaceClass('bg-white dark:bg-gray-800', theme);
-  // Full-screen card forms show just the stage (no banner or intro card) on the background
-  const fullscreen = isFullscreenCards(layout);
-  const scrim = fullscreen ? fullscreenScrimClass(theme, layout) : '';
   const layoutStyles = withTokens(withSpacing(
     {
       field: {
@@ -90,27 +85,10 @@ export const L6WizardLayout: React.FC<LayoutProps> = ({
             hasVideoBackground={hasVideoBackground}
             videoUrl={videoUrl}
           />
-          {scrim && <div aria-hidden="true" data-testid="fullscreen-scrim" className={`absolute inset-0 ${scrim}`} />}
-          <div
-            ref={paneRef}
-            className={`${shell.screenPane} relative z-10 ${fullscreen && !showThankYou ? '' : `px-4 sm:px-8 ${spacing.screenPaddingY}`}`}
-          >
-            {fullscreen && !showThankYou ? (
-              <div style={textStyle}>
-                <BrandLogo className="absolute top-3 inset-x-0 justify-center !mb-0 z-20 pointer-events-none" />
-                <PageRenderer
-                  pages={pages}
-                  layoutStyles={layoutStyles}
-                  className=""
-                  showPageNavigation={true}
-                  mode={mode}
-                  initialPageId={initialPageId}
-                />
-              </div>
-            ) : (
+          <div ref={paneRef} className={`${shell.screenPane} relative z-10 px-4 sm:px-8 ${spacing.screenPaddingY}`}>
             <div className={`w-full max-w-3xl mx-auto flex flex-col gap-4 sm:gap-6 ${shell.minHFull}`} style={textStyle}>
               {showThankYou ? (
-                <div className={fullscreen ? '' : `${cardBg} ${SURFACE.panel}`}>
+                <div className={`${cardBg} ${SURFACE.panel}`}>
                   <ThankYouScreen
                     content={thankYouMessage || layout?.thankYouContent || DEFAULT_THANK_YOU_CONTENT}
                     mode={mode}
@@ -155,7 +133,6 @@ export const L6WizardLayout: React.FC<LayoutProps> = ({
                 </>
               )}
             </div>
-            )}
           </div>
         </div>
       </div>

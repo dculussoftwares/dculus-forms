@@ -1321,7 +1321,8 @@ export function resolveCardOptions(
     showQuestionNumbers: options?.showQuestionNumbers ?? true,
     progressStyle: options?.progressStyle ?? 'bar',
     showQuestionList: options?.showQuestionList ?? false,
-    presentation: options?.presentation ?? 'card',
+    // Card forms are always full screen. A stored `presentation` is accepted but ignored.
+    presentation: 'fullscreen',
   };
 }
 

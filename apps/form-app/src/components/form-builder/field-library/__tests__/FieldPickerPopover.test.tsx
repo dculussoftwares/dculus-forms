@@ -9,16 +9,21 @@ const mockAddField = jest.fn();
 const mockAddFieldAtIndex = jest.fn();
 const mockSetSelectedField = jest.fn();
 let mockCanAddFields = true;
+let mockPageMode: string | undefined;
 
 jest.mock('@/store/useFormBuilderStore', () => {
   const storeInstance = {
+    get layout() {
+      return { pageMode: mockPageMode };
+    },
     pages: [{ id: 'page-1', title: 'Page 1', fields: [] }],
     selectedPageId: 'page-1',
     addField: mockAddField,
     addFieldAtIndex: mockAddFieldAtIndex,
     setSelectedField: mockSetSelectedField,
   };
-  const useFormBuilderStore: any = () => storeInstance;
+  const useFormBuilderStore: any = (selector?: (state: unknown) => unknown) =>
+    selector ? selector(storeInstance) : storeInstance;
   useFormBuilderStore.getState = () => storeInstance;
   return { useFormBuilderStore };
 });
@@ -95,6 +100,10 @@ jest.mock('@dculus/ui', () => {
     Popover,
     PopoverTrigger,
     PopoverContent,
+    Dialog: Popover,
+    DialogTrigger: PopoverTrigger,
+    DialogContent: PopoverContent,
+    DialogTitle: ({ children }: any) => ReactLib.createElement('h2', null, children),
     toast: jest.fn(),
   };
 });
@@ -103,6 +112,7 @@ describe('FieldPickerPopover', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     mockCanAddFields = true;
+    mockPageMode = undefined;
     const mod = await import('../FieldPickerPopover');
     FieldPickerPopover = mod.FieldPickerPopover;
   });
@@ -152,5 +162,21 @@ describe('FieldPickerPopover', () => {
       expect.anything(),
       2
     );
+  });
+
+  it.each([
+    ['classic', undefined, false],
+    ['card', 'cards', true],
+  ])('opens the field types of a %s form in the matching surface', (_style, pageMode, dialog) => {
+    mockPageMode = pageMode;
+    render(
+      <FieldPickerPopover pageId="page-1">
+        <button data-testid="test-trigger">Add</button>
+      </FieldPickerPopover>
+    );
+    fireEvent.click(screen.getByTestId('test-trigger'));
+
+    expect(screen.getByTestId('picker-search')).toBeInTheDocument();
+    expect(screen.queryByTestId('add-content-dialog') !== null).toBe(dialog);
   });
 });

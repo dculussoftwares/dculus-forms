@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   FieldType,
   buildFlowSteps,
@@ -27,13 +28,12 @@ import type { FormValidationState } from '../../types/validation';
 import {
   mutedTextTokenClass,
   themedButtonClass,
-  themedSurfaceClass,
   useFormTheme,
 } from '../../layouts/shared/tokens';
+import { CARD_COLUMN_CLASS, cardTitleClass, useCardStage } from '../../layouts/shared/CardStage';
 import {
   CTA_BUTTON_CLASS,
   FOCUSABLE_SELECTOR,
-  NAV_FOOTER_CLASS,
   SendCopyCheckbox,
   SubmitErrorAlert,
   enterAdvancesFrom,
@@ -43,7 +43,6 @@ import {
 } from '../navigationShared';
 import { useStableStageHeight } from './useStableStageHeight';
 import { useKeepFocusedVisible } from './useKeepFocusedVisible';
-import { useFillViewport } from './useFillViewport';
 import { QUESTION_LIST_ATTR, QuestionListPanel } from './QuestionListPanel';
 
 /** True for an answer a respondent has not given (false and 0 are answers). */
@@ -63,13 +62,11 @@ const isAnswerableField = (field: FormField): boolean =>
   field.type !== FieldType.RICH_TEXT_FIELD &&
   field.type !== FieldType.HIDDEN_FIELD;
 
-const LABEL_EMPHASIS = 'text-xl sm:text-2xl font-semibold leading-snug';
-// Full-screen presentation: a larger question, scaled up from phone to desktop
-const LABEL_EMPHASIS_FULLSCREEN = 'text-2xl sm:text-3xl lg:text-4xl font-semibold leading-tight';
-// Full-screen footer: no border, a light wash so it stays legible over scrolled content
-const FOOTER_FULLSCREEN_CLASS =
-  'sticky bottom-0 left-0 right-0 bg-white/70 dark:bg-gray-900/70 backdrop-blur-sm mt-4 z-10';
+// Square corner buttons (up, down, question list), readable over a picture too
+const CHROME_BUTTON_CLASS =
+  'inline-flex h-10 w-10 items-center justify-center rounded-md bg-white text-gray-700 shadow-md ring-1 ring-black/10 transition-colors hover:bg-gray-100 disabled:opacity-40 disabled:pointer-events-none dark:bg-gray-800 dark:text-gray-100 dark:ring-white/20 dark:hover:bg-gray-700';
 const HEADING_FONT_LABEL = 'font-[family-name:var(--df-font-heading)]';
+const CARD_CTA_CLASS = cn(CTA_BUTTON_CLASS, 'rounded-lg px-6 py-3 text-base text-primary-foreground');
 
 type FormHandle = {
   submit: () => void;
@@ -110,9 +107,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
   } = useFormResponseContext();
   const cardOptions = useMemo(() => resolveCardOptions(formSchema?.layout), [formSchema?.layout]);
   const rootRef = useRef<HTMLDivElement>(null);
-  const fullscreen = cardOptions.presentation === 'fullscreen';
-  // Standalone full screen reaches the viewport bottom from wherever the stage starts (below any bar)
-  const fillMinHeight = useFillViewport(rootRef, fullscreen && !embedded);
+  const stage = useCardStage();
   const stageMinHeight = useStableStageHeight(rootRef, !!embedded);
   useKeepFocusedVisible(rootRef);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -188,13 +183,17 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
         // A grid card keeps its fields at the normal size; the grid is the unit, not each label
         labelEmphasis:
           step?.kind === 'question'
-            ? cn(fullscreen ? LABEL_EMPHASIS_FULLSCREEN : LABEL_EMPHASIS, theme.tokens.headingFont ? HEADING_FONT_LABEL : '')
+            ? cn(
+                stage ? cardTitleClass(stage.narrow) : 'text-[23px] sm:text-[30px] font-semibold leading-tight',
+                theme.tokens.headingFont ? HEADING_FONT_LABEL : ''
+              )
             : undefined,
+        card: step?.kind === 'question' ? true : undefined,
         // Hotkey letters (A, B, C...) on the options of a single-question card
         optionBadges: step?.kind === 'question' ? true : undefined,
       },
     };
-  }, [layoutStyles, step?.kind, theme.tokens.headingFont, fullscreen]);
+  }, [layoutStyles, step?.kind, theme.tokens.headingFont, stage?.narrow]);
 
   const stepKey = step?.key;
   useEffect(() => {
@@ -218,18 +217,32 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
   progressIndex.current = index;
   const percent = maxPercent.current;
 
-  // A new card: bring it into view and move focus. Never on first render, so an embed never steals focus.
+  // Takes focus for the card on screen. On touch the card itself takes it: no keyboard pops
+  // up and the layout holds still.
+  const focusCard = useCallback(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const finePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
+    const control = finePointer ? contentRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) : null;
+    (control ?? root).focus({ preventScroll: true });
+  }, []);
+
+  // Opened by the Start button (a user gesture). Never on a first page load, so an embed never steals focus.
+  const autoFocus = !!stage?.autoFocus;
+  useEffect(() => {
+    if (autoFocus) focusCard();
+  }, []);
+
+  // A new card: bring it into view and move focus
   const shownKey = useRef(stepKey);
   useEffect(() => {
     if (shownKey.current === stepKey) return;
     shownKey.current = stepKey;
     const root = rootRef.current;
     if (!root) return;
+    stage?.scrollToTop();
     revealTopOf(root);
-    const finePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
-    const control = finePointer ? contentRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) : null;
-    // On touch the card itself takes focus: no keyboard pops up and the layout holds still
-    (control ?? root).focus({ preventScroll: true });
+    focusCard();
   }, [stepKey]);
 
   const focusFirstInvalid = useCallback(() => {
@@ -478,6 +491,93 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
         : 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-4 motion-safe:duration-[250ms]';
   const announcement = step && !isStatement && progress.total > 0 ? `Question ${progress.position} of ${progress.total}` : '';
 
+  const showsList = cardOptions.showQuestionList && steps.some((candidate) => candidate.kind !== 'statement');
+  const chrome = (
+    <div
+      data-testid="viewer-card-chrome"
+      className={cn('absolute inset-0 flex items-end justify-end p-3 pointer-events-none', stage?.chromeClass, mutedClass)}
+    >
+      <div className="pointer-events-auto flex items-center gap-2">
+        {progress.total > 0 && cardOptions.progressStyle !== 'none' && (
+          <div data-testid="viewer-card-progress">
+            {cardOptions.progressStyle === 'bar' && (
+              <div
+                // Positioned against the whole chrome layer: a bar across the top of the stage
+                className="absolute top-0 inset-x-0 h-[5px] bg-gray-500/20 overflow-hidden"
+                role="progressbar"
+                aria-label="Form progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={percent}
+              >
+                <div className={themedProgressClass(theme)} style={{ width: `${percent}%` }} />
+              </div>
+            )}
+            <span
+              data-df-muted=""
+              className="inline-flex h-10 items-center rounded-md bg-white px-3 text-xs tabular-nums text-gray-600 shadow-md ring-1 ring-black/10 dark:bg-gray-800 dark:text-gray-300 dark:ring-white/20"
+            >
+              {progress.position} of {progress.total}
+            </span>
+          </div>
+        )}
+        {showsList && (
+          <div className="relative">
+            <button
+              ref={questionListButtonRef}
+              type="button"
+              data-testid="viewer-question-list-button"
+              {...{ [`${QUESTION_LIST_ATTR}-toggle`]: '' }}
+              onClick={toggleQuestionList}
+              disabled={isNavigating}
+              aria-label="Questions"
+              aria-haspopup="true"
+              aria-expanded={questionListOpen}
+              aria-controls={questionListOpen ? questionListId : undefined}
+              className={CHROME_BUTTON_CLASS}
+            >
+              <ListOrdered className="w-4 h-4" aria-hidden="true" />
+            </button>
+            {questionListOpen && (
+              <QuestionListPanel
+                id={questionListId}
+                pages={pages}
+                steps={steps}
+                index={index}
+                showNumbers={cardOptions.showQuestionNumbers}
+                getFirstInvalidKey={getFirstInvalidKey}
+                onSelect={jumpTo}
+                onClose={closeQuestionList}
+              />
+            )}
+          </div>
+        )}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            data-testid="viewer-prev-button"
+            onClick={goPrev}
+            disabled={isNavigating || index <= 0}
+            aria-label="Previous question"
+            className={CHROME_BUTTON_CLASS}
+          >
+            <ArrowUp className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            data-testid="viewer-card-next-arrow"
+            onClick={goNext}
+            disabled={isNavigating || isLast}
+            aria-label="Next question"
+            className={CHROME_BUTTON_CLASS}
+          >
+            <ArrowDown className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div
       ref={rootRef}
@@ -485,9 +585,9 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       aria-label={announcement || 'Form'}
-      style={stageMinHeight ? { minHeight: stageMinHeight } : fillMinHeight ? { minHeight: fillMinHeight } : undefined}
-      className={`flex flex-col min-h-full outline-none ${fullscreen && !embedded ? 'min-h-dvh ' : ''}${mutedClass ? `${mutedClass} ` : ''}${className}`}
-      data-presentation={fullscreen ? 'fullscreen' : 'card'}
+      style={stageMinHeight ? { minHeight: stageMinHeight } : undefined}
+      className={`relative flex-1 flex flex-col outline-none ${mutedClass ? `${mutedClass} ` : ''}${className}`}
+      data-presentation={cardOptions.presentation}
       data-testid="viewer-card"
       data-step-key={step?.key}
     >
@@ -497,11 +597,8 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
 
       <div
         ref={contentRef}
-        className={
-          fullscreen
-            ? 'flex-1 flex flex-col justify-center w-full max-w-[720px] mx-auto px-5 sm:px-8 py-14 sm:py-16'
-            : 'flex-1 flex flex-col justify-center w-full max-w-2xl mx-auto py-6'
-        }
+        // Bottom room keeps the last row clear of the corner buttons
+        className={cn('flex-1 flex flex-col justify-center pt-10 pb-24', CARD_COLUMN_CLASS)}
       >
         <div key={step?.key ?? 'empty'} className={animation}>
           {step && showsEyebrow && page && (
@@ -552,7 +649,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
                 onClick={goNext}
                 disabled={isNavigating}
                 aria-busy={isNavigating}
-                className={themedButtonClass(CTA_BUTTON_CLASS, theme)}
+                className={themedButtonClass(CARD_CTA_CLASS, theme)}
               >
                 {contextMode === RendererMode.EDIT ? 'Update Response' : 'Submit'}
                 {isNavigating ? (
@@ -568,7 +665,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
                 data-testid="viewer-next-button"
                 onClick={goNext}
                 disabled={isNavigating}
-                className={themedButtonClass(CTA_BUTTON_CLASS, theme)}
+                className={themedButtonClass(CARD_CTA_CLASS, theme)}
               >
                 {actionLabel}
                 <svg className="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -576,98 +673,15 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
                 </svg>
               </button>
             )}
-            <span data-df-muted="" className="hidden sm:inline text-xs text-gray-500 dark:text-gray-400" aria-hidden="true">
+            <span data-df-muted="" className="hidden sm:inline text-xs text-gray-500 dark:text-gray-300" aria-hidden="true">
               press Enter ↵
             </span>
           </div>
         </div>
       </div>
 
-      <div className={themedSurfaceClass(fullscreen ? FOOTER_FULLSCREEN_CLASS : NAV_FOOTER_CLASS, theme)}>
-        <div
-          className={
-            fullscreen
-              ? 'max-w-[720px] mx-auto px-5 sm:px-8 py-3 flex items-center gap-3'
-              : 'max-w-2xl mx-auto px-4 py-3 flex items-center gap-3'
-          }
-        >
-          {progress.total > 0 && cardOptions.progressStyle !== 'none' && (
-            <div className="flex flex-1 items-center gap-3" data-testid="viewer-card-progress">
-              {cardOptions.progressStyle === 'bar' && (
-                <div
-                  className="flex-1 h-0.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden"
-                  role="progressbar"
-                  aria-label="Form progress"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={percent}
-                >
-                  <div className={themedProgressClass(theme)} style={{ width: `${percent}%` }} />
-                </div>
-              )}
-              <span data-df-muted="" className="text-xs text-gray-500 dark:text-gray-400 tabular-nums flex-shrink-0">
-                {progress.position} of {progress.total}
-              </span>
-            </div>
-          )}
-          <div className="ml-auto relative flex items-center gap-1">
-            {cardOptions.showQuestionList && steps.some((candidate) => candidate.kind !== 'statement') && (
-              <>
-                <button
-                  ref={questionListButtonRef}
-                  type="button"
-                  data-testid="viewer-question-list-button"
-                  {...{ [`${QUESTION_LIST_ATTR}-toggle`]: '' }}
-                  onClick={toggleQuestionList}
-                  disabled={isNavigating}
-                  aria-label="Questions"
-                  aria-haspopup="true"
-                  aria-expanded={questionListOpen}
-                  aria-controls={questionListOpen ? questionListId : undefined}
-                  data-df-muted=""
-                  className="rounded-md p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-40 disabled:pointer-events-none"
-                >
-                  <ListOrdered className="w-4 h-4" aria-hidden="true" />
-                </button>
-                {questionListOpen && (
-                  <QuestionListPanel
-                    id={questionListId}
-                    pages={pages}
-                    steps={steps}
-                    index={index}
-                    showNumbers={cardOptions.showQuestionNumbers}
-                    getFirstInvalidKey={getFirstInvalidKey}
-                    onSelect={jumpTo}
-                    onClose={closeQuestionList}
-                  />
-                )}
-              </>
-            )}
-            <button
-              type="button"
-              data-testid="viewer-prev-button"
-              onClick={goPrev}
-              disabled={isNavigating || index <= 0}
-              aria-label="Previous question"
-              data-df-muted=""
-              className="rounded-md p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-40 disabled:pointer-events-none"
-            >
-              <ArrowUp className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              data-testid="viewer-card-next-arrow"
-              onClick={goNext}
-              disabled={isNavigating || isLast}
-              aria-label="Next question"
-              data-df-muted=""
-              className="rounded-md p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-40 disabled:pointer-events-none"
-            >
-              <ArrowDown className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </div>
+      {/* On a CardStage the progress bar and arrows sit on the stage, which does not scroll */}
+      {stage ? stage.chromeHost && createPortal(chrome, stage.chromeHost) : chrome}
     </div>
   );
 };

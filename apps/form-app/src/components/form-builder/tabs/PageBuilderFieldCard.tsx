@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router';
-import { FieldPreview, Button, Badge, Switch, toast, RecallTextPreview } from '@dculus/ui';
+import { FieldPreview, Button, Badge, Switch, RecallTextPreview } from '@dculus/ui';
 import { FieldType, FormField, FormPage, FillableFormField, hasRecallTokens, isGradableFieldType, isLayoutField } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
@@ -16,7 +16,6 @@ import { CardNumberBadge, useCardNumber } from './CardNumberBadge';
 import { CanvasStylePopover } from '../design/CanvasStylePopover';
 import { useCanvasStyleStore } from '../../../store/useCanvasStyleStore';
 
-import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import {
   useDraggable,
   useDndContext,
@@ -33,6 +32,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import { PageActionsSelector } from '../PageActionsSelector';
+import { useFieldActions } from './useFieldActions';
 
 // =============================================================================
 // Field Type Configuration
@@ -706,24 +706,9 @@ export const DraggableFieldCard: React.FC<{
   density,
   columnMoves,
 }) => {
-  const permissions = useFormPermissions();
-  const canEdit = permissions.canEditFields();
-  const canReorder = permissions.canReorderFields();
   const cardNumber = useCardNumber(field.id);
-  const {
-    selectedFieldId,
-    setSelectedField,
-    removeField,
-    restoreField,
-    duplicateField,
-    reorderFields,
-    moveFieldBetweenPages,
-    copyFieldToPage,
-    updateField,
-    placeField,
-    pages,
-  } = useFormBuilderStore();
-  const { t } = useTranslation('pageBuilderTab');
+  const actions = useFieldActions({ field, index, pageId, totalFields, columnMoves });
+  const { pages, isSelected, canEdit, canReorder } = actions;
 
   // Detect if ANY drag is active
   const { active } = useDndContext();
@@ -740,98 +725,14 @@ export const DraggableFieldCard: React.FC<{
     disabled: !canReorder,
   });
 
-  const isSelected = selectedFieldId === field.id;
-
-  const handleClick = () => {
-    setSelectedField(field.id);
-  };
-
-  const handleDelete = () => {
-    const deletedField = field;
-    const deletedIndex = index;
-    const removed = removeField(pageId, field.id);
-    if (removed !== false) {
-      if (isSelected) {
-        setSelectedField(null);
-      }
-      toast({
-        title: t('notifications.fieldDeleted', { defaultValue: 'Question deleted' }),
-        action: {
-          label: t('notifications.undo', { defaultValue: 'Undo' }),
-          onClick: () => {
-            const restored = restoreField(pageId, deletedField, deletedIndex);
-            if (restored) {
-              setSelectedField(deletedField.id);
-            }
-          },
-        },
-      });
-    }
-  };
-
-  const handleUpdateLabel = (newLabel: string) => {
-    updateField(pageId, field.id, { label: newLabel });
-  };
-
-  const handleDuplicate = () => {
-    duplicateField(pageId, field.id);
-  };
-
-  const handleMoveUp = () => {
-    if (index > 0) {
-      reorderFields(pageId, index, index - 1);
-    }
-  };
-
-  const handleMoveDown = () => {
-    if (index < totalFields - 1) {
-      reorderFields(pageId, index, index + 1);
-    }
-  };
-
-  const placeInColumn = (target: GridTarget) => () => {
-    placeField({ pageId, fieldId: field.id, target });
-  };
-  const isGridChild = columnMoves !== undefined;
-  const moveUp = isGridChild
-    ? columnMoves.up && placeInColumn(columnMoves.up)
-    : index > 0
-      ? handleMoveUp
-      : undefined;
-  const moveDown = isGridChild
-    ? columnMoves.down && placeInColumn(columnMoves.down)
-    : index < totalFields - 1
-      ? handleMoveDown
-      : undefined;
-
-  const handleMoveToPage = (targetPageId: string) => {
-    moveFieldBetweenPages(pageId, targetPageId, field.id);
-  };
-
-  const handleCopyToPage = (targetPageId: string) => {
-    copyFieldToPage(pageId, targetPageId, field.id);
-  };
-
-  const isFillable = !isLayoutField(field) && 'validation' in field;
   const hasLabel = 'label' in field;
-
-  const handleToggleRequired = (newRequired: boolean) => {
-    if (!canEdit || !isFillable) return;
-    const currentValidation = (field as FillableFormField).validation || {};
-    updateField(pageId, field.id, {
-      validation: {
-        ...currentValidation,
-        required: newRequired,
-      },
-    });
-  };
-
+  const { updateContent } = actions;
+  // Stable identity: the rich-text debounce flushes whenever this callback changes
+  const updateContentRef = React.useRef(updateContent);
+  updateContentRef.current = updateContent;
   const handleUpdateContent = React.useCallback(
-    (newContent: string) => {
-      if (!canEdit) return;
-      updateField(pageId, field.id, { content: newContent });
-    },
-    [canEdit, updateField, pageId, field.id]
+    (content: string) => updateContentRef.current(content),
+    []
   );
 
   return (
@@ -852,15 +753,15 @@ export const DraggableFieldCard: React.FC<{
         dragHandleProps={
           canReorder ? { ...attributes, ...listeners } : undefined
         }
-        onClick={handleClick}
-        onDelete={canEdit ? handleDelete : undefined}
-        onDuplicate={canEdit ? handleDuplicate : undefined}
-        onMoveUp={canReorder ? moveUp : undefined}
-        onMoveDown={canReorder ? moveDown : undefined}
-        onMoveToPage={canEdit ? handleMoveToPage : undefined}
-        onCopyToPage={canEdit ? handleCopyToPage : undefined}
-        onUpdateLabel={canEdit && hasLabel ? handleUpdateLabel : undefined}
-        onToggleRequired={canEdit && isFillable ? handleToggleRequired : undefined}
+        onClick={actions.select}
+        onDelete={actions.remove}
+        onDuplicate={actions.duplicate}
+        onMoveUp={actions.moveUp}
+        onMoveDown={actions.moveDown}
+        onMoveToPage={actions.moveToPage}
+        onCopyToPage={actions.copyToPage}
+        onUpdateLabel={canEdit && hasLabel ? actions.updateLabel : undefined}
+        onToggleRequired={actions.toggleRequired}
         onUpdateContent={canEdit ? handleUpdateContent : undefined}
       />
     </div>

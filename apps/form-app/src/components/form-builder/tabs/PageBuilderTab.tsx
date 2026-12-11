@@ -32,6 +32,7 @@ import {
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
+import { useIsCardMode } from '../../../hooks/useIsCardMode';
 import { useBuilderSelectionUrlSync } from '../../../hooks/useBuilderSelectionUrlSync';
 import { getCdnEndpoint, isGridLayoutEnabled } from '../../../lib/config';
 import { GridLayoutFlagContext } from '../../../contexts/GridLayoutFlagContext';
@@ -154,6 +155,7 @@ export const PageBuilderTab: React.FC<PageBuilderTabProps> = ({
   } = useFormBuilderStore();
 
   const cdnEndpoint = getCdnEndpoint();
+  const isCardMode = useIsCardMode();
   const { t: tGrid } = useTranslation('gridLayout');
 
   // Grid-less forms keep dnd-kit's default measuring
@@ -576,7 +578,7 @@ export const PageBuilderTab: React.FC<PageBuilderTabProps> = ({
 
           {/* Docked Field Library — only rendered while pinned; unpinned it lives in
               the rail's "+ Add content" mega-panel popover instead. */}
-          <FieldLibrary mode="docked" />
+          {!isCardMode && <FieldLibrary mode="docked" />}
 
           {/* Center: Canvas with toolbar */}
           <div className="flex-1 flex flex-col overflow-hidden relative">
@@ -625,6 +627,7 @@ export const PageBuilderTab: React.FC<PageBuilderTabProps> = ({
                     recentlyDroppedFieldId={recentlyDroppedFieldId}
                     isDelayingExpansion={isDelayingExpansion}
                     isAnyDragActive={isAnyDragActive}
+                    device={device}
                   />
                 )}
               </div>

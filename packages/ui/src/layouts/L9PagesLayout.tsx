@@ -8,7 +8,7 @@ import { ThankYouScreen } from './shared/ThankYouScreen';
 import { LayoutProps } from '../types';
 import { layoutShell } from './shared/embedShell';
 import { buildOuterBackgroundStyle, SURFACE } from './shared/surface';
-import { LayoutScreenShell, isFullscreenCards } from './shared/ScreenShell';
+import { LayoutScreenShell } from './shared/ScreenShell';
 import { useResolvedColorScheme, spacingClasses, withSpacing, textColorStyle } from './shared/theme';
 import { themedSurfaceClass, useFormTheme, withTokens } from './shared/tokens';
 import { useScrollReset } from './shared/useScrollReset';
@@ -51,7 +51,6 @@ export const L9PagesLayout: React.FC<LayoutProps> = ({
 
   const theme = useFormTheme();
   const cardBg = themedSurfaceClass('bg-white dark:bg-gray-800', theme);
-  const fullscreen = isFullscreenCards(layout);
   const layoutStyles = withTokens(withSpacing(
     {
       field: {
@@ -83,12 +82,10 @@ export const L9PagesLayout: React.FC<LayoutProps> = ({
           paddingY={spacing.screenPaddingY}
           center={showThankYou}
           paneRef={paneRef}
-          fullscreen={fullscreen}
-          flush={fullscreen && !showThankYou}
         >
           {showThankYou ? (
             <div
-              className={`max-w-2xl w-full mx-auto ${fullscreen ? '' : `${cardBg} ${SURFACE.panel}`}`}
+              className={`max-w-2xl w-full mx-auto ${cardBg} ${SURFACE.panel}`}
               style={textStyle}
             >
               <ThankYouScreen
@@ -101,15 +98,6 @@ export const L9PagesLayout: React.FC<LayoutProps> = ({
                 gradeResult={gradeResult}
                 quizResultLabels={quizResultLabels}
                 resultLink={resultLink}
-              />
-            </div>
-          ) : fullscreen ? (
-            <div style={textStyle}>
-              <PageRenderer
-                pages={pages}
-                layoutStyles={layoutStyles}
-                mode={mode}
-                initialPageId={initialPageId}
               />
             </div>
           ) : (

@@ -78,7 +78,12 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
 
   return (
     <div
-      className="flex items-center gap-2 px-3 h-11 shrink-0"
+      className={cn(
+        'flex shrink-0 items-center gap-2 px-3',
+        // Card forms wrap in a narrow canvas; the classic toolbar stays one fixed-height row so the
+        // cards below do not shift (a wrapped row pushed the card actions under the Ask AI pill)
+        pageMode === PageModeType.CARDS ? 'min-h-11 flex-wrap gap-y-1 py-1' : 'h-11'
+      )}
       style={{ borderBottom: '1px solid var(--tf-border-medium)' }}
       data-testid="canvas-toolbar"
     >
@@ -107,7 +112,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
 
       {showStyleSwitch && (
         <div
-          className="flex items-center rounded-lg overflow-hidden"
+          className="flex shrink-0 items-center overflow-hidden rounded-lg"
           style={{ border: '1px solid var(--tf-border-strong)' }}
           role="radiogroup"
           aria-label={t('styleSwitch.ariaLabel')}
@@ -146,7 +151,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       )}
 
       <div
-        className="flex items-center rounded-lg overflow-hidden"
+        className="flex shrink-0 items-center overflow-hidden rounded-lg"
         style={{ border: '1px solid var(--tf-border-strong)' }}
         role="group"
         aria-label={t('deviceToggle.ariaLabel')}

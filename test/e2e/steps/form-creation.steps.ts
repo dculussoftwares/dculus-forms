@@ -7,6 +7,7 @@ import { Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 import { CustomWorld } from '../support/world';
 import { expectPoll } from '../support/expectPoll';
+import { startFromWizard } from './helpers';
 
 /**
  * Create a form from the first template in the gallery
@@ -16,17 +17,7 @@ When('I create a form from the first template', async function (this: CustomWorl
     throw new Error('Page is not initialized');
   }
 
-  // Ensure we're on the dashboard
-  await this.page.goto('/dashboard');
-
-  // Navigate to the create wizard via dashboard CTA
-  const createButton = this.page.getByRole('button', { name: /create form/i });
-  await createButton.click();
-
-  // The wizard shows a choice screen — pick "Start from Template"
-  const templateChoice = this.page.getByRole('button', { name: /start from template/i });
-  await templateChoice.waitFor({ timeout: 10_000 });
-  await templateChoice.click();
+  await startFromWizard(this, { start: 'template' });
 
   // Wait for templates to load and click the first card to select it
   const firstTemplateCard = this.page.getByTestId('template-card').first();

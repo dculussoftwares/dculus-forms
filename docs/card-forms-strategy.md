@@ -2,6 +2,57 @@
 
 Status: **approved direction** · 2026-12-11 · reference studied: HeyForm `packages/form-renderer`
 
+## 0. Current behaviour (v2)
+
+`docs/card-forms-v2-plan.md` changed what a card form looks like and how it is authored. The data
+model and the flow engine below are unchanged. Where an older section disagrees, this one wins.
+
+**Names.** The owner sees **Card form** and **Classic form**.
+
+**Always full screen.** `resolveCardOptions().presentation` is always `fullscreen`.
+`layout.cards.presentation` is still accepted in stored data and by zod, but ignored, so card forms
+saved as boxed render full screen. No data is rewritten, and no control or AI tool offers it.
+
+**One stage for every layout.** `CardStage` (exported from `@dculus/ui`) composes the picture and
+the question side for the welcome, question and thank-you screens, and for the builder canvas:
+
+| Layout | Composition (stage 560px or wider) | Narrow (under 560px) |
+|---|---|---|
+| L1 | Image left, panel overlapping it | Image band above the question |
+| L2 | Question left 45%, image right 55% | Band |
+| L3 | Full-bleed image, centred panel | Image stays behind |
+| L4 | Narrow image rail left | Band |
+| L5 | Half and half | Band |
+| L6 | Image banner on top | Band |
+| L7, L9 | No image, centred column | Same |
+| L8 | Full-bleed image under a dark tint | Image stays behind |
+
+The question side scrolls on its own; the picture does not move. Embeds keep a 560px floor and no
+inner scroll. A progress bar runs along the top of the stage and the arrows sit in its corner.
+The first control takes focus after the respondent presses Start, never on first page load.
+The welcome screen shows "N questions · about M min", hidden when the form has conditional rules.
+
+**Dark stages.** A dark theme, the L8 tint or a dark owner colour puts the stage in the dark
+scheme. `DARK_STAGE_CLASS` (`CardStage.tsx`) restates inherited text, muted text, rich text, links,
+errors, the required mark and the dropdown trigger, so text stays at 4.5:1 or better. A brand
+surface colour or owner background colour wins over the L8 tint.
+
+**Creating.** The first create screen asks three things: Form or Quiz, Card or Classic (Card
+preselected; hidden when `VITE_ENABLE_CARD_FORMS` is off), then AI, Template or Blank. A quiz can
+start from any of the three; the template list then offers only quiz templates with answer keys.
+
+**Builder (Card form).**
+- The canvas is the live stage with one card on it. Question title, description and choices are
+  edited in place, through the same save path as the settings panel, so renaming a choice updates
+  the answer key, conditions and defaults the same way. Viewers and disconnected editors get
+  read-only inputs.
+- The field palette is replaced by **Add content** (a grouped, searchable dialog, also opened with
+  "/"). The question list stays on the left and settings on the right.
+- The canvas toolbar switches **Classic / Card**; the Design drawer keeps the form style choice and
+  the card options. Switching only writes `layout.pageMode`.
+
+A Classic form is unchanged in the viewer, the builder and embeds.
+
 ## 1. Goal and non-negotiables
 
 Give form owners a second presentation: **one question per screen** (Typeform/HeyForm style), as
@@ -144,8 +195,7 @@ Top to bottom:
 7. Slim footer: progress bar and ↑/↓ arrows. The respondent badge, offline notice, draft
    notice and powered-by banner stay where the viewer puts them today.
 
-Placement: the card is centred vertically in each layout's existing pages pane (`ScreenShell`),
-so every layout (L1–L9) keeps its look, intro (welcome) screen, background and thank-you screen.
+Placement: superseded by §0. Card forms render every layout through `CardStage`, full screen.
 
 ### 3.3 Navigation and input
 
@@ -196,6 +246,9 @@ mode: the larger of a 560 px floor and the tallest card seen so far. This avoids
 host page on every card. Popup and full-screen embeds are unchanged.
 
 ## 4. Builder (form-app; every string in en + ta)
+
+The list below is the first version. The canvas, the palette, the naming and the create wizard
+were replaced in v2 (§0).
 
 - **Design drawer → "Form style"**: a segmented control with mini illustrations, *Classic* vs
   *One question at a time*. It writes `layout.pageMode` through the layout slice (already synced
@@ -302,6 +355,9 @@ integrated on the phase branch, reviewed, then merged to `main`.
 | P3-T3 "Skip to question" logic action (cards: jump to the card; classic: jump to its page) | 3 | P2 | §3.1 |
 | P3-T4 Question-list panel (respondent jumps between answered questions) — done: owner option `layout.cards.showQuestionList` (default off); inline panel in the card footer, may jump to any card up to the first invalid one | 3 | P3-T1 | — |
 | P3-T5 Full-bleed conversational layout (done: `layout.cards.presentation` `card`/`fullscreen`; fullscreen drops the panel in L1–L5/L7–L9, L6 shows just the stage; background full-bleed behind a veil, 720px column, larger type, `min-h-dvh` standalone, embeds keep the stable stage height) | 3 | P3-T1 | — |
+
+P3-T5's `card`/`fullscreen` option has since been removed in v2: card forms are always full screen
+(§0).
 
 Status: all phases done. Phase 0 merged (#539). Phase 1 merged (#540). Phase 2 merged (#541).
 Phase 3: owner options, drop-off analytics and skip-to-question (#542), card builder with the

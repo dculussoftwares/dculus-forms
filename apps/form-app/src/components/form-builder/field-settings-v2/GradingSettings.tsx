@@ -3,11 +3,9 @@ import type { UseFormWatch, UseFormSetValue, FieldErrors } from 'react-hook-form
 import { ChevronDown, AlertTriangle } from 'lucide-react';
 import {
   FieldType,
-  FIELD_TYPE_DEFAULT_GRADING_MODE,
   isGradableFieldType,
   type FieldFormData,
   type FieldGrading,
-  type GradingMode,
 } from '@dculus/types';
 import {
   Label,
@@ -30,21 +28,13 @@ import {
 } from '@dculus/ui';
 import { cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { createDefaultGrading, markCorrectOption } from '../../../utils/gradingSelection';
 import { localizedYesNoLabels } from '../../../lib/yesNoLabels';
 import { ErrorMessage, useFieldSettingsConstants } from '../field-settings';
 
 // =============================================================================
 // Helpers
 // =============================================================================
-
-/** Builds the default answer key for a field type the first time it's touched. */
-const createDefaultGrading = (fieldType: FieldType): FieldGrading => ({
-  mode: (FIELD_TYPE_DEFAULT_GRADING_MODE as Partial<Record<FieldType, GradingMode>>)[
-    fieldType
-  ] ?? 'manual',
-  pointValue: 1,
-  acceptedAnswers: [],
-});
 
 // =============================================================================
 // Props
@@ -236,22 +226,11 @@ export const GradingSettings: React.FC<GradingSettingsProps> = ({
     );
 
     const toggleSingle = (option: string) => {
-      updateGrading(
-        isImageChoice
-          ? { mode: 'set', acceptedAnswers: [option], set: grading?.set ?? { scoring: 'all' } }
-          : { mode: 'exact', acceptedAnswers: [option] }
-      );
+      updateGrading(markCorrectOption(fieldType, grading, option, true, multiple));
     };
 
     const toggleMultiple = (option: string, checked: boolean) => {
-      const next = checked
-        ? [...acceptedAnswers, option]
-        : acceptedAnswers.filter((a) => a !== option);
-      updateGrading({
-        mode: 'set',
-        acceptedAnswers: next,
-        set: grading?.set ?? { scoring: 'all' },
-      });
+      updateGrading(markCorrectOption(fieldType, grading, option, checked, multiple));
     };
 
     // A renamed/deleted option's old value has no checkbox to uncheck (it isn't

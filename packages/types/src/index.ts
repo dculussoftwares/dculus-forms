@@ -282,7 +282,7 @@ export interface FormLayout {
 
 export type CardProgressStyle = 'bar' | 'fraction' | 'none';
 
-/** `card`: question on a panel inside the layout; `fullscreen`: full-bleed, one centred question per screen. */
+/** No longer a choice: card forms are always full screen. Kept so stored layouts stay valid. */
 export type CardPresentation = 'card' | 'fullscreen';
 
 /** Owner options for card mode (`layout.pageMode === 'cards'`). Every key is optional. */
@@ -295,7 +295,7 @@ export interface CardOptions {
   progressStyle?: CardProgressStyle;
   /** Let respondents open a list of the questions and jump back to earlier ones (default false). */
   showQuestionList?: boolean;
-  /** Card panel inside the layout (default) or a full-bleed conversational screen. */
+  /** Ignored: `resolveCardOptions` always returns `fullscreen`. */
   presentation?: CardPresentation;
 }
 
