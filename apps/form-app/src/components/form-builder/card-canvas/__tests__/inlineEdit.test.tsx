@@ -149,4 +149,15 @@ describe('markCorrectOption', () => {
       markCorrectOption(FieldType.CHECKBOX_FIELD, radio().grading as any, 'Green', true)
     ).toMatchObject({ mode: 'set', acceptedAnswers: ['Red', 'Green'] });
   });
+
+  it('clears a single-choice key when the correct option is unmarked, and never touches other options', () => {
+    expect(markCorrectOption(FieldType.RADIO_FIELD, radio().grading as any, 'Red', false)).toEqual({
+      mode: 'exact',
+      acceptedAnswers: [],
+    });
+    expect(markCorrectOption(FieldType.IMAGE_CHOICE_FIELD, radio().grading as any, 'Red', false)).toMatchObject({
+      mode: 'set',
+      acceptedAnswers: [],
+    });
+  });
 });

@@ -14,7 +14,9 @@ async function main() {
   // Pass empty uploadedFiles — templates will be created without background images
   await seedTemplates([]);
   // E2E "quiz from template" needs one working quiz template (the public one, without its photo)
-  const { def } = loadCatalog().find((entry) => entry.def.slug === 'trivia-quiz')!;
+  const triviaEntry = loadCatalog().find((entry) => entry.def.slug === 'trivia-quiz');
+  if (!triviaEntry) throw new Error("Public template catalog has no 'trivia-quiz' entry (needed by the quiz-from-template E2E)");
+  const { def } = triviaEntry;
   await createTemplate({
     name: def.name,
     description: def.description,

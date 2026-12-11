@@ -1,5 +1,5 @@
 import React from 'react';
-import { PageModeType } from '@dculus/types';
+import { PageModeType, resolvePageMode } from '@dculus/types';
 import { isCardFormsEnabled } from '../../lib/config';
 import { useTranslation } from '../../hooks/useTranslation';
 import { ChoiceTiles } from './ChoiceTiles';
@@ -14,6 +14,10 @@ export type WizardFormStyle = 'classic' | 'cards';
  */
 export const formStyleLayoutPatch = (style: WizardFormStyle): { pageMode?: PageModeType } =>
   style === 'cards' ? { pageMode: PageModeType.CARDS } : {};
+
+/** The wizard style a stored layout already has (a template's own look). */
+export const wizardFormStyleOf = (layout: { pageMode?: unknown } | null | undefined): WizardFormStyle =>
+  resolvePageMode(layout) === PageModeType.CARDS ? 'cards' : 'classic';
 
 interface FormStylePickerProps {
   value: WizardFormStyle;

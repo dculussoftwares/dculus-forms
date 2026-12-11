@@ -137,6 +137,7 @@
   },
   "formStyle": {
     "label": "Answering style",
+    "templateOwn": "the template's own style",
     "change": "Change",
     "done": "Done",
     "options": {

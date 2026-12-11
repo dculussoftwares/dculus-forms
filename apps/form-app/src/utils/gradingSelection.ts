@@ -29,6 +29,8 @@ export function markCorrectOption(
       set,
     };
   }
+  // A single-answer key is a toggle: clicking the correct option again clears it
+  if (!checked) return isImageChoice ? { mode: 'set', acceptedAnswers: [], set } : { mode: 'exact', acceptedAnswers: [] };
   return isImageChoice
     ? { mode: 'set', acceptedAnswers: [option], set }
     : { mode: 'exact', acceptedAnswers: [option] };

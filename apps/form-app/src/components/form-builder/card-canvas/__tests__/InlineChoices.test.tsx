@@ -50,6 +50,15 @@ describe('InlineChoices', () => {
     });
   });
 
+  it('clears the answer key when the correct row is clicked again', () => {
+    render(<InlineChoices pageId="p1" field={field} readOnly={false} quiz />);
+
+    fireEvent.click(screen.getByTestId('canvas-choice-correct-0'));
+    expect(mockSave).toHaveBeenLastCalledWith('p1', 'f1', {
+      grading: { mode: 'exact', pointValue: 2, acceptedAnswers: [] },
+    });
+  });
+
   it('warns about an answer key that no longer matches after a rename, without rewriting it', () => {
     render(<InlineChoices pageId="p1" field={{ ...field, options: ['Crimson', 'Green'] } as FormField} readOnly={false} quiz />);
 

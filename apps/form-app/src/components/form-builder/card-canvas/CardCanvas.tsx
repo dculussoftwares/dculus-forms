@@ -268,7 +268,7 @@ const CardQuestion: React.FC<CardCanvasProps> = ({
 export const CardCanvas: React.FC<CardCanvasProps> = (props) => (
   <div className="relative h-full min-h-0 flex-1 bg-[var(--tf-faint)] dark:bg-background" data-testid="page-card">
     <div className={cn('absolute overflow-hidden', props.narrow ? 'inset-0' : 'inset-4 rounded-xl shadow-lg ring-1 ring-black/10')}>
-      <CardStage layout={props.layout} cdnEndpoint={getCdnEndpoint()} narrow={props.narrow}>
+      <CardStage layout={props.layout} cdnEndpoint={getCdnEndpoint()} narrow={props.narrow || undefined}>
         <CardQuestion {...props} />
       </CardStage>
     </div>

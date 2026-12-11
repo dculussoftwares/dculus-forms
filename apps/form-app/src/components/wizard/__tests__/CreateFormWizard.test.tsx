@@ -141,15 +141,50 @@ describe('create screen', () => {
 });
 
 describe('templates', () => {
-  it('offers a form no template that would turn it into a quiz', () => {
+  it('offers a form no working quiz template', () => {
     render(<CreateFormWizard />);
     click('wizard-start-template');
-    expect(screen.getAllByTestId('template-card')).toHaveLength(1);
+    expect(screen.getAllByTestId('template-card')).toHaveLength(2);
     expect(screen.getByText('Template plain')).toBeInTheDocument();
   });
 
-  it('sends the chosen style with a form template', async () => {
+  it('keeps a quiz template without grading reachable from the form list', () => {
     render(<CreateFormWizard />);
+    click('wizard-start-template');
+    expect(screen.getByText('Template ungraded')).toBeInTheDocument();
+    expect(screen.queryByText('Template trivia')).not.toBeInTheDocument();
+  });
+
+  it('keeps a classic template classic until the owner picks a style', async () => {
+    mockTemplates = [plainTemplate];
+    render(<CreateFormWizard />);
+    click('wizard-start-template');
+    click('template-card');
+    expect(screen.getByTestId('wizard-form-style-summary')).toHaveTextContent('Classic form');
+    expect(screen.getByTestId('wizard-form-style-note')).toBeInTheDocument();
+    fireEvent.click(button('Create from Template'));
+    await waitFor(() => expect(mockCreateForm).toHaveBeenCalled());
+    expect(mockCreateForm.mock.calls[0][0].variables.input.pageMode).toBe('multipage');
+  });
+
+  it('keeps a card template as a card form, and honours an explicit pick over the template', async () => {
+    mockTemplates = [{ ...plainTemplate, formSchema: { layout: { pageMode: 'cards' }, pages: [] } }];
+    render(<CreateFormWizard />);
+    click('wizard-start-template');
+    click('template-card');
+    expect(screen.getByTestId('wizard-form-style-summary')).toHaveTextContent('Card form');
+    click('wizard-form-style-change');
+    click('wizard-form-style-classic');
+    expect(screen.queryByTestId('wizard-form-style-note')).not.toBeInTheDocument();
+    fireEvent.click(button('Create from Template'));
+    await waitFor(() => expect(mockCreateForm).toHaveBeenCalled());
+    expect(mockCreateForm.mock.calls[0][0].variables.input.pageMode).toBe('multipage');
+  });
+
+  it('sends the chosen style with a form template', async () => {
+    mockTemplates = [plainTemplate];
+    render(<CreateFormWizard />);
+    click('wizard-form-style-cards');
     click('wizard-start-template');
     click('template-card');
     fireEvent.click(button('Create from Template'));
@@ -173,7 +208,7 @@ describe('templates', () => {
     expect(mockCreateForm.mock.calls[0][0].variables.input).toMatchObject({
       title: 'Template trivia',
       templateId: 'trivia',
-      pageMode: 'cards',
+      pageMode: 'multipage',
       settings: { quiz: { enabled: true, passThresholdPercent: 80, gradeRelease: 'immediate', respondentVisibility: visibility } },
     });
   });

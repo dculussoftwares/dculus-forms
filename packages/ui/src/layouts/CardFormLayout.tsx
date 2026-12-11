@@ -31,7 +31,16 @@ const DEFAULTS: Record<LayoutCode, { content: string; cta: string }> = {
 /** Rough time to answer one question, for the welcome screen. */
 const SECONDS_PER_QUESTION = 20;
 
-const hasVisibleText = (html: string | undefined) => !!html?.replace(/<[^>]*>|&nbsp;/g, '').trim();
+/** Whether intro HTML shows any text. Tags are stripped until none remain, so nested fragments cannot survive. */
+const hasVisibleText = (html: string | undefined): boolean => {
+  let text = html ?? '';
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]*>/g, '');
+  } while (text !== previous);
+  return !!text.replace(/&nbsp;/g, '').trim();
+};
 
 /** "N questions · about M min", or nothing when logic makes the count unreliable. */
 const WelcomeInfo: React.FC<{ pages: LayoutProps['pages'] }> = ({ pages }) => {

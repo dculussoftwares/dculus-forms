@@ -39,11 +39,11 @@ import { useTranslation } from '../hooks/useTranslation';
 import { getErrorDetails } from '../utils/graphqlErrors';
 import { extractSearchKeyword } from '../utils/mediaSearch';
 import { getCdnEndpoint, isCardFormsEnabled } from '../lib/config';
-import { formStyleLayoutPatch, type WizardFormStyle } from '../components/wizard/FormStylePicker';
+import { formStyleLayoutPatch, wizardFormStyleOf, type WizardFormStyle } from '../components/wizard/FormStylePicker';
 import { FormStyleSummary } from '../components/wizard/FormStyleSummary';
 import { ChoiceStep, type WizardFormType, type WizardStartMode } from '../components/wizard/ChoiceStep';
 import {
-  isQuizEnabledTemplate, isWorkingQuizTemplate, quizDefaultsFromTemplate, quizSettingsForTemplate,
+  isWorkingQuizTemplate, quizDefaultsFromTemplate, quizSettingsForTemplate,
 } from '../components/wizard/quizTemplates';
 import { useOrgBrandKit } from '../hooks/useOrgBrandKit';
 import { LookPicker } from '../components/form-builder/design/LookPicker';
@@ -376,7 +376,13 @@ const CreateFormWizard: React.FC = () => {
   const [aiMode, setAIMode] = useState<AIMode>('standard');
   const [pageMode, setPageMode] = useState<PageMode>('single');
   // Card form or classic form, asked on the first screen (card forms flag off: always classic)
-  const [formStyle, setFormStyle] = useState<WizardFormStyle>(() => (isCardFormsEnabled() ? 'cards' : 'classic'));
+  const [formStyle, setFormStyleState] = useState<WizardFormStyle>(() => (isCardFormsEnabled() ? 'cards' : 'classic'));
+  // Until the owner picks a style, a template keeps its own (the default only applies to new forms)
+  const [formStyleChosen, setFormStyleChosen] = useState(false);
+  const setFormStyle = useCallback((style: WizardFormStyle) => {
+    setFormStyleState(style);
+    setFormStyleChosen(true);
+  }, []);
   const [promptError, setPromptError] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -418,6 +424,11 @@ const CreateFormWizard: React.FC = () => {
 
   // Template step
   const [selectedTemplate, setSelectedTemplate] = useState<any>(null);
+  const templateStyle: WizardFormStyle = formStyleChosen
+    ? formStyle
+    : selectedTemplate
+      ? wizardFormStyleOf(selectedTemplate.formSchema?.layout)
+      : formStyle;
   // The template whose quiz policy currently fills the quiz details step
   const quizPrefilledFrom = useRef<string | null>(null);
   const [templateTitle, setTemplateTitle] = useState('');
@@ -435,9 +446,9 @@ const CreateFormWizard: React.FC = () => {
   const [createForm] = useMutation(CREATE_FORM);
 
   // ── Derived ──────────────────────────────────────────────────────────────
-  // A quiz offers only templates that become working quizzes; a form offers none that would become one
+  // A quiz offers only working quiz templates; a form offers every other one (a quiz without grading stays reachable here)
   const templates: any[] = (templatesData?.templates ?? []).filter((t: any) =>
-    formType === 'quiz' ? isWorkingQuizTemplate(t) : !isQuizEnabledTemplate(t)
+    formType === 'quiz' ? isWorkingQuizTemplate(t) : !isWorkingQuizTemplate(t)
   );
 
   const categories = ['all', ...Array.from(new Set(templates.map((t: any) => t.category).filter(Boolean)))];
@@ -542,7 +553,7 @@ const CreateFormWizard: React.FC = () => {
             templateId: selectedTemplate.id,
             organizationId,
             ...(isCardFormsEnabled()
-              ? { pageMode: formStyle === 'cards' ? PageModeType.CARDS : PageModeType.MULTIPAGE }
+              ? { pageMode: templateStyle === 'cards' ? PageModeType.CARDS : PageModeType.MULTIPAGE }
               : {}),
           },
         },
@@ -553,7 +564,7 @@ const CreateFormWizard: React.FC = () => {
       const { messageKey } = getErrorDetails(err);
       toastError(t('template.errors.failed'), tErr(messageKey) || t('template.errors.failedDesc'));
     }
-  }, [selectedTemplate, formStyle, organizationId, createForm, navigate, t, tErr]);
+  }, [selectedTemplate, templateStyle, organizationId, createForm, navigate, t, tErr]);
 
   // Quiz step — "Continue" branches into blank creation or AI generation,
   // both of which land on the shared 'appearance' step (no parallel flow).
@@ -1473,7 +1484,12 @@ const CreateFormWizard: React.FC = () => {
             {/* Selected template confirm bar */}
             {selectedTemplate && (
               <div className="sticky bottom-0 z-10 -mb-8 bg-background border-t border-border pt-4 pb-4 mt-4">
-                <FormStyleSummary value={formStyle} onChange={setFormStyle} className="mb-3" />
+                <FormStyleSummary
+                  value={templateStyle}
+                  onChange={setFormStyle}
+                  note={formStyleChosen ? undefined : t('formStyle.templateOwn')}
+                  className="mb-3"
+                />
                 {formType === 'quiz' ? (
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-sm font-medium text-foreground line-clamp-1">{selectedTemplate.name}</p>
