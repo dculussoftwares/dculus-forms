@@ -1,0 +1,511 @@
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  FieldType,
+  findFirstInvalidStep,
+  isLayoutField,
+  resolveResumeKey,
+  stepProgress,
+  type FormField,
+  type FormPage,
+} from '@dculus/types';
+import { RendererMode, cn } from '@dculus/utils';
+import { ArrowDown, ArrowUp, Loader2 } from 'lucide-react';
+import { SinglePageForm, type LayoutStyles } from '../SinglePageForm';
+import type { PageRendererProps } from '../PageRenderer';
+import { useFormResponseContext } from '../FormResponseContext';
+import { useFormFlow } from '../../hooks/useFormFlow';
+import { useFormCompletion } from '../../hooks/useFormCompletion';
+import { RecallText } from '../../hooks/useRecall';
+import { useFormResponseStore } from '../../stores/useFormResponseStore';
+import { validatePageData } from '../../utils/zodSchemaBuilder';
+import { DEFAULT_LAYOUT_STYLES } from '../../constants/formStyles';
+import type { FormValidationState } from '../../types/validation';
+import {
+  mutedTextTokenClass,
+  themedButtonClass,
+  themedSurfaceClass,
+  useFormTheme,
+} from '../../layouts/shared/tokens';
+import {
+  CTA_BUTTON_CLASS,
+  FOCUSABLE_SELECTOR,
+  NAV_FOOTER_CLASS,
+  SendCopyCheckbox,
+  SubmitErrorAlert,
+  enterAdvancesFrom,
+  focusField,
+  revealTopOf,
+  themedProgressClass,
+} from '../navigationShared';
+
+/** True for an answer a respondent has not given (false and 0 are answers). */
+const isEmptyAnswer = (value: unknown): boolean => {
+  if (value === undefined || value === null) return true;
+  if (typeof value === 'string') return value.trim() === '';
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object' && !(value instanceof File) && !(value instanceof Date)) {
+    return Object.values(value as Record<string, unknown>).every(isEmptyAnswer);
+  }
+  return false;
+};
+
+const isAnswerableField = (field: FormField): boolean =>
+  !field.deleted &&
+  !isLayoutField(field) &&
+  field.type !== FieldType.RICH_TEXT_FIELD &&
+  field.type !== FieldType.HIDDEN_FIELD;
+
+const LABEL_EMPHASIS = 'text-xl sm:text-2xl font-semibold leading-snug';
+const HEADING_FONT_LABEL = 'font-[family-name:var(--df-font-heading)]';
+
+type FormHandle = {
+  submit: () => void;
+  validate: () => Promise<boolean>;
+  getValidationState: () => FormValidationState;
+  showAllValidationErrors: () => Promise<void>;
+};
+
+/**
+ * One question per screen (docs/card-forms-strategy.md §3). A projection over the
+ * same pages and answers as the classic renderer: it runs on the shared form-flow
+ * core, renders each card through SinglePageForm with a "virtual page" scoped to
+ * the card's fields, and submits through the same gate.
+ */
+export const CardRenderer: React.FC<PageRendererProps> = ({
+  pages,
+  className = '',
+  layoutStyles,
+  mode = RendererMode.PREVIEW,
+  onPageSubmit,
+  onFormComplete,
+  onValidationError,
+  initialPageId,
+}) => {
+  const theme = useFormTheme();
+  const {
+    mode: contextMode,
+    responseCopySettings,
+    onResponseCopyConsentChange,
+    onPageChange,
+    hiddenFieldIds,
+    hiddenPageIds,
+    getHiddenFieldIds,
+    getRequiredOverrides,
+    requiredOverrides,
+    submitError,
+    onDismissSubmitError,
+  } = useFormResponseContext();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<FormHandle>(null);
+  const labelId = `${useId()}-card-label`;
+
+  const [initialKey] = useState(() => resolveResumeKey(pages, 'cards', initialPageId));
+  const flow = useFormFlow({ pages, mode: 'cards', hiddenFieldIds, hiddenPageIds, initialKey });
+  const { steps, index, currentStep: step, goTo } = flow;
+  const pageById = useMemo(() => new Map(pages.map((page) => [page.id, page])), [pages]);
+  const page = step ? pageById.get(step.pageId) : undefined;
+
+  const [isNavigating, setIsNavigating] = useState(false);
+  const inFlight = useRef(false);
+  const [sendResponseCopy, setSendResponseCopy] = useState(false);
+  const [pendingErrorKey, setPendingErrorKey] = useState<string | undefined>();
+  // Once a submit attempt found something to fix, every Next sweeps all questions again
+  const sweepArmed = useRef(false);
+
+  const handleResponseCopyConsentChange = useCallback(
+    (checked: boolean) => {
+      setSendResponseCopy(checked);
+      onResponseCopyConsentChange?.(checked);
+    },
+    [onResponseCopyConsentChange]
+  );
+
+  const handleFormComplete = useFormCompletion(pages, onFormComplete);
+
+  // The card's slice of the real page: same page id, so answers, logic, drafts and prefill are unchanged
+  const stepFieldKey = step ? step.fieldIds.join('|') : '';
+  const virtualPage = useMemo<FormPage | undefined>(() => {
+    if (!page || !step) return undefined;
+    const ids = new Set(step.fieldIds);
+    return { ...page, fields: page.fields.filter((field) => ids.has(field.id)) };
+  }, [page, step?.key, stepFieldKey]);
+
+  const answerableFields = useMemo(
+    () => (virtualPage ? virtualPage.fields.filter(isAnswerableField) : []),
+    [virtualPage]
+  );
+  const answerableIds = useMemo(() => answerableFields.map((field) => field.id), [answerableFields]);
+
+  const pageAnswers = useFormResponseStore((state) => (page ? state.responses[page.id] : undefined));
+  const hasAnswer = answerableIds.some((id) => !isEmptyAnswer(pageAnswers?.[id]));
+  const allOptional = answerableFields.every(
+    (field) => !(requiredOverrides.get(field.id) ?? (field as { validation?: { required?: boolean } }).validation?.required ?? false)
+  );
+
+  const cardLayoutStyles = useMemo<LayoutStyles>(() => {
+    const base = layoutStyles ?? DEFAULT_LAYOUT_STYLES;
+    return {
+      ...base,
+      field: {
+        ...base.field,
+        // A grid card keeps its fields at the normal size; the grid is the unit, not each label
+        labelEmphasis:
+          step?.kind === 'question'
+            ? cn(LABEL_EMPHASIS, theme.tokens.headingFont ? HEADING_FONT_LABEL : '')
+            : undefined,
+      },
+    };
+  }, [layoutStyles, step?.kind, theme.tokens.headingFont]);
+
+  const stepKey = step?.key;
+  useEffect(() => {
+    if (stepKey) onPageChange?.(stepKey);
+  }, [stepKey, onPageChange]);
+
+  // Direction of the last move, for the entrance animation. Nothing moves on first render.
+  const previousIndex = useRef(index);
+  const direction = useRef<'none' | 'next' | 'prev'>('none');
+  if (previousIndex.current !== index) {
+    direction.current = index > previousIndex.current ? 'next' : 'prev';
+    previousIndex.current = index;
+  }
+
+  // Progress never runs backwards because logic revealed more questions; going back may lower it.
+  const progress = stepProgress(steps, index);
+  const progressIndex = useRef(index);
+  const maxPercent = useRef(0);
+  if (index < progressIndex.current) maxPercent.current = progress.percent;
+  else maxPercent.current = Math.max(maxPercent.current, progress.percent);
+  progressIndex.current = index;
+  const percent = maxPercent.current;
+
+  // A new card: bring it into view and move focus. Never on first render, so an embed never steals focus.
+  const shownKey = useRef(stepKey);
+  useEffect(() => {
+    if (shownKey.current === stepKey) return;
+    shownKey.current = stepKey;
+    const root = rootRef.current;
+    if (!root) return;
+    revealTopOf(root);
+    const finePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
+    const control = finePointer ? contentRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) : null;
+    // On touch the card itself takes focus: no keyboard pops up and the layout holds still
+    (control ?? root).focus({ preventScroll: true });
+  }, [stepKey]);
+
+  const focusFirstInvalid = useCallback(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const invalid = root.querySelector<HTMLElement>('[data-field-id] [aria-invalid="true"]');
+    const container = invalid?.closest<HTMLElement>('[data-field-id]');
+    if (container?.dataset.fieldId) focusField(root, container.dataset.fieldId);
+  }, []);
+
+  // After a jump back to a question the sweep flagged, show its errors once the card has mounted
+  useEffect(() => {
+    if (!pendingErrorKey || stepKey !== pendingErrorKey) return;
+    let cancelled = false;
+    void (async () => {
+      await formRef.current?.showAllValidationErrors?.();
+      if (cancelled) return;
+      focusFirstInvalid();
+      setPendingErrorKey(undefined);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingErrorKey, stepKey, focusFirstInvalid]);
+
+  const sweepForInvalid = useCallback(() => {
+    const hidden = getHiddenFieldIds();
+    const overrides = getRequiredOverrides();
+    const store = useFormResponseStore.getState();
+    const invalidByPage = new Map<string, Set<string>>();
+    const invalidIn = (pageId: string): Set<string> => {
+      let invalid = invalidByPage.get(pageId);
+      if (!invalid) {
+        invalid = new Set();
+        const target = pageById.get(pageId);
+        if (target) {
+          const result = validatePageData(target, store.getPageResponses(pageId), hidden, overrides);
+          for (const error of result.errors) invalid.add(error.field.split('.')[0]);
+        }
+        invalidByPage.set(pageId, invalid);
+      }
+      return invalid;
+    };
+    return findFirstInvalidStep(pages, steps, (pageId, fieldId) => invalidIn(pageId).has(fieldId));
+  }, [getHiddenFieldIds, getRequiredOverrides, pageById, pages, steps]);
+
+  const goNext = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setIsNavigating(true);
+    try {
+      if (!step || !page) {
+        // Conditions can hide every question, but submission still needs the same lock
+        await handleFormComplete();
+        return;
+      }
+
+      const form = formRef.current;
+      if (form) {
+        const valid = await form.validate();
+        if (!valid) {
+          await form.showAllValidationErrors?.();
+          const current = formRef.current;
+          if (!current) return;
+          const order = answerableIds;
+          const messages = Object.keys(current.getValidationState().errors).sort(
+            (a, b) => order.indexOf(a) - order.indexOf(b)
+          );
+          focusFirstInvalid();
+          onValidationError?.(page.id, messages);
+          return;
+        }
+        form.submit();
+      }
+
+      const isLast = index >= steps.length - 1;
+      if (isLast || sweepArmed.current) {
+        const found = sweepForInvalid();
+        if (found) {
+          sweepArmed.current = true;
+          const target = steps.findIndex((candidate) => candidate.key === found.stepKey);
+          if (target >= 0 && target !== index) {
+            setPendingErrorKey(found.stepKey);
+            goTo(target);
+          } else {
+            await formRef.current?.showAllValidationErrors?.();
+            focusFirstInvalid();
+          }
+          return;
+        }
+      }
+
+      if (isLast) {
+        // Hidden-type fields never get a card; give an unseeded one its default so the payload matches classic
+        const store = useFormResponseStore.getState();
+        for (const hiddenPage of pages) {
+          for (const field of hiddenPage.fields) {
+            if (field.deleted || field.type !== FieldType.HIDDEN_FIELD) continue;
+            if (store.getFieldValue(hiddenPage.id, field.id) === undefined) {
+              store.mergePageResponses(hiddenPage.id, {
+                [field.id]: (field as { defaultValue?: string }).defaultValue || '',
+              });
+            }
+          }
+        }
+        await handleFormComplete();
+      } else goTo(index + 1);
+    } catch (error) {
+      console.error('Navigation error:', error);
+    } finally {
+      inFlight.current = false;
+      setIsNavigating(false);
+    }
+  }, [
+    step,
+    page,
+    index,
+    steps,
+    pages,
+    answerableIds,
+    goTo,
+    handleFormComplete,
+    focusFirstInvalid,
+    onValidationError,
+    sweepForInvalid,
+  ]);
+
+  const goPrev = useCallback(() => {
+    if (inFlight.current || !step || index <= 0) return;
+    formRef.current?.submit();
+    setPendingErrorKey(undefined);
+    goTo(index - 1);
+  }, [step, index, goTo]);
+
+  if (pages.length === 0) {
+    return (
+      <div className={`text-center py-12 ${className}`}>
+        <p className="text-gray-500 dark:text-gray-400">
+          No pages created yet. Add pages and fields to see them here.
+        </p>
+      </div>
+    );
+  }
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (event.shiftKey || event.altKey) return;
+    const target = event.target;
+    const modified = event.ctrlKey || event.metaKey;
+    const advances = modified
+      ? target instanceof HTMLTextAreaElement || enterAdvancesFrom(target)
+      : enterAdvancesFrom(target);
+    if (!advances) return;
+    event.preventDefault();
+    // Blur first so the field commits what was typed (a phone number commits on blur) before validation
+    (target as HTMLElement).blur();
+    void goNext();
+  };
+
+  const isLast = flow.isLast;
+  const isStatement = step?.kind === 'statement';
+  const showsQuestionNumber = !!step && (step.kind === 'question' || step.kind === 'grid');
+  const showsEyebrow = !!page && page.showPageName !== false && !!page.title;
+  const actionLabel = isStatement ? 'Continue' : hasAnswer || !allOptional ? 'OK' : 'Skip';
+  const mutedClass = mutedTextTokenClass(theme);
+  const animation =
+    direction.current === 'none'
+      ? ''
+      : direction.current === 'next'
+        ? 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 motion-safe:duration-[250ms]'
+        : 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-4 motion-safe:duration-[250ms]';
+  const announcement = step && !isStatement && progress.total > 0 ? `Question ${progress.position} of ${progress.total}` : '';
+
+  return (
+    <div
+      ref={rootRef}
+      role="group"
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+      aria-label={announcement || 'Form'}
+      className={`flex flex-col min-h-full outline-none ${mutedClass ? `${mutedClass} ` : ''}${className}`}
+      data-testid="viewer-card"
+      data-step-key={step?.key}
+    >
+      <div className="sr-only" aria-live="polite" data-testid="viewer-card-announcer">
+        {announcement}
+      </div>
+
+      <div ref={contentRef} className="flex-1 flex flex-col justify-center w-full max-w-2xl mx-auto py-6">
+        <div key={step?.key ?? 'empty'} className={animation}>
+          {step && showsEyebrow && page && (
+            <p
+              id={labelId}
+              data-df-muted=""
+              data-testid="viewer-card-section"
+              className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400"
+            >
+              <RecallText text={page.title} location={{ kind: 'page', pageId: page.id }} />
+            </p>
+          )}
+          {showsQuestionNumber && (
+            <p
+              data-df-muted=""
+              data-testid="viewer-card-number"
+              className="mb-1 text-sm font-semibold tabular-nums text-gray-500 dark:text-gray-400"
+              aria-hidden="true"
+            >
+              {progress.position} →
+            </p>
+          )}
+
+          {virtualPage && (
+            <SinglePageForm
+              key={step?.key}
+              page={virtualPage}
+              scopeFieldIds={answerableIds}
+              formRef={formRef}
+              showSubmitButton={false}
+              enableRealtimeValidation={true}
+              layoutStyles={cardLayoutStyles}
+              mode={mode}
+              onSubmit={(pageId, data) => onPageSubmit?.(pageId, data)}
+            />
+          )}
+
+          {isLast && contextMode !== RendererMode.EDIT && responseCopySettings?.enabled && responseCopySettings.mode === 'respondentChoice' && (
+            <SendCopyCheckbox checked={sendResponseCopy} onChange={handleResponseCopyConsentChange} />
+          )}
+
+          {submitError && <SubmitErrorAlert message={submitError} onDismiss={onDismissSubmitError} />}
+
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            {isLast ? (
+              <button
+                data-testid="viewer-submit-button"
+                onClick={goNext}
+                disabled={isNavigating}
+                aria-busy={isNavigating}
+                className={themedButtonClass(CTA_BUTTON_CLASS, theme)}
+              >
+                {contextMode === RendererMode.EDIT ? 'Update Response' : 'Submit'}
+                {isNavigating ? (
+                  <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <svg className="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                )}
+              </button>
+            ) : (
+              <button
+                data-testid="viewer-next-button"
+                onClick={goNext}
+                disabled={isNavigating}
+                className={themedButtonClass(CTA_BUTTON_CLASS, theme)}
+              >
+                {actionLabel}
+                <svg className="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+            )}
+            <span data-df-muted="" className="hidden sm:inline text-xs text-gray-500 dark:text-gray-400" aria-hidden="true">
+              press Enter ↵
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className={themedSurfaceClass(NAV_FOOTER_CLASS, theme)}>
+        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-3">
+          {progress.total > 0 && (
+            <div className="flex flex-1 items-center gap-3" data-testid="viewer-card-progress">
+              <div
+                className="flex-1 h-0.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden"
+                role="progressbar"
+                aria-label="Form progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={percent}
+              >
+                <div className={themedProgressClass(theme)} style={{ width: `${percent}%` }} />
+              </div>
+              <span data-df-muted="" className="text-xs text-gray-500 dark:text-gray-400 tabular-nums flex-shrink-0">
+                {progress.position} of {progress.total}
+              </span>
+            </div>
+          )}
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              data-testid="viewer-prev-button"
+              onClick={goPrev}
+              disabled={isNavigating || index <= 0}
+              aria-label="Previous question"
+              data-df-muted=""
+              className="rounded-md p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+            >
+              <ArrowUp className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              data-testid="viewer-card-next-arrow"
+              onClick={goNext}
+              disabled={isNavigating || isLast}
+              aria-label="Next question"
+              data-df-muted=""
+              className="rounded-md p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+            >
+              <ArrowDown className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
