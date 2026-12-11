@@ -7,6 +7,8 @@ import { getResponseById } from '../../services/responseService.js';
 import { emitFormViewed } from '../../subscriptions/events.js';
 import { logger } from '../../lib/logger.js';
 import { shouldCountFormView } from '../../lib/formViewDedupe.js';
+import { getFormSchemaFromHocuspocus } from '../../services/hocuspocus.js';
+import { computeCardDropoff, validateStepProgress } from '../../lib/cardDropoff.js';
 import { checkFormAccess, PermissionLevel } from './formSharing.js';
 
 // UUID v4 / cuid pattern — rejects obviously bogus session IDs
@@ -142,6 +144,41 @@ export const analyticsResolvers = {
       }
     },
 
+    // Card-mode drop-off. Public like the other view tracking (the global /graphql rate limiter
+    // applies); validated, monotonic, and it can only update an existing view row.
+    trackFormStep: async (_: any, { input }: { input: TrackFormStepInput }) => {
+      try {
+        if (!SESSION_ID_RE.test(input.sessionId)) {
+          throw createGraphQLError('Invalid sessionId format', GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
+        }
+        const problem = validateStepProgress(input);
+        if (problem) {
+          throw createGraphQLError(problem, GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
+        }
+
+        const form = await getFormById(input.formId);
+        if (!form) {
+          throw createGraphQLError('Form not found', GRAPHQL_ERROR_CODES.FORM_NOT_FOUND);
+        }
+        if (!form.isPublished) {
+          throw createGraphQLError('Form is not published', GRAPHQL_ERROR_CODES.FORM_NOT_PUBLISHED);
+        }
+
+        await analyticsService.updateFurthestStep({
+          formId: input.formId,
+          sessionId: input.sessionId,
+          stepKey: input.stepKey,
+          stepIndex: input.stepIndex,
+          stepCount: input.stepCount,
+        });
+        return { success: true };
+      } catch (error) {
+        logger.error('Error in trackFormStep mutation:', error);
+        if (error instanceof GraphQLError) throw error;
+        return { success: false };
+      }
+    },
+
     trackFormSubmission: async (_: any, { input }: { input: TrackFormSubmissionInput }, context: any) => {
       try {
         validatePublicAnalyticsInput(input.sessionId, input.userAgent);
@@ -261,6 +298,29 @@ export const analyticsResolvers = {
       }
     },
 
+    cardDropoff: async (_: any, { formId, timeRange }: { formId: string; timeRange?: TimeRangeInput }, context: { auth: BetterAuthContext }) => {
+      try {
+        requireAuth(context.auth);
+        const accessCheck = await checkFormAccess(context.auth.user!.id, formId, PermissionLevel.VIEWER);
+        if (!accessCheck.hasAccess) {
+          throw createGraphQLError('Access denied: You do not have permission to view analytics for this form', GRAPHQL_ERROR_CODES.NO_ACCESS);
+        }
+        const parsedTimeRange = timeRange ? validateTimeRange(timeRange) : undefined;
+
+        const form = await getFormById(formId);
+        if (!form) {
+          throw createGraphQLError('Form not found', GRAPHQL_ERROR_CODES.FORM_NOT_FOUND);
+        }
+        const schema = (await getFormSchemaFromHocuspocus(formId)) ?? (form as any).formSchema ?? null;
+        const { groups, completions } = await analyticsService.getCardDropoffGroups(formId, parsedTimeRange);
+        return computeCardDropoff(schema, groups, completions);
+      } catch (error) {
+        logger.error('Error in cardDropoff query:', error);
+        if (error instanceof GraphQLError) throw error;
+        throw createGraphQLError('Failed to fetch card drop-off data', GRAPHQL_ERROR_CODES.INTERNAL_SERVER_ERROR);
+      }
+    },
+
     orgDailyUsage: async (
       _: any,
       { organizationId, periodStart, periodEnd }: { organizationId: string; periodStart: string; periodEnd: string },
@@ -302,6 +362,14 @@ export interface UpdateFormStartTimeInput {
   formId: string;
   sessionId: string;
   startedAt: string;
+}
+
+export interface TrackFormStepInput {
+  formId: string;
+  sessionId: string;
+  stepKey: string;
+  stepIndex: number;
+  stepCount: number;
 }
 
 export interface TrackFormSubmissionInput {

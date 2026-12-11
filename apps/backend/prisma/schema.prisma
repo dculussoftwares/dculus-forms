@@ -473,6 +473,10 @@ model FormViewAnalytics {
   // Form Embed v1 — where this view came from.
   embedContext    String? // 'direct' | 'inline' | 'lightbox' | 'iframe'
   embedHost       String? // Host page's hostname ONLY, never the full URL (a query string can carry PII)
+  // Card-mode drop-off: furthest card this session reached (only ever moves forward)
+  furthestStepKey   String? // `${pageId}::${anchorId}` of the furthest card
+  furthestStepIndex Int? // Its index in the step order when reached
+  stepCount         Int? // Number of steps in the form when reached
 
   form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
 

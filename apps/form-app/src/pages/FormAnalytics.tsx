@@ -16,6 +16,8 @@ import { ViewsOverTimeChart } from '../components/Analytics/ViewsOverTimeChart';
 import { CompletionTimeChart } from '../components/Analytics/CompletionTimeChart';
 import { CompletionTimePercentiles } from '../components/Analytics/CompletionTimePercentiles';
 import { FieldAnalyticsViewer } from '../components/Analytics/FieldAnalytics/FieldAnalyticsViewer';
+import { CardDropoffChart } from '../components/Analytics/CardDropoffChart';
+import { resolvePageMode, PageModeType } from '@dculus/types';
 import { ShareLiveResults } from '../components/Analytics/ShareLiveResults';
 import { getFormViewerUrl } from '@/lib/config';
 
@@ -35,7 +37,7 @@ const FormAnalytics: React.FC = () => {
   const {
     analyticsData, submissionAnalyticsData, loading: analyticsLoading,
     error: analyticsError, timeRangePreset, customTimeRange, updateTimeRange,
-    refreshData, conversionRate, submissionConversionRate, topCountry,
+    refreshData, timeRange, conversionRate, submissionConversionRate, topCountry,
     topSubmissionCountry, hasData, isEmpty, isAuthenticated,
   } = useFormAnalytics({ formId: formId || '', initialTimeRange: '30d' });
 
@@ -273,6 +275,9 @@ const FormAnalytics: React.FC = () => {
                   data={submissionAnalyticsData?.completionTimeDistribution || []}
                   loading={analyticsLoading}
                 />
+                {resolvePageMode(form.formSchema?.layout) === PageModeType.CARDS && (
+                  <CardDropoffChart formId={form.id} timeRange={timeRange} />
+                )}
               </>
             )}
           </>

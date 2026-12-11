@@ -257,6 +257,7 @@ export const useFormAnalytics = ({ formId, initialTimeRange = '30d', range, skip
     error: error || submissionError,
     
     // Time range management
+    timeRange,
     timeRangePreset,
     customTimeRange,
     updateTimeRange,

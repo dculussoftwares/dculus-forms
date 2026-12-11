@@ -1,0 +1,12 @@
+{
+  "title": "Card drop-off",
+  "description": "How many respondents reached each card, in the form's current order.",
+  "empty": "No card progress recorded yet. It appears once people start filling in the form.",
+  "error": "Could not load card drop-off.",
+  "summary": "{{sessions}} sessions tracked, {{completions}} submissions",
+  "cardLabel": "Card {{number}}",
+  "reachedLabel": "Reached",
+  "tooltipReached": "{{count}} reached",
+  "dropoff": "-{{percent}}% from the previous card",
+  "noDropoff": "No drop-off"
+}
