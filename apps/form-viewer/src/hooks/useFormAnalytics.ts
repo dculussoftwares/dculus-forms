@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
 import { gql } from '@apollo/client';
 import type { TypedDocumentNode } from '@apollo/client';
 import { useMutation } from '@apollo/client/react';
@@ -24,6 +24,15 @@ const UPDATE_FORM_START_TIME: TypedDocumentNode<any, any> = gql`
   }
 `;
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const TRACK_FORM_STEP: TypedDocumentNode<any, any> = gql`
+  mutation TrackFormStep($input: TrackFormStepInput!) {
+    trackFormStep(input: $input) {
+      success
+    }
+  }
+`;
+
 interface UseFormAnalyticsOptions {
   formId: string;
   enabled?: boolean;
@@ -37,6 +46,16 @@ export const useFormAnalytics = ({ formId, enabled = true }: UseFormAnalyticsOpt
   const [updateFormStartTime] = useMutation(UPDATE_FORM_START_TIME, {
     errorPolicy: 'ignore' // Don't fail form interaction if analytics fails
   });
+
+  const [trackFormStep] = useMutation(TRACK_FORM_STEP, {
+    errorPolicy: 'ignore'
+  });
+
+  // Furthest card index already reported by this page load
+  const furthestReportedRef = useRef(-1);
+  useEffect(() => {
+    furthestReportedRef.current = -1;
+  }, [formId]);
 
   // Stable reference — getOrCreateSessionId reads/writes localStorage, not React state
   const generateSessionId = useCallback(() => getOrCreateSessionId(), []);
@@ -110,6 +129,23 @@ export const useFormAnalytics = ({ formId, enabled = true }: UseFormAnalyticsOpt
     }
   }, [formId, enabled, generateSessionId, updateFormStartTime]);
 
+  /**
+   * Card mode: report the furthest card reached. Fire-and-forget, and only when the index moves
+   * past what this page load already reported (going back sends nothing).
+   */
+  const trackStepProgress = useCallback(
+    (stepKey: string, stepIndex: number, stepCount: number) => {
+      if (!enabled || !formId || stepIndex <= furthestReportedRef.current) return;
+      furthestReportedRef.current = stepIndex;
+      void Promise.resolve(
+        trackFormStep({
+          variables: { input: { formId, sessionId: generateSessionId(), stepKey, stepIndex, stepCount } }
+        })
+      ).catch(() => undefined);
+    },
+    [enabled, formId, generateSessionId, trackFormStep]
+  );
+
   useEffect(() => {
     if (enabled && formId) {
       // Track the view when the hook is first used
@@ -119,6 +155,7 @@ export const useFormAnalytics = ({ formId, enabled = true }: UseFormAnalyticsOpt
 
   return {
     trackView,
-    trackFormStartTime
+    trackFormStartTime,
+    trackStepProgress
   };
 };

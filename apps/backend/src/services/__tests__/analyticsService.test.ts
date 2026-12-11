@@ -851,3 +851,20 @@ describe('generateDateRange', () => {
     expect(generateDateRange(new Date('2026-12-06T01:00:00Z'), new Date('2026-12-06T23:00:00Z'))).toEqual(['2026-12-06']);
   });
 });
+
+describe('updateFurthestStep (card drop-off)', () => {
+  it('only advances: guards the update on a null or lower stored index', async () => {
+    vi.mocked(formViewAnalyticsRepository.updateMany).mockResolvedValue({ count: 1 } as never);
+    await analyticsService.updateFurthestStep({
+      formId: 'f1', sessionId: 's-123456', stepKey: 'p1::b', stepIndex: 2, stepCount: 5,
+    });
+    expect(formViewAnalyticsRepository.updateMany).toHaveBeenCalledWith({
+      where: {
+        formId: 'f1',
+        sessionId: 's-123456',
+        OR: [{ furthestStepIndex: null }, { furthestStepIndex: { lt: 2 } }],
+      },
+      data: { furthestStepKey: 'p1::b', furthestStepIndex: 2, stepCount: 5 },
+    });
+  });
+});

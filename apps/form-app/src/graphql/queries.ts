@@ -561,3 +561,19 @@ export const GET_RESPONSE_WITH_EDIT_INFO : TypedDocumentNode<any, any> = gql`
   }
 `;
 
+
+export const GET_CARD_DROPOFF : TypedDocumentNode<any, any> = gql`
+  query GetCardDropoff($formId: ID!, $timeRange: TimeRangeInput) {
+    cardDropoff(formId: $formId, timeRange: $timeRange) {
+      isCardMode
+      sessions
+      completions
+      steps {
+        stepKey
+        label
+        index
+        reached
+      }
+    }
+  }
+`;

@@ -41,7 +41,9 @@ import taFormSettings from './ta/formSettings.json';
 import enResponseCopySettings from './en/responseCopySettings.json';
 import taResponseCopySettings from './ta/responseCopySettings.json';
 import enFormAnalytics from './en/formAnalytics.json';
+import enCardDropoff from './en/cardDropoff.json';
 import taFormAnalytics from './ta/formAnalytics.json';
+import taCardDropoff from './ta/cardDropoff.json';
 import enCollaborativeFormBuilder from './en/collaborativeFormBuilder.json';
 import taCollaborativeFormBuilder from './ta/collaborativeFormBuilder.json';
 import enPluginConfiguration from './en/pluginConfiguration.json';
@@ -327,6 +329,7 @@ const enTranslations = {
   formSettings: enFormSettings,
   responseCopySettings: enResponseCopySettings,
   formAnalytics: enFormAnalytics,
+  cardDropoff: enCardDropoff,
   collaborativeFormBuilder: enCollaborativeFormBuilder,
   pluginConfiguration: enPluginConfiguration,
   responsesAnalytics: enResponsesAnalytics,
@@ -483,6 +486,7 @@ const taTranslations = {
   formSettings: taFormSettings,
   responseCopySettings: taResponseCopySettings,
   formAnalytics: taFormAnalytics,
+  cardDropoff: taCardDropoff,
   collaborativeFormBuilder: taCollaborativeFormBuilder,
   pluginConfiguration: taPluginConfiguration,
   responsesAnalytics: taResponsesAnalytics,
