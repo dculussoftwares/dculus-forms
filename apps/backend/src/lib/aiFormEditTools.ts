@@ -16,6 +16,8 @@ import {
   SLIDER_BOUND_LIMIT,
   normalizeTimeValue,
   sanitizeConditions,
+  sanitizeCardOptions,
+  type CardOptions,
   type ConditionOperator,
   type ConditionalRule,
 } from '@dculus/types';
@@ -165,12 +167,15 @@ function resolveField(schema: { pages: any[] }, reference: string): any | null {
     .filter((field: any) => !isLayoutField(field));
   const direct = fields.find((field: any) => field.id === reference);
   if (direct) return direct;
-  const wanted = normalizeLabel(reference);
-  const exact = fields.filter((field: any) => normalizeLabel(String(field.label ?? '')) === wanted);
+  // Unicode-aware, so non-Latin labels (Tamil) stay distinct; identical to the ASCII rule for English
+  const wanted = normalizeUnicodeLabel(reference);
+  if (wanted === '') return null;
+  const exact = fields.filter((field: any) => normalizeUnicodeLabel(String(field.label ?? '')) === wanted);
   if (exact.length === 1) return exact[0];
   const partial = fields.filter((field: any) => {
-    const label = normalizeLabel(String(field.label ?? ''));
-    return wanted.length >= 3 && (label.includes(wanted) || wanted.includes(label));
+    const label = normalizeUnicodeLabel(String(field.label ?? ''));
+    // An empty label (blank or symbols only) would be "included" in every reference
+    return label !== '' && wanted.length >= 3 && (label.includes(wanted) || wanted.includes(label));
   });
   return partial.length === 1 ? partial[0] : null;
 }
@@ -240,7 +245,7 @@ const AI_PLUGIN_TYPES = ['webhook', 'email'] as const;
 
 export function createFormEditTools(
   schema: { pages: any[] },
-  opts?: { includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManagePlugins?: boolean }
+  opts?: { includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManagePlugins?: boolean; cardFormsEnabled?: boolean }
 ) {
   const includeReadTools = opts?.includeReadTools !== false;
   const formId = opts?.formId;
@@ -248,6 +253,10 @@ export function createFormEditTools(
   // Plugins send data to external systems — createFormPlugin requires form OWNER access, so
   // the plugin tools are only offered when the caller's resolved permission allows using them.
   const canManagePlugins = opts?.canManagePlugins === true;
+  // Card forms are gated in the builder by a runtime flag the backend can't read; the client sends
+  // it. When off, the builder discards style changes, so the tool must refuse them rather than let
+  // the model report a switch that never happens. Defaults to on for callers that don't pass it.
+  const cardFormsEnabled = opts?.cardFormsEnabled !== false;
   const totalFields = (schema.pages ?? []).reduce((n: number, p: any) => n + (p.fields?.length ?? 0), 0);
   const totalPages = (schema.pages ?? []).length;
 
@@ -524,12 +533,31 @@ export function createFormEditTools(
         if (args.scope === 'fields' && !args.pageId) {
           return { error: 'pageId is required when scope is "fields"' };
         }
+        // Mirror the new order into workingSchema (as move/addPage do), so later tool calls in
+        // this turn — e.g. the skipToField "after the trigger" check — see the order the client
+        // applies. Ids not listed keep their relative order after the listed ones.
+        const byOrder = <T extends { id: string }>(items: T[]): T[] => {
+          const rank = (id: string) => {
+            const index = args.ids.indexOf(id);
+            return index === -1 ? args.ids.length : index;
+          };
+          return items
+            .map((item, index) => ({ item, index }))
+            .sort((a, b) => rank(a.item.id) - rank(b.item.id) || a.index - b.index)
+            .map(({ item }) => item);
+        };
+        if (args.scope === 'pages') {
+          workingSchema.pages = byOrder(workingSchema.pages ?? []);
+        } else {
+          const page = (workingSchema.pages ?? []).find((candidate: any) => candidate.id === args.pageId);
+          if (page) page.fields = byOrder(page.fields ?? []);
+        }
         return { type: 'REORDER' as const, ...args };
       },
     }),
 
     updateLayout: tool({
-      description: 'Update intro HTML, CTA label, or brand look tokens (merged).',
+      description: 'Update intro, CTA, brand tokens, pageMode, card options.',
       inputSchema: z.object({
         content: z.string().optional().describe('HTML intro: <h1> title + <p> description only'),
         customCTAButtonName: z.string().optional().describe('Short CTA button label, max 4 words'),
@@ -545,8 +573,30 @@ export function createFormEditTools(
           })
           .optional()
           .describe('Brand look: colour, fonts, corner radius, input and button style'),
+        pageMode: z
+          .enum(['multipage', 'cards'])
+          .optional()
+          .describe('Form style: "multipage" classic pages, "cards" one question at a time'),
+        cards: z
+          .object({
+            autoAdvance: z.boolean().optional().describe('Advance automatically after a single-choice answer'),
+            showQuestionNumbers: z.boolean().optional().describe('Show the question number on each card'),
+            progressStyle: z.enum(['bar', 'fraction', 'none']).optional().describe('Footer progress: bar with "X of Y", "X of Y" only, or hidden'),
+          })
+          .optional()
+          .describe('Card mode options; only meaningful with pageMode "cards"'),
       }),
-      execute: async (args) => ({ type: 'UPDATE_LAYOUT' as const, ...args }),
+      execute: async ({ cards, ...rest }) => {
+        if (!cardFormsEnabled && (rest.pageMode !== undefined || cards !== undefined)) {
+          return {
+            error:
+              'Form style (one question at a time) is not available in this workspace. Nothing was changed; tell the user.',
+          };
+        }
+        // Same sanitizer the collaboration server and viewer use; garbage is dropped, not forwarded.
+        const cardOptions = cards === undefined ? undefined : sanitizeCardOptions(cards);
+        return { type: 'UPDATE_LAYOUT' as const, ...rest, ...(cardOptions ? { cards: cardOptions } : {}) };
+      },
     }),
 
     renamePage: tool({
@@ -685,7 +735,8 @@ export function createFormEditTools(
         '  * "Hide X when P" / "Hide X if P" (no unless/except/only)                -> defaultState "visible" (X is normally shown; P is what triggers hiding it)\n' +
         '  * "Show X when P" / "Show X if P" (no unless/except/only)                -> defaultState "hidden" (X is normally hidden; P is what triggers showing it)\n' +
         'requireField/unrequireField use the same "state when terms are NOT matching" logic but only ever change the required flag — they never affect visibility. If the same target is also hidden by another rule, hidden always wins (a hidden field is never enforced as required), so don\'t add a redundant unrequireField just because a field is also conditionally hidden.\n' +
-        'skipToPage only ever skips forward — from the trigger\'s page to a later page — hiding the pages strictly between them. Never propose skipToPage to the current page, an earlier page, or as a substitute for hidePage on the trigger\'s own page.',
+        'skipToPage only ever skips forward — from the trigger\'s page to a later page — hiding the pages strictly between them. Never propose skipToPage to the current page, an earlier page, or as a substitute for hidePage on the trigger\'s own page.\n' +
+        'skipToField is the question-level version: it hides every question strictly between the trigger\'s latest field and the target question (across pages), so it only works forward. Never propose a target that comes before or equals the trigger field.',
       inputSchema: z.object({
         combinator: z.enum(['any', 'all']),
         terms: z.array(z.object({
@@ -706,6 +757,7 @@ export function createFormEditTools(
             defaultState: z.enum(['hidden', 'visible']).describe('Same derivation as setFieldVisibility.defaultState, applied to the page.'),
           }),
           z.object({ type: z.literal('skipToPage'), page: z.string().min(1).describe('Target page title or id') }),
+          z.object({ type: z.literal('skipToField'), field: z.string().min(1).describe('Target question label or id (must come after the trigger)') }),
         ])).min(1),
         rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
       }),
@@ -806,6 +858,20 @@ export function createFormEditTools(
             // show/hide-verb judgement call that was previously left to the model and was the
             // dominant source of backwards ("hide unless") rules.
             resolvedActions.push({ type: action.defaultState === 'hidden' ? 'showField' : 'hideField', fieldIds });
+          } else if (action.type === 'skipToField') {
+            const field = resolveField(workingSchema, action.field);
+            if (!field) return { error: `I couldn't find a unique target field matching "${action.field}". Please use the exact field label.` };
+            // The evaluator ignores a target that is not after the trigger (the latest term field),
+            // so refuse it here instead of proposing a rule that silently does nothing
+            const order = (workingSchema.pages ?? [])
+              .flatMap((page: any) => page.fields ?? [])
+              .filter((candidate: any) => !candidate.deleted)
+              .map((candidate: any) => candidate.id as string);
+            const triggerPos = Math.max(...resolvedTerms.map((term) => order.indexOf(term.fieldId)));
+            if (order.indexOf(field.id) <= triggerPos) {
+              return { error: `"${action.field}" must come after the question the rule checks. Pick a later question to skip to.` };
+            }
+            resolvedActions.push({ type: 'skipToField', fieldId: field.id });
           } else if ('fields' in action) {
             const fieldIds: string[] = [];
             for (const reference of action.fields) {
@@ -1025,7 +1091,7 @@ export type FormOperation =
   | { type: 'UPDATE_FIELDS'; fieldIds: string[]; updates: Record<string, unknown> }
   | { type: 'RELOCATE_FIELD'; fieldId: string; targetPageId: string; insertAfterFieldId: string | null; mode: 'move' | 'copy' }
   | { type: 'REORDER'; scope: 'fields' | 'pages'; ids: string[]; pageId?: string }
-  | { type: 'UPDATE_LAYOUT'; content?: string; customCTAButtonName?: string; tokens?: Record<string, string> }
+  | { type: 'UPDATE_LAYOUT'; content?: string; customCTAButtonName?: string; tokens?: Record<string, string>; pageMode?: 'multipage' | 'cards'; cards?: CardOptions }
   | { type: 'RENAME_PAGE'; pageId: string; newTitle: string }
   | { type: 'ADD_PAGE'; pageId: string; title: string; insertAfterPageId: string | null }
   | { type: 'NAVIGATE_TO_PAGE'; pageId: string }

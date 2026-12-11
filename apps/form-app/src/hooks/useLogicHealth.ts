@@ -98,6 +98,7 @@ export const cleanupRuleReferences = (
         : action
     )
     .filter((action) => {
+      if (action.type === 'skipToField') return liveFieldIds.has(action.fieldId);
       if ('fieldIds' in action) return action.fieldIds.length > 0;
       // Action shapes from newer clients carry no pageId and are kept untouched.
       const pageId = (action as { pageId?: unknown }).pageId;

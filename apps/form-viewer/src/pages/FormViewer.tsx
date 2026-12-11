@@ -17,6 +17,7 @@ import { RendererMode, trackEvent } from '@dculus/utils';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { EDIT_MY_RESPONSE, GET_FORM_BY_SHORT_URL, SUBMIT_RESPONSE, type MyResponseData } from '../graphql/queries';
 import { useFormAnalytics } from '../hooks/useFormAnalytics';
+import { cardStepProgress } from '../lib/cardStepProgress';
 import { useFormSubmissionAnalytics } from '../hooks/useFormSubmissionAnalytics';
 import { useBotChallenge } from '../hooks/useBotChallenge';
 import { useSubmitState } from '../hooks/useSubmitState';
@@ -144,7 +145,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   const [myResponseOverride, setMyResponseOverride] = useState<MyResponseData | null | undefined>(undefined);
 
   // Track form analytics when form is loaded
-  const { trackFormStartTime } = useFormAnalytics({
+  const { trackFormStartTime, trackStepProgress } = useFormAnalytics({
     formId: data?.formByShortUrl?.id || '',
     enabled: trackAnalytics && !!data?.formByShortUrl?.id,
   });
@@ -350,8 +351,13 @@ const FormViewer: React.FC<FormViewerProps> = ({
       if (tracksDraftPage) setDraftPage(pageId);
       else setDevicePage(pageId);
       onPageNavigated?.(pageId);
+      // Card-mode drop-off: submission view only, never while editing a submitted response
+      if (view === 'form' && submissionState !== 'success') {
+        const progress = cardStepProgress(formSchema, pageId);
+        if (progress) trackStepProgress?.(pageId, progress.index, progress.count);
+      }
     },
-    [tracksDraftPage, setDraftPage, setDevicePage, onPageNavigated]
+    [tracksDraftPage, setDraftPage, setDevicePage, onPageNavigated, view, submissionState, formSchema, trackStepProgress]
   );
   const flushDraft = responseDraft.flush;
   // Answers carried over from before sign-in are not on the server yet.

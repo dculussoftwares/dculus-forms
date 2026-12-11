@@ -36,6 +36,14 @@ export type SubmitResponseInput = {
   userAgent?: string | null | undefined;
 };
 
+export type TrackFormStepInput = {
+  formId: string | number;
+  sessionId: string;
+  stepCount: number;
+  stepIndex: number;
+  stepKey: string;
+};
+
 export type TrackFormViewInput = {
   embedContext?: string | null | undefined;
   embedHost?: string | null | undefined;
@@ -133,3 +141,10 @@ export type UpdateFormStartTimeMutationVariables = Exact<{
 
 
 export type UpdateFormStartTimeMutation = { updateFormStartTime: { success: boolean } };
+
+export type TrackFormStepMutationVariables = Exact<{
+  input: TrackFormStepInput;
+}>;
+
+
+export type TrackFormStepMutation = { trackFormStep: { success: boolean } };

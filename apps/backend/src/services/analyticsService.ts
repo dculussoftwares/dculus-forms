@@ -10,6 +10,7 @@ import {
   formSubmissionAnalyticsRepository,
 } from '../repositories/index.js';
 import { EdgeVisitorLocation } from '../middleware/edge-geolocation.js';
+import type { FurthestStepGroup } from '../lib/cardDropoff.js';
 import { sanitizeEmbedAttribution } from '../lib/embedAttribution.js';
 
 /**
@@ -66,6 +67,14 @@ interface UpdateFormStartTimeData {
   formId: string;
   sessionId: string;
   startedAt: string; // ISO 8601 timestamp
+}
+
+interface FurthestStepData {
+  formId: string;
+  sessionId: string;
+  stepKey: string;
+  stepIndex: number;
+  stepCount: number;
 }
 
 interface GeolocationResult {
@@ -340,6 +349,57 @@ const updateFormStartTime = async (data: UpdateFormStartTimeData): Promise<void>
     logger.error('Error updating form start time:', error);
     // Don't throw error to avoid disrupting form interaction
   }
+};
+
+// Card-mode drop-off: only ever moves the furthest step forward. The WHERE clause makes it
+// monotonic and race-safe, and it can only update an existing view row (never creates one).
+const updateFurthestStep = async (data: FurthestStepData): Promise<number> => {
+  // Only the session's latest view: a returning session gets a new view row after the dedupe
+  // window, and progress made now must not rewrite (and double-count) the earlier visits
+  const [latest] = await formViewAnalyticsRepository.findMany({
+    where: { formId: data.formId, sessionId: data.sessionId },
+    orderBy: { viewedAt: 'desc' },
+    take: 1,
+    select: { id: true },
+  });
+  if (!latest) return 0;
+  const result = await formViewAnalyticsRepository.updateMany({
+    where: {
+      id: latest.id,
+      OR: [{ furthestStepIndex: null }, { furthestStepIndex: { lt: data.stepIndex } }],
+    },
+    data: {
+      furthestStepKey: data.stepKey,
+      furthestStepIndex: data.stepIndex,
+      stepCount: data.stepCount,
+    },
+  });
+  return result.count;
+};
+
+const getCardDropoffGroups = async (
+  formId: string,
+  timeRange?: { start: Date; end: Date }
+): Promise<{ groups: FurthestStepGroup[]; completions: number }> => {
+  const viewedAt = timeRange ? { gte: timeRange.start, lte: timeRange.end } : undefined;
+  const [rows, completions] = await Promise.all([
+    formViewAnalyticsRepository.groupBy({
+      by: ['furthestStepKey', 'furthestStepIndex'],
+      where: { formId, furthestStepIndex: { not: null }, ...(viewedAt ? { viewedAt } : {}) },
+      _count: { _all: true },
+    }) as Promise<Array<{ furthestStepKey: string | null; furthestStepIndex: number | null; _count: { _all: number } }>>,
+    formSubmissionAnalyticsRepository.count({
+      where: { formId, ...(timeRange ? { submittedAt: { gte: timeRange.start, lte: timeRange.end } } : {}) },
+    }),
+  ]);
+  return {
+    groups: rows.map((row) => ({
+      furthestStepKey: row.furthestStepKey,
+      furthestStepIndex: row.furthestStepIndex,
+      count: row._count._all,
+    })),
+    completions,
+  };
 };
 
 const trackFormSubmission = async (
@@ -885,6 +945,8 @@ const getFormSubmissionAnalytics = async (formId: string, timeRange?: { start: D
 const analyticsService = {
   trackFormView,
   updateFormStartTime,
+  updateFurthestStep,
+  getCardDropoffGroups,
   trackFormSubmission,
   getFormAnalytics,
   getFormSubmissionAnalytics,

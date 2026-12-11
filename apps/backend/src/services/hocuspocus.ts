@@ -6,6 +6,7 @@ import {
   canonicalizeFields,
   sanitizeConditions,
   sanitizeDesignTokens,
+  sanitizeCardOptions,
   sanitizeFieldGrading,
   sanitizeGridColumnWidths,
   DEFAULT_THANK_YOU_CONTENT,
@@ -921,6 +922,8 @@ export const getFormSchemaFromHocuspocus = async (
         // Set only when present so legacy forms keep their exact persisted shape
         const tokens = sanitizeDesignTokens(layout.get('tokens'));
         if (tokens) convertedLayout.tokens = tokens;
+        const cards = sanitizeCardOptions(layout.get('cards'));
+        if (cards) convertedLayout.cards = cards;
       }
 
       // Conditional logic rules are stored as a Y.Array of plain JSON rules;
@@ -1291,6 +1294,8 @@ export const initializeHocuspocusDocument = async (
     layoutMap.set('pageMode', layout.pageMode || 'multipage');
     const designTokens = sanitizeDesignTokens(layout.tokens);
     if (designTokens) layoutMap.set('tokens', designTokens);
+    const cardOptions = sanitizeCardOptions(layout.cards);
+    if (cardOptions) layoutMap.set('cards', cardOptions);
     layoutMap.set(
       'isCustomBackgroundColorEnabled',
       layout.isCustomBackgroundColorEnabled || false

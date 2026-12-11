@@ -32,14 +32,16 @@ export interface FormEditAgentOptions {
    * mutations they target require OWNER. Defaults to false (tools not offered).
    */
   canManagePlugins?: boolean;
+  /** Builder flag for card forms, sent by the client (see createFormEditTools). */
+  cardFormsEnabled?: boolean;
 }
 
 export function createFormEditAgent(
   schema: { pages: any[] },
   options: FormEditAgentOptions = {}
 ) {
-  const { instructions, cacheKey, includeReadTools = true, formId, modelTier = 'mini', toolTier = 'full', canManagePlugins = false } = options;
-  const tools = createFormEditTools(schema, { includeReadTools, formId, toolTier, canManagePlugins });
+  const { instructions, cacheKey, includeReadTools = true, formId, modelTier = 'mini', toolTier = 'full', canManagePlugins = false, cardFormsEnabled } = options;
+  const tools = createFormEditTools(schema, { includeReadTools, formId, toolTier, canManagePlugins, cardFormsEnabled });
   const providerOptions = buildPromptCacheOptions(cacheKey);
 
   // nano handles simple single-step ops — cap at 8 steps to fail fast on unexpected loops.

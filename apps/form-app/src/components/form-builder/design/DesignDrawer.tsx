@@ -1,5 +1,13 @@
 import React, { useEffect, useRef } from 'react';
-import { FormLayout, LayoutCode, PageModeType, resolvePageMode } from '@dculus/types';
+import {
+  FormLayout,
+  LayoutCode,
+  PageModeType,
+  resolvePageMode,
+  resolveCardOptions,
+  type CardOptions,
+  type CardProgressStyle,
+} from '@dculus/types';
 import { trackEvent } from '@dculus/utils';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, Label, ScrollArea } from '@dculus/ui';
 import { useTranslation } from '../../../hooks/useTranslation';
@@ -78,6 +86,25 @@ export const DesignDrawer: React.FC<DesignDrawerProps> = ({
     onLayoutUpdate({ pageMode });
     trackEvent('form_presentation_changed', { form_id: formId, page_mode: pageMode });
   };
+
+  const cardOptions = resolveCardOptions(layout);
+  // Other keys of the stored object are kept; only the changed key is written
+  const setCardOption = <K extends keyof CardOptions>(key: K, value: NonNullable<CardOptions[K]>) => {
+    if (!canEditLayout || cardOptions[key] === value) return;
+    onLayoutUpdate({ cards: { ...(layout.cards ?? {}), [key]: value } });
+    trackEvent('form_presentation_changed', {
+      form_id: formId,
+      page_mode: currentPageMode,
+      card_option: key,
+      card_value: String(value),
+    });
+  };
+
+  const cardSwitches = [
+    { key: 'autoAdvance', testId: 'card-option-auto-advance' },
+    { key: 'showQuestionNumbers', testId: 'card-option-question-numbers' },
+  ] as const;
+  const progressStyles: CardProgressStyle[] = ['bar', 'fraction', 'none'];
 
   const formStyleOptions = [
     { mode: PageModeType.MULTIPAGE, key: 'classic', testId: 'form-style-classic' },
@@ -167,6 +194,71 @@ export const DesignDrawer: React.FC<DesignDrawerProps> = ({
                     );
                   })}
                 </div>
+
+                {currentPageMode === PageModeType.CARDS && (
+                  <div className="mt-4 space-y-3" data-testid="card-options">
+                    {cardSwitches.map(({ key, testId }) => (
+                      <div key={key} className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <Label id={`${testId}-label`} className="block text-sm text-foreground dark:text-gray-200">
+                            {t(`cardOptions.${key}.label`)}
+                          </Label>
+                          <p className="text-xs text-muted-foreground dark:text-gray-400">
+                            {t(`cardOptions.${key}.description`)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={cardOptions[key]}
+                          aria-labelledby={`${testId}-label`}
+                          disabled={!canEditLayout}
+                          data-testid={testId}
+                          onClick={() => setCardOption(key, !cardOptions[key])}
+                          className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 ${
+                            cardOptions[key] ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform motion-reduce:transition-none ${
+                              cardOptions[key] ? 'translate-x-4' : 'translate-x-0.5'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    ))}
+
+                    <div>
+                      <Label id="card-option-progress-label" className="block text-sm text-foreground dark:text-gray-200 mb-1.5">
+                        {t('cardOptions.progressStyle.label')}
+                      </Label>
+                      <div role="radiogroup" aria-labelledby="card-option-progress-label" className="grid grid-cols-3 gap-1.5">
+                        {progressStyles.map((style) => {
+                          const selected = cardOptions.progressStyle === style;
+                          return (
+                            <button
+                              key={style}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              disabled={!canEditLayout}
+                              data-testid={`card-option-progress-${style}`}
+                              onClick={() => setCardOption('progressStyle', style)}
+                              className={`rounded-md border px-2 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 ${
+                                selected
+                                  ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                                  : 'border-[var(--tf-border-medium)] text-foreground hover:bg-muted dark:text-gray-200'
+                              }`}
+                            >
+                              {t(`cardOptions.progressStyle.${style}`)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

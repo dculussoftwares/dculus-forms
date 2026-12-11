@@ -63,7 +63,8 @@
       "unrequireField": "stop requiring",
       "hidePage": "hide the page",
       "showPage": "show the page",
-      "skipToPage": "skip ahead to"
+      "skipToPage": "skip ahead to",
+      "skipToField": "skip ahead to question"
     },
     "actionClause": "{{verb}} {{targets}}"
   },
@@ -145,6 +146,9 @@
     "selectOption": "Select an option",
     "staleOptionValue": "{{value}} (no longer an option)",
     "selectPage": "Select a page",
+    "selectQuestion": "Select a question",
+    "skipPickTriggerFirst": "Pick the IF field first",
+    "skipNoLaterQuestions": "No questions come after the IF field",
     "selectPage_all": "Select all",
     "deselectPage": "Clear",
     "groupBadge": "Columns",
@@ -168,7 +172,9 @@
       "selectPage": "Choose a page for this action.",
       "selectTarget": "Choose at least one field for this action.",
       "missingPage": "This page was deleted. Choose another page.",
-      "missingTarget": "One or more fields here were deleted. Remove them or choose others."
+      "missingTarget": "One or more fields here were deleted. Remove them or choose others.",
+      "selectSkipTarget": "Choose the question to skip to.",
+      "skipTargetNotAfter": "The skip target must come after the question this rule is triggered by. Choose a later question."
     },
     "page": "Page {{number}}",
     "pageWithTitle": "Page {{number}} — {{title}}",
@@ -227,7 +233,8 @@
     "unrequireField": "Unrequire field(s)",
     "hidePage": "Hide page",
     "showPage": "Show page",
-    "skipToPage": "Skip to page"
+    "skipToPage": "Skip to page",
+    "skipToField": "Skip to question"
   },
   "operators": {
     "equals": "is equal to",

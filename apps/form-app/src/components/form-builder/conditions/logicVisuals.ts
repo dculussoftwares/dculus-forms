@@ -22,6 +22,7 @@ import {
   getGridChildren,
   isLayoutField,
   resolveLabelForDisplay,
+  getActionFieldIds,
 } from '@dculus/types';
 import { getFieldTypeConfig, getCategoryColor } from '../shared/fieldTypeVisuals';
 import { fieldDisplayLabel, gridGroupLabel } from './conditionFieldConfig';
@@ -142,6 +143,7 @@ export const ACTION_TONE: Record<ConditionAction['type'], ActionTone> = {
   unrequireField: 'subtractive',
   hidePage: 'subtractive',
   skipToPage: 'navigational',
+  skipToField: 'navigational',
 };
 
 /** Verb-pill classes per tone. Light + dark, both explicitly defined. */
@@ -170,7 +172,7 @@ export const actionDotClass = (tone: ActionTone): string => ACTION_DOT_CLASS[ton
 
 /** Every field id an action targets (empty for page actions). */
 export const actionFieldIds = (action: ConditionAction): string[] =>
-  'fieldIds' in action ? action.fieldIds : [];
+  getActionFieldIds(action);
 
 /** The page id an action targets, or null for field actions. */
 export const actionPageId = (action: ConditionAction): string | null =>

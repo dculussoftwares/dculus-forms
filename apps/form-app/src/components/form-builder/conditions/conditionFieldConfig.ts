@@ -20,6 +20,7 @@ import {
   isLayoutField,
 } from '@dculus/types';
 import type { RecallLabelSource } from '@dculus/types';
+import { getActionFieldIds } from '@dculus/types';
 import { mentionSpansToRecallTokens } from '@dculus/utils';
 
 export const TRIGGER_OPERATORS: Partial<Record<FieldType, ConditionOperator[]>> = {
@@ -244,6 +245,22 @@ export const getTargetFieldOptions = (
   return options;
 };
 
+/**
+ * Flat question order across pages (non-deleted fields, page order then field
+ * order) — the same ordering the evaluator uses to resolve `skipToField`.
+ */
+export const getFieldPositions = (pages: FormPage[]): Map<string, number> => {
+  const positions = new Map<string, number>();
+  let next = 0;
+  for (const page of pages) {
+    for (const field of page.fields) {
+      if (field.deleted) continue;
+      positions.set(field.id, next++);
+    }
+  }
+  return positions;
+};
+
 export interface RuleReferenceCheck {
   /** Term fieldIds that no longer exist in the schema */
   missingTermFieldIds: string[];
@@ -294,8 +311,8 @@ export const checkRuleReferences = (
   const missingActionFieldIds: string[] = [];
   const missingActionPageIds: string[] = [];
   for (const action of rule.actions) {
-    if ('fieldIds' in action) {
-      for (const fieldId of action.fieldIds) {
+    if ('fieldIds' in action || action.type === 'skipToField') {
+      for (const fieldId of getActionFieldIds(action)) {
         if (!fieldsById.has(fieldId)) missingActionFieldIds.push(fieldId);
       }
     } else if (!pageIds.has(action.pageId)) {
@@ -354,7 +371,7 @@ export const checkBackwardReference = (
 
   const targetPageIndexes: number[] = [];
   for (const action of rule.actions) {
-    if (action.type === 'skipToPage') continue;
+    if (action.type === 'skipToPage' || action.type === 'skipToField') continue;
     if ('fieldIds' in action) {
       action.fieldIds.forEach((fieldId) => {
         const index = pageIndexByFieldId.get(fieldId);

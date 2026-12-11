@@ -388,6 +388,113 @@ describe('upsertConditionRule (proposal only)', () => {
     });
   });
 
+  it('resolves skipToField to a stored fieldId action', async () => {
+    const schema = {
+      pages: [
+        { id: 'p1', title: 'One', fields: [
+          { id: 'f1', type: 'SELECT_FIELD', label: 'Choice', options: ['Yes', 'No'] },
+          { id: 'f2', type: 'TEXT_INPUT_FIELD', label: 'Middle' },
+          { id: 'f3', type: 'TEXT_INPUT_FIELD', label: 'Target' },
+        ]},
+      ],
+    };
+    const tools = makeFullTools(schema);
+    const result = await tools.upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'Target' }],
+      rationale: 'Skip ahead.',
+    }, { messages: [], toolCallId: 'test' });
+    expect(result).toMatchObject({
+      type: 'PROPOSE_CONDITION_RULE',
+      rule: { actions: [{ type: 'skipToField', fieldId: 'f3' }] },
+    });
+    const missing = await tools.upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'Nope' }],
+      rationale: 'x',
+    }, { messages: [], toolCallId: 'test' });
+    expect(missing).toEqual(expect.objectContaining({ error: expect.stringContaining("couldn't find") }));
+  });
+
+  it('refuses a skip target that is not after the trigger', async () => {
+    const schema = {
+      pages: [
+        { id: 'p1', title: 'One', fields: [
+          { id: 'f1', type: 'TEXT_INPUT_FIELD', label: 'Earlier' },
+          { id: 'f2', type: 'SELECT_FIELD', label: 'Choice', options: ['Yes', 'No'] },
+        ]},
+      ],
+    };
+    const result = await makeFullTools(schema).upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'Earlier' }],
+      rationale: 'x',
+    }, { messages: [], toolCallId: 'test' });
+    expect(result).toEqual({ error: expect.stringContaining('must come after') });
+  });
+
+  it('checks a skip target against a reorder made earlier in the same turn', async () => {
+    const schema = {
+      pages: [
+        { id: 'p1', title: 'One', fields: [
+          { id: 'fa', type: 'TEXT_INPUT_FIELD', label: 'Alpha' },
+          { id: 'fb', type: 'TEXT_INPUT_FIELD', label: 'Bravo' },
+          { id: 'fc', type: 'SELECT_FIELD', label: 'Choice', options: ['Yes', 'No'] },
+        ]},
+      ],
+    };
+    const tools = makeFullTools(schema);
+    await tools.reorder.execute!({ scope: 'fields', pageId: 'p1', ids: ['fc', 'fb', 'fa'] }, { messages: [], toolCallId: 'r' });
+    const result = await tools.upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'Alpha' }],
+      rationale: 'x',
+    }, { messages: [], toolCallId: 'test' });
+    expect(result).toMatchObject({ rule: { actions: [{ type: 'skipToField', fieldId: 'fa' }] } });
+  });
+
+  it('a field with an empty label never partially matches a reference', async () => {
+    const schema = {
+      pages: [
+        { id: 'p1', title: 'One', fields: [
+          { id: 'f1', type: 'SELECT_FIELD', label: 'Choice', options: ['Yes', 'No'] },
+          { id: 'f2', type: 'TEXT_INPUT_FIELD', label: '★★★' },
+          { id: 'f3', type: 'TEXT_INPUT_FIELD', label: 'Delivery address' },
+        ]},
+      ],
+    };
+    const result = await makeFullTools(schema).upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'address' }],
+      rationale: 'x',
+    }, { messages: [], toolCallId: 'test' });
+    expect(result).toMatchObject({ rule: { actions: [{ type: 'skipToField', fieldId: 'f3' }] } });
+  });
+
+  it('resolves a non-Latin (Tamil) skip target by its label', async () => {
+    const schema = {
+      pages: [
+        { id: 'p1', title: 'One', fields: [
+          { id: 'f1', type: 'SELECT_FIELD', label: 'Choice', options: ['Yes', 'No'] },
+          { id: 'f2', type: 'TEXT_INPUT_FIELD', label: 'பெயர்' },
+          { id: 'f3', type: 'TEXT_INPUT_FIELD', label: 'முகவரி' },
+        ]},
+      ],
+    };
+    const result = await makeFullTools(schema).upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'முகவரி' }],
+      rationale: 'Skip ahead.',
+    }, { messages: [], toolCallId: 'test' });
+    expect(result).toMatchObject({ rule: { actions: [{ type: 'skipToField', fieldId: 'f3' }] } });
+  });
+
   it('handles setPageVisibility with defaultState hidden/visible', async () => {
     const multiPageSchema = {
       pages: [
@@ -763,6 +870,38 @@ describe('updateLayout', () => {
     const tools = makeFullTools();
     const result = await tools.updateLayout.execute!({ tokens: { primaryColor: '#ea580c', radius: 'lg' } }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual({ type: 'UPDATE_LAYOUT', tokens: { primaryColor: '#ea580c', radius: 'lg' } });
+  });
+});
+
+describe('updateLayout form style', () => {
+  const run = (args: any) => makeFullTools().updateLayout.execute!(args, { messages: [], toolCallId: 'test' });
+
+  it('passes pageMode and card options through', async () => {
+    expect(await run({ pageMode: 'cards', cards: { autoAdvance: false, progressStyle: 'none' } })).toEqual({
+      type: 'UPDATE_LAYOUT',
+      pageMode: 'cards',
+      cards: { autoAdvance: false, progressStyle: 'none' },
+    });
+    expect(await run({ pageMode: 'multipage' })).toEqual({ type: 'UPDATE_LAYOUT', pageMode: 'multipage' });
+  });
+
+  it('refuses a form-style change when the builder has card forms off', async () => {
+    const tools = makeFullTools(mockSchema, { cardFormsEnabled: false });
+    const result = await tools.updateLayout.execute!({ pageMode: 'cards' }, { messages: [], toolCallId: 'test' });
+    expect(result).toEqual({ error: expect.stringContaining('not available') });
+    const other = await tools.updateLayout.execute!({ content: '<h1>Hi</h1>' }, { messages: [], toolCallId: 'test' });
+    expect(other).toMatchObject({ type: 'UPDATE_LAYOUT', content: '<h1>Hi</h1>' });
+  });
+
+  it('drops card options that sanitize to nothing', async () => {
+    expect(await run({ cards: {} })).toEqual({ type: 'UPDATE_LAYOUT' });
+  });
+
+  it('rejects an unknown pageMode or progress style at the schema', () => {
+    const schema = (makeFullTools().updateLayout as any).inputSchema;
+    expect(schema.safeParse({ pageMode: 'single_page' }).success).toBe(false);
+    expect(schema.safeParse({ cards: { progressStyle: 'ring' } }).success).toBe(false);
+    expect(schema.safeParse({ pageMode: 'cards', cards: { showQuestionNumbers: false } }).success).toBe(true);
   });
 });
 

@@ -38,6 +38,7 @@ export type ConditionAction =
   | { type: 'showField' | 'hideField'; fieldIds: string[] }
   | { type: 'showPage' | 'hidePage'; pageId: string }
   | { type: 'skipToPage'; pageId: string } // v1.5 forward-only page skip
+  | { type: 'skipToField'; fieldId: string } // forward-only question skip (hides everything between)
   | { type: 'requireField' | 'unrequireField'; fieldIds: string[] }; // v2 conditional required
 
 export interface ConditionalRule {
@@ -80,6 +81,10 @@ export const conditionActionSchema = z.discriminatedUnion('type', [
     pageId: z.string().min(1),
   }),
   z.object({
+    type: z.literal('skipToField'),
+    fieldId: z.string().min(1),
+  }),
+  z.object({
     type: z.enum(['requireField', 'unrequireField']),
     fieldIds: z.array(z.string().min(1)),
   }),
@@ -111,6 +116,16 @@ export const sanitizeConditions = (
   return valid.length > 0 ? valid : undefined;
 };
 
+/**
+ * Every question id an action points at: the `fieldIds` of field actions and
+ * the single target of `skipToField`. Page actions return [].
+ */
+export const getActionFieldIds = (action: ConditionAction): string[] => {
+  if ('fieldIds' in action) return action.fieldIds;
+  if (action.type === 'skipToField') return [action.fieldId];
+  return [];
+};
+
 /** Answer state as held by useFormResponseStore: pageId → fieldId → value. */
 export type FormResponsesByPage = Record<string, Record<string, unknown>>;
 
@@ -125,7 +140,12 @@ export interface ConditionEvaluationResult {
 
 const isWellFormedAction = (action: unknown): action is ConditionAction => {
   if (!action || typeof action !== 'object') return false;
-  const candidate = action as { type?: unknown; fieldIds?: unknown; pageId?: unknown };
+  const candidate = action as {
+    type?: unknown;
+    fieldIds?: unknown;
+    pageId?: unknown;
+    fieldId?: unknown;
+  };
   switch (candidate.type) {
     case 'showField':
     case 'hideField':
@@ -139,9 +159,50 @@ const isWellFormedAction = (action: unknown): action is ConditionAction => {
     case 'hidePage':
     case 'skipToPage':
       return typeof candidate.pageId === 'string';
+    case 'skipToField':
+      return typeof candidate.fieldId === 'string';
     default:
       return false;
   }
+};
+
+/**
+ * Flat question order across pages (page order, then field order), skipping
+ * deleted fields. Shared by the evaluator and the cycle detector so
+ * `skipToField` ranges are computed identically.
+ */
+const buildFieldOrder = (
+  pages: readonly FormPage[]
+): { position: Map<string, number>; ordered: { id: string; skippable: boolean }[] } => {
+  const position = new Map<string, number>();
+  const ordered: { id: string; skippable: boolean }[] = [];
+  for (const page of pages) {
+    for (const field of page.fields ?? []) {
+      if (field.deleted) continue;
+      position.set(field.id, ordered.length);
+      // A skip hides questions only: layout containers have no answer, and hidden fields carry
+      // URL-parameter values the respondent never sees, so they must survive the skip
+      ordered.push({
+        id: field.id,
+        skippable: !isLayoutField(field) && field.type !== FieldType.HIDDEN_FIELD,
+      });
+    }
+  }
+  return { position, ordered };
+};
+
+/** Latest-positioned field referenced by the rule's terms, or undefined. */
+const latestTriggerPosition = (
+  terms: readonly ConditionTerm[],
+  position: ReadonlyMap<string, number>
+): number | undefined => {
+  let latest: number | undefined;
+  for (const term of terms) {
+    if (!term || typeof term.fieldId !== 'string') continue;
+    const pos = position.get(term.fieldId);
+    if (pos !== undefined) latest = latest === undefined ? pos : Math.max(latest, pos);
+  }
+  return latest;
 };
 
 /**
@@ -486,6 +547,7 @@ export const evaluateConditions = (
   const pageOrderMap = new Map<string, number>();
   const pages = schema.pages ?? [];
   const gridChildIds = collectGridChildIds(pages);
+  const fieldOrder = buildFieldOrder(pages);
   for (let i = 0; i < pages.length; i++) {
     const page = pages[i];
     pageOrderMap.set(page.id, i);
@@ -546,6 +608,7 @@ export const evaluateConditions = (
     const nextFields = new Set(defaultHiddenFields);
     const nextPages = new Set(defaultHiddenPages);
     const maxSkipTargetByTriggerPage = new Map<number, number>();
+    const maxFieldSkipTargetByTrigger = new Map<number, number>();
 
     for (const rule of activeRules) {
       const matched =
@@ -589,9 +652,30 @@ export const evaluateConditions = (
             }
             break;
           }
+          case 'skipToField': {
+            const targetPos = fieldOrder.position.get(action.fieldId);
+            const triggerPos = latestTriggerPosition(rule.terms, fieldOrder.position);
+            if (targetPos !== undefined && triggerPos !== undefined && targetPos > triggerPos) {
+              const currentMax = maxFieldSkipTargetByTrigger.get(triggerPos);
+              maxFieldSkipTargetByTrigger.set(
+                triggerPos,
+                currentMax === undefined ? targetPos : Math.max(currentMax, targetPos)
+              );
+            }
+            break;
+          }
           default:
             break;
         }
+      }
+    }
+
+    // Skipped questions are hidden after every show/hide action ran, so a skip
+    // beats a showField aimed into the range (same as skipToPage over showPage).
+    for (const [triggerPos, targetPos] of maxFieldSkipTargetByTrigger) {
+      for (let k = triggerPos + 1; k < targetPos; k++) {
+        const entry = fieldOrder.ordered[k];
+        if (entry?.skippable) nextFields.add(entry.id);
       }
     }
 
@@ -714,6 +798,7 @@ export const detectConditionCycles = (
 
   const pages = schema?.pages ?? [];
   const gridChildIds = collectGridChildIds(pages);
+  const fieldOrder = buildFieldOrder(pages);
   for (let i = 0; i < pages.length; i++) {
     const page = pages[i];
     pageOrderMap.set(page.id, i);
@@ -767,6 +852,15 @@ export const detectConditionCycles = (
         const fieldsOnPage = pageFieldMap.get(action.pageId);
         if (fieldsOnPage) {
           for (const fid of fieldsOnPage) set.add(fid);
+        }
+      } else if (action.type === 'skipToField') {
+        const targetPos = fieldOrder.position.get(action.fieldId);
+        const triggerPos = latestTriggerPosition(rule.terms, fieldOrder.position);
+        if (targetPos !== undefined && triggerPos !== undefined && targetPos > triggerPos) {
+          for (let k = triggerPos + 1; k < targetPos; k++) {
+            const entry = fieldOrder.ordered[k];
+            if (entry?.skippable) set.add(entry.id);
+          }
         }
       } else if (action.type === 'skipToPage') {
         const targetIdx = pageOrderMap.get(action.pageId);

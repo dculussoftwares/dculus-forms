@@ -1851,6 +1851,28 @@ export const typeDefs = gql`
     startedAt: String! # ISO 8601 timestamp when user started interacting with form
   }
 
+  input TrackFormStepInput {
+    formId: ID!
+    sessionId: String!
+    stepKey: String!
+    stepIndex: Int!
+    stepCount: Int!
+  }
+
+  type CardDropoffStep {
+    stepKey: String!
+    label: String!
+    index: Int!
+    reached: Int!
+  }
+
+  type CardDropoff {
+    isCardMode: Boolean!
+    steps: [CardDropoffStep!]!
+    sessions: Int!
+    completions: Int!
+  }
+
   input TrackFormSubmissionInput {
     formId: ID!
     responseId: ID!
@@ -2077,6 +2099,7 @@ export const typeDefs = gql`
       formId: ID!
       timeRange: TimeRangeInput
     ): FormSubmissionAnalytics!
+    cardDropoff(formId: ID!, timeRange: TimeRangeInput): CardDropoff!
     orgDailyUsage(organizationId: ID!, periodStart: String!, periodEnd: String!): [OrgDailyUsageDay!]!
 
     # Field Analytics Queries
@@ -2391,6 +2414,7 @@ export const typeDefs = gql`
     updateFormStartTime(
       input: UpdateFormStartTimeInput!
     ): TrackFormViewResponse!
+    trackFormStep(input: TrackFormStepInput!): TrackFormViewResponse!
     trackFormSubmission(
       input: TrackFormSubmissionInput!
     ): TrackFormViewResponse!

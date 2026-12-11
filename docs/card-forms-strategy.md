@@ -123,7 +123,8 @@ so this rule lives in one place.
 - Deleted fields are skipped. Sections hidden by logic drop out. A card whose answerable fields
   are all hidden drops out. An empty section produces nothing.
 - skipToPage needs no special work. It hides the sections in between, so their cards vanish
-  from the sequence.
+  from the sequence. `skipToField` works the same way at question granularity: the skipped
+  questions land in `hiddenFieldIds`, so their cards vanish and the flow jumps to the target card.
 
 ### 3.2 Card anatomy
 
@@ -296,7 +297,14 @@ integrated on the phase branch, reviewed, then merged to `main`.
 | P2-T3 Builder polish: canvas question numbers, create-wizard option, template support (en/ta) | 2 | P1 | §4 |
 | P2-T4 `@dculus/form-renderer` minor bump + card-mode test | 2 | P2-T1, P2-T2 | §5 Phase 2 |
 
-Status: Phase 0 merged (#539). Phase 1 merged (#540).
+| P3-T1 Owner options `layout.cards` (auto-advance, question numbers, progress style) + AI editor mode switch | 3 | P2 | D5, §3.3, §3.5 |
+| P3-T2 Per-card drop-off analytics (furthest card reached per view session, funnel in Analytics) | 3 | P2 | §6a |
+| P3-T3 "Skip to question" logic action (cards: jump to the card; classic: jump to its page) | 3 | P2 | §3.1 |
+| P3-T4 Question-list panel (respondent jumps between answered questions) | 3 | P3-T1 | — |
+| P3-T5 Full-bleed conversational layout | 3 | P3-T1 | — |
+
+Status: Phase 0 merged (#539). Phase 1 merged (#540). Phase 2 merged (#541). Builder flag
+`VITE_ENABLE_CARD_FORMS` is on in dev; set in the prod config, taking effect with the next release.
 
 Follow-ups outside card mode:
 - Design drawer layout edits made while the collaboration connection is down are applied locally
