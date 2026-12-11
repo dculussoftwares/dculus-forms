@@ -15,6 +15,7 @@ import { ArrowRightLeft, Columns2, Copy, GripVertical, Plus, Settings, Trash2 } 
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { CardNumberBadge, useCardNumber } from './CardNumberBadge';
 import { FieldPickerPopover } from '../field-library/FieldPickerPopover';
 import { PageActionsSelector } from '../PageActionsSelector';
 import { DraggableFieldCard } from './PageBuilderFieldCard';
@@ -362,6 +363,7 @@ export const GridBlock: React.FC<GridBlockProps> = ({
   isAnyDragActive = false,
 }) => {
   const { t } = useTranslation('gridLayout');
+  const cardNumber = useCardNumber(grid.id);
   const permissions = useFormPermissions();
   const canEdit = permissions.canEditFields();
   const canReorder = permissions.canReorderFields();
@@ -435,6 +437,7 @@ export const GridBlock: React.FC<GridBlockProps> = ({
       data-testid={`grid-block-${grid.id}`}
       onClick={handleSelect}
       className={cn(
+        cardNumber !== undefined && 'relative',
         'group/grid rounded-xl bg-white dark:bg-card p-2.5 transition-all duration-150',
         isDragging ? 'opacity-40' : !isSelected && 'cursor-pointer hover:shadow-sm'
       )}
@@ -443,6 +446,7 @@ export const GridBlock: React.FC<GridBlockProps> = ({
         boxShadow: isSelected ? '0 0 0 3px rgba(60,50,62,0.08)' : undefined,
       }}
     >
+      <CardNumberBadge number={cardNumber} />
       {/* Header: handle, title, live percentages, toolbar */}
       <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
         <div className="flex items-center gap-2 min-w-0">

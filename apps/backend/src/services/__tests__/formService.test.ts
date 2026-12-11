@@ -391,6 +391,49 @@ describe('Form Service', () => {
       expect(initializeHocuspocusDocument).toHaveBeenCalledWith('form-123', templateSchema);
     });
 
+    it('keeps pageMode cards from a template schema in the stored form and the collaborative document', async () => {
+      const cardsSchema = {
+        pages: [{ id: 'page-1', title: 'Page 1', fields: [], order: 0 }],
+        layout: {
+          theme: ThemeType.LIGHT,
+          textColor: '#000000',
+          spacing: SpacingType.NORMAL,
+          code: 'L1' as LayoutCode,
+          content: '',
+          thankYouContent: DEFAULT_THANK_YOU_CONTENT,
+          customBackGroundColor: '#ffffff',
+          customCTAButtonName: 'Start',
+          backgroundImageKey: '',
+          pageMode: PageModeType.CARDS,
+        },
+        isShuffleEnabled: false,
+      };
+
+      await createForm(
+        {
+          id: 'form-123',
+          title: 'Cards Form',
+          shortUrl: '',
+          isPublished: false,
+          organizationId: 'org-123',
+          createdById: 'user-123',
+        },
+        cardsSchema
+      );
+
+      expect(formRepository.createForm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          formSchema: expect.objectContaining({
+            layout: expect.objectContaining({ pageMode: 'cards' }),
+          }),
+        })
+      );
+      expect(initializeHocuspocusDocument).toHaveBeenCalledWith(
+        'form-123',
+        expect.objectContaining({ layout: expect.objectContaining({ pageMode: 'cards' }) })
+      );
+    });
+
     it('should handle settings as string and parse JSON', async () => {
       const settingsString = '{"collectRespondentEmail":true}';
 

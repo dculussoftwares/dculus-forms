@@ -12,6 +12,7 @@ import { useQuizMode } from '../../../contexts/QuizModeContext';
 import { hasAnswerKey } from '../../../utils/quizGrading';
 import type { GridTarget } from '../../../store/types/store.types';
 import { CompactCardMenu } from './CompactCardMenu';
+import { CardNumberBadge, useCardNumber } from './CardNumberBadge';
 import { CanvasStylePopover } from '../design/CanvasStylePopover';
 import { useCanvasStyleStore } from '../../../store/useCanvasStyleStore';
 
@@ -708,6 +709,7 @@ export const DraggableFieldCard: React.FC<{
   const permissions = useFormPermissions();
   const canEdit = permissions.canEditFields();
   const canReorder = permissions.canReorderFields();
+  const cardNumber = useCardNumber(field.id);
   const {
     selectedFieldId,
     setSelectedField,
@@ -833,7 +835,8 @@ export const DraggableFieldCard: React.FC<{
   );
 
   return (
-    <div ref={setNodeRef}>
+    <div ref={setNodeRef} className={cardNumber !== undefined ? 'relative' : undefined}>
+      <CardNumberBadge number={cardNumber} />
       <FieldCard
         field={field}
         pageId={pageId}
