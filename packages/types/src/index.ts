@@ -282,6 +282,9 @@ export interface FormLayout {
 
 export type CardProgressStyle = 'bar' | 'fraction' | 'none';
 
+/** `card`: question on a panel inside the layout; `fullscreen`: full-bleed, one centred question per screen. */
+export type CardPresentation = 'card' | 'fullscreen';
+
 /** Owner options for card mode (`layout.pageMode === 'cards'`). Every key is optional. */
 export interface CardOptions {
   /** Advance after a single-answer choice (default true). */
@@ -292,6 +295,8 @@ export interface CardOptions {
   progressStyle?: CardProgressStyle;
   /** Let respondents open a list of the questions and jump back to earlier ones (default false). */
   showQuestionList?: boolean;
+  /** Card panel inside the layout (default) or a full-bleed conversational screen. */
+  presentation?: CardPresentation;
 }
 
 export type ResolvedCardOptions = Required<CardOptions>;

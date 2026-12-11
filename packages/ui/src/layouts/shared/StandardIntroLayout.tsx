@@ -10,7 +10,7 @@ import { layoutShell } from './embedShell';
 import { buildOuterBackgroundStyle, SURFACE } from './surface';
 import { IntroHero, type IntroDesktopVariant } from './IntroHero';
 import { useIntroContentEditing } from './introContent';
-import { LayoutScreenShell, BackToIntro } from './ScreenShell';
+import { LayoutScreenShell, BackToIntro, isFullscreenCards } from './ScreenShell';
 import { useResolvedColorScheme, spacingClasses, withSpacing, textColorStyle } from './theme';
 import { useScrollReset } from './useScrollReset';
 import { themedSurfaceClass, useFormTheme, withTokens } from './tokens';
@@ -79,6 +79,8 @@ export const StandardIntroLayout: React.FC<StandardIntroLayoutProps> = ({
   const theme = useFormTheme();
   const layoutStyles = withTokens(withSpacing(fieldStyles, layout?.spacing), theme);
   const cardBg = themedSurfaceClass('bg-white dark:bg-gray-800', theme);
+  // Card forms set to full screen drop the panel: the questions and thank-you sit on the background
+  const fullscreen = isFullscreenCards(layout);
 
   return (
     <div
@@ -115,19 +117,32 @@ export const StandardIntroLayout: React.FC<StandardIntroLayoutProps> = ({
             paneClass={shell.screenPane}
             paddingY={spacing.screenPaddingY}
             paneRef={paneRef}
+            fullscreen={fullscreen}
+            flush={fullscreen}
           >
-            <div
-              className={`max-w-2xl mx-auto ${cardBg} ${SURFACE.panel} ${spacing.cardPadding}`}
-              style={textStyle}
-            >
-              <BackToIntro onClick={() => setScreen('intro')} />
-              <PageRenderer
-                pages={pages}
-                layoutStyles={layoutStyles}
-                mode={mode}
-                initialPageId={initialPageId}
-              />
-            </div>
+            {fullscreen ? (
+              <div style={textStyle}>
+                <PageRenderer
+                  pages={pages}
+                  layoutStyles={layoutStyles}
+                  mode={mode}
+                  initialPageId={initialPageId}
+                />
+              </div>
+            ) : (
+              <div
+                className={`max-w-2xl mx-auto ${cardBg} ${SURFACE.panel} ${spacing.cardPadding}`}
+                style={textStyle}
+              >
+                <BackToIntro onClick={() => setScreen('intro')} />
+                <PageRenderer
+                  pages={pages}
+                  layoutStyles={layoutStyles}
+                  mode={mode}
+                  initialPageId={initialPageId}
+                />
+              </div>
+            )}
           </LayoutScreenShell>
         ) : (
           <LayoutScreenShell
@@ -141,9 +156,10 @@ export const StandardIntroLayout: React.FC<StandardIntroLayoutProps> = ({
             paneClass={shell.screenPane}
             paddingY={spacing.screenPaddingY}
             paneRef={paneRef}
+            fullscreen={fullscreen}
           >
             <div
-              className={`max-w-2xl w-full mx-auto ${cardBg} ${SURFACE.panel}`}
+              className={`max-w-2xl w-full mx-auto ${fullscreen ? '' : `${cardBg} ${SURFACE.panel}`}`}
               style={textStyle}
             >
               <ThankYouScreen

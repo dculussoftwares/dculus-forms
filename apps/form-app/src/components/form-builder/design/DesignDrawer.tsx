@@ -6,6 +6,7 @@ import {
   resolvePageMode,
   resolveCardOptions,
   type CardOptions,
+  type CardPresentation,
   type CardProgressStyle,
 } from '@dculus/types';
 import { trackEvent } from '@dculus/utils';
@@ -106,6 +107,19 @@ export const DesignDrawer: React.FC<DesignDrawerProps> = ({
     { key: 'showQuestionList', testId: 'card-option-question-list' },
   ] as const;
   const progressStyles: CardProgressStyle[] = ['bar', 'fraction', 'none'];
+  const presentations: CardPresentation[] = ['card', 'fullscreen'];
+
+  // Roving radio group: arrows move + select, like native radios.
+  const onPresentationKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+    const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+    if (!forward && !back) return;
+    event.preventDefault();
+    const index = presentations.indexOf(cardOptions.presentation);
+    const next = presentations[(index + (forward ? 1 : -1) + presentations.length) % presentations.length];
+    setCardOption('presentation', next);
+    (event.currentTarget.querySelector(`[data-testid="card-option-presentation-${next}"]`) as HTMLElement | null)?.focus();
+  };
 
   const formStyleOptions = [
     { mode: PageModeType.MULTIPAGE, key: 'classic', testId: 'form-style-classic' },
@@ -257,6 +271,45 @@ export const DesignDrawer: React.FC<DesignDrawerProps> = ({
                           );
                         })}
                       </div>
+                    </div>
+
+                    <div>
+                      <Label id="card-option-presentation-label" className="block text-sm text-foreground dark:text-gray-200 mb-1.5">
+                        {t('cardOptions.presentation.label')}
+                      </Label>
+                      <div
+                        role="radiogroup"
+                        aria-labelledby="card-option-presentation-label"
+                        aria-disabled={!canEditLayout}
+                        className="grid grid-cols-2 gap-1.5"
+                        onKeyDown={onPresentationKeyDown}
+                      >
+                        {presentations.map((presentation) => {
+                          const selected = cardOptions.presentation === presentation;
+                          return (
+                            <button
+                              key={presentation}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              tabIndex={selected ? 0 : -1}
+                              disabled={!canEditLayout}
+                              data-testid={`card-option-presentation-${presentation}`}
+                              onClick={() => setCardOption('presentation', presentation)}
+                              className={`rounded-md border px-2 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 ${
+                                selected
+                                  ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                                  : 'border-[var(--tf-border-medium)] text-foreground hover:bg-muted dark:text-gray-200'
+                              }`}
+                            >
+                              {t(`cardOptions.presentation.${presentation}`)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="mt-1.5 text-xs text-muted-foreground dark:text-gray-400">
+                        {t('cardOptions.presentation.description')}
+                      </p>
                     </div>
                   </div>
                 )}
