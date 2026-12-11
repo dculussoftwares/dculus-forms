@@ -123,7 +123,8 @@ so this rule lives in one place.
 - Deleted fields are skipped. Sections hidden by logic drop out. A card whose answerable fields
   are all hidden drops out. An empty section produces nothing.
 - skipToPage needs no special work. It hides the sections in between, so their cards vanish
-  from the sequence.
+  from the sequence. `skipToField` works the same way at question granularity: the skipped
+  questions land in `hiddenFieldIds`, so their cards vanish and the flow jumps to the target card.
 
 ### 3.2 Card anatomy
 

@@ -377,6 +377,29 @@ describe('PageRenderer characterization: conditional logic', () => {
     await waitFor(() => expect(onPageChange).toHaveBeenLastCalledWith('p1'));
   });
 
+  it('skipToField hides the skipped questions on their pages and empty pages entirely', async () => {
+    renderForm(
+      schemaOf(
+        [
+          page('p1', 0, [radio('choice', 'Choice', ['skip', 'normal']), text('a', 'A', true)]),
+          page('p2', 1, [text('b', 'B', true)]),
+          page('p3', 2, [text('c', 'C', true), text('d', 'D')]),
+        ],
+        [rule('r-skip', { fieldId: 'choice', value: 'skip' }, [{ type: 'skipToField', fieldId: 'd' }])]
+      )
+    );
+    expect(indicator()).toBe('Page 1 of 3');
+    expect(screen.getByLabelText(/^A\b/)).toBeInTheDocument();
+    pick('skip');
+    // p2 is left empty so it disappears, and A (required) no longer blocks Next
+    await waitFor(() => expect(indicator()).toBe('Page 1 of 2'));
+    expect(screen.queryByLabelText(/^A\b/)).toBeNull();
+    await clickNext();
+    await waitFor(() => expect(screen.getByLabelText('D')).toBeInTheDocument());
+    expect(screen.queryByLabelText('C')).toBeNull();
+    expect(screen.queryByLabelText('B')).toBeNull();
+  });
+
   it('follows the current page by id when an earlier page is hidden from it', async () => {
     const { onPageChange } = renderForm(
       schemaOf(

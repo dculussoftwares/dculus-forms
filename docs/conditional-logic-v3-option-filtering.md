@@ -55,6 +55,7 @@ export type ConditionAction =
   | { type: 'showField' | 'hideField'; fieldIds: string[] }
   | { type: 'showPage' | 'hidePage'; pageId: string }
   | { type: 'skipToPage'; pageId: string }
+  | { type: 'skipToField'; fieldId: string }
   | { type: 'requireField' | 'unrequireField'; fieldIds: string[] }
   | { type: 'filterOptions'; fieldId: string; options: string[] };   // NEW — v3
 ```

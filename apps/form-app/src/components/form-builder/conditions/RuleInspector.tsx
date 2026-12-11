@@ -8,7 +8,9 @@ import {
   Label,
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@dculus/ui';
@@ -28,6 +30,7 @@ import {
   TRIGGER_OPERATORS,
   getTriggerFieldOptions,
   getTargetFieldOptions,
+  getFieldPositions,
   getValueInputKind,
 } from './conditionFieldConfig';
 import { FieldPicker } from './FieldPicker';
@@ -40,6 +43,7 @@ import {
   cleanupDraftReferences,
   deriveSaveStatus,
   draftSignature,
+  draftTriggerPosition,
   draftToRule,
   emptyAction,
   emptyTerm,
@@ -245,6 +249,7 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
     [pages]
   );
   const existingPageIds = useMemo(() => new Set(pages.map((page) => page.id)), [pages]);
+  const fieldPositions = useMemo(() => getFieldPositions(pages), [pages]);
 
   const draft = useMemo<RuleDraft>(
     () => ({ terms, actions, combinator }),
@@ -260,8 +265,9 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
         existingFieldIds,
         existingPageIds,
         preservedCount: base.preserved.length,
+        fieldPositions,
       }),
-    [draft, fieldById, existingFieldIds, existingPageIds, base.preserved.length]
+    [draft, fieldById, existingFieldIds, existingPageIds, base.preserved.length, fieldPositions]
   );
   const isComplete = issues.count === 0;
 
@@ -376,6 +382,28 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
           values: { number: index + 1, title: resolveLabelForDisplay(page.title, logicIndex.labelSource) },
         })
       : t('editor.page', { values: { number: index + 1 } });
+
+  // "Skip to question" may only target questions after the rule's latest trigger.
+  const skipTriggerPosition = draftTriggerPosition(terms, fieldPositions);
+  const skipTargetOptions = useMemo(
+    () =>
+      skipTriggerPosition === undefined
+        ? []
+        : targetOptions.filter((option) => {
+            const position = fieldPositions.get(option.field.id);
+            return position !== undefined && position > skipTriggerPosition;
+          }),
+    [targetOptions, fieldPositions, skipTriggerPosition]
+  );
+  const skipTargetGroups = useMemo(() => {
+    const groups: { page: FormPage; pageIndex: number; options: typeof skipTargetOptions }[] = [];
+    for (const option of skipTargetOptions) {
+      const last = groups[groups.length - 1];
+      if (last && last.page.id === option.page.id) last.options.push(option);
+      else groups.push({ page: option.page, pageIndex: option.pageIndex, options: [option] });
+    }
+    return groups;
+  }, [skipTargetOptions]);
 
   const termErrors = issues.terms.map((issue) => (issue ? t(`editor.errors.${issue}`) : null));
   const actionErrors = issues.actions.map((issue) => (issue ? t(`editor.errors.${issue}`) : null));
@@ -945,7 +973,42 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
                     </SelectContent>
                   </Select>
 
-                  {action.type === 'hidePage' || action.type === 'skipToPage' ? (
+                  {action.type === 'skipToField' ? (
+                    <Select
+                      value={action.fieldIds[0] ?? ''}
+                      disabled={!canEdit || skipTargetOptions.length === 0}
+                      onValueChange={(fieldId) => updateAction(index, { fieldIds: [fieldId] })}
+                    >
+                      <SelectTrigger
+                        className="h-10 text-sm"
+                        data-testid={`condition-action-skip-field-${index}`}
+                      >
+                        <SelectValue
+                          placeholder={
+                            skipTriggerPosition === undefined
+                              ? t('editor.skipPickTriggerFirst')
+                              : skipTargetOptions.length === 0
+                                ? t('editor.skipNoLaterQuestions')
+                                : t('editor.selectQuestion')
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {skipTargetGroups.map((group) => (
+                          <SelectGroup key={group.page.id}>
+                            {pages.length > 1 && (
+                              <SelectLabel>{pageLabel(group.page, group.pageIndex)}</SelectLabel>
+                            )}
+                            {group.options.map((option) => (
+                              <SelectItem key={option.field.id} value={option.field.id}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : action.type === 'hidePage' || action.type === 'skipToPage' ? (
                     <Select
                       value={action.pageId}
                       disabled={!canEdit}

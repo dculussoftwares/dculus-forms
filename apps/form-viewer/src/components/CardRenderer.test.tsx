@@ -268,6 +268,29 @@ describe('CardRenderer: logic', () => {
   });
 });
 
+describe('CardRenderer: skipToField', () => {
+  it('jumps straight to the target card across pages and skips the questions between', async () => {
+    const { onPageChange } = renderForm(
+      schemaOf(
+        [
+          page('p1', 0, [radio('choice', 'Choice', ['skip', 'normal']), text('a', 'A', true)]),
+          page('p2', 1, [text('b', 'B', true)]),
+          page('p3', 2, [text('c', 'C', true), text('d', 'D')]),
+        ],
+        [rule('r-skip', { fieldId: 'choice', value: 'skip' }, [{ type: 'skipToField', fieldId: 'd' }])]
+      )
+    );
+    expect(progressText()).toContain('1 of 5');
+    pick('skip');
+    await waitFor(() => expect(progressText()).toContain('1 of 2'));
+    await next();
+    await waitFor(() => expect(stepKey()).toBe('p3::d'));
+    expect(screen.getByLabelText('D')).toBeInTheDocument();
+    expect(onPageChange).not.toHaveBeenCalledWith('p1::a');
+    expect(onPageChange).not.toHaveBeenCalledWith('p2::b');
+  });
+});
+
 describe('CardRenderer: keyboard', () => {
   it('Enter in a single-line input advances', async () => {
     renderForm(schemaOf([page('p1', 0, [text('a', 'Alpha'), text('b', 'Beta')])]));

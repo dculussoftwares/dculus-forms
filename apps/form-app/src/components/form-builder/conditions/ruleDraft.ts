@@ -18,6 +18,7 @@ export type EditorActionType =
   | 'hideField'
   | 'hidePage'
   | 'skipToPage'
+  | 'skipToField'
   | 'requireField'
   | 'unrequireField';
 
@@ -34,6 +35,7 @@ export const ACTION_TYPES: EditorActionType[] = [
   'unrequireField',
   'hidePage',
   'skipToPage',
+  'skipToField',
 ];
 
 export interface RuleDraftSeed {
@@ -61,7 +63,10 @@ export const emptyAction = (): EditorAction => ({ type: 'showField', fieldIds: [
 export const preservedActions = (rule: ConditionalRule | null | undefined): ConditionAction[] =>
   (rule?.actions ?? []).filter(
     (action) =>
-      !('fieldIds' in action) && action.type !== 'hidePage' && action.type !== 'skipToPage'
+      !('fieldIds' in action) &&
+      action.type !== 'hidePage' &&
+      action.type !== 'skipToPage' &&
+      action.type !== 'skipToField'
   );
 
 export const toEditorActions = (rule: ConditionalRule | null): EditorAction[] => {
@@ -70,6 +75,9 @@ export const toEditorActions = (rule: ConditionalRule | null): EditorAction[] =>
   for (const action of rule.actions) {
     if ('fieldIds' in action) {
       actions.push({ type: action.type, fieldIds: [...action.fieldIds], pageId: '' });
+    } else if (action.type === 'skipToField') {
+      // The editor keeps the single skip target in fieldIds[0] like any field row.
+      actions.push({ type: 'skipToField', fieldIds: [action.fieldId], pageId: '' });
     } else if (action.type === 'hidePage' || action.type === 'skipToPage') {
       actions.push({ type: action.type, fieldIds: [], pageId: action.pageId });
     }
@@ -114,7 +122,13 @@ export const ruleSignature = (rule: ConditionalRule): string =>
 // ── Validity gate ──────────────────────────────────────────────────────────
 
 export type TermIssue = 'selectField' | 'selectOperator' | 'enterNumber' | 'enterValue';
-export type ActionIssue = 'selectPage' | 'selectTarget' | 'missingPage' | 'missingTarget';
+export type ActionIssue =
+  | 'selectPage'
+  | 'selectTarget'
+  | 'missingPage'
+  | 'missingTarget'
+  | 'selectSkipTarget'
+  | 'skipTargetNotAfter';
 
 export interface DraftIssues {
   terms: (TermIssue | null)[];
@@ -131,6 +145,8 @@ export interface DraftIssueContext {
   existingFieldIds: Set<string>;
   existingPageIds: Set<string>;
   preservedCount: number;
+  /** Flat question order (id -> position) used to check skipToField targets come after the trigger. */
+  fieldPositions?: Map<string, number>;
 }
 
 export const getTermIssue = (
@@ -164,10 +180,40 @@ export const parsePartialMatrixPair = (value: unknown): { rowId: string; columnI
   return { rowId: value.slice(0, index), columnId: value.slice(index + 1) };
 };
 
+/** Latest-positioned trigger field of the draft's terms (the engine's skip origin). */
+export const draftTriggerPosition = (
+  terms: ConditionTerm[],
+  fieldPositions: Map<string, number> | undefined
+): number | undefined => {
+  let latest: number | undefined;
+  for (const term of terms) {
+    const pos = fieldPositions?.get(term.fieldId);
+    if (pos !== undefined) latest = latest === undefined ? pos : Math.max(latest, pos);
+  }
+  return latest;
+};
+
 export const getActionIssue = (
   action: EditorAction,
-  ctx: Pick<DraftIssueContext, 'existingFieldIds' | 'existingPageIds'>
+  ctx: Pick<DraftIssueContext, 'existingFieldIds' | 'existingPageIds' | 'fieldPositions'>,
+  triggerPosition?: number
 ): ActionIssue | null => {
+  if (action.type === 'skipToField') {
+    const target = action.fieldIds[0];
+    if (!target) return 'selectSkipTarget';
+    if (!ctx.existingFieldIds.has(target)) return 'missingTarget';
+    // The evaluator ignores a target that is not after the trigger; surface it
+    // instead of letting the rule silently do nothing (e.g. after a reorder).
+    const targetPosition = ctx.fieldPositions?.get(target);
+    if (
+      triggerPosition !== undefined &&
+      targetPosition !== undefined &&
+      targetPosition <= triggerPosition
+    ) {
+      return 'skipTargetNotAfter';
+    }
+    return null;
+  }
   if (action.type === 'hidePage' || action.type === 'skipToPage') {
     if (action.pageId === '') return 'selectPage';
     return ctx.existingPageIds.has(action.pageId) ? null : 'missingPage';
@@ -178,7 +224,8 @@ export const getActionIssue = (
 
 export const getDraftIssues = (draft: RuleDraft, ctx: DraftIssueContext): DraftIssues => {
   const terms = draft.terms.map((term) => getTermIssue(term, ctx.triggerFieldById));
-  const actions = draft.actions.map((action) => getActionIssue(action, ctx));
+  const triggerPosition = draftTriggerPosition(draft.terms, ctx.fieldPositions);
+  const actions = draft.actions.map((action) => getActionIssue(action, ctx, triggerPosition));
   const noTerms = draft.terms.length === 0;
   const noActions = draft.actions.length + ctx.preservedCount === 0;
   const count =
@@ -221,7 +268,9 @@ export type CommitPlan =
 
 const toRuleActions = (actions: EditorAction[]): ConditionAction[] =>
   actions.map((action) =>
-    action.type === 'hidePage' || action.type === 'skipToPage'
+    action.type === 'skipToField'
+      ? ({ type: 'skipToField', fieldId: action.fieldIds[0] ?? '' } as ConditionAction)
+      : action.type === 'hidePage' || action.type === 'skipToPage'
       ? ({ type: action.type, pageId: action.pageId } as ConditionAction)
       : ({ type: action.type, fieldIds: [...action.fieldIds] } as ConditionAction)
   );

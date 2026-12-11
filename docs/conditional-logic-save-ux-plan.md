@@ -232,6 +232,7 @@ export const getDraftIssues = (draft: RuleDraft, ctx: DraftIssueContext): DraftI
 Rules for `getDraftIssues`:
 - **Term issues:** exactly the current `termError` logic, returning a code instead of a translated string.
 - **Page actions** (`hidePage`/`skipToPage`): `pageId === ''` → `selectPage`; a page not in `existingPageIds` → `missingPage`.
+- **`skipToField`:** no target → `selectSkipTarget`; deleted target → `missingTarget`; target at or before the trigger's latest field in flat question order → `skipTargetNotAfter` (the picker lists only later questions, so this appears after a reorder or a trigger change).
 - **Field actions:** empty → `selectTarget`; any id not in `existingFieldIds` → `missingTarget`.
 - **`count`:** number of non-null issues, plus `noTerms`, plus `noActions`.
 

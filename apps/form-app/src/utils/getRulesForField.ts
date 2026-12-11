@@ -1,4 +1,4 @@
-import { ConditionalRule } from '@dculus/types';
+import { ConditionalRule, getActionFieldIds } from '@dculus/types';
 
 /**
  * True when `rule` references `fieldId` — either as a term trigger or as an
@@ -9,7 +9,7 @@ import { ConditionalRule } from '@dculus/types';
  */
 export const ruleReferencesField = (rule: ConditionalRule, fieldId: string): boolean =>
   rule.terms.some((term) => term.fieldId === fieldId) ||
-  rule.actions.some((action) => 'fieldIds' in action && action.fieldIds.includes(fieldId));
+  rule.actions.some((action) => getActionFieldIds(action).includes(fieldId));
 
 /**
  * All rules in `conditions` that reference `fieldId`, preserving rule order.

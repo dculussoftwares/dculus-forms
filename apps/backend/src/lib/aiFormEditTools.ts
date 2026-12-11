@@ -685,7 +685,8 @@ export function createFormEditTools(
         '  * "Hide X when P" / "Hide X if P" (no unless/except/only)                -> defaultState "visible" (X is normally shown; P is what triggers hiding it)\n' +
         '  * "Show X when P" / "Show X if P" (no unless/except/only)                -> defaultState "hidden" (X is normally hidden; P is what triggers showing it)\n' +
         'requireField/unrequireField use the same "state when terms are NOT matching" logic but only ever change the required flag — they never affect visibility. If the same target is also hidden by another rule, hidden always wins (a hidden field is never enforced as required), so don\'t add a redundant unrequireField just because a field is also conditionally hidden.\n' +
-        'skipToPage only ever skips forward — from the trigger\'s page to a later page — hiding the pages strictly between them. Never propose skipToPage to the current page, an earlier page, or as a substitute for hidePage on the trigger\'s own page.',
+        'skipToPage only ever skips forward — from the trigger\'s page to a later page — hiding the pages strictly between them. Never propose skipToPage to the current page, an earlier page, or as a substitute for hidePage on the trigger\'s own page.\n' +
+        'skipToField is the question-level version: it hides every question strictly between the trigger\'s latest field and the target question (across pages), so it only works forward. Never propose a target that comes before or equals the trigger field.',
       inputSchema: z.object({
         combinator: z.enum(['any', 'all']),
         terms: z.array(z.object({
@@ -706,6 +707,7 @@ export function createFormEditTools(
             defaultState: z.enum(['hidden', 'visible']).describe('Same derivation as setFieldVisibility.defaultState, applied to the page.'),
           }),
           z.object({ type: z.literal('skipToPage'), page: z.string().min(1).describe('Target page title or id') }),
+          z.object({ type: z.literal('skipToField'), field: z.string().min(1).describe('Target question label or id (must come after the trigger)') }),
         ])).min(1),
         rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
       }),
@@ -806,6 +808,10 @@ export function createFormEditTools(
             // show/hide-verb judgement call that was previously left to the model and was the
             // dominant source of backwards ("hide unless") rules.
             resolvedActions.push({ type: action.defaultState === 'hidden' ? 'showField' : 'hideField', fieldIds });
+          } else if (action.type === 'skipToField') {
+            const field = resolveField(workingSchema, action.field);
+            if (!field) return { error: `I couldn't find a unique target field matching "${action.field}". Please use the exact field label.` };
+            resolvedActions.push({ type: 'skipToField', fieldId: field.id });
           } else if ('fields' in action) {
             const fieldIds: string[] = [];
             for (const reference of action.fields) {
