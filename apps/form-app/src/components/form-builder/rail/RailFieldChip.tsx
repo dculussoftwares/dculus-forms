@@ -11,6 +11,7 @@ import { useReadableRecallText } from '../../../hooks/useReadableRecallText';
 import { getRulesForField } from '../../../utils/getRulesForField';
 import { getFieldTypeConfig, getCategoryColor } from '../tabs/PageBuilderFieldCard';
 import { useCardNumber } from '../tabs/CardNumberBadge';
+import { isCardFormsEnabled } from '../../../lib/config';
 
 interface RailFieldChipProps {
   field: FormField;
@@ -44,7 +45,9 @@ export const RailFieldChip: React.FC<RailFieldChipProps> = ({
   const { t: tGrid } = useTranslation('gridLayout');
   // Card mode numbers what a respondent sees: a grid is one card, its questions and rich text are
   // unnumbered (same numbers as the canvas badges). Classic keeps the per-question number.
-  const isCardMode = useFormBuilderStore((state) => resolvePageMode(state.layout) === PageModeType.CARDS);
+  const isCardLayout = useFormBuilderStore((state) => resolvePageMode(state.layout) === PageModeType.CARDS);
+  // Same gate as the canvas: with the flag off the canvas is classic, so the rail is too
+  const isCardMode = isCardFormsEnabled() && isCardLayout;
   const cardNumber = useCardNumber(field.id);
   const shownNumber = isCardMode ? cardNumber : number;
   const isGrid = isLayoutField(field);

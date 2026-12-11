@@ -178,7 +178,7 @@ export const useAutoAdvance = ({ rootRef, field, pageId, stepKey, isLast, advanc
       if (!answered || !last || last.source === 'key' || Date.now() - last.at > INTERACTION_WINDOW_MS) return;
       timer = setTimeout(() => {
         timer = undefined;
-        if (serialize(read()) !== previous || !validRef.current()) return;
+        if (suspendedRef.current || serialize(read()) !== previous || !validRef.current()) return;
         void advanceRef.current();
       }, AUTO_ADVANCE_DELAY_MS);
     });
@@ -187,5 +187,6 @@ export const useAutoAdvance = ({ rootRef, field, pageId, stepKey, isLast, advanc
       unsubscribe();
       cancel();
     };
-  }, [autoAdvances, isLast, pageId, fieldId, stepKey]);
+    // Re-subscribing when a panel opens drops a pending advance; closing it does not replay one
+  }, [autoAdvances, isLast, pageId, fieldId, stepKey, suspended]);
 };

@@ -22,14 +22,30 @@ export function useFillViewport(ref: RefObject<HTMLElement | null>, enabled: boo
       const top = Math.max(0, Math.round(element.getBoundingClientRect().top + window.scrollY));
       setOffset((previous) => (previous === top ? previous : top));
     };
+    // Coalesce bursts (typing, re-renders) into one read per frame
+    let frame: number | undefined;
+    const schedule = () => {
+      if (frame !== undefined) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = undefined;
+        measure();
+      });
+    };
     measure();
-    window.addEventListener('resize', measure);
-    // Content above the stage (a bar that appears after sign-in loads) moves it without a resize
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
-    observer?.observe(document.body);
+    window.addEventListener('resize', schedule);
+    // A bar inserted above the stage (account bar, sign-in prompt) moves it without resizing the
+    // window, and inside a fixed-height main it may not resize the body either: watch for
+    // insertions and for size changes of the stage's own container
+    const mutations = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(schedule);
+    mutations?.observe(document.body, { childList: true, subtree: true });
+    const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(schedule);
+    sizes?.observe(document.body);
+    if (element.parentElement) sizes?.observe(element.parentElement);
     return () => {
-      window.removeEventListener('resize', measure);
-      observer?.disconnect();
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', schedule);
+      mutations?.disconnect();
+      sizes?.disconnect();
     };
   }, [ref, enabled]);
 

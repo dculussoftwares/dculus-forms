@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { formsResolvers } from '../forms.js';
+import type { FormSchema } from '@dculus/types';
 import { GraphQLError } from '#graphql-errors';
 import * as formService from '../../../services/formService.js';
 import * as templateService from '../../../services/templateService.js';
@@ -1048,7 +1049,7 @@ describe('Forms Resolvers', () => {
         mockContext
       );
 
-      const createdSchema = vi.mocked(formService.createForm).mock.calls[0][1] as any;
+      const createdSchema = vi.mocked(formService.createForm).mock.calls[0][1] as FormSchema;
       expect(createdSchema.layout.pageMode).toBe('cards');
     });
 
@@ -1066,7 +1067,7 @@ describe('Forms Resolvers', () => {
         mockContext
       );
 
-      const createdSchema = vi.mocked(formService.createForm).mock.calls[0][1] as any;
+      const createdSchema = vi.mocked(formService.createForm).mock.calls[0][1] as FormSchema;
       expect(createdSchema.layout).toMatchObject({ theme: 'light', code: 'L3', pageMode: 'cards' });
     });
 

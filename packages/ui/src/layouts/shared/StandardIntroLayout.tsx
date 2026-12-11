@@ -121,7 +121,11 @@ export const StandardIntroLayout: React.FC<StandardIntroLayoutProps> = ({
             flush={fullscreen}
           >
             {fullscreen ? (
-              <div style={textStyle}>
+              <div style={textStyle} className="flex flex-col min-h-full">
+                {/* The panel is gone, but the way back to the intro stays (aligned with the card column) */}
+                <div className="w-full max-w-[720px] mx-auto px-5 sm:px-8 pt-6">
+                  <BackToIntro onClick={() => setScreen('intro')} />
+                </div>
                 <PageRenderer
                   pages={pages}
                   layoutStyles={layoutStyles}

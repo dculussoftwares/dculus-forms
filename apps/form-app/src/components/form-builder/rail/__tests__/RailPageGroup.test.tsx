@@ -4,6 +4,8 @@ import { DndContext } from '@dnd-kit/core';
 jest.unmock('@dculus/types');
 
 jest.mock('react-router', () => ({ useNavigate: () => jest.fn(), useParams: () => ({}) }));
+let mockCardFormsEnabled = true;
+jest.mock('@/lib/config', () => ({ isCardFormsEnabled: () => mockCardFormsEnabled }));
 
 let mockSelectedFieldId: string | null = null;
 let mockLayout: Record<string, unknown> = {};
@@ -131,6 +133,18 @@ describe('RailPageGroup on a grid page', () => {
       '3',
     ]);
     expect(screen.getByTestId('rail-card-number-g')).toHaveTextContent('2');
+  });
+
+  it('with the builder flag off a saved card layout keeps the classic numbers, like the canvas', () => {
+    mockLayout = { pageMode: 'cards' };
+    mockCardFormsEnabled = false;
+    try {
+      renderGroup(gridPage(), 5);
+      expect(screen.queryByTestId('rail-card-number-g')).not.toBeInTheDocument();
+      expect(chipNumber('a1')).not.toBeNull();
+    } finally {
+      mockCardFormsEnabled = true;
+    }
   });
 
   it('keeps flat numbering and chips on a grid-less page', () => {

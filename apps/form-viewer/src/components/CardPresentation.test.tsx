@@ -22,7 +22,7 @@ vi.hoisted(() => {
   })) as unknown as typeof window.matchMedia;
 });
 
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import {
   type FormLayout,
   type FormPage,
@@ -106,6 +106,31 @@ describe('layout.cards.presentation', () => {
     } finally {
       rect.mockRestore();
     }
+  });
+
+  it('re-measures when a bar is inserted above the stage', async () => {
+    let top = 0;
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () => ({ top, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+    );
+    try {
+      renderForm(cards('fullscreen'));
+      const stage = screen.getByTestId('viewer-card');
+      expect(stage.getAttribute('style')).toBe('min-height: calc(100dvh - 0px);');
+      top = 63;
+      await act(async () => {
+        document.body.prepend(document.createElement('div'));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(stage.getAttribute('style')).toBe('min-height: calc(100dvh - 63px);');
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
+  it('fullscreen keeps the way back to the intro', () => {
+    renderForm(cards('fullscreen'), { code: 'L1' });
+    expect(screen.getByRole('button', { name: /Back to Intro/ })).toBeInTheDocument();
   });
 
   it('fullscreen uses a larger question label', () => {

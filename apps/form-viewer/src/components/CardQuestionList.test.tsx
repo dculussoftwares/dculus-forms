@@ -164,6 +164,18 @@ describe('layout.cards: showQuestionList', () => {
     expect(button).toHaveFocus();
   });
 
+  it('opening the list cancels a pending auto-advance', async () => {
+    renderForm({ showQuestionList: true });
+    const first = stepKey();
+    await userEvent.click(screen.getByRole('radio', { name: /Keep/ }));
+    await userEvent.click(screen.getByTestId('viewer-question-list-button'));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+    expect(stepKey()).toBe(first);
+    expect(screen.getByTestId('viewer-question-list')).toBeInTheDocument();
+  });
+
   it('does not fire option hotkeys while open', async () => {
     renderForm({ showQuestionList: true });
     await openList();
