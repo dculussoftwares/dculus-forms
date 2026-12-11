@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { FormStylePicker, formStyleLayoutPatch } from '../FormStylePicker';
+import { FormStylePicker, formStyleLayoutPatch, wizardFormStyleOf } from '../FormStylePicker';
 import { buildFormSchema } from '../../../pages/CreateFormWizard';
 import en from '../../../locales/en/createFormWizard.json';
 
@@ -77,5 +77,14 @@ describe('wizard form schema form style', () => {
     expect(cards.layout.pageMode).toBe('cards');
     const classic = buildFormSchema([], 'single', 'L1');
     expect('pageMode' in classic.layout).toBe(false);
+  });
+});
+
+describe('template form style', () => {
+  it("starts from the template's own style", () => {
+    expect(wizardFormStyleOf({ pageMode: 'cards' })).toBe('cards');
+    expect(wizardFormStyleOf({ pageMode: 'multipage' })).toBe('classic');
+    expect(wizardFormStyleOf({})).toBe('classic');
+    expect(wizardFormStyleOf(undefined)).toBe('classic');
   });
 });

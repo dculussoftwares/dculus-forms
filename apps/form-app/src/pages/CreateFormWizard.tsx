@@ -12,7 +12,7 @@ import {
 } from '@dculus/ui';
 import { cn, generateRandomString } from '@dculus/utils';
 import type { LayoutCode, GradeRelease, FormDesignTokens } from '@dculus/types';
-import { ADDRESS_PARTS, DEFAULT_ADDRESS_REQUIRED_PARTS } from '@dculus/types';
+import { ADDRESS_PARTS, DEFAULT_ADDRESS_REQUIRED_PARTS, PageModeType } from '@dculus/types';
 import { DEFAULT_QUIZ_SETTINGS, buildAnswerKeyGrading } from '@dculus/types/quiz.js';
 import {
   LayoutTemplate,
@@ -41,7 +41,7 @@ import { useTranslation } from '../hooks/useTranslation';
 import { getErrorDetails } from '../utils/graphqlErrors';
 import { extractSearchKeyword } from '../utils/mediaSearch';
 import { getCdnEndpoint, isCardFormsEnabled } from '../lib/config';
-import { FormStylePicker, formStyleLayoutPatch, type WizardFormStyle } from '../components/wizard/FormStylePicker';
+import { FormStylePicker, formStyleLayoutPatch, wizardFormStyleOf, type WizardFormStyle } from '../components/wizard/FormStylePicker';
 import { useOrgBrandKit } from '../hooks/useOrgBrandKit';
 import { LookPicker } from '../components/form-builder/design/LookPicker';
 import { LayoutThumbnails } from '../components/form-builder/tabs/layout/LayoutThumbnails';
@@ -420,6 +420,8 @@ const CreateFormWizard: React.FC = () => {
 
   // Template step
   const [selectedTemplate, setSelectedTemplate] = useState<any>(null);
+  // Starts at the template's own style; sent with the create request only when card forms are on
+  const [templateFormStyle, setTemplateFormStyle] = useState<WizardFormStyle>('classic');
   const [templateTitle, setTemplateTitle] = useState('');
   const [templateTitleError, setTemplateTitleError] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -497,6 +499,7 @@ const CreateFormWizard: React.FC = () => {
 
   const handleSelectTemplate = useCallback((template: any) => {
     setSelectedTemplate(template);
+    setTemplateFormStyle(wizardFormStyleOf(template?.formSchema?.layout));
     setTemplateTitle(template.name);
     setTemplateTitleError('');
   }, []);
@@ -678,6 +681,9 @@ const CreateFormWizard: React.FC = () => {
             title: templateTitle.trim(),
             templateId: selectedTemplate.id,
             organizationId,
+            ...(isCardFormsEnabled()
+              ? { pageMode: templateFormStyle === 'cards' ? PageModeType.CARDS : PageModeType.MULTIPAGE }
+              : {}),
           },
         },
       });
@@ -687,7 +693,7 @@ const CreateFormWizard: React.FC = () => {
       const { messageKey } = getErrorDetails(err);
       toastError(t('template.errors.failed'), tErr(messageKey) || t('template.errors.failedDesc'));
     }
-  }, [templateTitle, selectedTemplate, organizationId, createForm, navigate, t, tErr]);
+  }, [templateTitle, selectedTemplate, templateFormStyle, organizationId, createForm, navigate, t, tErr]);
 
   const handleBack = useCallback(() => {
     if (step === 'choice') {
@@ -1491,6 +1497,7 @@ const CreateFormWizard: React.FC = () => {
             {/* Selected template confirm bar */}
             {selectedTemplate && (
               <div className="sticky bottom-0 z-10 -mb-8 bg-background border-t border-border pt-4 pb-4 mt-4">
+                <FormStylePicker value={templateFormStyle} onChange={setTemplateFormStyle} className="mb-3" />
                 <div className="flex items-end gap-3">
                   <div className="flex-1 space-y-1">
                     <label className="text-xs font-medium text-foreground">

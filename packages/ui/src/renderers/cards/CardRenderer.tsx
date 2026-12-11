@@ -12,7 +12,7 @@ import {
   type FormPage,
 } from '@dculus/types';
 import { RendererMode, cn } from '@dculus/utils';
-import { ArrowDown, ArrowUp, Loader2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ListOrdered, Loader2 } from 'lucide-react';
 import { SinglePageForm, type LayoutStyles } from '../SinglePageForm';
 import type { PageRendererProps } from '../PageRenderer';
 import { useFormResponseContext } from '../FormResponseContext';
@@ -43,6 +43,8 @@ import {
 } from '../navigationShared';
 import { useStableStageHeight } from './useStableStageHeight';
 import { useKeepFocusedVisible } from './useKeepFocusedVisible';
+import { useFillViewport } from './useFillViewport';
+import { QUESTION_LIST_ATTR, QuestionListPanel } from './QuestionListPanel';
 
 /** True for an answer a respondent has not given (false and 0 are answers). */
 const isEmptyAnswer = (value: unknown): boolean => {
@@ -62,6 +64,11 @@ const isAnswerableField = (field: FormField): boolean =>
   field.type !== FieldType.HIDDEN_FIELD;
 
 const LABEL_EMPHASIS = 'text-xl sm:text-2xl font-semibold leading-snug';
+// Full-screen presentation: a larger question, scaled up from phone to desktop
+const LABEL_EMPHASIS_FULLSCREEN = 'text-2xl sm:text-3xl lg:text-4xl font-semibold leading-tight';
+// Full-screen footer: no border, a light wash so it stays legible over scrolled content
+const FOOTER_FULLSCREEN_CLASS =
+  'sticky bottom-0 left-0 right-0 bg-white/70 dark:bg-gray-900/70 backdrop-blur-sm mt-4 z-10';
 const HEADING_FONT_LABEL = 'font-[family-name:var(--df-font-heading)]';
 
 type FormHandle = {
@@ -103,11 +110,18 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
   } = useFormResponseContext();
   const cardOptions = useMemo(() => resolveCardOptions(formSchema?.layout), [formSchema?.layout]);
   const rootRef = useRef<HTMLDivElement>(null);
+  const fullscreen = cardOptions.presentation === 'fullscreen';
+  // Standalone full screen reaches the viewport bottom from wherever the stage starts (below any bar)
+  const fillMinHeight = useFillViewport(rootRef, fullscreen && !embedded);
   const stageMinHeight = useStableStageHeight(rootRef, !!embedded);
   useKeepFocusedVisible(rootRef);
   const contentRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<FormHandle>(null);
-  const labelId = `${useId()}-card-label`;
+  const baseId = useId();
+  const labelId = `${baseId}-card-label`;
+  const questionListId = `${baseId}-question-list`;
+  const questionListButtonRef = useRef<HTMLButtonElement>(null);
+  const [questionListOpen, setQuestionListOpen] = useState(false);
 
   const [initialKey] = useState(() => resolveResumeKey(pages, 'cards', initialPageId));
   const flow = useFormFlow({ pages, mode: 'cards', hiddenFieldIds, hiddenPageIds, initialKey });
@@ -174,13 +188,13 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
         // A grid card keeps its fields at the normal size; the grid is the unit, not each label
         labelEmphasis:
           step?.kind === 'question'
-            ? cn(LABEL_EMPHASIS, theme.tokens.headingFont ? HEADING_FONT_LABEL : '')
+            ? cn(fullscreen ? LABEL_EMPHASIS_FULLSCREEN : LABEL_EMPHASIS, theme.tokens.headingFont ? HEADING_FONT_LABEL : '')
             : undefined,
         // Hotkey letters (A, B, C...) on the options of a single-question card
         optionBadges: step?.kind === 'question' ? true : undefined,
       },
     };
-  }, [layoutStyles, step?.kind, theme.tokens.headingFont]);
+  }, [layoutStyles, step?.kind, theme.tokens.headingFont, fullscreen]);
 
   const stepKey = step?.key;
   useEffect(() => {
@@ -384,6 +398,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     advance: goNext,
     isAnswerValid,
     enabled: cardOptions.autoAdvance,
+    suspended: questionListOpen,
   });
 
   const goPrev = useCallback(() => {
@@ -392,6 +407,37 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     setPendingErrorKey(undefined);
     goTo(index - 1);
   }, [step, index, goTo]);
+
+  const closeQuestionList = useCallback(() => {
+    setQuestionListOpen(false);
+    questionListButtonRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const toggleQuestionList = () => {
+    if (questionListOpen) {
+      closeQuestionList();
+      return;
+    }
+    // Commit what is typed on this card so the jump limit sees it
+    formRef.current?.submit();
+    setQuestionListOpen(true);
+  };
+
+  const getFirstInvalidKey = useCallback(() => sweepForInvalid()?.stepKey, [sweepForInvalid]);
+
+  // Same movement as the arrows: commit the card, then go. The new card takes focus itself
+  // (see the step-change effect); jumping to the card already shown focuses it here.
+  const jumpTo = useCallback(
+    (target: number) => {
+      if (inFlight.current) return;
+      formRef.current?.submit();
+      setPendingErrorKey(undefined);
+      setQuestionListOpen(false);
+      if (target === index) rootRef.current?.focus({ preventScroll: true });
+      else goTo(target);
+    },
+    [index, goTo]
+  );
 
   if (pages.length === 0) {
     return (
@@ -439,8 +485,9 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       aria-label={announcement || 'Form'}
-      style={stageMinHeight ? { minHeight: stageMinHeight } : undefined}
-      className={`flex flex-col min-h-full outline-none ${mutedClass ? `${mutedClass} ` : ''}${className}`}
+      style={stageMinHeight ? { minHeight: stageMinHeight } : fillMinHeight ? { minHeight: fillMinHeight } : undefined}
+      className={`flex flex-col min-h-full outline-none ${fullscreen && !embedded ? 'min-h-dvh ' : ''}${mutedClass ? `${mutedClass} ` : ''}${className}`}
+      data-presentation={fullscreen ? 'fullscreen' : 'card'}
       data-testid="viewer-card"
       data-step-key={step?.key}
     >
@@ -448,7 +495,14 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
         {announcement}
       </div>
 
-      <div ref={contentRef} className="flex-1 flex flex-col justify-center w-full max-w-2xl mx-auto py-6">
+      <div
+        ref={contentRef}
+        className={
+          fullscreen
+            ? 'flex-1 flex flex-col justify-center w-full max-w-[720px] mx-auto px-5 sm:px-8 py-14 sm:py-16'
+            : 'flex-1 flex flex-col justify-center w-full max-w-2xl mx-auto py-6'
+        }
+      >
         <div key={step?.key ?? 'empty'} className={animation}>
           {step && showsEyebrow && page && (
             <p
@@ -529,8 +583,14 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
         </div>
       </div>
 
-      <div className={themedSurfaceClass(NAV_FOOTER_CLASS, theme)}>
-        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-3">
+      <div className={themedSurfaceClass(fullscreen ? FOOTER_FULLSCREEN_CLASS : NAV_FOOTER_CLASS, theme)}>
+        <div
+          className={
+            fullscreen
+              ? 'max-w-[720px] mx-auto px-5 sm:px-8 py-3 flex items-center gap-3'
+              : 'max-w-2xl mx-auto px-4 py-3 flex items-center gap-3'
+          }
+        >
           {progress.total > 0 && cardOptions.progressStyle !== 'none' && (
             <div className="flex flex-1 items-center gap-3" data-testid="viewer-card-progress">
               {cardOptions.progressStyle === 'bar' && (
@@ -550,7 +610,39 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
               </span>
             </div>
           )}
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto relative flex items-center gap-1">
+            {cardOptions.showQuestionList && steps.some((candidate) => candidate.kind !== 'statement') && (
+              <>
+                <button
+                  ref={questionListButtonRef}
+                  type="button"
+                  data-testid="viewer-question-list-button"
+                  {...{ [`${QUESTION_LIST_ATTR}-toggle`]: '' }}
+                  onClick={toggleQuestionList}
+                  disabled={isNavigating}
+                  aria-label="Questions"
+                  aria-haspopup="true"
+                  aria-expanded={questionListOpen}
+                  aria-controls={questionListOpen ? questionListId : undefined}
+                  data-df-muted=""
+                  className="rounded-md p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                >
+                  <ListOrdered className="w-4 h-4" aria-hidden="true" />
+                </button>
+                {questionListOpen && (
+                  <QuestionListPanel
+                    id={questionListId}
+                    pages={pages}
+                    steps={steps}
+                    index={index}
+                    showNumbers={cardOptions.showQuestionNumbers}
+                    getFirstInvalidKey={getFirstInvalidKey}
+                    onSelect={jumpTo}
+                    onClose={closeQuestionList}
+                  />
+                )}
+              </>
+            )}
             <button
               type="button"
               data-testid="viewer-prev-button"

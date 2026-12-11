@@ -1282,6 +1282,8 @@ const CARD_OPTION_KEY_SCHEMAS = {
   autoAdvance: z.boolean(),
   showQuestionNumbers: z.boolean(),
   progressStyle: z.enum(['bar', 'fraction', 'none']),
+  showQuestionList: z.boolean(),
+  presentation: z.enum(['card', 'fullscreen']),
 } as const;
 
 export const cardOptionsSchema = z.object(CARD_OPTION_KEY_SCHEMAS).partial();
@@ -1318,6 +1320,8 @@ export function resolveCardOptions(
     autoAdvance: options?.autoAdvance ?? true,
     showQuestionNumbers: options?.showQuestionNumbers ?? true,
     progressStyle: options?.progressStyle ?? 'bar',
+    showQuestionList: options?.showQuestionList ?? false,
+    presentation: options?.presentation ?? 'card',
   };
 }
 

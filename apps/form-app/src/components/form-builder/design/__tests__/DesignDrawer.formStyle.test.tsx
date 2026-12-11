@@ -148,6 +148,20 @@ describe('DesignDrawer card options', () => {
     });
   });
 
+  it('shows the question list off by default and turning it on writes and tracks it', () => {
+    const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards', cards: { autoAdvance: false } });
+    const sw = screen.getByTestId('card-option-question-list');
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(sw);
+    expect(onLayoutUpdate).toHaveBeenCalledWith({ cards: { autoAdvance: false, showQuestionList: true } });
+    expect(mockTrackEvent).toHaveBeenCalledWith('form_presentation_changed', {
+      form_id: 'form-1',
+      page_mode: 'cards',
+      card_option: 'showQuestionList',
+      card_value: 'true',
+    });
+  });
+
   it('writes the progress style', () => {
     const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards' });
     fireEvent.click(screen.getByTestId('card-option-progress-none'));
@@ -156,12 +170,33 @@ describe('DesignDrawer card options', () => {
     expect(onLayoutUpdate).toHaveBeenCalledTimes(1);
   });
 
+  it('defaults presentation to card and writes fullscreen with tracking', () => {
+    const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards' });
+    expect(screen.getByTestId('card-option-presentation-card').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByTestId('card-option-presentation-fullscreen'));
+    expect(onLayoutUpdate).toHaveBeenCalledWith({ cards: { presentation: 'fullscreen' } });
+    expect(mockTrackEvent).toHaveBeenCalledWith('form_presentation_changed', {
+      form_id: 'form-1',
+      page_mode: 'cards',
+      card_option: 'presentation',
+      card_value: 'fullscreen',
+    });
+  });
+
+  it('moves the presentation selection with the arrow keys (roving radio group)', () => {
+    const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards' });
+    expect(screen.getByTestId('card-option-presentation-fullscreen').getAttribute('tabindex')).toBe('-1');
+    fireEvent.keyDown(screen.getByTestId('card-option-presentation-card'), { key: 'ArrowRight' });
+    expect(onLayoutUpdate).toHaveBeenCalledWith({ cards: { presentation: 'fullscreen' } });
+  });
+
   it('is disabled without edit permission', () => {
     const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards' }, false);
     const sw = screen.getByTestId('card-option-question-numbers') as HTMLButtonElement;
     expect(sw.disabled).toBe(true);
     fireEvent.click(sw);
     fireEvent.click(screen.getByTestId('card-option-progress-none'));
+    fireEvent.click(screen.getByTestId('card-option-presentation-fullscreen'));
     expect(onLayoutUpdate).not.toHaveBeenCalled();
     expect(mockTrackEvent).not.toHaveBeenCalled();
   });

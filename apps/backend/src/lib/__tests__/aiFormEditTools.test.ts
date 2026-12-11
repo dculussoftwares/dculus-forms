@@ -882,7 +882,18 @@ describe('updateLayout form style', () => {
       pageMode: 'cards',
       cards: { autoAdvance: false, progressStyle: 'none' },
     });
+    expect(await run({ cards: { showQuestionList: true } })).toEqual({ type: 'UPDATE_LAYOUT', cards: { showQuestionList: true } });
     expect(await run({ pageMode: 'multipage' })).toEqual({ type: 'UPDATE_LAYOUT', pageMode: 'multipage' });
+  });
+
+  it('passes the presentation option through and rejects unknown values', async () => {
+    expect(await run({ pageMode: 'cards', cards: { presentation: 'fullscreen' } })).toEqual({
+      type: 'UPDATE_LAYOUT',
+      pageMode: 'cards',
+      cards: { presentation: 'fullscreen' },
+    });
+    const schema = (makeFullTools().updateLayout as any).inputSchema;
+    expect(schema.safeParse({ cards: { presentation: 'poster' } }).success).toBe(false);
   });
 
   it('refuses a form-style change when the builder has card forms off', async () => {
@@ -901,6 +912,7 @@ describe('updateLayout form style', () => {
     const schema = (makeFullTools().updateLayout as any).inputSchema;
     expect(schema.safeParse({ pageMode: 'single_page' }).success).toBe(false);
     expect(schema.safeParse({ cards: { progressStyle: 'ring' } }).success).toBe(false);
+    expect(schema.safeParse({ cards: { showQuestionList: 'yes' } }).success).toBe(false);
     expect(schema.safeParse({ pageMode: 'cards', cards: { showQuestionNumbers: false } }).success).toBe(true);
   });
 });

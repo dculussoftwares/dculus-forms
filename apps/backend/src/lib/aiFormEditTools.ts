@@ -581,7 +581,9 @@ export function createFormEditTools(
           .object({
             autoAdvance: z.boolean().optional().describe('Advance automatically after a single-choice answer'),
             showQuestionNumbers: z.boolean().optional().describe('Show the question number on each card'),
+            showQuestionList: z.boolean().optional().describe('Show a Questions button that lets respondents open a list of the questions and jump back to earlier ones (default off)'),
             progressStyle: z.enum(['bar', 'fraction', 'none']).optional().describe('Footer progress: bar with "X of Y", "X of Y" only, or hidden'),
+            presentation: z.enum(['card', 'fullscreen']).optional().describe('Look of each question: "card" panel inside the layout (default) or "fullscreen" full-bleed, one large centred question per screen'),
           })
           .optional()
           .describe('Card mode options; only meaningful with pageMode "cards"'),

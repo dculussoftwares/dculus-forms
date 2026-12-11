@@ -14,9 +14,16 @@ describe('sanitizeCardOptions', () => {
         autoAdvance: false,
         showQuestionNumbers: 'no',
         progressStyle: 'fraction',
+        showQuestionList: true,
         extra: true,
       })
-    ).toEqual({ autoAdvance: false, progressStyle: 'fraction' });
+    ).toEqual({ autoAdvance: false, progressStyle: 'fraction', showQuestionList: true });
+  });
+
+  it('keeps a valid presentation and rejects unknown ones', () => {
+    expect(sanitizeCardOptions({ presentation: 'fullscreen' })).toEqual({ presentation: 'fullscreen' });
+    expect(sanitizeCardOptions({ presentation: 'card' })).toEqual({ presentation: 'card' });
+    expect(sanitizeCardOptions({ presentation: 'poster' })).toBeUndefined();
   });
 
   it('rejects unknown progress styles', () => {
@@ -25,7 +32,7 @@ describe('sanitizeCardOptions', () => {
 });
 
 describe('resolveCardOptions', () => {
-  const defaults = { autoAdvance: true, showQuestionNumbers: true, progressStyle: 'bar' };
+  const defaults = { autoAdvance: true, showQuestionNumbers: true, progressStyle: 'bar', showQuestionList: false, presentation: 'card' };
 
   it('fills defaults when absent or garbage', () => {
     expect(resolveCardOptions(undefined)).toEqual(defaults);
@@ -42,7 +49,20 @@ describe('resolveCardOptions', () => {
       autoAdvance: true,
       showQuestionNumbers: false,
       progressStyle: 'none',
+      showQuestionList: false,
+      presentation: 'card',
     });
+  });
+
+  it('defaults showQuestionList to false and honours true', () => {
+    expect(resolveCardOptions({}).showQuestionList).toBe(false);
+    expect(resolveCardOptions({ cards: { showQuestionList: true } }).showQuestionList).toBe(true);
+    expect(resolveCardOptions({ cards: { showQuestionList: 'yes' } }).showQuestionList).toBe(false);
+  });
+
+  it('resolves presentation, defaulting to card', () => {
+    expect(resolveCardOptions({ cards: { presentation: 'fullscreen' } }).presentation).toBe('fullscreen');
+    expect(resolveCardOptions({ cards: { presentation: 'poster' } }).presentation).toBe('card');
   });
 });
 

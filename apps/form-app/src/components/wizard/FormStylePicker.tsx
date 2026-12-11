@@ -11,16 +11,22 @@ export type WizardFormStyle = 'classic' | 'cards';
  * Layout keys a wizard form style contributes. Classic adds nothing, so the created schema stays
  * byte-identical to before (no `pageMode` key written).
  */
+/** The style a stored layout already uses (e.g. a template's), as a wizard choice. */
+export const wizardFormStyleOf = (layout: { pageMode?: unknown } | null | undefined): WizardFormStyle =>
+  layout?.pageMode === PageModeType.CARDS ? 'cards' : 'classic';
+
 export const formStyleLayoutPatch = (style: WizardFormStyle): { pageMode?: PageModeType } =>
   style === 'cards' ? { pageMode: PageModeType.CARDS } : {};
 
 interface FormStylePickerProps {
   value: WizardFormStyle;
   onChange: (style: WizardFormStyle) => void;
+  /** Spacing around the section; defaults to the appearance step's. */
+  className?: string;
 }
 
 /** "Form style" choice in the create wizard. Renders nothing unless `VITE_ENABLE_CARD_FORMS` is on. */
-export const FormStylePicker: React.FC<FormStylePickerProps> = ({ value, onChange }) => {
+export const FormStylePicker: React.FC<FormStylePickerProps> = ({ value, onChange, className = 'mb-6' }) => {
   const { t } = useTranslation('createFormWizard');
   if (!isCardFormsEnabled()) return null;
 
@@ -42,7 +48,7 @@ export const FormStylePicker: React.FC<FormStylePickerProps> = ({ value, onChang
   };
 
   return (
-    <div className="mb-6" data-testid="wizard-form-style-section">
+    <div className={className} data-testid="wizard-form-style-section">
       <h2 className="text-sm font-semibold text-foreground mb-3">{t('ai.formStyle')}</h2>
       <div role="radiogroup" aria-label={t('ai.formStyle')} onKeyDown={onKeyDown} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {options.map((option) => (

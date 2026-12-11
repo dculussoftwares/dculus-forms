@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { formsResolvers } from '../forms.js';
+import type { FormSchema } from '@dculus/types';
 import { GraphQLError } from '#graphql-errors';
 import * as formService from '../../../services/formService.js';
 import * as templateService from '../../../services/templateService.js';
@@ -1048,8 +1049,44 @@ describe('Forms Resolvers', () => {
         mockContext
       );
 
-      const createdSchema = vi.mocked(formService.createForm).mock.calls[0][1] as any;
+      const createdSchema = vi.mocked(formService.createForm).mock.calls[0][1] as FormSchema;
       expect(createdSchema.layout.pageMode).toBe('cards');
+    });
+
+    it('applies the wizard pageMode over the template layout, keeping the rest', async () => {
+      vi.mocked(betterAuthMiddleware.requireOrganizationMembership).mockResolvedValue(undefined);
+      vi.mocked(templateService.getTemplateById).mockResolvedValue({
+        ...mockTemplate,
+        formSchema: { pages: [], layout: { theme: 'light', code: 'L3', pageMode: 'multipage' } },
+      } as any);
+      vi.mocked(formService.createForm).mockResolvedValue(mockForm as any);
+
+      await formsResolvers.Mutation.createForm(
+        {},
+        { input: { templateId: 'template-123', pageMode: 'cards', title: 'Cards', organizationId: 'org-123' } },
+        mockContext
+      );
+
+      const createdSchema = vi.mocked(formService.createForm).mock.calls[0][1] as FormSchema;
+      expect(createdSchema.layout).toMatchObject({ theme: 'light', code: 'L3', pageMode: 'cards' });
+    });
+
+    it('rejects an unknown pageMode, or pageMode without a template', async () => {
+      vi.mocked(betterAuthMiddleware.requireOrganizationMembership).mockResolvedValue(undefined);
+      await expect(
+        formsResolvers.Mutation.createForm(
+          {},
+          { input: { templateId: 'template-123', pageMode: 'slides', title: 'X', organizationId: 'org-123' } },
+          mockContext
+        )
+      ).rejects.toThrow('pageMode must be "multipage" or "cards"');
+      await expect(
+        formsResolvers.Mutation.createForm(
+          {},
+          { input: { formSchema: { pages: [], layout: {} }, pageMode: 'cards', title: 'X', organizationId: 'org-123' } },
+          mockContext
+        )
+      ).rejects.toThrow('pageMode is only accepted with templateId');
     });
 
     it('should copy template background image', async () => {
