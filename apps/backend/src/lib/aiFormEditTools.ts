@@ -167,11 +167,13 @@ function resolveField(schema: { pages: any[] }, reference: string): any | null {
     .filter((field: any) => !isLayoutField(field));
   const direct = fields.find((field: any) => field.id === reference);
   if (direct) return direct;
-  const wanted = normalizeLabel(reference);
-  const exact = fields.filter((field: any) => normalizeLabel(String(field.label ?? '')) === wanted);
+  // Unicode-aware, so non-Latin labels (Tamil) stay distinct; identical to the ASCII rule for English
+  const wanted = normalizeUnicodeLabel(reference);
+  if (wanted === '') return null;
+  const exact = fields.filter((field: any) => normalizeUnicodeLabel(String(field.label ?? '')) === wanted);
   if (exact.length === 1) return exact[0];
   const partial = fields.filter((field: any) => {
-    const label = normalizeLabel(String(field.label ?? ''));
+    const label = normalizeUnicodeLabel(String(field.label ?? ''));
     return wanted.length >= 3 && (label.includes(wanted) || wanted.includes(label));
   });
   return partial.length === 1 ? partial[0] : null;
@@ -242,7 +244,7 @@ const AI_PLUGIN_TYPES = ['webhook', 'email'] as const;
 
 export function createFormEditTools(
   schema: { pages: any[] },
-  opts?: { includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManagePlugins?: boolean }
+  opts?: { includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManagePlugins?: boolean; cardFormsEnabled?: boolean }
 ) {
   const includeReadTools = opts?.includeReadTools !== false;
   const formId = opts?.formId;
@@ -250,6 +252,10 @@ export function createFormEditTools(
   // Plugins send data to external systems — createFormPlugin requires form OWNER access, so
   // the plugin tools are only offered when the caller's resolved permission allows using them.
   const canManagePlugins = opts?.canManagePlugins === true;
+  // Card forms are gated in the builder by a runtime flag the backend can't read; the client sends
+  // it. When off, the builder discards style changes, so the tool must refuse them rather than let
+  // the model report a switch that never happens. Defaults to on for callers that don't pass it.
+  const cardFormsEnabled = opts?.cardFormsEnabled !== false;
   const totalFields = (schema.pages ?? []).reduce((n: number, p: any) => n + (p.fields?.length ?? 0), 0);
   const totalPages = (schema.pages ?? []).length;
 
@@ -561,6 +567,12 @@ export function createFormEditTools(
           .describe('Card mode options; only meaningful with pageMode "cards"'),
       }),
       execute: async ({ cards, ...rest }) => {
+        if (!cardFormsEnabled && (rest.pageMode !== undefined || cards !== undefined)) {
+          return {
+            error:
+              'Form style (one question at a time) is not available in this workspace. Nothing was changed; tell the user.',
+          };
+        }
         // Same sanitizer the collaboration server and viewer use; garbage is dropped, not forwarded.
         const cardOptions = cards === undefined ? undefined : sanitizeCardOptions(cards);
         return { type: 'UPDATE_LAYOUT' as const, ...rest, ...(cardOptions ? { cards: cardOptions } : {}) };

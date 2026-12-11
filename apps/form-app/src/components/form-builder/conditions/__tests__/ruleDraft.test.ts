@@ -444,6 +444,12 @@ describe('skipToField action editing', () => {
       fieldPositions: new Map([['f-target', 0], ['f-text', 1], ['f-mid', 2]]),
     });
     expect(getDraftIssues(skipDraft(['f-target']), reordered).actions).toEqual(['skipTargetNotAfter']);
+    // a soft-deleted target still has its id but no live position: the evaluator ignores it
+    const deleted = ctx({
+      existingFieldIds: new Set(['f-text', 'f-mid', 'f-target']),
+      fieldPositions: new Map([['f-text', 0], ['f-mid', 1]]),
+    });
+    expect(getDraftIssues(skipDraft(['f-target']), deleted).actions).toEqual(['missingTarget']);
   });
 
   it('cleanup drops a deleted skip target', () => {

@@ -337,11 +337,13 @@ aiChatRouter.post('/chat', async (req, res) => {
     return;
   }
 
-  const { message: rawMessage, conversationId, organizationId, currentPageId } = req.body as {
+  const { message: rawMessage, conversationId, organizationId, currentPageId, cardFormsEnabled } = req.body as {
     message: UIMessage;
     conversationId: string;
     organizationId: string;
     currentPageId?: string;
+    /** The builder's card-forms runtime flag; only `true` enables AI form-style changes. */
+    cardFormsEnabled?: unknown;
   };
 
   const messageText = extractUserText(rawMessage);
@@ -510,6 +512,7 @@ aiChatRouter.post('/chat', async (req, res) => {
         modelTier,
         toolTier,
         canManagePlugins: toolTier === 'full' && permission === PermissionLevel.OWNER,
+        cardFormsEnabled: cardFormsEnabled === true,
       });
       await respond(await agent.stream({ messages, timeout: CHAT_TURN_TIMEOUT }));
     }

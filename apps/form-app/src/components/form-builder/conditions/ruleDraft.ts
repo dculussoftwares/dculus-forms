@@ -205,6 +205,8 @@ export const getActionIssue = (
     // The evaluator ignores a target that is not after the trigger; surface it
     // instead of letting the rule silently do nothing (e.g. after a reorder).
     const targetPosition = ctx.fieldPositions?.get(target);
+    // A target missing from the live order (e.g. deleted) is ignored by the evaluator too
+    if (ctx.fieldPositions && targetPosition === undefined) return 'missingTarget';
     if (
       triggerPosition !== undefined &&
       targetPosition !== undefined &&

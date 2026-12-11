@@ -57,7 +57,9 @@ export const useFormAnalytics = ({ formId, enabled = true }: UseFormAnalyticsOpt
   // Settles once this form's view row exists (or tracking it failed). Step progress waits for it:
   // the card renderer reports its first card in a child effect, before the view is tracked, and
   // the step update never creates a row, so an early report would be lost.
-  const viewTrackedRef = useRef<{ formId: string; promise: Promise<void>; settle: () => void } | null>(null);
+  // The session id the view was stored under: step updates must use the same one, since
+  // getOrCreateSessionId returns a fresh id per call when localStorage is unavailable
+  const viewTrackedRef = useRef<{ formId: string; promise: Promise<void>; settle: () => void; sessionId?: string } | null>(null);
   const viewTrackedFor = useCallback((id: string) => {
     if (viewTrackedRef.current?.formId !== id) {
       let settle: () => void = () => undefined;
@@ -82,6 +84,7 @@ export const useFormAnalytics = ({ formId, enabled = true }: UseFormAnalyticsOpt
 
     try {
       const sessionId = generateSessionId();
+      viewTrackedFor(formId).sessionId = sessionId;
 
       // Gather analytics data. The embed attribution is read at send time
       // rather than captured in a closure, so a `dculus:host` handshake that
@@ -154,10 +157,13 @@ export const useFormAnalytics = ({ formId, enabled = true }: UseFormAnalyticsOpt
     (stepKey: string, stepIndex: number, stepCount: number) => {
       if (!enabled || !formId || stepIndex <= furthestReportedRef.current) return;
       furthestReportedRef.current = stepIndex;
-      void viewTrackedFor(formId)
-        .promise.then(() =>
+      const view = viewTrackedFor(formId);
+      void view.promise
+        .then(() =>
           trackFormStep({
-            variables: { input: { formId, sessionId: generateSessionId(), stepKey, stepIndex, stepCount } }
+            variables: {
+              input: { formId, sessionId: view.sessionId ?? generateSessionId(), stepKey, stepIndex, stepCount },
+            },
           })
         )
         .catch(() => undefined);

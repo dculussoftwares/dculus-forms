@@ -418,6 +418,25 @@ describe('upsertConditionRule (proposal only)', () => {
     expect(missing).toEqual(expect.objectContaining({ error: expect.stringContaining("couldn't find") }));
   });
 
+  it('resolves a non-Latin (Tamil) skip target by its label', async () => {
+    const schema = {
+      pages: [
+        { id: 'p1', title: 'One', fields: [
+          { id: 'f1', type: 'SELECT_FIELD', label: 'Choice', options: ['Yes', 'No'] },
+          { id: 'f2', type: 'TEXT_INPUT_FIELD', label: 'பெயர்' },
+          { id: 'f3', type: 'TEXT_INPUT_FIELD', label: 'முகவரி' },
+        ]},
+      ],
+    };
+    const result = await makeFullTools(schema).upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'முகவரி' }],
+      rationale: 'Skip ahead.',
+    }, { messages: [], toolCallId: 'test' });
+    expect(result).toMatchObject({ rule: { actions: [{ type: 'skipToField', fieldId: 'f3' }] } });
+  });
+
   it('handles setPageVisibility with defaultState hidden/visible', async () => {
     const multiPageSchema = {
       pages: [
@@ -806,6 +825,14 @@ describe('updateLayout form style', () => {
       cards: { autoAdvance: false, progressStyle: 'none' },
     });
     expect(await run({ pageMode: 'multipage' })).toEqual({ type: 'UPDATE_LAYOUT', pageMode: 'multipage' });
+  });
+
+  it('refuses a form-style change when the builder has card forms off', async () => {
+    const tools = makeFullTools(mockSchema, { cardFormsEnabled: false });
+    const result = await tools.updateLayout.execute!({ pageMode: 'cards' }, { messages: [], toolCallId: 'test' });
+    expect(result).toEqual({ error: expect.stringContaining('not available') });
+    const other = await tools.updateLayout.execute!({ content: '<h1>Hi</h1>' }, { messages: [], toolCallId: 'test' });
+    expect(other).toMatchObject({ type: 'UPDATE_LAYOUT', content: '<h1>Hi</h1>' });
   });
 
   it('drops card options that sanitize to nothing', async () => {

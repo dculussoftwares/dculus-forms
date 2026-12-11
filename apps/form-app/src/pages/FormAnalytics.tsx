@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@apollo/client/react';
 import { Button, LoadingSpinner, EmptyState } from '@dculus/ui';
@@ -40,6 +40,12 @@ const FormAnalytics: React.FC = () => {
     refreshData, timeRange, conversionRate, submissionConversionRate, topCountry,
     topSubmissionCountry, hasData, isEmpty, isAuthenticated,
   } = useFormAnalytics({ formId: formId || '', initialTimeRange: '30d' });
+  // Card drop-off has its own query; Refresh reloads it together with the overview
+  const [dropoffRefreshKey, setDropoffRefreshKey] = useState(0);
+  const refreshAll = () => {
+    void refreshData();
+    setDropoffRefreshKey((key) => key + 1);
+  };
 
   if (loading) {
     return (
@@ -130,7 +136,7 @@ const FormAnalytics: React.FC = () => {
                 value={timeRangePreset}
                 customRange={customTimeRange}
                 onChange={updateTimeRange}
-                onRefresh={() => void refreshData()}
+                onRefresh={refreshAll}
                 loading={analyticsLoading}
               />
             )}
@@ -178,7 +184,7 @@ const FormAnalytics: React.FC = () => {
                     {analyticsError.message || t('errors.analyticsLoadError')}
                   </p>
                   <Button
-                    onClick={() => void refreshData()}
+                    onClick={refreshAll}
                     variant="outline"
                     className="flex items-center gap-1.5 h-7 px-3 text-xs font-medium"
                   >
@@ -276,7 +282,7 @@ const FormAnalytics: React.FC = () => {
                   loading={analyticsLoading}
                 />
                 {resolvePageMode(form.formSchema?.layout) === PageModeType.CARDS && (
-                  <CardDropoffChart formId={form.id} timeRange={timeRange} />
+                  <CardDropoffChart formId={form.id} timeRange={timeRange} refreshKey={dropoffRefreshKey} />
                 )}
               </>
             )}

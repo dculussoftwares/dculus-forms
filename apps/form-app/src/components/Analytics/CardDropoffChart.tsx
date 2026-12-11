@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useQuery } from '@apollo/client/react';
 import { Card, CardHeader, CardTitle, CardContent, LoadingSpinner } from '@dculus/ui';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
@@ -114,15 +114,23 @@ export const CardDropoffView: React.FC<ViewProps> = ({ data, loading = false, er
 interface Props {
   formId: string;
   timeRange?: TimeRange | null;
+  /** Bumped by the page's Refresh action, so the funnel reloads with the other analytics. */
+  refreshKey?: number;
 }
 
-export const CardDropoffChart: React.FC<Props> = ({ formId, timeRange }) => {
-  const { data, loading, error } = useQuery(GET_CARD_DROPOFF, {
+export const CardDropoffChart: React.FC<Props> = ({ formId, timeRange, refreshKey = 0 }) => {
+  const { data, loading, error, refetch } = useQuery(GET_CARD_DROPOFF, {
     variables: { formId, timeRange: timeRange ?? undefined },
     skip: !formId,
     fetchPolicy: 'cache-and-network',
     errorPolicy: 'all',
   });
+  const lastRefreshKey = useRef(refreshKey);
+  useEffect(() => {
+    if (refreshKey === lastRefreshKey.current) return;
+    lastRefreshKey.current = refreshKey;
+    void refetch();
+  }, [refreshKey, refetch]);
   const result: CardDropoffData | undefined = data?.cardDropoff;
   return <CardDropoffView data={result} loading={loading && !result} error={!!error && !result} />;
 };
