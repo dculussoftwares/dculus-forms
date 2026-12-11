@@ -209,6 +209,14 @@ describe('CardRenderer: steps', () => {
     renderForm(schemaOf(pages), { initialPageId: 'p2::c' });
     expect(stepKey()).toBe('p2::c');
   });
+
+  it('opening at a card that logic hides lands on the nearest earlier visible card, not the first', () => {
+    // `c` is shown only after `a` is answered "show", so it starts hidden (e.g. a preview deep-link)
+    const pages = [page('p1', 0, [text('a', 'Alpha')]), page('p2', 1, [text('b', 'Beta'), text('c', 'Gamma')])];
+    const conditions = [rule('r', { fieldId: 'a', value: 'show' }, [{ type: 'showField', fieldIds: ['c'] }])];
+    renderForm(schemaOf(pages, conditions), { initialPageId: 'p2::c' });
+    expect(stepKey()).toBe('p2::b');
+  });
 });
 
 describe('CardRenderer: logic', () => {
