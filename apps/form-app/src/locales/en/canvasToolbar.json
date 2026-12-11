@@ -11,5 +11,13 @@
     "desktopTooltip": "Desktop canvas",
     "mobile": "Mobile",
     "mobileTooltip": "Mobile canvas"
+  },
+  "styleSwitch": {
+    "ariaLabel": "Form style",
+    "pages": "Pages",
+    "pagesTooltip": "Classic: whole pages at a time",
+    "cards": "Cards",
+    "cardsTooltip": "One question at a time",
+    "readOnly": "You can view the form style but not change it"
   }
 }

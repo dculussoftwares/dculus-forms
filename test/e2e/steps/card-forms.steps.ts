@@ -237,6 +237,30 @@ Then('the form style {string} should be selected', async function (this: CustomW
   });
 });
 
+When('I switch the builder style to {string} from the toolbar', async function (this: CustomWorld, style: string) {
+  if (!this.page) throw new Error('Page is not initialized');
+  const option = this.page.getByTestId(`canvas-toolbar-style-${style}`);
+  await option.click();
+  await expect(option).toHaveAttribute('aria-checked', 'true', { timeout: 10_000 });
+});
+
+When('I go to the next builder card', async function (this: CustomWorld) {
+  if (!this.page) throw new Error('Page is not initialized');
+  await this.page.getByTestId('builder-card-next').click();
+});
+
+Then('the builder canvas should show {string}', async function (this: CustomWorld, position: string) {
+  if (!this.page) throw new Error('Page is not initialized');
+  await expect(this.page.getByTestId('builder-card-canvas')).toBeVisible({ timeout: 10_000 });
+  await expect(this.page.getByTestId('builder-card-position')).toHaveText(position, { timeout: 10_000 });
+});
+
+Then('the builder canvas should show pages', async function (this: CustomWorld) {
+  if (!this.page) throw new Error('Page is not initialized');
+  await expect(this.page.getByTestId('page-card')).toBeVisible({ timeout: 30_000 });
+  await expect(this.page.getByTestId('builder-card-canvas')).toHaveCount(0, { timeout: 10_000 });
+});
+
 /**
  * The builder's change reaches the viewer through Y.js and its persistence, so
  * reload until the expected presentation shows up instead of sleeping.

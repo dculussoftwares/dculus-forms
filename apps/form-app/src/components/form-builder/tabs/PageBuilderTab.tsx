@@ -591,6 +591,7 @@ export const PageBuilderTab: React.FC<PageBuilderTabProps> = ({
               device={device}
               onDeviceChange={setDevice}
               onOpenPreview={() => onOpenPreview?.()}
+              formId={formId ?? undefined}
             />
 
             {quizSummary && <QuizSummaryStrip summary={quizSummary} />}

@@ -1,8 +1,9 @@
-import React from 'react';
-import { Palette, Monitor, Smartphone, Play } from 'lucide-react';
-import type { FormLayout } from '@dculus/types';
+import React, { useRef } from 'react';
+import { Palette, Monitor, Smartphone, Play, Files, SquareStack } from 'lucide-react';
+import { PageModeType, resolvePageMode, type FormLayout } from '@dculus/types';
 import { Button } from '@dculus/ui';
-import { cn } from '@dculus/utils';
+import { cn, trackEvent } from '@dculus/utils';
+import { isCardFormsEnabled } from '../../lib/config';
 import { useTranslation } from '../../hooks/useTranslation';
 import { CoachMark } from './coachmarks/CoachMark';
 import { ThemeStrip } from './design/ThemeStrip';
@@ -25,6 +26,8 @@ interface CanvasToolbarProps {
   onDeviceChange: (device: CanvasDevice) => void;
   /** ▶ Preview — relocated here from FormBuilderHeader per the prototype (ticket #231). */
   onOpenPreview: () => void;
+  /** For the `form_presentation_changed` event when the Pages / Cards switch is used. */
+  formId?: string;
 }
 
 /**
@@ -43,8 +46,35 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   device,
   onDeviceChange,
   onOpenPreview,
+  formId,
 }) => {
   const { t } = useTranslation('canvasToolbar');
+  const showStyleSwitch = isCardFormsEnabled();
+  const pageMode = resolvePageMode(layout);
+  // Same write as the Design drawer's Form style control: only layout.pageMode changes, so
+  // switching back and forth never alters questions, logic or responses.
+  const selectPageMode = (next: PageModeType) => {
+    if (!canEditLayout || next === pageMode) return;
+    onLayoutUpdate({ pageMode: next });
+    trackEvent('form_presentation_changed', { form_id: formId, page_mode: next, source: 'toolbar' });
+  };
+  // Roving radio group: one Tab stop (the checked option); arrows move between and select options
+  const styleRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const onStyleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step =
+      event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1
+      : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const next = (index + step + styleOptions.length) % styleOptions.length;
+    styleRefs.current[next]?.focus();
+    selectPageMode(styleOptions[next].mode);
+  };
+  const styleOptions = [
+    { mode: PageModeType.MULTIPAGE, Icon: Files, label: t('styleSwitch.pages'), hint: t('styleSwitch.pagesTooltip') },
+    { mode: PageModeType.CARDS, Icon: SquareStack, label: t('styleSwitch.cards'), hint: t('styleSwitch.cardsTooltip') },
+  ];
 
   return (
     <div
@@ -74,6 +104,46 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       />
 
       <span className="flex-1" />
+
+      {showStyleSwitch && (
+        <div
+          className="flex items-center rounded-lg overflow-hidden"
+          style={{ border: '1px solid var(--tf-border-strong)' }}
+          role="radiogroup"
+          aria-label={t('styleSwitch.ariaLabel')}
+          data-testid="canvas-toolbar-style-switch"
+        >
+          {styleOptions.map(({ mode, Icon, label, hint }, index) => {
+            const active = pageMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                ref={(element) => {
+                  styleRefs.current[index] = element;
+                }}
+                tabIndex={active ? 0 : -1}
+                disabled={!canEditLayout}
+                onClick={() => selectPageMode(mode)}
+                onKeyDown={(event) => onStyleKeyDown(event, index)}
+                title={canEditLayout ? hint : t('styleSwitch.readOnly')}
+                data-testid={`canvas-toolbar-style-${mode}`}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed"
+                style={{
+                  background: active ? 'var(--tf-faint)' : 'transparent',
+                  color: active ? 'var(--tf-dark)' : 'var(--tf-muted)',
+                  ...(index === 0 ? { borderRight: '1px solid var(--tf-border-strong)' } : null),
+                }}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div
         className="flex items-center rounded-lg overflow-hidden"

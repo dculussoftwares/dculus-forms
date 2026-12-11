@@ -131,3 +131,15 @@ Feature: Card-based forms: one question at a time
     Then the form style "classic" should be selected
     And the viewer should render classic pages after reloading
     And I should be on viewer page 1 of 2
+
+  @card-forms-builder
+  Scenario: The toolbar switch turns the builder canvas into one card at a time and back
+    When I create a classic form via GraphQL for the card style toggle
+    And I open the collaborative builder with card forms enabled
+    Then the builder canvas should show pages
+    When I switch the builder style to "cards" from the toolbar
+    Then the builder canvas should show "Card 1 of 2"
+    When I go to the next builder card
+    Then the builder canvas should show "Card 2 of 2"
+    When I switch the builder style to "multipage" from the toolbar
+    Then the builder canvas should show pages

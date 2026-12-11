@@ -2,7 +2,7 @@ import React, { useMemo, useEffect } from 'react';
 import { ScrollArea, Button, toast, resolveFormTheme, useFormFonts, FormThemeContext, buttonTokenClass, RecallTextPreview } from '@dculus/ui';
 import { FormPage, FormField, FieldType, PageModeType, buildPageTree, countQuestionFields, isLayoutField, pageHasGrid, resolvePageMode } from '@dculus/types';
 import { cn } from '@dculus/utils';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, EyeOff, Pencil, Plus } from 'lucide-react';
 import { RecallInput } from '../recall/RecallInput';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useEffectiveTokens } from '../../../store/useBrandPreviewStore';
@@ -21,6 +21,8 @@ import { recordRecentFieldType } from '../field-library/fieldLibraryStorage';
 import { isTypingTarget } from '../../../utils/isTypingTarget';
 import { adjacentColumnTarget, horizontalNeighbour, verticalNeighbour, type Step } from './gridNavigation';
 import { useDeleteGridWithUndo } from './useDeleteGridWithUndo';
+import { buildBuilderCards, findBuilderCardIndex, type BuilderCard } from '../../../utils/builderCards';
+import { isCardFormsEnabled } from '../../../lib/config';
 
 // =============================================================================
 // ConnectionStatus
@@ -630,6 +632,206 @@ export const PageNavFooter: React.FC<{
 };
 
 // =============================================================================
+// CardCanvas (card-mode builder)
+// =============================================================================
+
+/**
+ * CardCanvas - The card-mode canvas: one card at a time, as a respondent sees it, with the same
+ * editors as the page canvas. Selecting a field anywhere (outline, keyboard, insert) shows its card.
+ * Only `layout.pageMode` differs from the page canvas, so switching styles never touches the data.
+ */
+const CardCanvas: React.FC<{
+  card: BuilderCard;
+  cardIndex: number;
+  cardCount: number;
+  page: FormPage;
+  isConnected: boolean;
+  brandTheme: ReturnType<typeof resolveFormTheme>;
+  recentlyDroppedFieldId?: string | null;
+  isDelayingExpansion: boolean;
+  isAnyDragActive: boolean;
+  onGoTo: (index: number) => void;
+  onIntro: () => void;
+  onSelectPage: (pageId: string) => void;
+}> = ({
+  card,
+  cardIndex,
+  cardCount,
+  page,
+  isConnected,
+  brandTheme,
+  recentlyDroppedFieldId,
+  isDelayingExpansion,
+  isAnyDragActive,
+  onGoTo,
+  onIntro,
+  onSelectPage,
+}) => {
+  const { t } = useTranslation('pageBuilderTab');
+  const permissions = useFormPermissions();
+  const canEdit = permissions.canEditFields();
+  const hasGrid = pageHasGrid(page.fields);
+  const indexById = useMemo(() => new Map(page.fields.map((f, i) => [f.id, i])), [page.fields]);
+  const slotAnchor = (id: string | null) => (hasGrid ? id : undefined);
+  const isLast = cardIndex === cardCount - 1;
+  const progress = Math.round(((cardIndex + 1) / cardCount) * 100);
+
+  return (
+    <div data-testid="builder-card-canvas" data-card-key={card.key} data-card-kind={card.kind}>
+      {cardIndex === 0 && <BackToIntro onClick={onIntro} />}
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onSelectPage(page.id)}
+          title={t('cardCanvas.sectionHint')}
+          data-testid="builder-card-section"
+          className="rounded text-xs font-semibold uppercase tracking-wide text-[#655d67] hover:text-[#3c323e] focus-visible:outline focus-visible:outline-2 dark:text-gray-400 dark:hover:text-white"
+        >
+          {page.title || t('formArea.untitledPage')}
+        </button>
+        {card.kind === 'hidden' && (
+          <span
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--tf-border-medium)] px-2 py-0.5 text-[10px] font-semibold text-[#655d67] dark:text-gray-400"
+            data-testid="builder-card-hidden-tag"
+          >
+            <EyeOff className="h-3 w-3" aria-hidden="true" />
+            {t('cardCanvas.hiddenTag')}
+          </span>
+        )}
+      </div>
+
+      {/* Keyed so each card enters with a short rise, like the respondent's transition */}
+      <div
+        key={card.key}
+        className="min-h-[220px] animate-in fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none"
+      >
+        {card.kind === 'empty' ? (
+          <EmptyFormAreaPlaceholder isConnected={isConnected} pageId={page.id} />
+        ) : (
+          <div className="space-y-0.5">
+            {card.nodes.map(({ node, start }) => {
+              const id = node.kind === 'field' ? node.field.id : node.grid.id;
+              return (
+                <div key={id}>
+                  <DropIndicator
+                    index={start}
+                    pageId={page.id}
+                    isAnyDragActive={isAnyDragActive}
+                    beforeNodeId={slotAnchor(id)}
+                  />
+                  {node.kind === 'field' ? (
+                    <DraggableFieldCard
+                      field={node.field}
+                      index={indexById.get(node.field.id) ?? start}
+                      pageId={page.id}
+                      totalFields={page.fields.length}
+                      isRecentlyDropped={node.field.id === recentlyDroppedFieldId}
+                      isDelayingExpansion={isDelayingExpansion}
+                    />
+                  ) : (
+                    <GridBlock
+                      grid={node.grid}
+                      columns={node.columns}
+                      pageId={page.id}
+                      pageFields={page.fields}
+                      recentlyDroppedFieldId={recentlyDroppedFieldId}
+                      isDelayingExpansion={isDelayingExpansion}
+                      isAnyDragActive={isAnyDragActive}
+                    />
+                  )}
+                </div>
+              );
+            })}
+            <DropIndicator
+              index={card.end}
+              pageId={page.id}
+              isAnyDragActive={isAnyDragActive}
+              beforeNodeId={slotAnchor(card.nextNodeId)}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* The respondent's action button, shown for fidelity; the builder never submits */}
+      {card.kind !== 'empty' && card.kind !== 'hidden' && (
+        <div className="mt-4 flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className={cn(NAV_PILL_CLASS, 'pointer-events-none px-6 py-2.5', buttonTokenClass(brandTheme))}
+          >
+            {isLast ? t('pageNavigator.submit') : t('cardCanvas.ok')}
+            {isLast ? <Check className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+          </span>
+          <span className="text-xs text-gray-400 dark:text-gray-500">{t('cardCanvas.okHint')}</span>
+        </div>
+      )}
+
+      <nav
+        aria-label={t('cardCanvas.navLabel')}
+        className="mt-6 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-4 dark:border-gray-800"
+        data-testid="builder-card-nav"
+      >
+        <div className="h-0.5 min-w-[80px] flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+          <div
+            className={cn(
+              'h-full rounded-full bg-primary transition-all duration-300 ease-out motion-reduce:transition-none',
+              brandTheme.hasPrimary && 'bg-[var(--df-primary)]'
+            )}
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+        <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400" data-testid="builder-card-position">
+          {t('cardCanvas.position', { values: { current: cardIndex + 1, total: cardCount } })}
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onGoTo(cardIndex - 1)}
+            disabled={cardIndex === 0}
+            aria-label={t('cardCanvas.previous')}
+            title={t('cardCanvas.previous')}
+            data-testid="builder-card-prev"
+            className="rounded-md p-1.5 text-gray-500 hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10"
+          >
+            <ChevronUp className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onGoTo(cardIndex + 1)}
+            disabled={isLast}
+            aria-label={t('cardCanvas.next')}
+            title={t('cardCanvas.next')}
+            data-testid="builder-card-next"
+            className="rounded-md p-1.5 text-gray-500 hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10"
+          >
+            <ChevronDown className="h-4 w-4" />
+          </button>
+        </div>
+        {canEdit && card.kind !== 'empty' && (
+          <FieldPickerPopover
+            pageId={page.id}
+            insertIndex={card.end}
+            idPrefix="card-add-"
+            align="end"
+            side="top"
+          >
+            <button
+              type="button"
+              data-testid="builder-card-add-after"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[var(--tf-border-medium)] px-3 py-1.5 text-xs font-medium text-[#4c414e] hover:border-[var(--tf-border-strong)] hover:bg-[var(--tf-faint)] dark:text-gray-200"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {t('cardCanvas.addAfter')}
+            </button>
+          </FieldPickerPopover>
+        )}
+      </nav>
+    </div>
+  );
+};
+
+// =============================================================================
 // FormArea
 // =============================================================================
 
@@ -671,6 +873,19 @@ export const FormArea: React.FC<{
   const toggleCanvasStyle = useCanvasStyleStore((s) => s.toggle);
   const deleteGridWithUndo = useDeleteGridWithUndo(permissions.canEditFields());
   const selectedPage = pages.find((p) => p.id === selectedPageId);
+
+  // Card mode: one card at a time. Authoring stays behind the card-forms flag (classic otherwise).
+  const isCardCanvas = isCardFormsEnabled() && resolvePageMode(layout) === PageModeType.CARDS;
+  const builderCards = useMemo(() => (isCardCanvas ? buildBuilderCards(pages) : []), [isCardCanvas, pages]);
+  const cardIndex = isCardCanvas ? findBuilderCardIndex(builderCards, selectedFieldId, selectedPageId) : -1;
+  const currentCard = cardIndex >= 0 ? builderCards[cardIndex] : undefined;
+  const cardPage = currentCard ? pages.find((p) => p.id === currentCard.pageId) : undefined;
+  const goToCard = (index: number) => {
+    const target = builderCards[index];
+    if (!target) return;
+    if (target.anchorId) setSelectedField(target.anchorId);
+    else setSelectedPage(target.pageId);
+  };
 
   // Canvas Keyboard Shortcuts (Cmd+D to duplicate, Delete/Backspace with undo, Arrow nav, Alt+Arrow reorder)
   useEffect(() => {
@@ -821,7 +1036,7 @@ export const FormArea: React.FC<{
           spilled past the frame's right edge. A block box keeps the content at the canvas width. */}
       <ScrollArea className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <div className="p-6 pb-36">
-          <div className="max-w-3xl mx-auto" style={brandTheme.branded ? brandTheme.cssVars : undefined}>
+          <div className={cn('mx-auto', currentCard ? 'max-w-2xl' : 'max-w-3xl')} style={brandTheme.branded ? brandTheme.cssVars : undefined}>
             {/* One page card, like the form viewer: back link, progress, title, fields, prev/next */}
             <FormThemeContext.Provider value={brandTheme}>
             <CanvasStylePopover target="surface">
@@ -835,6 +1050,29 @@ export const FormArea: React.FC<{
               }}
               data-testid="page-card"
             >
+              {currentCard && cardPage ? (
+                <div
+                  ref={setNodeRef}
+                  className={cn('rounded-xl transition-all duration-150', isOver && 'ring-2 ring-[rgba(60,50,62,0.12)]')}
+                  data-testid="droppable-page"
+                >
+                  <CardCanvas
+                    card={currentCard}
+                    cardIndex={cardIndex}
+                    cardCount={builderCards.length}
+                    page={cardPage}
+                    isConnected={isConnected}
+                    brandTheme={brandTheme}
+                    recentlyDroppedFieldId={recentlyDroppedFieldId}
+                    isDelayingExpansion={isDelayingExpansion}
+                    isAnyDragActive={isAnyDragActive}
+                    onGoTo={goToCard}
+                    onIntro={() => setSelection({ kind: 'intro' })}
+                    onSelectPage={setSelectedPage}
+                  />
+                </div>
+              ) : (
+              <>
               <BackToIntro onClick={() => setSelection({ kind: 'intro' })} />
 
               <PageProgress
@@ -872,6 +1110,8 @@ export const FormArea: React.FC<{
                 onSelectPage={setSelectedPage}
                 brandTheme={brandTheme}
               />
+              </>
+              )}
             </div>
             </CanvasStylePopover>
             </FormThemeContext.Provider>
