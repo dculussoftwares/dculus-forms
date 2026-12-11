@@ -26,6 +26,8 @@ import '@dculus/form-renderer/style.css';
   through a single deduped `<link data-df-fonts>` in `document.head`; a host with a
   strict CSP must allow `fonts.googleapis.com` (style) and `fonts.gstatic.com` (font).
   A schema without tokens renders exactly as before.
+- `layout.pageMode: 'cards'` renders one question per screen (since 0.4.0), with the same
+  intro and thank-you screens. Any other value, or none, renders the classic page view.
 - A schema without pages or a layout renders nothing (`isTemplateFormSchema` checks the shape).
 - `react` and `react-dom` are peer dependencies; everything else is bundled.
 

@@ -79,6 +79,33 @@ describe('TemplatePreview', () => {
 });
 
 describe('TemplateFormSchema type', () => {
+  it('renders a card-mode schema one question at a time and still only calls onSubmitAttempt', async () => {
+    const onSubmitAttempt = vi.fn();
+    const cards = {
+      ...schema,
+      layout: { ...schema.layout, pageMode: 'cards' },
+      pages: [
+        {
+          ...schema.pages[0],
+          fields: [
+            schema.pages[0].fields[0],
+            { ...schema.pages[0].fields[0], id: 'f-city', label: 'Your city' },
+          ],
+        },
+      ],
+    };
+    render(<TemplatePreview formSchema={cards} onSubmitAttempt={onSubmitAttempt} />);
+    fireEvent.click(screen.getByRole('button', { name: /get started/i }));
+    const card = await screen.findByTestId('viewer-card');
+    expect(card.getAttribute('data-step-key')).toBe('page-1::f-name');
+    expect(screen.queryByText('Your city')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('viewer-next-button'));
+    await waitFor(() => expect(screen.getByTestId('viewer-card').getAttribute('data-step-key')).toBe('page-1::f-city'));
+    fireEvent.click(screen.getByTestId('viewer-submit-button'));
+    await waitFor(() => expect(onSubmitAttempt).toHaveBeenCalled());
+  });
+
   it("accepts Dculus' own FormSchema type without a cast", () => {
     const typed: import('@dculus/types').FormSchema = schema as never;
     const accepts = (s: import('../index').TemplateFormSchema) => s;
