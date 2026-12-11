@@ -15,6 +15,8 @@ export interface ImageChoiceInputProps {
   /** Called with the new selection, in option order; [] when nothing is selected. */
   onChange?: (value: string[]) => void;
   onBlur?: () => void;
+  /** Card mode: show A, B, C... hotkey badges on the tiles (decorative, aria-hidden). */
+  showBadges?: boolean;
   /** Single-pick only: clicking the selected tile again (or Backspace/Delete/Escape) clears it. Pass false for required fields. */
   allowClear?: boolean;
   disabled?: boolean;
@@ -75,6 +77,7 @@ export const ImageChoiceInput = React.forwardRef<HTMLDivElement, ImageChoiceInpu
       onChange,
       onBlur,
       allowClear = true,
+      showBadges = false,
       disabled = false,
       error = false,
       id,
@@ -201,6 +204,15 @@ export const ImageChoiceInput = React.forwardRef<HTMLDivElement, ImageChoiceInpu
               )}
             >
               <Tile label={label} src={images[index] ?? ''} />
+              {showBadges && (
+                <span
+                  aria-hidden="true"
+                  data-testid="option-badge"
+                  className="absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded bg-background/90 text-[11px] font-semibold leading-none text-foreground shadow"
+                >
+                  {String.fromCharCode(65 + (index % 26))}
+                </span>
+              )}
               {isSelected && (
                 <span
                   data-check=""
