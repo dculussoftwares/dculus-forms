@@ -4,10 +4,15 @@ import { FieldType } from '@dculus/types';
 jest.mock('@dculus/types', () => ({
   ...jest.requireActual('@dculus/types'),
   sanitizeDesignTokens: jest.requireActual('@dculus/types/validation').sanitizeDesignTokens,
+  sanitizeCardOptions: jest.requireActual('@dculus/types/validation').sanitizeCardOptions,
 }));
 
 // Mock config so the test never evaluates import.meta.env (Jest can't parse it).
-jest.mock('../config', () => ({ getApiBaseUrl: () => 'http://localhost:4000' }));
+let mockCardFormsEnabled = true;
+jest.mock('../config', () => ({
+  getApiBaseUrl: () => 'http://localhost:4000',
+  isCardFormsEnabled: () => mockCardFormsEnabled,
+}));
 // fetch is called fire-and-forget on real mutations; stub it.
 (global as any).fetch = jest.fn(() => Promise.resolve({ ok: true }));
 
@@ -373,6 +378,41 @@ describe('applyAIOp — REORDER (fields)', () => {
     applyAIOp({ type: 'REORDER', scope: 'fields', pageId: 'page-1', ids: ['f-2', 'f-1'] }, store as any);
     // f-2 is at index 1 and needs to move to index 0
     expect(store.reorderFields).toHaveBeenCalledWith('page-1', 1, 0);
+  });
+});
+
+describe('applyAIOp — UPDATE_LAYOUT form style', () => {
+  beforeEach(() => {
+    mockCardFormsEnabled = true;
+  });
+
+  it('applies pageMode and sanitized card options', () => {
+    const store = makeStore();
+    applyAIOp(
+      { type: 'UPDATE_LAYOUT', pageMode: 'cards', cards: { autoAdvance: false, bogus: 1 } as any },
+      store as any
+    );
+    expect(store.updateLayout).toHaveBeenCalledWith({ pageMode: 'cards', cards: { autoAdvance: false } });
+  });
+
+  it('merges card options over the existing ones', () => {
+    const store = makeStore();
+    (store as any).layout = { cards: { autoAdvance: false } };
+    applyAIOp({ type: 'UPDATE_LAYOUT', cards: { progressStyle: 'fraction' } }, store as any);
+    expect(store.updateLayout).toHaveBeenCalledWith({ cards: { autoAdvance: false, progressStyle: 'fraction' } });
+  });
+
+  it('ignores an invalid pageMode and garbage card options', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'UPDATE_LAYOUT', pageMode: 'single_page' as any, cards: { progressStyle: 'ring' } as any }, store as any);
+    expect(store.updateLayout).not.toHaveBeenCalled();
+  });
+
+  it('ignores form style when card forms are disabled', () => {
+    mockCardFormsEnabled = false;
+    const store = makeStore();
+    applyAIOp({ type: 'UPDATE_LAYOUT', pageMode: 'cards', cards: { autoAdvance: false } }, store as any);
+    expect(store.updateLayout).not.toHaveBeenCalled();
   });
 });
 

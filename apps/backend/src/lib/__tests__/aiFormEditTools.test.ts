@@ -766,6 +766,30 @@ describe('updateLayout', () => {
   });
 });
 
+describe('updateLayout form style', () => {
+  const run = (args: any) => makeFullTools().updateLayout.execute!(args, { messages: [], toolCallId: 'test' });
+
+  it('passes pageMode and card options through', async () => {
+    expect(await run({ pageMode: 'cards', cards: { autoAdvance: false, progressStyle: 'none' } })).toEqual({
+      type: 'UPDATE_LAYOUT',
+      pageMode: 'cards',
+      cards: { autoAdvance: false, progressStyle: 'none' },
+    });
+    expect(await run({ pageMode: 'multipage' })).toEqual({ type: 'UPDATE_LAYOUT', pageMode: 'multipage' });
+  });
+
+  it('drops card options that sanitize to nothing', async () => {
+    expect(await run({ cards: {} })).toEqual({ type: 'UPDATE_LAYOUT' });
+  });
+
+  it('rejects an unknown pageMode or progress style at the schema', () => {
+    const schema = (makeFullTools().updateLayout as any).inputSchema;
+    expect(schema.safeParse({ pageMode: 'single_page' }).success).toBe(false);
+    expect(schema.safeParse({ cards: { progressStyle: 'ring' } }).success).toBe(false);
+    expect(schema.safeParse({ pageMode: 'cards', cards: { showQuestionNumbers: false } }).success).toBe(true);
+  });
+});
+
 describe('renamePage', () => {
   it('returns RENAME_PAGE op', async () => {
     const tools = makeFullTools();

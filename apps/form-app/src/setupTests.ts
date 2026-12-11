@@ -799,6 +799,11 @@ jest.mock('@dculus/types', () => {
     ...actualFormFlow,
     PageModeType,
     resolvePageMode,
+    // Real card-option helpers, required lazily: validation.ts sits in the barrel's import cycle
+    sanitizeCardOptions: (input: unknown) =>
+      jest.requireActual('../../../packages/types/src/validation').sanitizeCardOptions(input),
+    resolveCardOptions: (layout: unknown) =>
+      jest.requireActual('../../../packages/types/src/validation').resolveCardOptions(layout),
     ...actualRating,
     ...actualHidden,
     ...actualUrl,

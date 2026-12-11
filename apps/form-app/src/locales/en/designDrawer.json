@@ -15,6 +15,22 @@
       "description": "Respondents answer one question per screen"
     }
   },
+  "cardOptions": {
+    "autoAdvance": {
+      "label": "Auto-advance",
+      "description": "Move on after a single-choice answer"
+    },
+    "showQuestionNumbers": {
+      "label": "Question numbers",
+      "description": "Show the number above each question"
+    },
+    "progressStyle": {
+      "label": "Progress",
+      "bar": "Bar",
+      "fraction": "X of Y",
+      "none": "Hidden"
+    }
+  },
   "layoutFamily": {
     "label": "Layout family"
   },

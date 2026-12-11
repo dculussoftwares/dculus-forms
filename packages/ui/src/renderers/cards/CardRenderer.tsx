@@ -5,6 +5,7 @@ import {
   evaluateConditions,
   findFirstInvalidStep,
   isLayoutField,
+  resolveCardOptions,
   resolveResumeKey,
   stepProgress,
   type FormField,
@@ -100,6 +101,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     onDismissSubmitError,
     embedded,
   } = useFormResponseContext();
+  const cardOptions = useMemo(() => resolveCardOptions(formSchema?.layout), [formSchema?.layout]);
   const rootRef = useRef<HTMLDivElement>(null);
   const stageMinHeight = useStableStageHeight(rootRef, !!embedded);
   useKeepFocusedVisible(rootRef);
@@ -381,6 +383,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     isLast: flow.isLast,
     advance: goNext,
     isAnswerValid,
+    enabled: cardOptions.autoAdvance,
   });
 
   const goPrev = useCallback(() => {
@@ -417,7 +420,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
 
   const isLast = flow.isLast;
   const isStatement = step?.kind === 'statement';
-  const showsQuestionNumber = !!step && (step.kind === 'question' || step.kind === 'grid');
+  const showsQuestionNumber = cardOptions.showQuestionNumbers && !!step && (step.kind === 'question' || step.kind === 'grid');
   const showsEyebrow = !!page && page.showPageName !== false && !!page.title;
   const actionLabel = isStatement ? 'Continue' : hasAnswer || !allOptional ? 'OK' : 'Skip';
   const mutedClass = mutedTextTokenClass(theme);
@@ -528,18 +531,20 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
 
       <div className={themedSurfaceClass(NAV_FOOTER_CLASS, theme)}>
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-3">
-          {progress.total > 0 && (
+          {progress.total > 0 && cardOptions.progressStyle !== 'none' && (
             <div className="flex flex-1 items-center gap-3" data-testid="viewer-card-progress">
-              <div
-                className="flex-1 h-0.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden"
-                role="progressbar"
-                aria-label="Form progress"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={percent}
-              >
-                <div className={themedProgressClass(theme)} style={{ width: `${percent}%` }} />
-              </div>
+              {cardOptions.progressStyle === 'bar' && (
+                <div
+                  className="flex-1 h-0.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden"
+                  role="progressbar"
+                  aria-label="Form progress"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={percent}
+                >
+                  <div className={themedProgressClass(theme)} style={{ width: `${percent}%` }} />
+                </div>
+              )}
               <span data-df-muted="" className="text-xs text-gray-500 dark:text-gray-400 tabular-nums flex-shrink-0">
                 {progress.position} of {progress.total}
               </span>

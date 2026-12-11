@@ -21,6 +21,7 @@ import {
   type MatrixItem,
   sanitizeConditions,
   sanitizeDesignTokens,
+  sanitizeCardOptions,
   sanitizeFieldGrading,
   sanitizeGridColumnWidths,
 } from '@dculus/types';
@@ -779,6 +780,7 @@ export class CollaborationManager {
         isCustomBackgroundColorEnabled:
           layoutMap.get('isCustomBackgroundColorEnabled') ?? DEFAULT_LAYOUT.isCustomBackgroundColorEnabled,
         tokens: sanitizeDesignTokens(layoutMap.get('tokens')),
+        cards: sanitizeCardOptions(layoutMap.get('cards')),
       };
     }
 
