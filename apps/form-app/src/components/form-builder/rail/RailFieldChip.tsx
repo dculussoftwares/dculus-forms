@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { useNavigate, useParams } from 'react-router';
 import { ChevronRight, Zap } from 'lucide-react';
-import { FormField, FieldType, RichTextFormField, isLayoutField } from '@dculus/types';
+import { FormField, FieldType, PageModeType, RichTextFormField, isLayoutField, resolvePageMode } from '@dculus/types';
 import { cn, stripHtmlAndTruncate } from '@dculus/utils';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
@@ -10,6 +10,7 @@ import { useTranslation } from '../../../hooks/useTranslation';
 import { useReadableRecallText } from '../../../hooks/useReadableRecallText';
 import { getRulesForField } from '../../../utils/getRulesForField';
 import { getFieldTypeConfig, getCategoryColor } from '../tabs/PageBuilderFieldCard';
+import { useCardNumber } from '../tabs/CardNumberBadge';
 
 interface RailFieldChipProps {
   field: FormField;
@@ -41,6 +42,11 @@ export const RailFieldChip: React.FC<RailFieldChipProps> = ({
 }) => {
   const { t } = useTranslation('journeyRail');
   const { t: tGrid } = useTranslation('gridLayout');
+  // Card mode numbers what a respondent sees: a grid is one card, its questions and rich text are
+  // unnumbered (same numbers as the canvas badges). Classic keeps the per-question number.
+  const isCardMode = useFormBuilderStore((state) => resolvePageMode(state.layout) === PageModeType.CARDS);
+  const cardNumber = useCardNumber(field.id);
+  const shownNumber = isCardMode ? cardNumber : number;
   const isGrid = isLayoutField(field);
   const navigate = useNavigate();
   const { formId } = useParams<{ formId: string }>();
@@ -133,7 +139,15 @@ export const RailFieldChip: React.FC<RailFieldChipProps> = ({
         </button>
       ) : (
         <span className="w-4 shrink-0 text-center text-[10px] font-semibold text-[var(--tf-muted)]">
-          {number}
+          {shownNumber}
+        </span>
+      )}
+      {collapse && isCardMode && cardNumber !== undefined && (
+        <span
+          className="shrink-0 text-[10px] font-semibold text-[var(--tf-muted)]"
+          data-testid={`rail-card-number-${field.id}`}
+        >
+          {cardNumber}
         </span>
       )}
       <span

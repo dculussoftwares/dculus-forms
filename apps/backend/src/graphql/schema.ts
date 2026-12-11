@@ -631,6 +631,8 @@ export const typeDefs = gql`
   input CreateFormInput {
     templateId: ID
     formSchema: JSON
+    """With templateId: the form style to start with ("multipage" or "cards"), over the template's own."""
+    pageMode: String
     title: String!
     description: String
     organizationId: ID!

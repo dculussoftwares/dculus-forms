@@ -19,7 +19,7 @@ import { analyticsService } from '../../services/analyticsService.js';
 import { randomUUID } from 'crypto';
 import { createGraphQLError, GraphQLError } from '#graphql-errors';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
-import { sanitizeQuizSettings, resolvePageMode, type FormSettings } from '@dculus/types';
+import { sanitizeQuizSettings, resolvePageMode, PageModeType, type FormSettings } from '@dculus/types';
 import { checkUsageExceeded } from '../../subscriptions/usageService.js';
 import { logger } from '../../lib/logger.js';
 import { shouldShowBranding } from '../../lib/branding.js';
@@ -348,7 +348,7 @@ export const formsResolvers = {
   Mutation: {
     createForm: async (
       _: any,
-      { input }: { input: { templateId?: string; formSchema?: any; title: string; description?: string; organizationId: string; settings?: FormSettings } },
+      { input }: { input: { templateId?: string; formSchema?: any; pageMode?: string | null; title: string; description?: string; organizationId: string; settings?: FormSettings } },
       context: { auth: BetterAuthContext }
     ) => {
       // 🔒 SECURITY: Verify user is a member of the target organization
@@ -395,6 +395,16 @@ export const formsResolvers = {
       if (hasTemplateId && hasFormSchema) {
         throw createGraphQLError('Cannot provide both templateId and formSchema', GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
       }
+      // The wizard's Form style choice for a template; a formSchema carries its own layout.pageMode
+      const requestedPageMode = input.pageMode ?? undefined;
+      if (requestedPageMode !== undefined) {
+        if (!hasTemplateId) {
+          throw createGraphQLError('pageMode is only accepted with templateId', GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
+        }
+        if (requestedPageMode !== PageModeType.MULTIPAGE && requestedPageMode !== PageModeType.CARDS) {
+          throw createGraphQLError('pageMode must be "multipage" or "cards"', GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
+        }
+      }
 
       // Generate form ID upfront
       const newFormId = generateId();
@@ -410,6 +420,9 @@ export const formsResolvers = {
           throw createGraphQLError('Template not found', GRAPHQL_ERROR_CODES.TEMPLATE_NOT_FOUND);
         }
         formSchema = JSON.parse(JSON.stringify(template.formSchema));
+        if (requestedPageMode !== undefined) {
+          formSchema.layout = { ...(formSchema.layout ?? {}), pageMode: requestedPageMode };
+        }
         templateInfo = {
           id: template.id,
           slug: (template as { slug?: string | null }).slug ?? null,

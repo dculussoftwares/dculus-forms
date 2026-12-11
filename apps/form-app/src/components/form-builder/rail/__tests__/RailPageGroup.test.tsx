@@ -6,10 +6,14 @@ jest.unmock('@dculus/types');
 jest.mock('react-router', () => ({ useNavigate: () => jest.fn(), useParams: () => ({}) }));
 
 let mockSelectedFieldId: string | null = null;
+let mockLayout: Record<string, unknown> = {};
+let mockPages: unknown[] = [];
 
 jest.mock('@/store/useFormBuilderStore', () => {
   const state = () => ({
     selectedFieldId: mockSelectedFieldId,
+    layout: mockLayout,
+    pages: mockPages,
     conditions: [],
     setSelection: jest.fn(),
     removePage: jest.fn(),
@@ -54,6 +58,7 @@ const text = (id: string, gridId?: string, gridColumn?: number): FormField =>
 
 const renderGroup = (fields: FormField[], startNumber = 1) => {
   const page: FormPage = { id: 'p1', title: 'Page 1', order: 0, fields };
+  mockPages = [page];
   return render(
     <DndContext>
       <RailPageGroup page={page} index={0} startNumber={startNumber} isSelected={false} isConnected />
@@ -67,6 +72,7 @@ const chipNumber = (id: string) =>
 describe('RailPageGroup on a grid page', () => {
   beforeEach(() => {
     mockSelectedFieldId = null;
+    mockLayout = {};
   });
 
   // Storage order is not canonical; the rail follows the layout tree
@@ -113,6 +119,18 @@ describe('RailPageGroup on a grid page', () => {
 
     fireEvent.click(screen.getByTestId('rail-grid-toggle-g'));
     expect(screen.getByTestId('rail-field-b1')).toBeInTheDocument();
+  });
+
+  it('in card mode numbers cards like the canvas: the grid is one card, its questions unnumbered', () => {
+    mockLayout = { pageMode: 'cards' };
+    renderGroup(gridPage(), 5);
+    expect([chipNumber('top'), chipNumber('a1'), chipNumber('b1'), chipNumber('bottom')]).toEqual([
+      '1',
+      null,
+      null,
+      '3',
+    ]);
+    expect(screen.getByTestId('rail-card-number-g')).toHaveTextContent('2');
   });
 
   it('keeps flat numbering and chips on a grid-less page', () => {
