@@ -291,7 +291,17 @@ integrated on the phase branch, reviewed, then merged to `main`.
 | P1-T2 Viewer resume + EDIT classic | 1 | P0 | §3.6, D6 |
 | P1-T3 Builder toggle behind flag (en/ta) + preview deep-link | 1 | P0 | §4 |
 | P1-T4 Tests: a11y, payload parity, E2E | 1 | P1-T1..T3 | §5 Phase 1 |
-| P2-* Auto-advance/hotkeys, embed height, canvas polish, wizard, templates, package bump | 2 | P1 | §5 Phase 2 |
+| P2-T1 Auto-advance, hotkeys, option badges | 2 | P1 | §3.3 |
+| P2-T2 Embed stable stage height + `visualViewport` keyboard handling | 2 | P1 | §3.3, §3.7 |
+| P2-T3 Builder polish: canvas question numbers, create-wizard option, template support (en/ta) | 2 | P1 | §4 |
+| P2-T4 `@dculus/form-renderer` minor bump + card-mode test | 2 | P2-T1, P2-T2 | §5 Phase 2 |
+
+Status: Phase 0 merged (#539). Phase 1 merged (#540).
+
+Follow-ups outside card mode:
+- Design drawer layout edits made while the collaboration connection is down are applied locally
+  but not written to Y.js, so they revert on reconnect. This affects every drawer control, not
+  only Form style. Fix once for the whole drawer: disable with feedback, or queue the write.
 
 ## 6. Backwards-compatibility guarantees (checklist for review)
 
