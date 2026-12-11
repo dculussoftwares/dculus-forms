@@ -136,7 +136,7 @@ describe('card stage height in an embed', () => {
 describe('keeping the focused control above the keyboard', () => {
   class FakeViewport extends EventTarget {
     offsetTop = 0;
-    height = 400;
+    height = 800; // before the keyboard opens
   }
   let viewport: FakeViewport | undefined;
   let scrollIntoView: ReturnType<typeof vi.fn>;
@@ -174,9 +174,28 @@ describe('keeping the focused control above the keyboard', () => {
     focusInput();
     rectAt(380, 430); // bottom edge is under the keyboard (visual viewport ends at 400)
     act(() => {
+      viewport!.height = 400; // the keyboard opens
       viewport!.dispatchEvent(new Event('resize'));
     });
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+  });
+
+  it('never snaps back when the respondent scrolls, pans or the viewport grows', () => {
+    renderForm(cards);
+    focusInput();
+    rectAt(380, 430);
+    act(() => {
+      viewport!.height = 400;
+      viewport!.dispatchEvent(new Event('resize'));
+    });
+    scrollIntoView.mockClear();
+    act(() => {
+      viewport!.dispatchEvent(new Event('scroll')); // a pan with the keyboard open
+      viewport!.dispatchEvent(new Event('resize')); // same height: zoom or chrome change
+      viewport!.height = 800; // keyboard closes
+      viewport!.dispatchEvent(new Event('resize'));
+    });
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   it('does nothing when the control is already visible', () => {
@@ -184,7 +203,8 @@ describe('keeping the focused control above the keyboard', () => {
     focusInput();
     rectAt(100, 150);
     act(() => {
-      viewport!.dispatchEvent(new Event('scroll'));
+      viewport!.height = 400;
+      viewport!.dispatchEvent(new Event('resize'));
     });
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
@@ -203,6 +223,5 @@ describe('keeping the focused control above the keyboard', () => {
     const { unmount } = renderForm(cards);
     unmount();
     expect(removed).toHaveBeenCalledWith('resize', expect.any(Function));
-    expect(removed).toHaveBeenCalledWith('scroll', expect.any(Function));
   });
 });

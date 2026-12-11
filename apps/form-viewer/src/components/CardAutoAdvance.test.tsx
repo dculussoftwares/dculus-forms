@@ -33,6 +33,7 @@ import {
   FillableFormFieldValidation,
   CheckboxField,
   CheckboxFieldValidation,
+  ImageChoiceField,
   RadioField,
   RatingField,
   YesNoField,
@@ -188,6 +189,38 @@ describe('CardRenderer: hotkeys', () => {
     await waitFor(() => expect(stepKey()).toBe('p1::r'), { timeout: 2000 });
     await userEvent.keyboard('4');
     expect(useFormResponseStore.getState().getFieldValue('p1', 'r')).toBe(4);
+  });
+
+  it('0 picks zero on an NPS (0-10) scale and ten on a 1-10 scale', async () => {
+    const nps = renderForm(
+      twoQuestions(new RatingField('r', 'Recommend?', '', '', '', '', optional(), 'scale', 0, 10))
+    );
+    await userEvent.keyboard('0');
+    expect(useFormResponseStore.getState().getFieldValue('p1', 'r')).toBe(0);
+    nps.unmount();
+    useFormResponseStore.getState().clearAllResponses();
+    renderForm(twoQuestions(new RatingField('r', 'Score', '', '', '', '', optional(), 'scale', 1, 10)));
+    await userEvent.keyboard('0');
+    expect(useFormResponseStore.getState().getFieldValue('p1', 'r')).toBe(10);
+  });
+
+  it('ignores keys aimed at something outside the card', async () => {
+    renderForm(twoQuestions(radio('a', 'Colour', ['Red', 'Green'])));
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    await userEvent.keyboard('b');
+    expect(screen.getByRole('radio', { name: 'Green' })).not.toBeChecked();
+    outside.remove();
+  });
+
+  it('a multi-select image choice hotkey toggles like a checkbox', async () => {
+    const images = new ImageChoiceField('a', 'Pick', '', '', '', optional(), ['One', 'Two'], [], true);
+    renderForm(twoQuestions(images));
+    await userEvent.keyboard('a');
+    expect(screen.getByRole('checkbox', { name: /One/ })).toBeChecked();
+    await userEvent.keyboard('a');
+    expect(screen.getByRole('checkbox', { name: /One/ })).not.toBeChecked();
   });
 
   it('does not fire with a modifier held', async () => {

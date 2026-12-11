@@ -45,8 +45,9 @@ const optionForKey = (field: FormField, container: HTMLElement, key: string): HT
     index = lower === 'y' ? 0 : lower === 'n' ? 1 : -1;
   } else if (field.type === FieldType.RATING_FIELD) {
     if (!/^[0-9]$/.test(key)) return null;
-    const value = key === '0' ? 10 : Number(key);
     const config = normalizeRatingConfig(field);
+    // 0 means ten on a 1-10 scale, but zero on a scale that starts at 0 (NPS); there 10 has no key
+    const value = key === '0' && config.minValue !== 0 ? 10 : Number(key);
     index = value - config.minValue;
     if (value > config.maxValue) index = -1;
   } else if (/^[a-zA-Z]$/.test(key)) {
@@ -108,7 +109,12 @@ export const useAutoAdvance = ({ rootRef, field, pageId, stepKey, isLast, advanc
     const onClick = () => {
       if (interaction.current?.source === 'pointer') record('pointer');
     };
+    // Only keys meant for this card: focus inside it, or nowhere in particular (a fresh card
+    // never takes focus). Keys aimed at the host page, a popover or another renderer are left alone.
+    const isForCard = (target: EventTarget | null) =>
+      target === document.body || target === document.documentElement || (target instanceof Node && root.contains(target));
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isForCard(event.target)) return;
       if (hotkeys && !event.defaultPrevented && !event.isComposing && !event.repeat && !isTypingTarget(event.target)) {
         if (!(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)) {
           const container = Array.from(root.querySelectorAll<HTMLElement>('[data-field-id]')).find(
@@ -117,8 +123,9 @@ export const useAutoAdvance = ({ rootRef, field, pageId, stepKey, isLast, advanc
           const option = container ? optionForKey(field, container, event.key) : null;
           if (option) {
             event.preventDefault();
-            // A single-answer option that is already picked stays picked (clicking it again would clear it)
-            if (fieldType === FieldType.CHECKBOX_FIELD || !isChecked(option)) {
+            // Toggles (checkbox, multi-select image choice) flip; a single-answer option that is
+            // already picked stays picked (clicking it again would clear it)
+            if (option.getAttribute('role') === 'checkbox' || !isChecked(option)) {
               record('hotkey');
               option.click();
             }

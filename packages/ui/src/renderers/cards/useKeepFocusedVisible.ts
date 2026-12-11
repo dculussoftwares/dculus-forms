@@ -19,7 +19,13 @@ export function useKeepFocusedVisible(rootRef: RefObject<HTMLElement | null>, en
     const viewport = window.visualViewport;
     if (!viewport) return undefined;
 
+    // Only react when the viewport shrinks (the keyboard opening). Scrolls, pans and zooms are
+    // the respondent moving the view on purpose and must not snap back to the control.
+    let lastHeight = viewport.height;
     const keepVisible = () => {
+      const shrank = viewport.height < lastHeight;
+      lastHeight = viewport.height;
+      if (!shrank) return;
       const root = rootRef.current;
       const active = document.activeElement;
       if (!root || !isTextEntry(active) || !root.contains(active)) return;
@@ -31,10 +37,8 @@ export function useKeepFocusedVisible(rootRef: RefObject<HTMLElement | null>, en
     };
 
     viewport.addEventListener('resize', keepVisible);
-    viewport.addEventListener('scroll', keepVisible);
     return () => {
       viewport.removeEventListener('resize', keepVisible);
-      viewport.removeEventListener('scroll', keepVisible);
     };
   }, [rootRef, enabled]);
 }
