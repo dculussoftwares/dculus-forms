@@ -47,7 +47,7 @@ import { saveProgressLabels } from '../locales/saveProgress';
 import { signOut } from '../lib/auth-client';
 import DraftNotice, { DraftSaveStatusText } from '../components/DraftNotice';
 import { useResponseDraft, type ResponseDraft } from '../hooks/useResponseDraft';
-import { buildPageResponses, resolveResumePageId, type DraftData, type PageResponses } from '../lib/draftData';
+import { buildPageResponses, classicEditSchema, resolveResumePosition, type DraftData, type PageResponses } from '../lib/draftData';
 import { clearPendingAnswers, readCurrentAnswers, readCurrentFileAnswers, takePendingAnswers } from '../lib/pendingAnswers';
 import { EMPTY_PREFILL, mergePrefillWithDraft, readViewerPrefill, seedPrefillIntoStore } from '../lib/prefill';
 import AlreadyRespondedScreen from '../components/AlreadyRespondedScreen';
@@ -139,7 +139,6 @@ const FormViewer: React.FC<FormViewerProps> = ({
   const [submitResponse] = useMutation(SUBMIT_RESPONSE);
   const [editMyResponse] = useMutation(EDIT_MY_RESPONSE);
 
-  const [view, setView] = useState<RespondentView>('form');
   // The respondent's own latest response: from the form query until this
   // page submits or edits one, then the mutation's copy.
   const [myResponseOverride, setMyResponseOverride] = useState<MyResponseData | null | undefined>(undefined);
@@ -161,6 +160,12 @@ const FormViewer: React.FC<FormViewerProps> = ({
   const formSchema = useMemo(
     () => (rawSchema ? deserializeFormSchema(rawSchema) : null),
     [rawSchema]
+  );
+  // Editing a submitted response always uses the classic paged layout, even on card forms.
+  const [view, setView] = useState<RespondentView>('form');
+  const rendererSchema = useMemo(
+    () => (formSchema && view === 'edit' ? classicEditSchema(formSchema) : formSchema),
+    [formSchema, view]
   );
   // The brand kit's mark as the tab icon
   useBrandFavicon(formSchema?.layout?.tokens?.markKey, cdnEndpoint);
@@ -280,7 +285,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
           store.setPageResponses(pageId, responses);
         }
       }
-      setResumePageId(formSchema ? resolveResumePageId(formSchema, draft?.currentPageId) : undefined);
+      setResumePageId(formSchema ? resolveResumePosition(formSchema, draft?.currentPageId) : undefined);
       draftStartedAtRef.current = draft?.startedAt ?? null;
     },
     [formSchema, prefill]
@@ -1079,7 +1084,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
         <FormRenderer
           key={rendererKey}
           cdnEndpoint={cdnEndpoint}
-          formSchema={formSchema!}
+          formSchema={rendererSchema!}
           mode={RendererMode.SUBMISSION}
           // `flex-1 min-h-0` (not `h-full`) so the layout fills the space left
           // under the RespondentBadge banner instead of overflowing past it.
