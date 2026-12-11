@@ -1,9 +1,9 @@
 import React, { useState, useRef, useCallback, useEffect, useId, useMemo } from 'react';
-import { FieldType, FormPage, evaluateConditions, isLayoutField, stripHiddenResponses } from '@dculus/types';
-import { normalizeUrlAnswers } from './normalizeUrlAnswers';
+import { FormPage } from '@dculus/types';
 import { RendererMode, cn } from '@dculus/utils';
 import { SinglePageForm, LayoutStyles } from './SinglePageForm';
-import { useFormResponseStore } from '../stores/useFormResponseStore';
+import { useFormFlow } from '../hooks/useFormFlow';
+import { useFormCompletion } from '../hooks/useFormCompletion';
 import { FormValidationState, FormNavigationState } from '../types/validation';
 import { useFormResponseContext } from './FormResponseContext';
 import { RecallText } from '../hooks/useRecall';
@@ -103,22 +103,6 @@ interface PageErrorItem {
   message: string;
 }
 
-/**
- * A page holding hidden fields but nothing the respondent can see (every other
- * field is hidden by logic, or there is none). It stays in the form, so its
- * hidden values are kept and submitted, but navigation steps over it rather
- * than showing a blank page. Pages without hidden fields are never affected.
- */
-const showsNothingButHiddenFields = (page: FormPage, hiddenFieldIds: ReadonlySet<string>): boolean => {
-  let hasHiddenField = false;
-  for (const field of page.fields ?? []) {
-    if (field.deleted || isLayoutField(field)) continue;
-    if (field.type === FieldType.HIDDEN_FIELD) hasHiddenField = true;
-    else if (!hiddenFieldIds.has(field.id)) return false;
-  }
-  return hasHiddenField;
-};
-
 export const PageRenderer: React.FC<PageRendererProps> = ({
   pages,
   className = '',
@@ -133,19 +117,13 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
   initialPageId,
 }) => {
   const theme = useFormTheme();
-  const store = useFormResponseStore();
   const {
-    onFormSubmit,
-    onResponseUpdate,
-    formId,
-    responseId,
     mode: contextMode,
     responseCopySettings,
     onResponseCopyConsentChange,
     onPageChange,
     hiddenFieldIds,
     hiddenPageIds,
-    formSchema,
     submitError,
     onDismissSubmitError,
   } = useFormResponseContext();
@@ -153,20 +131,18 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
   const pageLabelId = `${useId()}-page-label`;
 
   // Conditional logic: navigation, progress, and submit-vs-OK all operate on
-  // the visible pages only (strategy doc §7). Computed before currentPageIndex's
-  // initial state so an initialPageId can be resolved against the right list.
-  const visiblePages = useMemo(() => {
-    const shown = pages.filter(
-      (page) => !hiddenPageIds.has(page.id) && !showsNothingButHiddenFields(page, hiddenFieldIds)
-    );
-    return shown.length === pages.length ? pages : shown;
-  }, [pages, hiddenPageIds, hiddenFieldIds]);
-
-  const [currentPageIndex, setCurrentPageIndex] = useState(() => {
-    if (!initialPageId) return 0;
-    const index = visiblePages.findIndex((page) => page.id === initialPageId);
-    return index >= 0 ? index : 0;
+  // the visible pages only (strategy doc §7). The shared flow core keeps the
+  // respondent on the same page by id when logic shifts or hides pages.
+  const flow = useFormFlow({
+    pages,
+    mode: 'multipage',
+    hiddenFieldIds,
+    hiddenPageIds,
+    initialKey: initialPageId,
   });
+  const { steps: visibleSteps, index: currentPageIndex, goTo: navigateToIndex } = flow;
+  const pageById = useMemo(() => new Map(pages.map((page) => [page.id, page])), [pages]);
+
   const [pageValidationStates, setPageValidationStates] = useState<Record<string, boolean>>({});
   const [validationErrors, setValidationErrors] = useState<PageErrorItem[]>([]);
   const [pageAttemptCounts, setPageAttemptCounts] = useState<Record<string, number>>({});
@@ -186,46 +162,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     showAllValidationErrors: () => Promise<void>;
   }>(null);
 
-  // currentPageIndex indexes into visiblePages; currentPageIdRef remembers
-  // which page the user is actually on so the index can be reconciled when
-  // visibility changes shift the list.
-  const currentPage = visiblePages[currentPageIndex];
-  const currentPageIdRef = useRef<string | undefined>(undefined);
-  if (currentPageIdRef.current === undefined) {
-    currentPageIdRef.current = currentPage?.id;
-  }
-
-  const navigateToIndex = useCallback((index: number) => {
-    currentPageIdRef.current = visiblePages[index]?.id;
-    setCurrentPageIndex(index);
-  }, [visiblePages]);
-
-  // Reconcile the numeric index when visibility changes move or hide the
-  // page the user is on: follow the page if it just shifted position, and
-  // clamp to the nearest previous visible page (never strand the user) when
-  // an answer hid the current page itself.
-  useEffect(() => {
-    if (visiblePages.length === 0) return;
-    const intendedId = currentPageIdRef.current;
-    const intendedIndex = intendedId
-      ? visiblePages.findIndex((page) => page.id === intendedId)
-      : -1;
-    if (intendedIndex >= 0) {
-      if (intendedIndex !== currentPageIndex) setCurrentPageIndex(intendedIndex);
-      return;
-    }
-    const originalIndex = pages.findIndex((page) => page.id === intendedId);
-    let target = 0;
-    for (let i = visiblePages.length - 1; i >= 0; i--) {
-      const visibleOriginalIndex = pages.findIndex((page) => page.id === visiblePages[i].id);
-      if (visibleOriginalIndex <= originalIndex) {
-        target = i;
-        break;
-      }
-    }
-    currentPageIdRef.current = visiblePages[target]?.id;
-    if (target !== currentPageIndex) setCurrentPageIndex(target);
-  }, [visiblePages, currentPageIndex, pages]);
+  const currentPage = flow.currentStep ? pageById.get(flow.currentStep.pageId) : undefined;
 
   const currentPageId = currentPage?.id;
   useEffect(() => {
@@ -246,9 +183,9 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
 
   const navigationState: FormNavigationState = useMemo(() => {
     const isFirstPage = currentPageIndex === 0;
-    const isLastPage = currentPageIndex >= visiblePages.length - 1;
-    const currentPageValid = pageValidationStates[currentPage?.id] ?? false;
-    const currentPageAttempts = pageAttemptCounts[currentPage?.id] ?? 0;
+    const isLastPage = currentPageIndex >= visibleSteps.length - 1;
+    const currentPageValid = pageValidationStates[currentPage?.id ?? ''] ?? false;
+    const currentPageAttempts = pageAttemptCounts[currentPage?.id ?? ''] ?? 0;
     const isFirstAttempt = currentPageAttempts === 0;
     const showLenientValidation = isFirstAttempt && !currentPageValid;
 
@@ -261,7 +198,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
       isFirstAttempt,
       showLenientValidation,
     };
-  }, [currentPageIndex, visiblePages.length, pageValidationStates, currentPage?.id, enableStrictValidation, pageAttemptCounts]);
+  }, [currentPageIndex, visibleSteps.length, pageValidationStates, currentPage?.id, enableStrictValidation, pageAttemptCounts]);
 
   const handleValidationChange = useCallback((pageId: string, isValid: boolean) => {
     setPageValidationStates(prev => ({ ...prev, [pageId]: isValid }));
@@ -275,26 +212,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
     if (onPageSubmit) onPageSubmit(pageId, data);
   }, [onPageSubmit]);
 
-  const handleFormComplete = useCallback(async () => {
-    // Submit-time enforcement gate (strategy doc §5): run a final visibility
-    // pass over the complete answer set and strip hidden fields' values (and
-    // whole hidden pages) before anything downstream — file upload, "send me
-    // a copy" recipient lookup, GraphQL submit, response-edit tracking —
-    // sees the data. EDIT mode flows through this same choke point.
-    const allData = store.getAllResponses();
-    const finalVisibility = evaluateConditions(formSchema?.conditions, allData, { pages });
-    const strippedData = stripHiddenResponses(allData, finalVisibility);
-    // URL and address answers are stored normalized, whichever callback receives them
-    const { byPage: normalizedData, flat: formattedData } = normalizeUrlAnswers(pages, strippedData);
-
-    if (contextMode === RendererMode.EDIT && onResponseUpdate && responseId) {
-      await onResponseUpdate(responseId, formattedData);
-    } else if (onFormSubmit && formId) {
-      await onFormSubmit(formId, formattedData);
-    } else if (onFormComplete) {
-      await onFormComplete(normalizedData);
-    }
-  }, [store, formSchema, pages, contextMode, onResponseUpdate, responseId, onFormSubmit, formId, onFormComplete]);
+  const handleFormComplete = useFormCompletion(pages, onFormComplete);
 
   const goToNextPage = useCallback(async () => {
     if (navigationInFlight.current) return;
@@ -348,7 +266,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
       if (currentPageFormRef.current) currentPageFormRef.current.submit();
 
       const newIndex = currentPageIndex + 1;
-      if (newIndex < visiblePages.length) {
+      if (newIndex < visibleSteps.length) {
         navigateToIndex(newIndex);
       } else {
         await handleFormComplete();
@@ -362,7 +280,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
       navigationInFlight.current = false;
       setIsNavigating(false);
     }
-  }, [currentPage, currentPageIndex, visiblePages.length, navigateToIndex, onValidationError, handleFormComplete, pageAttemptCounts]);
+  }, [currentPage, currentPageIndex, visibleSteps.length, navigateToIndex, onValidationError, handleFormComplete, pageAttemptCounts]);
 
   const goToPrevPage = useCallback(async () => {
     if (navigationInFlight.current || !currentPage || currentPageIndex <= 0) return;
@@ -397,8 +315,8 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
   const mutedClass = mutedTextTokenClass(theme);
   const showsPageTitle = showPageNavigation && currentPage?.showPageName !== false && !!currentPage?.title;
 
-  const progressPercent = visiblePages.length > 0
-    ? Math.round(((currentPageIndex + 1) / visiblePages.length) * 100)
+  const progressPercent = visibleSteps.length > 0
+    ? Math.round(((currentPageIndex + 1) / visibleSteps.length) * 100)
     : 0;
 
   return (
@@ -408,15 +326,15 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
       role="group"
       tabIndex={-1}
       onKeyDown={handleKeyDown}
-      aria-labelledby={visiblePages.length > 1 ? pageLabelId : undefined}
+      aria-labelledby={visibleSteps.length > 1 ? pageLabelId : undefined}
       className={`flex flex-col min-h-full outline-none ${mutedClass ? `${mutedClass} ` : ''}${className}`}
       data-testid="viewer-page"
       data-page-index={currentPageIndex}
     >
       {/* The group's spoken name; hidden, since the counter and title below already show it */}
-      {visiblePages.length > 1 && (
+      {visibleSteps.length > 1 && (
         <span id={pageLabelId} hidden>
-          {`Page ${currentPageIndex + 1} of ${visiblePages.length}`}
+          {`Page ${currentPageIndex + 1} of ${visibleSteps.length}`}
           {showsPageTitle && currentPage && (
             <>
               {': '}
@@ -427,7 +345,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
       )}
 
       {/* Progress bar + page counter */}
-      {showPageNavigation && visiblePages.length > 1 && (
+      {showPageNavigation && visibleSteps.length > 1 && (
         <div className="flex items-center gap-3 mb-4 sm:mb-8">
           <div className="flex-1 h-0.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
             <div
@@ -440,7 +358,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
             className="text-xs text-gray-500 dark:text-gray-400 tabular-nums flex-shrink-0"
             data-testid="viewer-page-indicator"
           >
-            Page {currentPageIndex + 1} of {visiblePages.length}
+            Page {currentPageIndex + 1} of {visibleSteps.length}
           </span>
         </div>
       )}
