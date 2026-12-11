@@ -436,6 +436,27 @@ describe('upsertConditionRule (proposal only)', () => {
     expect(result).toEqual({ error: expect.stringContaining('must come after') });
   });
 
+  it('checks a skip target against a reorder made earlier in the same turn', async () => {
+    const schema = {
+      pages: [
+        { id: 'p1', title: 'One', fields: [
+          { id: 'fa', type: 'TEXT_INPUT_FIELD', label: 'Alpha' },
+          { id: 'fb', type: 'TEXT_INPUT_FIELD', label: 'Bravo' },
+          { id: 'fc', type: 'SELECT_FIELD', label: 'Choice', options: ['Yes', 'No'] },
+        ]},
+      ],
+    };
+    const tools = makeFullTools(schema);
+    await tools.reorder.execute!({ scope: 'fields', pageId: 'p1', ids: ['fc', 'fb', 'fa'] }, { messages: [], toolCallId: 'r' });
+    const result = await tools.upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'Alpha' }],
+      rationale: 'x',
+    }, { messages: [], toolCallId: 'test' });
+    expect(result).toMatchObject({ rule: { actions: [{ type: 'skipToField', fieldId: 'fa' }] } });
+  });
+
   it('a field with an empty label never partially matches a reference', async () => {
     const schema = {
       pages: [

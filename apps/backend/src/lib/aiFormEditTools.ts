@@ -533,6 +533,25 @@ export function createFormEditTools(
         if (args.scope === 'fields' && !args.pageId) {
           return { error: 'pageId is required when scope is "fields"' };
         }
+        // Mirror the new order into workingSchema (as move/addPage do), so later tool calls in
+        // this turn — e.g. the skipToField "after the trigger" check — see the order the client
+        // applies. Ids not listed keep their relative order after the listed ones.
+        const byOrder = <T extends { id: string }>(items: T[]): T[] => {
+          const rank = (id: string) => {
+            const index = args.ids.indexOf(id);
+            return index === -1 ? args.ids.length : index;
+          };
+          return items
+            .map((item, index) => ({ item, index }))
+            .sort((a, b) => rank(a.item.id) - rank(b.item.id) || a.index - b.index)
+            .map(({ item }) => item);
+        };
+        if (args.scope === 'pages') {
+          workingSchema.pages = byOrder(workingSchema.pages ?? []);
+        } else {
+          const page = (workingSchema.pages ?? []).find((candidate: any) => candidate.id === args.pageId);
+          if (page) page.fields = byOrder(page.fields ?? []);
+        }
         return { type: 'REORDER' as const, ...args };
       },
     }),
