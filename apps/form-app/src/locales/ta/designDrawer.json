@@ -15,6 +15,22 @@
       "description": "ஒவ்வொரு திரையிலும் ஒரு கேள்விக்கு பதிலளிக்கலாம்"
     }
   },
+  "cardOptions": {
+    "autoAdvance": {
+      "label": "தானாக அடுத்ததற்குச் செல்",
+      "description": "ஒற்றைத் தேர்வு பதிலுக்குப் பிறகு தொடரும்"
+    },
+    "showQuestionNumbers": {
+      "label": "கேள்வி எண்கள்",
+      "description": "ஒவ்வொரு கேள்விக்கும் மேலே எண்ணைக் காட்டு"
+    },
+    "progressStyle": {
+      "label": "முன்னேற்றம்",
+      "bar": "பட்டை",
+      "fraction": "X / Y",
+      "none": "மறை"
+    }
+  },
   "layoutFamily": {
     "label": "தளவமைப்பு வகை"
   },

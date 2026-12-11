@@ -11,11 +11,13 @@ import {
   parseRecallText,
   sanitizeConditions,
   sanitizeDesignTokens,
+  sanitizeCardOptions,
+  PageModeType,
 } from '@dculus/types';
 import { buildAnswerKeyGrading, clampSinglePickGrading } from '@dculus/types/quiz.js';
 import { mentionSpansToRecallTokens } from '@dculus/utils';
 import type { FormBuilderState } from '../store/types/store.types';
-import { getApiBaseUrl } from './config';
+import { getApiBaseUrl, isCardFormsEnabled } from './config';
 
 function invalidateSchema(formId: string): void {
   fetch(`${getApiBaseUrl()}/api/ai/invalidate-schema`, {
@@ -494,6 +496,16 @@ export function applyAIOp(
         // AI sends only changed tokens; merge over the current look and re-validate.
         const merged = sanitizeDesignTokens({ ...(store.layout?.tokens ?? {}), ...op.tokens });
         if (merged) updates.tokens = merged;
+      }
+      // Form style: only offered while card forms are enabled, same gate as the Design drawer
+      if (isCardFormsEnabled()) {
+        if (op.pageMode === PageModeType.CARDS || op.pageMode === PageModeType.MULTIPAGE) {
+          updates.pageMode = op.pageMode;
+        }
+        if (op.cards !== undefined) {
+          const merged = sanitizeCardOptions({ ...(store.layout?.cards ?? {}), ...op.cards });
+          if (merged) updates.cards = merged;
+        }
       }
       if (Object.keys(updates).length > 0) store.updateLayout(updates);
       if (introContentRejected) return 'INTRO_RECALL_TOKENS_PRESERVED';

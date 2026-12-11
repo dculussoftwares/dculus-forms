@@ -111,3 +111,58 @@ describe('DesignDrawer form style', () => {
     expect(mockTrackEvent).not.toHaveBeenCalled();
   });
 });
+
+describe('DesignDrawer card options', () => {
+  beforeEach(() => {
+    mockFlag = true;
+    mockTrackEvent.mockClear();
+  });
+
+  it('is hidden in classic mode', () => {
+    renderDrawer();
+    expect(screen.queryByTestId('card-options')).toBeNull();
+  });
+
+  it('shows defaults in cards mode', () => {
+    renderDrawer({ pageMode: 'cards' });
+    expect(screen.getByTestId('card-option-auto-advance').getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('card-option-question-numbers').getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('card-option-progress-bar').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('reflects stored options', () => {
+    renderDrawer({ pageMode: 'cards', cards: { autoAdvance: false, progressStyle: 'none' } });
+    expect(screen.getByTestId('card-option-auto-advance').getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByTestId('card-option-progress-none').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('writes a switch change, keeps the other keys, and tracks it', () => {
+    const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards', cards: { progressStyle: 'fraction' } });
+    fireEvent.click(screen.getByTestId('card-option-auto-advance'));
+    expect(onLayoutUpdate).toHaveBeenCalledWith({ cards: { progressStyle: 'fraction', autoAdvance: false } });
+    expect(mockTrackEvent).toHaveBeenCalledWith('form_presentation_changed', {
+      form_id: 'form-1',
+      page_mode: 'cards',
+      card_option: 'autoAdvance',
+      card_value: 'false',
+    });
+  });
+
+  it('writes the progress style', () => {
+    const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards' });
+    fireEvent.click(screen.getByTestId('card-option-progress-none'));
+    expect(onLayoutUpdate).toHaveBeenCalledWith({ cards: { progressStyle: 'none' } });
+    fireEvent.click(screen.getByTestId('card-option-progress-bar'));
+    expect(onLayoutUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('is disabled without edit permission', () => {
+    const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards' }, false);
+    const sw = screen.getByTestId('card-option-question-numbers') as HTMLButtonElement;
+    expect(sw.disabled).toBe(true);
+    fireEvent.click(sw);
+    fireEvent.click(screen.getByTestId('card-option-progress-none'));
+    expect(onLayoutUpdate).not.toHaveBeenCalled();
+    expect(mockTrackEvent).not.toHaveBeenCalled();
+  });
+});

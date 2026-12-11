@@ -16,6 +16,8 @@ import {
   SLIDER_BOUND_LIMIT,
   normalizeTimeValue,
   sanitizeConditions,
+  sanitizeCardOptions,
+  type CardOptions,
   type ConditionOperator,
   type ConditionalRule,
 } from '@dculus/types';
@@ -529,7 +531,7 @@ export function createFormEditTools(
     }),
 
     updateLayout: tool({
-      description: 'Update intro HTML, CTA label, or brand look tokens (merged).',
+      description: 'Update intro, CTA, brand tokens, pageMode, card options.',
       inputSchema: z.object({
         content: z.string().optional().describe('HTML intro: <h1> title + <p> description only'),
         customCTAButtonName: z.string().optional().describe('Short CTA button label, max 4 words'),
@@ -545,8 +547,24 @@ export function createFormEditTools(
           })
           .optional()
           .describe('Brand look: colour, fonts, corner radius, input and button style'),
+        pageMode: z
+          .enum(['multipage', 'cards'])
+          .optional()
+          .describe('Form style: "multipage" classic pages, "cards" one question at a time'),
+        cards: z
+          .object({
+            autoAdvance: z.boolean().optional().describe('Advance automatically after a single-choice answer'),
+            showQuestionNumbers: z.boolean().optional().describe('Show the question number on each card'),
+            progressStyle: z.enum(['bar', 'fraction', 'none']).optional().describe('Footer progress: bar with "X of Y", "X of Y" only, or hidden'),
+          })
+          .optional()
+          .describe('Card mode options; only meaningful with pageMode "cards"'),
       }),
-      execute: async (args) => ({ type: 'UPDATE_LAYOUT' as const, ...args }),
+      execute: async ({ cards, ...rest }) => {
+        // Same sanitizer the collaboration server and viewer use; garbage is dropped, not forwarded.
+        const cardOptions = cards === undefined ? undefined : sanitizeCardOptions(cards);
+        return { type: 'UPDATE_LAYOUT' as const, ...rest, ...(cardOptions ? { cards: cardOptions } : {}) };
+      },
     }),
 
     renamePage: tool({
@@ -1025,7 +1043,7 @@ export type FormOperation =
   | { type: 'UPDATE_FIELDS'; fieldIds: string[]; updates: Record<string, unknown> }
   | { type: 'RELOCATE_FIELD'; fieldId: string; targetPageId: string; insertAfterFieldId: string | null; mode: 'move' | 'copy' }
   | { type: 'REORDER'; scope: 'fields' | 'pages'; ids: string[]; pageId?: string }
-  | { type: 'UPDATE_LAYOUT'; content?: string; customCTAButtonName?: string; tokens?: Record<string, string> }
+  | { type: 'UPDATE_LAYOUT'; content?: string; customCTAButtonName?: string; tokens?: Record<string, string>; pageMode?: 'multipage' | 'cards'; cards?: CardOptions }
   | { type: 'RENAME_PAGE'; pageId: string; newTitle: string }
   | { type: 'ADD_PAGE'; pageId: string; title: string; insertAfterPageId: string | null }
   | { type: 'NAVIGATE_TO_PAGE'; pageId: string }

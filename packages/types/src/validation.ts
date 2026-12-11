@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isValidPhoneNumber } from 'libphonenumber-js/max';
-import { FieldType, type FormDesignTokens } from './index.js';
+import { FieldType, type FormDesignTokens, type CardOptions, type ResolvedCardOptions } from './index.js';
 import { fieldGradingSchema, hasQuantifiedAlternation } from './quiz.js';
 import { RATING_MAX_VALUE_MAX, RATING_MAX_VALUE_MIN } from './ratingConstants.js';
 import {
@@ -1278,6 +1278,49 @@ export function sanitizeDesignTokens(input: unknown): FormDesignTokens | undefin
   return { version: 1, ...result } as FormDesignTokens;
 }
 
+const CARD_OPTION_KEY_SCHEMAS = {
+  autoAdvance: z.boolean(),
+  showQuestionNumbers: z.boolean(),
+  progressStyle: z.enum(['bar', 'fraction', 'none']),
+} as const;
+
+export const cardOptionsSchema = z.object(CARD_OPTION_KEY_SCHEMAS).partial();
+
+/**
+ * Validates untrusted card options (Y.js / DB / client / AI input). Never
+ * throws: unknown keys and wrong types are dropped individually, and
+ * `undefined` is returned when nothing valid remains.
+ */
+export function sanitizeCardOptions(input: unknown): CardOptions | undefined {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return undefined;
+  }
+  const raw = input as Record<string, unknown>;
+  const result: Record<string, unknown> = {};
+  for (const [key, schema] of Object.entries(CARD_OPTION_KEY_SCHEMAS)) {
+    const parsed = schema.safeParse(raw[key]);
+    if (parsed.success) {
+      result[key] = parsed.data;
+    }
+  }
+  return Object.keys(result).length === 0 ? undefined : (result as CardOptions);
+}
+
+/**
+ * Resolve a layout's card options with defaults filled in. Untrusted input is
+ * run through `sanitizeCardOptions`, so garbage never changes behaviour.
+ */
+export function resolveCardOptions(
+  layout: { cards?: unknown } | null | undefined
+): ResolvedCardOptions {
+  const options = sanitizeCardOptions(layout?.cards);
+  return {
+    autoAdvance: options?.autoAdvance ?? true,
+    showQuestionNumbers: options?.showQuestionNumbers ?? true,
+    progressStyle: options?.progressStyle ?? 'bar',
+  };
+}
+
 // Form layout validation schema
 export const formLayoutValidationSchema = z
   .object({
@@ -1312,6 +1355,7 @@ export const formLayoutValidationSchema = z
       .optional(),
     pageMode: z.enum(['multipage', 'cards']),
     tokens: formDesignTokensSchema.optional(),
+    cards: cardOptionsSchema.optional(),
   })
   // Only one background source is ever active at a time — the builder UI clears the
   // other key when applying an image or video (see LayoutSidebar.tsx), so both being

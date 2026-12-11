@@ -70,6 +70,8 @@ interface UseAutoAdvanceOptions {
   advance: () => void | Promise<void>;
   /** Whether the current answer is valid, checked right before advancing. */
   isAnswerValid: () => boolean;
+  /** Owner option `layout.cards.autoAdvance`; false keeps hotkeys but never advances on its own. Default true. */
+  enabled?: boolean;
 }
 
 /**
@@ -83,7 +85,7 @@ interface UseAutoAdvanceOptions {
  * and logic seeding have no such interaction, so they never advance. Hotkeys select by clicking
  * the option, so they run through the same react-hook-form onChange as a pointer click.
  */
-export const useAutoAdvance = ({ rootRef, field, pageId, stepKey, isLast, advance, isAnswerValid }: UseAutoAdvanceOptions): void => {
+export const useAutoAdvance = ({ rootRef, field, pageId, stepKey, isLast, advance, isAnswerValid, enabled = true }: UseAutoAdvanceOptions): void => {
   const advanceRef = useRef(advance);
   advanceRef.current = advance;
   const validRef = useRef(isAnswerValid);
@@ -93,7 +95,7 @@ export const useAutoAdvance = ({ rootRef, field, pageId, stepKey, isLast, advanc
   const fieldId = field?.id;
   const fieldType = field?.type;
   const multiple = !!(field as { multiple?: boolean } | undefined)?.multiple;
-  const autoAdvances = !!fieldType && AUTO_ADVANCE_TYPES.has(fieldType) && !(fieldType === FieldType.IMAGE_CHOICE_FIELD && multiple);
+  const autoAdvances = enabled && !!fieldType && AUTO_ADVANCE_TYPES.has(fieldType) && !(fieldType === FieldType.IMAGE_CHOICE_FIELD && multiple);
 
   // Modality tracking and hotkeys
   useEffect(() => {

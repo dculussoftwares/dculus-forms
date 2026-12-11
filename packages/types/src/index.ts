@@ -277,7 +277,22 @@ export interface FormLayout {
   pageMode: PageModeType; // Page navigation mode
   isCustomBackgroundColorEnabled?: boolean; // Toggle between custom color overlay vs blur background
   tokens?: FormDesignTokens; // Design tokens; absent = legacy look (zero regression)
+  cards?: CardOptions; // Card-mode owner options; absent = default behaviour
 }
+
+export type CardProgressStyle = 'bar' | 'fraction' | 'none';
+
+/** Owner options for card mode (`layout.pageMode === 'cards'`). Every key is optional. */
+export interface CardOptions {
+  /** Advance after a single-answer choice (default true). */
+  autoAdvance?: boolean;
+  /** Show the question number on each card (default true). */
+  showQuestionNumbers?: boolean;
+  /** Footer progress: bar plus "X of Y" (default), "X of Y" only, or nothing. */
+  progressStyle?: CardProgressStyle;
+}
+
+export type ResolvedCardOptions = Required<CardOptions>;
 
 // Literal default shown on the thank-you screen until a form owner edits it.
 export const DEFAULT_THANK_YOU_CONTENT =
