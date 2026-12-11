@@ -62,6 +62,11 @@ const isAnswerableField = (field: FormField): boolean =>
   field.type !== FieldType.HIDDEN_FIELD;
 
 const LABEL_EMPHASIS = 'text-xl sm:text-2xl font-semibold leading-snug';
+// Full-screen presentation: a larger question, scaled up from phone to desktop
+const LABEL_EMPHASIS_FULLSCREEN = 'text-2xl sm:text-3xl lg:text-4xl font-semibold leading-tight';
+// Full-screen footer: no border, a light wash so it stays legible over scrolled content
+const FOOTER_FULLSCREEN_CLASS =
+  'sticky bottom-0 left-0 right-0 bg-white/70 dark:bg-gray-900/70 backdrop-blur-sm mt-4 z-10';
 const HEADING_FONT_LABEL = 'font-[family-name:var(--df-font-heading)]';
 
 type FormHandle = {
@@ -103,6 +108,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
   } = useFormResponseContext();
   const cardOptions = useMemo(() => resolveCardOptions(formSchema?.layout), [formSchema?.layout]);
   const rootRef = useRef<HTMLDivElement>(null);
+  const fullscreen = cardOptions.presentation === 'fullscreen';
   const stageMinHeight = useStableStageHeight(rootRef, !!embedded);
   useKeepFocusedVisible(rootRef);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -174,13 +180,13 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
         // A grid card keeps its fields at the normal size; the grid is the unit, not each label
         labelEmphasis:
           step?.kind === 'question'
-            ? cn(LABEL_EMPHASIS, theme.tokens.headingFont ? HEADING_FONT_LABEL : '')
+            ? cn(fullscreen ? LABEL_EMPHASIS_FULLSCREEN : LABEL_EMPHASIS, theme.tokens.headingFont ? HEADING_FONT_LABEL : '')
             : undefined,
         // Hotkey letters (A, B, C...) on the options of a single-question card
         optionBadges: step?.kind === 'question' ? true : undefined,
       },
     };
-  }, [layoutStyles, step?.kind, theme.tokens.headingFont]);
+  }, [layoutStyles, step?.kind, theme.tokens.headingFont, fullscreen]);
 
   const stepKey = step?.key;
   useEffect(() => {
@@ -440,7 +446,8 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
       onKeyDown={handleKeyDown}
       aria-label={announcement || 'Form'}
       style={stageMinHeight ? { minHeight: stageMinHeight } : undefined}
-      className={`flex flex-col min-h-full outline-none ${mutedClass ? `${mutedClass} ` : ''}${className}`}
+      className={`flex flex-col min-h-full outline-none ${fullscreen && !embedded ? 'min-h-dvh ' : ''}${mutedClass ? `${mutedClass} ` : ''}${className}`}
+      data-presentation={fullscreen ? 'fullscreen' : 'card'}
       data-testid="viewer-card"
       data-step-key={step?.key}
     >
@@ -448,7 +455,14 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
         {announcement}
       </div>
 
-      <div ref={contentRef} className="flex-1 flex flex-col justify-center w-full max-w-2xl mx-auto py-6">
+      <div
+        ref={contentRef}
+        className={
+          fullscreen
+            ? 'flex-1 flex flex-col justify-center w-full max-w-[720px] mx-auto px-5 sm:px-8 py-14 sm:py-16'
+            : 'flex-1 flex flex-col justify-center w-full max-w-2xl mx-auto py-6'
+        }
+      >
         <div key={step?.key ?? 'empty'} className={animation}>
           {step && showsEyebrow && page && (
             <p
@@ -529,8 +543,14 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
         </div>
       </div>
 
-      <div className={themedSurfaceClass(NAV_FOOTER_CLASS, theme)}>
-        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-3">
+      <div className={themedSurfaceClass(fullscreen ? FOOTER_FULLSCREEN_CLASS : NAV_FOOTER_CLASS, theme)}>
+        <div
+          className={
+            fullscreen
+              ? 'max-w-[720px] mx-auto px-5 sm:px-8 py-3 flex items-center gap-3'
+              : 'max-w-2xl mx-auto px-4 py-3 flex items-center gap-3'
+          }
+        >
           {progress.total > 0 && cardOptions.progressStyle !== 'none' && (
             <div className="flex flex-1 items-center gap-3" data-testid="viewer-card-progress">
               {cardOptions.progressStyle === 'bar' && (

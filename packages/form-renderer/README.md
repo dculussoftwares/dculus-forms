@@ -28,6 +28,8 @@ import '@dculus/form-renderer/style.css';
   A schema without tokens renders exactly as before.
 - `layout.pageMode: 'cards'` renders one question per screen (since 0.4.0), with the same
   intro and thank-you screens. Any other value, or none, renders the classic page view.
+  `layout.cards.presentation: 'fullscreen'` drops the card panel for a full-bleed, centred stage
+  (default `'card'`).
 - A schema without pages or a layout renders nothing (`isTemplateFormSchema` checks the shape).
 - `react` and `react-dom` are peer dependencies; everything else is bundled.
 

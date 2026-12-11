@@ -885,6 +885,16 @@ describe('updateLayout form style', () => {
     expect(await run({ pageMode: 'multipage' })).toEqual({ type: 'UPDATE_LAYOUT', pageMode: 'multipage' });
   });
 
+  it('passes the presentation option through and rejects unknown values', async () => {
+    expect(await run({ pageMode: 'cards', cards: { presentation: 'fullscreen' } })).toEqual({
+      type: 'UPDATE_LAYOUT',
+      pageMode: 'cards',
+      cards: { presentation: 'fullscreen' },
+    });
+    const schema = (makeFullTools().updateLayout as any).inputSchema;
+    expect(schema.safeParse({ cards: { presentation: 'poster' } }).success).toBe(false);
+  });
+
   it('refuses a form-style change when the builder has card forms off', async () => {
     const tools = makeFullTools(mockSchema, { cardFormsEnabled: false });
     const result = await tools.updateLayout.execute!({ pageMode: 'cards' }, { messages: [], toolCallId: 'test' });

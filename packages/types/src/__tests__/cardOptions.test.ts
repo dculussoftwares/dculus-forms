@@ -19,13 +19,19 @@ describe('sanitizeCardOptions', () => {
     ).toEqual({ autoAdvance: false, progressStyle: 'fraction' });
   });
 
+  it('keeps a valid presentation and rejects unknown ones', () => {
+    expect(sanitizeCardOptions({ presentation: 'fullscreen' })).toEqual({ presentation: 'fullscreen' });
+    expect(sanitizeCardOptions({ presentation: 'card' })).toEqual({ presentation: 'card' });
+    expect(sanitizeCardOptions({ presentation: 'poster' })).toBeUndefined();
+  });
+
   it('rejects unknown progress styles', () => {
     expect(sanitizeCardOptions({ progressStyle: 'ring' })).toBeUndefined();
   });
 });
 
 describe('resolveCardOptions', () => {
-  const defaults = { autoAdvance: true, showQuestionNumbers: true, progressStyle: 'bar' };
+  const defaults = { autoAdvance: true, showQuestionNumbers: true, progressStyle: 'bar', presentation: 'card' };
 
   it('fills defaults when absent or garbage', () => {
     expect(resolveCardOptions(undefined)).toEqual(defaults);
@@ -42,7 +48,13 @@ describe('resolveCardOptions', () => {
       autoAdvance: true,
       showQuestionNumbers: false,
       progressStyle: 'none',
+      presentation: 'card',
     });
+  });
+
+  it('resolves presentation, defaulting to card', () => {
+    expect(resolveCardOptions({ cards: { presentation: 'fullscreen' } }).presentation).toBe('fullscreen');
+    expect(resolveCardOptions({ cards: { presentation: 'poster' } }).presentation).toBe('card');
   });
 });
 

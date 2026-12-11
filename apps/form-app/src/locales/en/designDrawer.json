@@ -29,6 +29,12 @@
       "bar": "Bar",
       "fraction": "X of Y",
       "none": "Hidden"
+    },
+    "presentation": {
+      "label": "Presentation",
+      "card": "Card",
+      "fullscreen": "Full screen",
+      "description": "Full screen removes the card and fills the whole page with one large question."
     }
   },
   "layoutFamily": {

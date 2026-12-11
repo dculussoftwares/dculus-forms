@@ -1,6 +1,6 @@
 import React, { useMemo, useEffect } from 'react';
 import { ScrollArea, Button, toast, resolveFormTheme, useFormFonts, FormThemeContext, buttonTokenClass, RecallTextPreview } from '@dculus/ui';
-import { FormPage, FormField, FieldType, PageModeType, buildPageTree, countQuestionFields, isLayoutField, pageHasGrid, resolvePageMode } from '@dculus/types';
+import { FormPage, FormField, FieldType, PageModeType, buildPageTree, countQuestionFields, isLayoutField, pageHasGrid, resolveCardOptions, resolvePageMode } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, EyeOff, Pencil, Plus } from 'lucide-react';
 import { RecallInput } from '../recall/RecallInput';
@@ -653,6 +653,7 @@ const CardCanvas: React.FC<{
   onGoTo: (index: number) => void;
   onIntro: () => void;
   onSelectPage: (pageId: string) => void;
+  fullscreen?: boolean;
 }> = ({
   card,
   cardIndex,
@@ -666,6 +667,7 @@ const CardCanvas: React.FC<{
   onGoTo,
   onIntro,
   onSelectPage,
+  fullscreen = false,
 }) => {
   const { t } = useTranslation('pageBuilderTab');
   const permissions = useFormPermissions();
@@ -677,7 +679,12 @@ const CardCanvas: React.FC<{
   const progress = Math.round(((cardIndex + 1) / cardCount) * 100);
 
   return (
-    <div data-testid="builder-card-canvas" data-card-key={card.key} data-card-kind={card.kind}>
+    <div
+      data-testid="builder-card-canvas"
+      data-card-key={card.key}
+      data-card-kind={card.kind}
+      data-presentation={fullscreen ? 'fullscreen' : 'card'}
+    >
       {cardIndex === 0 && <BackToIntro onClick={onIntro} />}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -704,7 +711,10 @@ const CardCanvas: React.FC<{
       {/* Keyed so each card enters with a short rise, like the respondent's transition */}
       <div
         key={card.key}
-        className="min-h-[220px] animate-in fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none"
+        className={cn(
+          fullscreen ? 'min-h-[320px]' : 'min-h-[220px]',
+          'animate-in fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none'
+        )}
       >
         {card.kind === 'empty' ? (
           <EmptyFormAreaPlaceholder isConnected={isConnected} pageId={page.id} />
@@ -877,6 +887,7 @@ export const FormArea: React.FC<{
   // Card mode: one card at a time. Authoring stays behind the card-forms flag (classic otherwise).
   const isCardCanvas = isCardFormsEnabled() && resolvePageMode(layout) === PageModeType.CARDS;
   const builderCards = useMemo(() => (isCardCanvas ? buildBuilderCards(pages) : []), [isCardCanvas, pages]);
+  const isFullscreenCanvas = isCardCanvas && resolveCardOptions(layout).presentation === 'fullscreen';
   const cardIndex = isCardCanvas ? findBuilderCardIndex(builderCards, selectedFieldId, selectedPageId) : -1;
   const currentCard = cardIndex >= 0 ? builderCards[cardIndex] : undefined;
   const cardPage = currentCard ? pages.find((p) => p.id === currentCard.pageId) : undefined;
@@ -1043,7 +1054,11 @@ export const FormArea: React.FC<{
             <div
               // Only clicks on the card's own padding/empty space; fields and their controls keep their behaviour.
               onClick={(e) => e.target === e.currentTarget && toggleCanvasStyle('surface')}
-              className="rounded-2xl bg-white p-6 shadow-lg ring-1 ring-black/5 dark:bg-card sm:p-8"
+              className={cn(
+                'bg-white dark:bg-card',
+                // Full screen drops the card chrome and gives the question more room; Preview is the real thing
+                isFullscreenCanvas ? 'px-6 py-10 sm:px-10 sm:py-14' : 'rounded-2xl p-6 shadow-lg ring-1 ring-black/5 sm:p-8'
+              )}
               style={{
                 ...(brandTheme.hasSurface ? { backgroundColor: 'var(--df-surface)' } : null),
                 ...(tokens?.bodyFont ? { fontFamily: 'var(--df-font-body)' } : null),
@@ -1069,6 +1084,7 @@ export const FormArea: React.FC<{
                     onGoTo={goToCard}
                     onIntro={() => setSelection({ kind: 'intro' })}
                     onSelectPage={setSelectedPage}
+                    fullscreen={isFullscreenCanvas}
                   />
                 </div>
               ) : (
