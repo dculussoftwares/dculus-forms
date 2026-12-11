@@ -24,6 +24,10 @@
       "label": "Question numbers",
       "description": "Show the number above each question"
     },
+    "showQuestionList": {
+      "label": "Show question list",
+      "description": "Respondents can open a list of questions and jump back to earlier ones"
+    },
     "progressStyle": {
       "label": "Progress",
       "bar": "Bar",

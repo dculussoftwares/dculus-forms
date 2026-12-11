@@ -72,6 +72,8 @@ interface UseAutoAdvanceOptions {
   isAnswerValid: () => boolean;
   /** Owner option `layout.cards.autoAdvance`; false keeps hotkeys but never advances on its own. Default true. */
   enabled?: boolean;
+  /** True while a panel (the question list) is open: letter and digit hotkeys must not fire. */
+  suspended?: boolean;
 }
 
 /**
@@ -85,7 +87,9 @@ interface UseAutoAdvanceOptions {
  * and logic seeding have no such interaction, so they never advance. Hotkeys select by clicking
  * the option, so they run through the same react-hook-form onChange as a pointer click.
  */
-export const useAutoAdvance = ({ rootRef, field, pageId, stepKey, isLast, advance, isAnswerValid, enabled = true }: UseAutoAdvanceOptions): void => {
+export const useAutoAdvance = ({ rootRef, field, pageId, stepKey, isLast, advance, isAnswerValid, enabled = true, suspended = false }: UseAutoAdvanceOptions): void => {
+  const suspendedRef = useRef(suspended);
+  suspendedRef.current = suspended;
   const advanceRef = useRef(advance);
   advanceRef.current = advance;
   const validRef = useRef(isAnswerValid);
@@ -116,7 +120,7 @@ export const useAutoAdvance = ({ rootRef, field, pageId, stepKey, isLast, advanc
     const isForCard = (target: EventTarget | null) =>
       target === document.body || target === document.documentElement || (target instanceof Node && root.contains(target));
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isForCard(event.target)) return;
+      if (!isForCard(event.target) || suspendedRef.current) return;
       if (hotkeys && !event.defaultPrevented && !event.isComposing && !event.repeat && !isTypingTarget(event.target)) {
         if (!(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)) {
           const container = Array.from(root.querySelectorAll<HTMLElement>('[data-field-id]')).find(

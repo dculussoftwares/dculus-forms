@@ -300,7 +300,7 @@ integrated on the phase branch, reviewed, then merged to `main`.
 | P3-T1 Owner options `layout.cards` (auto-advance, question numbers, progress style) + AI editor mode switch | 3 | P2 | D5, §3.3, §3.5 |
 | P3-T2 Per-card drop-off analytics (furthest card reached per view session, funnel in Analytics) | 3 | P2 | §6a |
 | P3-T3 "Skip to question" logic action (cards: jump to the card; classic: jump to its page) | 3 | P2 | §3.1 |
-| P3-T4 Question-list panel (respondent jumps between answered questions) | 3 | P3-T1 | — |
+| P3-T4 Question-list panel (respondent jumps between answered questions) — done: owner option `layout.cards.showQuestionList` (default off); inline panel in the card footer, may jump to any card up to the first invalid one | 3 | P3-T1 | — |
 | P3-T5 Full-bleed conversational layout | 3 | P3-T1 | — |
 
 Status: Phase 0 merged (#539). Phase 1 merged (#540). Phase 2 merged (#541). Builder flag

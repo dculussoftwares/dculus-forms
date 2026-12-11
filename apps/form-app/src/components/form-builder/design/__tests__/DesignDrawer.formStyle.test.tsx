@@ -148,6 +148,20 @@ describe('DesignDrawer card options', () => {
     });
   });
 
+  it('shows the question list off by default and turning it on writes and tracks it', () => {
+    const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards', cards: { autoAdvance: false } });
+    const sw = screen.getByTestId('card-option-question-list');
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(sw);
+    expect(onLayoutUpdate).toHaveBeenCalledWith({ cards: { autoAdvance: false, showQuestionList: true } });
+    expect(mockTrackEvent).toHaveBeenCalledWith('form_presentation_changed', {
+      form_id: 'form-1',
+      page_mode: 'cards',
+      card_option: 'showQuestionList',
+      card_value: 'true',
+    });
+  });
+
   it('writes the progress style', () => {
     const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards' });
     fireEvent.click(screen.getByTestId('card-option-progress-none'));

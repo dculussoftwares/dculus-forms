@@ -290,6 +290,8 @@ export interface CardOptions {
   showQuestionNumbers?: boolean;
   /** Footer progress: bar plus "X of Y" (default), "X of Y" only, or nothing. */
   progressStyle?: CardProgressStyle;
+  /** Let respondents open a list of the questions and jump back to earlier ones (default false). */
+  showQuestionList?: boolean;
 }
 
 export type ResolvedCardOptions = Required<CardOptions>;
