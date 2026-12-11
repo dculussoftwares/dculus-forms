@@ -3,6 +3,7 @@ import { UseFormReturn } from 'react-hook-form';
 import { FieldValues } from 'react-hook-form';
 import { FormPage } from '@dculus/types';
 import { validatePageData } from '../utils/zodSchemaBuilder';
+import { projectToScope } from '../utils/projectToScope';
 
 /**
  * Custom hook for handling form submission logic
@@ -17,7 +18,9 @@ export const useFormSubmission = (
   // same hidden set as the RHF resolver, or navigating with a hidden required
   // field silently drops the page's visible answers (strategy doc §4.2)
   getHiddenFieldIds?: () => ReadonlySet<string>,
-  getRequiredOverrides?: () => ReadonlyMap<string, boolean>
+  getRequiredOverrides?: () => ReadonlyMap<string, boolean>,
+  // Card mode: merge into the page bucket instead of replacing it
+  scopeFieldIds?: readonly string[]
 ) => {
   const { getValues } = methods;
 
@@ -42,7 +45,11 @@ export const useFormSubmission = (
 
       if (validationResult.isValid) {
         // Save to store and trigger callback
-        store.setPageResponses(page.id, data);
+        if (scopeFieldIds) {
+          store.mergePageResponses(page.id, projectToScope(data, scopeFieldIds));
+        } else {
+          store.setPageResponses(page.id, data);
+        }
         onSubmit(page.id, data);
         return { success: true };
       } else {
@@ -60,7 +67,7 @@ export const useFormSubmission = (
         error: error instanceof Error ? error.message : 'Unknown submission error'
       };
     }
-  }, [page, store, onSubmit, getHiddenFieldIds, getRequiredOverrides]);
+  }, [page, store, onSubmit, getHiddenFieldIds, getRequiredOverrides, scopeFieldIds]);
 
   // Submit current form values programmatically
   const submitCurrentValues = useCallback(() => {

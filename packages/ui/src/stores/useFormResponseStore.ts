@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 
@@ -15,6 +15,8 @@ export interface FormResponseState {
   clearPageResponses: (pageId: string) => void;
   clearAllResponses: () => void;
   setPageResponses: (pageId: string, responses: Record<string, any>) => void;
+  /** Shallow-merge into the page bucket (keeps keys not in `partial`). */
+  mergePageResponses: (pageId: string, partial: Record<string, any>) => void;
   hasFieldValue: (pageId: string, fieldId: string) => boolean;
   getFieldValueCount: (pageId: string) => number;
 }
@@ -78,6 +80,18 @@ export const useFormResponseStore = create<FormResponseState>()(
         }), false, `setPageResponses: ${pageId}`);
       },
 
+      mergePageResponses: (pageId: string, partial: Record<string, any>) => {
+        set((state) => ({
+          responses: {
+            ...state.responses,
+            [pageId]: {
+              ...state.responses[pageId],
+              ...partial,
+            },
+          },
+        }), false, `mergePageResponses: ${pageId}`);
+      },
+
       hasFieldValue: (pageId: string, fieldId: string) => {
         const state = get();
         const value = state.responses[pageId]?.[fieldId];
@@ -113,7 +127,7 @@ export const useFormResponseUtils = () => {
       const formatted: Record<string, any> = {};
       
       // Flatten the page/field structure for submission
-      Object.entries(allResponses).forEach(([pageId, pageResponses]) => {
+      Object.values(allResponses).forEach((pageResponses) => {
         Object.entries(pageResponses).forEach(([fieldId, value]) => {
           formatted[fieldId] = value;
         });
