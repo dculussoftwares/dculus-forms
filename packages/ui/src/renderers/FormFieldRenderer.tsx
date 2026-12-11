@@ -74,6 +74,8 @@ interface FieldStyles {
   input: string;
   textarea: string;
   select: string;
+  /** Card mode: extra classes merged over the label's own (larger, heading font). Absent in classic. */
+  labelEmphasis?: string;
 }
 
 interface FormFieldRendererProps<T extends FieldValues = FieldValues> {
@@ -219,7 +221,8 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
   /* Container class — from formStyles or default */
   const containerClass = fieldStyles?.container ?? 'mb-5';
   /* Label class — hardcoded to match builder's FieldPreview exactly */
-  const labelClass = `min-w-0 flex-1 text-sm font-medium text-gray-900 dark:text-white ${WRAP_TEXT_CLASS}`;
+  const baseLabelClass = `min-w-0 flex-1 text-sm font-medium text-gray-900 dark:text-white ${WRAP_TEXT_CLASS}`;
+  const labelClass = fieldStyles?.labelEmphasis ? cn(baseLabelClass, fieldStyles.labelEmphasis) : baseLabelClass;
 
   const isInteractive = mode === RendererMode.PREVIEW || mode === RendererMode.SUBMISSION || mode === RendererMode.EDIT;
   const ids = fieldDomIds(field.id);
