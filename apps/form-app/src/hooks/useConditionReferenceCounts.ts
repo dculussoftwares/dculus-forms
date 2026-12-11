@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ConditionalRule } from '@dculus/types';
+import { ConditionalRule, getActionFieldIds } from '@dculus/types';
 
 export interface ConditionReferenceCounts {
   fieldRuleCounts: Map<string, number>;
@@ -39,8 +39,8 @@ export const useConditionReferenceCounts = (
         addFieldRef(term.fieldId, rule.id);
       }
       for (const action of rule.actions) {
-        if ('fieldIds' in action) {
-          for (const fieldId of action.fieldIds) addFieldRef(fieldId, rule.id);
+        if ('fieldIds' in action || action.type === 'skipToField') {
+          for (const fieldId of getActionFieldIds(action)) addFieldRef(fieldId, rule.id);
         } else {
           addPageRef(action.pageId, rule.id);
         }

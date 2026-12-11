@@ -395,3 +395,63 @@ describe('matrix "row X is Y" half-filled values', () => {
     expect(getTermIssue(term('r1:c2'), fields)).toBeNull();
   });
 });
+
+describe('skipToField action editing', () => {
+  const positions = new Map([
+    ['f-text', 0],
+    ['f-mid', 1],
+    ['f-target', 2],
+  ]);
+  const skipDraft = (target: string[]): RuleDraft => ({
+    terms: [{ fieldId: 'f-text', operator: 'equals', value: 'yes' }],
+    combinator: 'all',
+    actions: [{ type: 'skipToField', fieldIds: target, pageId: '' }],
+  });
+  const skipCtx = () =>
+    ctx({
+      existingFieldIds: new Set(['f-text', 'f-mid', 'f-target']),
+      fieldPositions: positions,
+    });
+
+  it('round-trips between a stored rule and the editor row', () => {
+    const rule = makeRule({ actions: [{ type: 'skipToField', fieldId: 'f-target' }] });
+    const draft = initialDraftFor(rule);
+    expect(draft.actions).toEqual([{ type: 'skipToField', fieldIds: ['f-target'], pageId: '' }]);
+    expect(planCommit({
+      intent: 'update',
+      ruleId: rule.id,
+      draft,
+      baseEnabled: true,
+      basePreserved: [],
+      liveRules: [rule],
+    })).toMatchObject({ kind: 'update', rule: { actions: [{ type: 'skipToField', fieldId: 'f-target' }] } });
+    expect(ruleSignature(rule)).toBe(draftSignature(draft));
+  });
+
+  it('is not treated as a preserved (uneditable) action', () => {
+    const rule = makeRule({ actions: [{ type: 'skipToField', fieldId: 'f-target' }] });
+    expect(initialDraftFor(rule).actions).toHaveLength(1);
+  });
+
+  it('validates the target: required, existing, and after the trigger', () => {
+    expect(getDraftIssues(skipDraft([]), skipCtx()).actions).toEqual(['selectSkipTarget']);
+    expect(getDraftIssues(skipDraft(['gone']), skipCtx()).actions).toEqual(['missingTarget']);
+    expect(getDraftIssues(skipDraft(['f-target']), skipCtx()).actions).toEqual([null]);
+    // reordered so the target now sits at or before the trigger
+    expect(getDraftIssues(skipDraft(['f-text']), skipCtx()).actions).toEqual(['skipTargetNotAfter']);
+    const reordered = ctx({
+      existingFieldIds: new Set(['f-text', 'f-mid', 'f-target']),
+      fieldPositions: new Map([['f-target', 0], ['f-text', 1], ['f-mid', 2]]),
+    });
+    expect(getDraftIssues(skipDraft(['f-target']), reordered).actions).toEqual(['skipTargetNotAfter']);
+  });
+
+  it('cleanup drops a deleted skip target', () => {
+    const cleaned = cleanupDraftReferences(skipDraft(['gone']), {
+      existingFieldIds: new Set(['f-text']),
+      existingPageIds: new Set(),
+      preservedCount: 0,
+    });
+    expect(cleaned.removed).toBe(1);
+  });
+});

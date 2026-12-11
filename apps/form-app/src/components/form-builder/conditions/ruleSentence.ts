@@ -11,7 +11,7 @@
  * hardcodes a user-facing string.
  */
 
-import { ConditionAction, ConditionalRule, ConditionTerm } from '@dculus/types';
+import { ConditionAction, ConditionalRule, ConditionTerm, getActionFieldIds } from '@dculus/types';
 import { LogicIndex, resolveFieldRef, resolvePageRef } from './logicVisuals';
 
 export type TranslateFn = (
@@ -39,8 +39,8 @@ const actionSentence = (action: ConditionAction, index: LogicIndex, t: Translate
   // Verb/object order is language-specific (English puts the verb first, Tamil
   // last), so the clause is assembled from a locale template rather than by
   // concatenation here.
-  if ('fieldIds' in action) {
-    const labels = action.fieldIds.map(
+  if ('fieldIds' in action || action.type === 'skipToField') {
+    const labels = getActionFieldIds(action).map(
       (fieldId) => resolveFieldRef(index, fieldId, t('card.deletedField'), t('chip.untitledField')).label
     );
     return t('sentence.actionClause', { values: { verb, targets: labels.join(', ') } });
@@ -59,7 +59,9 @@ const actionSentence = (action: ConditionAction, index: LogicIndex, t: Translate
 const termIsAuthored = (term: ConditionTerm): boolean => Boolean(term.fieldId);
 
 const actionIsAuthored = (action: ConditionAction): boolean =>
-  'fieldIds' in action ? action.fieldIds.length > 0 : Boolean(action.pageId);
+  'fieldIds' in action || action.type === 'skipToField'
+    ? getActionFieldIds(action).some(Boolean)
+    : Boolean(action.pageId);
 
 export const buildRuleSentence = (
   rule: ConditionalRule,

@@ -193,6 +193,16 @@ evaluateConditions(
   and target page index. If target index > trigger index, pages strictly between them are
   folded into `hiddenPageIds` (skipped pages). Backward or same-page targets are inert.
   Multiple matched skip rules on the same trigger page resolve with the farthest target winning.
+- **skipToField**: the question-level skip (`{ type: 'skipToField'; fieldId }`, builder label
+  "Skip to question"). The trigger is the latest-positioned field among the rule's terms in the
+  flat question order (page order, then field order, deleted fields ignored). If the target sits
+  after it, every non-layout field strictly between trigger and target is added to `hiddenFieldIds`
+  (so it is stripped on submit, not validated and not required), possibly spanning pages; a page
+  left with no visible fields auto-hides through the existing rule. Backward, same-field or
+  unknown targets are inert. Several skips from the same trigger resolve with the farthest target
+  winning; different triggers union. The skip is applied after all show/hide actions, so it beats
+  a `showField` aimed into the range (like skipToPage over showPage). Renderers need no change:
+  both card and classic mode consume `hiddenFieldIds`/`hiddenPageIds`.
 - **Robustness**: a term referencing a deleted/unknown fieldId evaluates to `false`;
   a rule with zero terms is inactive; `enabled: false` rules are skipped. Type
   mismatches (e.g. lessThan on a string) evaluate to `false`, never throw — the

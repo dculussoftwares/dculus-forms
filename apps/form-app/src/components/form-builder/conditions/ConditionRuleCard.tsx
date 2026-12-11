@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, Copy, Pencil, Trash2 } from 'lucide-react';
 import { Badge, Button, Switch } from '@dculus/ui';
-import { ConditionalRule, FormPage } from '@dculus/types';
+import { ConditionalRule, FormPage, getActionFieldIds } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { checkBackwardReference, checkRuleReferences } from './conditionFieldConfig';
@@ -184,8 +184,8 @@ export const ConditionRuleCard: React.FC<ConditionRuleCardProps> = ({
               >
                 {t(`actions.${action.type}`)}
               </span>
-              {'fieldIds' in action
-                ? action.fieldIds.map((fieldId) => (
+              {'fieldIds' in action || action.type === 'skipToField'
+                ? getActionFieldIds(action).map((fieldId) => (
                     <FieldRefChip
                       key={fieldId}
                       reference={resolveFieldRef(index, fieldId, t('card.deletedField'), t('chip.untitledField'))}

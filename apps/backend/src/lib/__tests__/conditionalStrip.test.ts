@@ -117,4 +117,36 @@ describe('stripConditionallyHiddenValues', () => {
       })
     ).toEqual({ trigger: 'No' });
   });
+
+  it('skipToField: strips answers in the skipped range (across pages) and keeps trigger and target', () => {
+    const schema = baseSchema([
+      {
+        id: 'r-skip-field',
+        enabled: true,
+        combinator: 'all',
+        terms: [{ fieldId: 'trigger', operator: 'equals', value: 'Yes' }],
+        actions: [{ type: 'skipToField', fieldId: 'details' }],
+      },
+    ]);
+    const result = stripConditionallyHiddenValues(schema, {
+      trigger: 'Yes',
+      bonus: 'skipped answer',
+      details: 'target answer',
+    });
+    expect(result).toEqual({ trigger: 'Yes', details: 'target answer' });
+  });
+
+  it('skipToField: keeps everything when the rule does not match or the target is backward', () => {
+    const rule = (fieldId: string, from: string) => ({
+      id: 'r',
+      enabled: true,
+      combinator: 'all',
+      terms: [{ fieldId: from, operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', fieldId }],
+    });
+    const payload = { trigger: 'No', bonus: 'b', details: 'd' };
+    expect(stripConditionallyHiddenValues(baseSchema([rule('details', 'trigger')]), payload)).toEqual(payload);
+    const backward = { trigger: 'x', bonus: 'b', details: 'Yes' };
+    expect(stripConditionallyHiddenValues(baseSchema([rule('trigger', 'details')]), backward)).toEqual(backward);
+  });
 });

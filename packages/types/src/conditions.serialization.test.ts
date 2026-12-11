@@ -73,7 +73,10 @@ const makeConditions = (): ConditionalRule[] => [
     enabled: false,
     combinator: 'any',
     terms: [{ fieldId: 'field-text', operator: 'lessThan', value: 42 }],
-    actions: [{ type: 'skipToPage', pageId: 'page-1' }],
+    actions: [
+      { type: 'skipToPage', pageId: 'page-1' },
+      { type: 'skipToField', fieldId: 'field-text' },
+    ],
   },
 ];
 

@@ -388,6 +388,36 @@ describe('upsertConditionRule (proposal only)', () => {
     });
   });
 
+  it('resolves skipToField to a stored fieldId action', async () => {
+    const schema = {
+      pages: [
+        { id: 'p1', title: 'One', fields: [
+          { id: 'f1', type: 'SELECT_FIELD', label: 'Choice', options: ['Yes', 'No'] },
+          { id: 'f2', type: 'TEXT_INPUT_FIELD', label: 'Middle' },
+          { id: 'f3', type: 'TEXT_INPUT_FIELD', label: 'Target' },
+        ]},
+      ],
+    };
+    const tools = makeFullTools(schema);
+    const result = await tools.upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'Target' }],
+      rationale: 'Skip ahead.',
+    }, { messages: [], toolCallId: 'test' });
+    expect(result).toMatchObject({
+      type: 'PROPOSE_CONDITION_RULE',
+      rule: { actions: [{ type: 'skipToField', fieldId: 'f3' }] },
+    });
+    const missing = await tools.upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'Nope' }],
+      rationale: 'x',
+    }, { messages: [], toolCallId: 'test' });
+    expect(missing).toEqual(expect.objectContaining({ error: expect.stringContaining("couldn't find") }));
+  });
+
   it('handles setPageVisibility with defaultState hidden/visible', async () => {
     const multiPageSchema = {
       pages: [
