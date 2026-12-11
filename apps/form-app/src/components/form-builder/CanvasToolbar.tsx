@@ -78,7 +78,12 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
 
   return (
     <div
-      className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1"
+      className={cn(
+        'flex shrink-0 items-center gap-2 px-3',
+        // Card forms wrap in a narrow canvas; the classic toolbar stays one fixed-height row so the
+        // cards below do not shift (a wrapped row pushed the card actions under the Ask AI pill)
+        pageMode === PageModeType.CARDS ? 'min-h-11 flex-wrap gap-y-1 py-1' : 'h-11'
+      )}
       style={{ borderBottom: '1px solid var(--tf-border-medium)' }}
       data-testid="canvas-toolbar"
     >
