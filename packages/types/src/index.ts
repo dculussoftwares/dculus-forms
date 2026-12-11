@@ -297,6 +297,20 @@ export enum SpacingType {
 
 export enum PageModeType {
   MULTIPAGE = 'multipage',
+  CARDS = 'cards',
+}
+
+/**
+ * Resolve a layout's presentation mode. Only an explicit 'cards' selects the
+ * cards mode; absent, unknown and legacy values (e.g. 'single_page') all fall
+ * back to MULTIPAGE so existing forms render exactly as before.
+ */
+export function resolvePageMode(
+  layout: { pageMode?: unknown } | null | undefined
+): PageModeType {
+  return layout?.pageMode === PageModeType.CARDS
+    ? PageModeType.CARDS
+    : PageModeType.MULTIPAGE;
 }
 
 /**
@@ -2042,6 +2056,7 @@ export * from './brandKit.js';
 
 // Readable names for accepted file types, and the file upload help line (leaf module)
 export * from './fileTypeLabels.js';
+export * from './formFlow.js';
 
 /**
  * 📋 INTEGRATION CHECKLIST - When adding new field types or properties:

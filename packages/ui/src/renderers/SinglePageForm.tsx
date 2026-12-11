@@ -42,6 +42,13 @@ export interface SinglePageFormProps {
   }>;
   onValidationChange?: (isValid: boolean) => void;
   enableRealtimeValidation?: boolean;
+  /**
+   * Card mode: this form renders only a subset ("virtual page") of the real
+   * page `page.id`. Store writes then merge into the page bucket and store
+   * comparisons are limited to these field ids. Omit for the default
+   * replace-the-whole-page behaviour.
+   */
+  scopeFieldIds?: readonly string[];
 }
 
 export const SinglePageForm: React.FC<SinglePageFormProps> = ({
@@ -55,9 +62,10 @@ export const SinglePageForm: React.FC<SinglePageFormProps> = ({
   formRef,
   onValidationChange,
   enableRealtimeValidation = true,
+  scopeFieldIds,
 }) => {
   // Initialize custom hooks
-  const { getInitialValues, store } = useFormInitialization(page);
+  const { getInitialValues, store } = useFormInitialization(page, scopeFieldIds);
 
   // Conditional visibility — read null-safely so SinglePageForm keeps working
   // outside a FormRenderer (stories, isolated previews): no context = nothing hidden
@@ -128,13 +136,14 @@ export const SinglePageForm: React.FC<SinglePageFormProps> = ({
     store,
     onSubmit,
     getHiddenFieldIds,
-    getRequiredOverrides
+    getRequiredOverrides,
+    scopeFieldIds
   );
 
   // Initialize store synchronization
   useStoreSync(control, page.id, store, () => {
     reset(getInitialValues());
-  });
+  }, scopeFieldIds);
 
   // Expose methods to parent via ref
   useImperativeHandle(formRef, () => ({
