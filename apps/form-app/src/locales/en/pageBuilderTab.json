@@ -136,5 +136,16 @@
     "cardNumber": "Card {{number}}",
     "pageTag": "Card",
     "pageTagHint": "Shown one question per screen"
+  },
+  "cardCanvas": {
+    "sectionHint": "Section (page) settings",
+    "hiddenTag": "Hidden field · not shown to respondents",
+    "ok": "OK",
+    "okHint": "Respondents press this, or Enter, to continue",
+    "navLabel": "Card navigation",
+    "position": "Card {{current}} of {{total}}",
+    "previous": "Previous card",
+    "next": "Next card",
+    "addAfter": "Add question after"
   }
 }
