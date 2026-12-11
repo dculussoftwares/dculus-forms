@@ -67,13 +67,13 @@ export const useFormFlow = ({
 
   useEffect(() => {
     if (steps.length === 0) return;
-    const target = reconcileStepIndex(steps, allSteps, intendedKeyRef.current);
+    const target = reconcileStepIndex(steps, allSteps, intendedKeyRef.current, pages);
     if (steps[target]?.key !== intendedKeyRef.current) {
       // The intended step is gone: remember where the respondent landed instead
       intendedKeyRef.current = steps[target]?.key;
     }
     if (target !== index) setIndex(target);
-  }, [steps, allSteps, index]);
+  }, [steps, allSteps, index, pages]);
 
   return {
     steps,

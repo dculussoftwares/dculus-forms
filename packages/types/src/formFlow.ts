@@ -159,23 +159,62 @@ export function buildFlowSteps(
  * is still visible; otherwise falls back to the nearest previous visible step (never strands them).
  *
  * @param allSteps the full order computed with no visibility
+ * @param pages when given, a key missing from both lists is still placed correctly. Card mode needs
+ *   this: a statement step only exists while logic hides the question after its rich text, so its key
+ *   is not in `allSteps`. The respondent then moves to the visible step that now shows that rich
+ *   text, or else is placed by the anchor's page and field order.
  */
 export function reconcileStepIndex(
   visibleSteps: FlowStep[],
   allSteps: FlowStep[],
-  intendedKey: string | undefined
+  intendedKey: string | undefined,
+  pages?: FormPage[]
 ): number {
   if (visibleSteps.length === 0 || intendedKey === undefined) return 0;
   const visibleIndex = visibleSteps.findIndex((step) => step.key === intendedKey);
   if (visibleIndex >= 0) return visibleIndex;
 
   const position = allSteps.findIndex((step) => step.key === intendedKey);
+  if (position < 0 && pages) {
+    const { anchorId } = parseStepKey(intendedKey);
+    if (anchorId !== undefined) {
+      const holder = visibleSteps.findIndex((step) => step.fieldIds.includes(anchorId));
+      if (holder >= 0) return holder;
+    }
+    const rank = stepRanker(pages);
+    const intendedRank = rank(intendedKey);
+    for (let i = visibleSteps.length - 1; i >= 0; i--) {
+      if (rank(visibleSteps[i].key) <= intendedRank) return i;
+    }
+    return 0;
+  }
+
   for (let i = visibleSteps.length - 1; i >= 0; i--) {
     const visiblePosition = allSteps.findIndex((step) => step.key === visibleSteps[i].key);
     if (visiblePosition <= position) return i;
   }
   return 0;
 }
+
+/**
+ * Orders any step key (visible or not) by its page, then by its anchor's position in that page.
+ * A page key (no anchor) sorts before the page's fields; an unknown page sorts first.
+ */
+const stepRanker = (pages: FormPage[]) => {
+  const pageIndex = new Map(pages.map((page, index) => [page.id, index]));
+  const fieldIndex = new Map<string, number>();
+  for (const page of pages) {
+    (page.fields ?? []).forEach((field, index) => fieldIndex.set(`${page.id}\u0000${field.id}`, index));
+  }
+  return (key: string): number => {
+    const { pageId, anchorId } = parseStepKey(key);
+    const pIndex = pageIndex.get(pageId);
+    if (pIndex === undefined) return -1;
+    const fIndex = anchorId === undefined ? -1 : fieldIndex.get(`${pageId}\u0000${anchorId}`) ?? -1;
+    // Pages hold far fewer than a million fields, so this keeps page order first
+    return pIndex * 1_000_000 + fIndex + 1;
+  };
+};
 
 /**
  * Turns a saved position (a page id or a step key; the owner may have switched modes since) into a

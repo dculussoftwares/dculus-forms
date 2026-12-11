@@ -241,6 +241,31 @@ describe('reconcileStepIndex', () => {
     expect(reconcileStepIndex(all, all, 'nope')).toBe(0);
   });
 
+  it('moves to the card now showing a statement when its question is revealed again', () => {
+    // Logic hid q, so rich text r was its own statement step p::r; revealing q folds r into p::q
+    const ps = [page('p0', [text('a')]), page('p', [rich('r'), text('q'), text('q2')])];
+    const allCards = buildFlowSteps(ps, 'cards');
+    expect(keys(allCards)).not.toContain('p::r');
+    const whileHidden = buildFlowSteps(ps, 'cards', { hiddenFieldIds: set('q', 'q2') });
+    expect(keys(whileHidden)).toContain('p::r');
+    expect(reconcileStepIndex(allCards, allCards, 'p::r', ps)).toBe(1); // p::q, not the first card
+  });
+
+  it('places a vanished statement by page and field order when no card shows its text', () => {
+    const ps = [page('p0', [text('a')]), page('p', [rich('r'), text('q')]), page('p2', [text('z')])];
+    const allCards = buildFlowSteps(ps, 'cards');
+    // r and q are both hidden now: land on the last visible card before r (p0::a), not p2
+    const visible = buildFlowSteps(ps, 'cards', { hiddenFieldIds: set('r', 'q') });
+    expect(reconcileStepIndex(visible, allCards, 'p::r', ps)).toBe(0);
+    expect(keys(visible)[0]).toBe('p0::a');
+  });
+
+  it('keeps the old behaviour when pages are not passed', () => {
+    const ps = [page('p0', [text('a')]), page('p', [rich('r'), text('q')])];
+    const allCards = buildFlowSteps(ps, 'cards');
+    expect(reconcileStepIndex(allCards, allCards, 'p::r')).toBe(0);
+  });
+
   it('works for multipage when a page gets hidden', () => {
     const mp = [page('p1', [text('a')]), page('p2', [text('b')]), page('p3', [text('c')])];
     const allMp = buildFlowSteps(mp, 'multipage');
