@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   FieldType,
+  buildFlowSteps,
+  evaluateConditions,
   findFirstInvalidStep,
   isLayoutField,
   resolveResumeKey,
@@ -17,7 +19,7 @@ import { useFormFlow } from '../../hooks/useFormFlow';
 import { useFormCompletion } from '../../hooks/useFormCompletion';
 import { RecallText } from '../../hooks/useRecall';
 import { useFormResponseStore } from '../../stores/useFormResponseStore';
-import { validatePageData } from '../../utils/zodSchemaBuilder';
+import { createPageDefaultValues, validatePageData } from '../../utils/zodSchemaBuilder';
 import { DEFAULT_LAYOUT_STYLES } from '../../constants/formStyles';
 import type { FormValidationState } from '../../types/validation';
 import {
@@ -89,8 +91,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     onPageChange,
     hiddenFieldIds,
     hiddenPageIds,
-    getHiddenFieldIds,
-    getRequiredOverrides,
+    formSchema,
     requiredOverrides,
     submitError,
     onDismissSubmitError,
@@ -130,6 +131,19 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     const ids = new Set(step.fieldIds);
     return { ...page, fields: page.fields.filter((field) => ids.has(field.id)) };
   }, [page, step?.key, stepFieldKey]);
+
+  // Classic seeds a page's defaults when the page is shown; do the same for the whole real
+  // page here, so a card opened mid-page (preview deep-link) still submits earlier defaults.
+  // Only missing values are filled: drafts, prefill and explicit blanks are kept.
+  useEffect(() => {
+    if (!page) return;
+    const store = useFormResponseStore.getState();
+    const missing: Record<string, unknown> = {};
+    for (const [fieldId, value] of Object.entries(createPageDefaultValues(page))) {
+      if (store.getFieldValue(page.id, fieldId) === undefined) missing[fieldId] = value;
+    }
+    if (Object.keys(missing).length > 0) store.mergePageResponses(page.id, missing);
+  }, [page]);
 
   const answerableFields = useMemo(
     () => (virtualPage ? virtualPage.fields.filter(isAnswerableField) : []),
@@ -202,6 +216,13 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     if (container?.dataset.fieldId) focusField(root, container.dataset.fieldId);
   }, []);
 
+  // A flagged question the rendered steps did not list yet: go to it once they do
+  useEffect(() => {
+    if (!pendingErrorKey || stepKey === pendingErrorKey) return;
+    const target = steps.findIndex((candidate) => candidate.key === pendingErrorKey);
+    if (target >= 0) goTo(target);
+  }, [pendingErrorKey, stepKey, steps, goTo]);
+
   // After a jump back to a question the sweep flagged, show its errors once the card has mounted
   useEffect(() => {
     if (!pendingErrorKey || stepKey !== pendingErrorKey) return;
@@ -217,10 +238,12 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     };
   }, [pendingErrorKey, stepKey, focusFirstInvalid]);
 
+  // Reads visibility straight from the store, as the submit gate does, so values seeded in
+  // the same click (hidden defaults) count before React re-renders
   const sweepForInvalid = useCallback(() => {
-    const hidden = getHiddenFieldIds();
-    const overrides = getRequiredOverrides();
     const store = useFormResponseStore.getState();
+    const visibility = evaluateConditions(formSchema?.conditions, store.getAllResponses(), { pages });
+    const freshSteps = buildFlowSteps(pages, 'cards', visibility);
     const invalidByPage = new Map<string, Set<string>>();
     const invalidIn = (pageId: string): Set<string> => {
       let invalid = invalidByPage.get(pageId);
@@ -228,15 +251,20 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
         invalid = new Set();
         const target = pageById.get(pageId);
         if (target) {
-          const result = validatePageData(target, store.getPageResponses(pageId), hidden, overrides);
+          const result = validatePageData(
+            target,
+            store.getPageResponses(pageId),
+            visibility.hiddenFieldIds,
+            visibility.requiredOverrides
+          );
           for (const error of result.errors) invalid.add(error.field.split('.')[0]);
         }
         invalidByPage.set(pageId, invalid);
       }
       return invalid;
     };
-    return findFirstInvalidStep(pages, steps, (pageId, fieldId) => invalidIn(pageId).has(fieldId));
-  }, [getHiddenFieldIds, getRequiredOverrides, pageById, pages, steps]);
+    return findFirstInvalidStep(pages, freshSteps, (pageId, fieldId) => invalidIn(pageId).has(fieldId));
+  }, [formSchema, pageById, pages]);
 
   const goNext = useCallback(async () => {
     if (inFlight.current) return;
@@ -269,23 +297,8 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
 
       const isLast = index >= steps.length - 1;
       if (isLast || sweepArmed.current) {
-        const found = sweepForInvalid();
-        if (found) {
-          sweepArmed.current = true;
-          const target = steps.findIndex((candidate) => candidate.key === found.stepKey);
-          if (target >= 0 && target !== index) {
-            setPendingErrorKey(found.stepKey);
-            goTo(target);
-          } else {
-            await formRef.current?.showAllValidationErrors?.();
-            focusFirstInvalid();
-          }
-          return;
-        }
-      }
-
-      if (isLast) {
-        // Hidden-type fields never get a card; give an unseeded one its default so the payload matches classic
+        // Hidden-type fields never get a card. Seed any unset one first, so the sweep sees the
+        // same visibility the submit gate will (a hidden default can reveal a required question)
         const store = useFormResponseStore.getState();
         for (const hiddenPage of pages) {
           for (const field of hiddenPage.fields) {
@@ -297,6 +310,25 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
             }
           }
         }
+        const found = sweepForInvalid();
+        if (found) {
+          sweepArmed.current = true;
+          const target = steps.findIndex((candidate) => candidate.key === found.stepKey);
+          if (target < 0) {
+            // Revealed by a value seeded just now: open it once the next render lists it
+            setPendingErrorKey(found.stepKey);
+          } else if (target !== index) {
+            setPendingErrorKey(found.stepKey);
+            goTo(target);
+          } else {
+            await formRef.current?.showAllValidationErrors?.();
+            focusFirstInvalid();
+          }
+          return;
+        }
+      }
+
+      if (isLast) {
         await handleFormComplete();
       } else goTo(index + 1);
     } catch (error) {

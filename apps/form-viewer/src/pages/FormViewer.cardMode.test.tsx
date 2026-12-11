@@ -25,13 +25,18 @@ vi.hoisted(() => {
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
-const rendererProps = vi.hoisted(() => ({ calls: [] as Array<Record<string, any>> }));
+/** The FormRenderer props these tests read */
+interface CapturedRendererProps {
+  formSchema?: { layout?: { pageMode?: string } };
+}
+
+const rendererProps = vi.hoisted(() => ({ calls: [] as CapturedRendererProps[] }));
 
 vi.mock('@dculus/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@dculus/ui')>();
   return {
     ...actual,
-    FormRenderer: (props: Record<string, any>) => {
+    FormRenderer: (props: CapturedRendererProps) => {
       rendererProps.calls.push(props);
       return <div data-testid="renderer" data-mode={props.formSchema?.layout?.pageMode} />;
     },
@@ -102,7 +107,7 @@ describe('FormViewer in card mode', () => {
     renderPage();
     const last = () => rendererProps.calls[rendererProps.calls.length - 1];
     await waitFor(() => expect(screen.getByTestId('renderer')).toBeTruthy());
-    expect(last().formSchema.layout.pageMode).toBe('cards');
+    expect(last().formSchema?.layout?.pageMode).toBe('cards');
 
     fireEvent.click(screen.getByTestId('my-response-start-edit'));
     await waitFor(() => expect(screen.getByTestId('renderer').getAttribute('data-mode')).toBe('multipage'));

@@ -318,6 +318,35 @@ describe('CardRenderer: answers and submit', () => {
     expect('src' in data).toBe(true);
   });
 
+  it('a card opened mid-page still submits the defaults of the questions before it', async () => {
+    const seeded = new TextInputField('a', 'Alpha', 'seed', '', '', '', optional());
+    const { onFormSubmit } = renderForm(schemaOf([page('p1', 0, [seeded, text('b', 'Beta')])]), {
+      initialPageId: 'p1::b',
+    });
+    expect(stepKey()).toBe('p1::b');
+    type('Beta', 'two');
+    await submit();
+    await waitFor(() => expect(onFormSubmit).toHaveBeenCalledTimes(1));
+    const [, data] = onFormSubmit.mock.calls[0] as unknown as [string, Record<string, unknown>];
+    expect(data).toMatchObject({ a: 'seed', b: 'two' });
+  });
+
+  it('a required question revealed by a hidden default cannot be skipped', async () => {
+    // `gate` sits alone on p2, so it has no card and is only seeded on submit; its
+    // default reveals the required `early`, which the sweep must then send the respondent to
+    const gate = new HiddenField('gate', 'Gate', 'yes', '', '', '', optional(), 'gate');
+    const { onFormSubmit } = renderForm(
+      schemaOf(
+        [page('p1', 0, [text('early', 'Early', true), text('later', 'Later')]), page('p2', 1, [gate])],
+        [rule('r', { fieldId: 'gate', value: 'yes' }, [{ type: 'showField', fieldIds: ['early'] }])]
+      )
+    );
+    expect(stepKey()).toBe('p1::later');
+    await submit();
+    await waitFor(() => expect(stepKey()).toBe('p1::early'));
+    expect(onFormSubmit).not.toHaveBeenCalled();
+  });
+
   it('submits the same payload as classic mode for the same answers', async () => {
     const build = (layout: FormLayout) =>
       schemaOf(
