@@ -1,3 +1,4 @@
+import type React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { FormLayout } from '@dculus/types';
 import { CanvasToolbar } from '../CanvasToolbar';
@@ -23,10 +24,15 @@ jest.mock('../../../hooks/useTranslation', () => ({
   }),
 }));
 jest.mock('@dculus/ui', () => {
-  const React = jest.requireActual('react');
-  return { Button: ({ children, ...p }: any) => React.createElement('button', p, children) };
+  const React = jest.requireActual<typeof import('react')>('react');
+  return {
+    Button: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) =>
+      React.createElement('button', props, children),
+  };
 });
-jest.mock('../coachmarks/CoachMark', () => ({ CoachMark: ({ children }: any) => children }));
+jest.mock('../coachmarks/CoachMark', () => ({
+  CoachMark: ({ children }: { children: React.ReactNode }) => children,
+}));
 jest.mock('../design/ThemeStrip', () => ({ ThemeStrip: () => null }));
 
 const renderToolbar = (layout: Record<string, unknown> = {}, canEditLayout = true) => {
@@ -82,6 +88,17 @@ describe('CanvasToolbar Pages / Cards switch', () => {
     expect(onLayoutUpdate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('canvas-toolbar-style-multipage'));
     expect(onLayoutUpdate).toHaveBeenCalledWith({ pageMode: 'multipage' });
+  });
+
+  it('works as a radio group from the keyboard: one Tab stop, arrows select', () => {
+    const { onLayoutUpdate } = renderToolbar();
+    const pages = screen.getByTestId('canvas-toolbar-style-multipage');
+    const cards = screen.getByTestId('canvas-toolbar-style-cards');
+    expect(pages).toHaveAttribute('tabindex', '0');
+    expect(cards).toHaveAttribute('tabindex', '-1');
+    fireEvent.keyDown(pages, { key: 'ArrowRight' });
+    expect(cards).toHaveFocus();
+    expect(onLayoutUpdate).toHaveBeenCalledWith({ pageMode: 'cards' });
   });
 
   it('is read-only without layout permission', () => {

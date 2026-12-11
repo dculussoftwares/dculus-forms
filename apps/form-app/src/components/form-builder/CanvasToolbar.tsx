@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Palette, Monitor, Smartphone, Play, Files, SquareStack } from 'lucide-react';
 import { PageModeType, resolvePageMode, type FormLayout } from '@dculus/types';
 import { Button } from '@dculus/ui';
@@ -58,6 +58,19 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
     onLayoutUpdate({ pageMode: next });
     trackEvent('form_presentation_changed', { form_id: formId, page_mode: next, source: 'toolbar' });
   };
+  // Roving radio group: one Tab stop (the checked option); arrows move between and select options
+  const styleRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const onStyleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step =
+      event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1
+      : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const next = (index + step + styleOptions.length) % styleOptions.length;
+    styleRefs.current[next]?.focus();
+    selectPageMode(styleOptions[next].mode);
+  };
   const styleOptions = [
     { mode: PageModeType.MULTIPAGE, Icon: Files, label: t('styleSwitch.pages'), hint: t('styleSwitch.pagesTooltip') },
     { mode: PageModeType.CARDS, Icon: SquareStack, label: t('styleSwitch.cards'), hint: t('styleSwitch.cardsTooltip') },
@@ -108,8 +121,13 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={active}
+                ref={(element) => {
+                  styleRefs.current[index] = element;
+                }}
+                tabIndex={active ? 0 : -1}
                 disabled={!canEditLayout}
                 onClick={() => selectPageMode(mode)}
+                onKeyDown={(event) => onStyleKeyDown(event, index)}
                 title={canEditLayout ? hint : t('styleSwitch.readOnly')}
                 data-testid={`canvas-toolbar-style-${mode}`}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed"
