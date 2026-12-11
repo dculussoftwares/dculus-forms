@@ -39,6 +39,8 @@ import {
   revealTopOf,
   themedProgressClass,
 } from '../navigationShared';
+import { useStableStageHeight } from './useStableStageHeight';
+import { useKeepFocusedVisible } from './useKeepFocusedVisible';
 
 /** True for an answer a respondent has not given (false and 0 are answers). */
 const isEmptyAnswer = (value: unknown): boolean => {
@@ -95,8 +97,11 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     requiredOverrides,
     submitError,
     onDismissSubmitError,
+    embedded,
   } = useFormResponseContext();
   const rootRef = useRef<HTMLDivElement>(null);
+  const stageMinHeight = useStableStageHeight(rootRef, !!embedded);
+  useKeepFocusedVisible(rootRef);
   const contentRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<FormHandle>(null);
   const labelId = `${useId()}-card-label`;
@@ -404,6 +409,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       aria-label={announcement || 'Form'}
+      style={stageMinHeight ? { minHeight: stageMinHeight } : undefined}
       className={`flex flex-col min-h-full outline-none ${mutedClass ? `${mutedClass} ` : ''}${className}`}
       data-testid="viewer-card"
       data-step-key={step?.key}

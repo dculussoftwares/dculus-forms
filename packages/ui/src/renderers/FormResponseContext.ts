@@ -39,6 +39,8 @@ export interface FormResponseContextValue {
    * as Files and the host uploads them at submit.
    */
   uploadFile?: UploadFileFn;
+  /** Rendered inside the embed frame (`/embed/:shortUrl`), where the host sizes the iframe from the content. */
+  embedded?: boolean;
 }
 
 export interface UploadFileOptions {
