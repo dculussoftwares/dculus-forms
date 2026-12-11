@@ -174,7 +174,8 @@ function resolveField(schema: { pages: any[] }, reference: string): any | null {
   if (exact.length === 1) return exact[0];
   const partial = fields.filter((field: any) => {
     const label = normalizeUnicodeLabel(String(field.label ?? ''));
-    return wanted.length >= 3 && (label.includes(wanted) || wanted.includes(label));
+    // An empty label (blank or symbols only) would be "included" in every reference
+    return label !== '' && wanted.length >= 3 && (label.includes(wanted) || wanted.includes(label));
   });
   return partial.length === 1 ? partial[0] : null;
 }
@@ -841,6 +842,16 @@ export function createFormEditTools(
           } else if (action.type === 'skipToField') {
             const field = resolveField(workingSchema, action.field);
             if (!field) return { error: `I couldn't find a unique target field matching "${action.field}". Please use the exact field label.` };
+            // The evaluator ignores a target that is not after the trigger (the latest term field),
+            // so refuse it here instead of proposing a rule that silently does nothing
+            const order = (workingSchema.pages ?? [])
+              .flatMap((page: any) => page.fields ?? [])
+              .filter((candidate: any) => !candidate.deleted)
+              .map((candidate: any) => candidate.id as string);
+            const triggerPos = Math.max(...resolvedTerms.map((term) => order.indexOf(term.fieldId)));
+            if (order.indexOf(field.id) <= triggerPos) {
+              return { error: `"${action.field}" must come after the question the rule checks. Pick a later question to skip to.` };
+            }
             resolvedActions.push({ type: 'skipToField', fieldId: field.id });
           } else if ('fields' in action) {
             const fieldIds: string[] = [];

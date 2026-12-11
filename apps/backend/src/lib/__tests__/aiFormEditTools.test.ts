@@ -418,6 +418,43 @@ describe('upsertConditionRule (proposal only)', () => {
     expect(missing).toEqual(expect.objectContaining({ error: expect.stringContaining("couldn't find") }));
   });
 
+  it('refuses a skip target that is not after the trigger', async () => {
+    const schema = {
+      pages: [
+        { id: 'p1', title: 'One', fields: [
+          { id: 'f1', type: 'TEXT_INPUT_FIELD', label: 'Earlier' },
+          { id: 'f2', type: 'SELECT_FIELD', label: 'Choice', options: ['Yes', 'No'] },
+        ]},
+      ],
+    };
+    const result = await makeFullTools(schema).upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'Earlier' }],
+      rationale: 'x',
+    }, { messages: [], toolCallId: 'test' });
+    expect(result).toEqual({ error: expect.stringContaining('must come after') });
+  });
+
+  it('a field with an empty label never partially matches a reference', async () => {
+    const schema = {
+      pages: [
+        { id: 'p1', title: 'One', fields: [
+          { id: 'f1', type: 'SELECT_FIELD', label: 'Choice', options: ['Yes', 'No'] },
+          { id: 'f2', type: 'TEXT_INPUT_FIELD', label: '★★★' },
+          { id: 'f3', type: 'TEXT_INPUT_FIELD', label: 'Delivery address' },
+        ]},
+      ],
+    };
+    const result = await makeFullTools(schema).upsertConditionRule.execute!({
+      combinator: 'all',
+      terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
+      actions: [{ type: 'skipToField', field: 'address' }],
+      rationale: 'x',
+    }, { messages: [], toolCallId: 'test' });
+    expect(result).toMatchObject({ rule: { actions: [{ type: 'skipToField', fieldId: 'f3' }] } });
+  });
+
   it('resolves a non-Latin (Tamil) skip target by its label', async () => {
     const schema = {
       pages: [
