@@ -19,7 +19,7 @@ import { analyticsService } from '../../services/analyticsService.js';
 import { randomUUID } from 'crypto';
 import { createGraphQLError, GraphQLError } from '#graphql-errors';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
-import { sanitizeQuizSettings, type FormSettings } from '@dculus/types';
+import { sanitizeQuizSettings, resolvePageMode, type FormSettings } from '@dculus/types';
 import { checkUsageExceeded } from '../../subscriptions/usageService.js';
 import { logger } from '../../lib/logger.js';
 import { shouldShowBranding } from '../../lib/branding.js';
@@ -529,6 +529,7 @@ export const formsResolvers = {
           field_count: countSchemaFields(formSchema),
           template_id: templateInfo?.id,
           quiz: Boolean(settings?.quiz?.enabled),
+          page_mode: resolvePageMode(formSchema?.layout),
         },
         extra: async () => ({ is_first: await isOnlyLiveForm(input.organizationId) }),
       });

@@ -1030,6 +1030,28 @@ describe('Forms Resolvers', () => {
       expect(result).toEqual(mockForm);
     });
 
+    it('should carry a card-mode template layout (pageMode cards) into the created form', async () => {
+      const cardsTemplate = {
+        ...mockTemplate,
+        formSchema: {
+          pages: [{ id: 'page-1', title: 'Page 1', fields: [], order: 1 }],
+          layout: { theme: 'light', backgroundImageKey: '', pageMode: 'cards' },
+        },
+      };
+      vi.mocked(betterAuthMiddleware.requireOrganizationMembership).mockResolvedValue(undefined);
+      vi.mocked(templateService.getTemplateById).mockResolvedValue(cardsTemplate as any);
+      vi.mocked(formService.createForm).mockResolvedValue(mockForm as any);
+
+      await formsResolvers.Mutation.createForm(
+        {},
+        { input: { templateId: 'template-123', title: 'Cards', organizationId: 'org-123' } },
+        mockContext
+      );
+
+      const createdSchema = vi.mocked(formService.createForm).mock.calls[0][1] as any;
+      expect(createdSchema.layout.pageMode).toBe('cards');
+    });
+
     it('should copy template background image', async () => {
       const templateWithBg = {
         ...mockTemplate,
