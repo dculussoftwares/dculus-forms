@@ -1,25 +1,34 @@
 import React, { useState, useRef, useCallback, useEffect, useId, useMemo } from 'react';
-import { FormPage } from '@dculus/types';
-import { RendererMode, cn } from '@dculus/utils';
+import { FormPage, PageModeType, resolvePageMode } from '@dculus/types';
+import { RendererMode } from '@dculus/utils';
 import { SinglePageForm, LayoutStyles } from './SinglePageForm';
 import { useFormFlow } from '../hooks/useFormFlow';
 import { useFormCompletion } from '../hooks/useFormCompletion';
 import { FormValidationState, FormNavigationState } from '../types/validation';
 import { useFormResponseContext } from './FormResponseContext';
 import { RecallText } from '../hooks/useRecall';
-import { Checkbox } from '../checkbox';
 import { Loader2 } from 'lucide-react';
+import {
+  CTA_BUTTON_CLASS,
+  NAV_FOOTER_CLASS,
+  themedProgressClass,
+  enterAdvancesFrom,
+  focusField,
+  revealTopOf,
+  SendCopyCheckbox,
+  SubmitErrorAlert,
+} from './navigationShared';
+import { CardRenderer } from './cards/CardRenderer';
 import {
   mutedTextTokenClass,
   themedButtonClass,
   themedSurfaceClass,
   useFormTheme,
-  type ResolvedFormTheme,
 } from '../layouts/shared/tokens';
 
 export type { LayoutStyles } from './SinglePageForm';
 
-interface PageRendererProps {
+export interface PageRendererProps {
   pages: FormPage[];
   className?: string;
   showPageNavigation?: boolean;
@@ -34,76 +43,13 @@ interface PageRendererProps {
   initialPageId?: string;
 }
 
-const CTA_BUTTON_CLASS =
-  'flex items-center gap-2.5 px-8 py-3.5 text-sm font-semibold text-white bg-primary hover:bg-primary/90 rounded-full shadow-md hover:shadow-lg transition-all duration-200 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed';
-
-const NAV_FOOTER_CLASS =
-  'sticky bottom-0 left-0 right-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur-sm border-t border-gray-100 dark:border-gray-800 mt-4 sm:mt-10 z-10';
-
-const PROGRESS_CLASS = 'h-full bg-primary transition-all duration-500 ease-out rounded-full';
-
-const themedProgressClass = (theme: ResolvedFormTheme) =>
-  theme.hasPrimary ? cn(PROGRESS_CLASS, 'bg-[var(--df-primary)]') : PROGRESS_CLASS;
-
-/** Input types where Enter means "I'm done with this answer" rather than toggling or picking. */
-const ENTER_ADVANCES_INPUT_TYPES = new Set([
-  'text', 'email', 'number', 'tel', 'url', 'search', 'password', 'date', 'time', 'datetime-local', 'month', 'week',
-]);
-
-/**
- * Whether Enter pressed on `target` should move to the next page. Only plain
- * single-line text boxes qualify: textareas keep newlines, and buttons,
- * checkboxes, radios and comboboxes (country pickers, autocompletes) keep
- * their own Enter behaviour.
- */
-const enterAdvancesFrom = (target: EventTarget | null): target is HTMLInputElement => {
-  if (!(target instanceof HTMLInputElement)) return false;
-  if (!ENTER_ADVANCES_INPUT_TYPES.has(target.type)) return false;
-  if (target.getAttribute('role') === 'combobox' || target.getAttribute('aria-expanded') === 'true') return false;
-  return !target.closest('[cmdk-root], [role="listbox"], [role="dialog"]');
-};
-
-/**
- * Brings the top of `element` into view after a page change, inside whichever
- * container actually scrolls (each layout has its own pane). It only ever
- * scrolls up: a page that already starts on screen stays put, so layouts with
- * a hero above the questions don't jump.
- */
-const revealTopOf = (element: HTMLElement) => {
-  const GAP = 16;
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    const { overflowY } = window.getComputedStyle(node);
-    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
-      const above = element.getBoundingClientRect().top - node.getBoundingClientRect().top;
-      if (above < 0) node.scrollTop = Math.max(0, node.scrollTop + above - GAP);
-      return;
-    }
-  }
-  const above = element.getBoundingClientRect().top;
-  if (above < 0) window.scrollTo({ top: Math.max(0, window.scrollY + above - GAP) });
-};
-
-/** Controls a respondent can tab to: skips disabled ones, roving-tabindex siblings and hidden mirror inputs. */
-const FOCUSABLE_SELECTOR = ['input:not([type="hidden"])', 'textarea', 'select', 'button', '[tabindex]']
-  .map((selector) => `${selector}:not([disabled]):not([tabindex="-1"]):not([aria-hidden="true"])`)
-  .join(', ');
-
-/** Moves focus to a field's first control and centres it, for the error summary's links. */
-const focusField = (root: HTMLElement | null, fieldId: string) => {
-  const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(fieldId) : fieldId.replace(/["\\]/g, '\\$&');
-  const container = root?.querySelector<HTMLElement>(`[data-field-id="${escaped}"]`);
-  if (!container) return;
-  container.scrollIntoView?.({ block: 'center' });
-  container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus({ preventScroll: true });
-};
-
 interface PageErrorItem {
   fieldId: string;
   label?: string;
   message: string;
 }
 
-export const PageRenderer: React.FC<PageRendererProps> = ({
+const ClassicPageRenderer: React.FC<PageRendererProps> = ({
   pages,
   className = '',
   showPageNavigation = true,
@@ -449,55 +395,11 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
         contextMode !== RendererMode.EDIT &&
         responseCopySettings?.enabled &&
         responseCopySettings.mode === 'respondentChoice' && (
-          <div className="flex items-start space-x-2 mt-4 sm:mt-6">
-            <Checkbox
-              id="send-response-copy"
-              data-testid="send-response-copy-checkbox"
-              checked={sendResponseCopy}
-              onCheckedChange={(checked) => handleResponseCopyConsentChange(Boolean(checked))}
-            />
-            <label
-              htmlFor="send-response-copy"
-              className="text-sm text-gray-600 dark:text-gray-400 cursor-pointer"
-            >
-              Send me a copy of my responses
-            </label>
-          </div>
+          <SendCopyCheckbox checked={sendResponseCopy} onChange={handleResponseCopyConsentChange} />
         )}
 
       {/* Submit failures sit right above the button that was just pressed */}
-      {submitError && (
-        <div
-          className="mt-4 sm:mt-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20"
-          role="alert"
-          data-testid="viewer-submit-error"
-        >
-          <svg className="h-5 w-5 flex-shrink-0 text-red-500" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor">
-            <path
-              fillRule="evenodd"
-              d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-              clipRule="evenodd"
-            />
-          </svg>
-          <p className="flex-1 text-sm text-red-800 dark:text-red-300">{submitError}</p>
-          {onDismissSubmitError && (
-            <button
-              type="button"
-              onClick={onDismissSubmitError}
-              aria-label="Dismiss"
-              className="flex-shrink-0 text-red-500 hover:text-red-700 dark:hover:text-red-300"
-            >
-              <svg className="h-4 w-4" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor">
-                <path
-                  fillRule="evenodd"
-                  d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            </button>
-          )}
-        </div>
-      )}
+      {submitError && <SubmitErrorAlert message={submitError} onDismiss={onDismissSubmitError} />}
 
       {/* Typeform-style navigation footer */}
       {showPageNavigation && (
@@ -558,4 +460,18 @@ export const PageRenderer: React.FC<PageRendererProps> = ({
       )}
     </div>
   );
+};
+
+/**
+ * Picks the presentation: one question per screen when the form's layout asks
+ * for it, otherwise the classic one-page-per-screen flow. Builder editing
+ * (EDIT mode) and renderers without navigation always stay classic.
+ */
+export const PageRenderer: React.FC<PageRendererProps> = (props) => {
+  const { formSchema, mode: contextMode } = useFormResponseContext();
+  const cards =
+    resolvePageMode(formSchema?.layout) === PageModeType.CARDS &&
+    contextMode !== RendererMode.EDIT &&
+    props.showPageNavigation !== false;
+  return cards ? <CardRenderer {...props} /> : <ClassicPageRenderer {...props} />;
 };

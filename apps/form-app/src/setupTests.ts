@@ -786,9 +786,19 @@ jest.mock('@dculus/types', () => {
     }
   }
 
+  // Real card-flow helpers (buildFlowSteps, makeStepKey, ...): pure; formFlow.ts only imports
+  // `FieldType`/`FormPage` types plus grid helpers, so requiring it here avoids the barrel cycle.
+  const actualFormFlow = jest.requireActual('../../../packages/types/src/formFlow');
+  const PageModeType = { MULTIPAGE: 'multipage', CARDS: 'cards' };
+  const resolvePageMode = (layout: { pageMode?: unknown } | null | undefined) =>
+    layout?.pageMode === PageModeType.CARDS ? PageModeType.CARDS : PageModeType.MULTIPAGE;
+
   return {
     ...actualConditions,
     ...actualGrid,
+    ...actualFormFlow,
+    PageModeType,
+    resolvePageMode,
     ...actualRating,
     ...actualHidden,
     ...actualUrl,

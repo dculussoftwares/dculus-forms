@@ -19,6 +19,7 @@ interface FieldStyles {
   input: string;
   textarea: string;
   select: string;
+  labelEmphasis?: string;
 }
 
 export interface LayoutStyles {

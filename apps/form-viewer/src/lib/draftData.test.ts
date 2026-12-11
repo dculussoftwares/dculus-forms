@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { FieldType, type FormSchema } from '@dculus/types';
-import { buildPageResponses, draftDataKey, pruneDraftData, resolveResumePageId } from './draftData';
+import { FieldType, PageModeType, type FormSchema } from '@dculus/types';
+import { buildPageResponses, draftDataKey, classicEditSchema, pruneDraftData, resolveResumePageId, resolveResumePosition } from './draftData';
 
 const schema = {
   pages: [
@@ -265,5 +265,51 @@ describe('buildPageResponses: address and ranking fields', () => {
     expect(buildPageResponses(schema, { order: ['A', 'B'] })).toEqual({});
     expect(buildPageResponses(schema, { order: ['A', 'B', 'D'] })).toEqual({});
     expect(buildPageResponses(schema, { order: 'A,B,C' })).toEqual({});
+  });
+});
+
+describe('resolveResumePosition', () => {
+  const fillable = (id: string) => ({ id, type: FieldType.TEXT_INPUT_FIELD });
+  const withMode = (pageMode?: string): FormSchema =>
+    ({
+      pages: [
+        { id: 'p1', fields: [fillable('a'), fillable('b')] },
+        { id: 'p2', fields: [fillable('c')] },
+      ],
+      ...(pageMode ? { layout: { pageMode } } : {}),
+    }) as unknown as FormSchema;
+
+  it('classic: keeps a page id, maps a step key to its page, rejects unknown', () => {
+    const classic = withMode(PageModeType.MULTIPAGE);
+    expect(resolveResumePosition(classic, 'p2')).toBe('p2');
+    expect(resolveResumePosition(classic, 'p2::c')).toBe('p2');
+    expect(resolveResumePosition(classic, 'gone')).toBeUndefined();
+    expect(resolveResumePosition(classic, null)).toBeUndefined();
+  });
+
+  it('a form with no layout is classic', () => {
+    expect(resolveResumePosition(withMode(), 'p1::a')).toBe('p1');
+  });
+
+  it('cards: a page id becomes its first card, a step key is kept', () => {
+    const cards = withMode(PageModeType.CARDS);
+    expect(resolveResumePosition(cards, 'p2')).toBe('p2::c');
+    expect(resolveResumePosition(cards, 'p1::b')).toBe('p1::b');
+    expect(resolveResumePosition(cards, 'gone')).toBeUndefined();
+  });
+});
+
+describe('classicEditSchema', () => {
+  it('forces multipage on card forms without mutating the original', () => {
+    const cards = { pages: [], layout: { pageMode: PageModeType.CARDS, theme: 'x' } } as unknown as FormSchema;
+    const edit = classicEditSchema(cards);
+    expect(edit.layout.pageMode).toBe(PageModeType.MULTIPAGE);
+    expect(edit.layout.theme).toBe('x' as never);
+    expect(cards.layout.pageMode).toBe(PageModeType.CARDS);
+  });
+
+  it('returns classic schemas untouched', () => {
+    const classic = { pages: [], layout: { pageMode: PageModeType.MULTIPAGE } } as unknown as FormSchema;
+    expect(classicEditSchema(classic)).toBe(classic);
   });
 });

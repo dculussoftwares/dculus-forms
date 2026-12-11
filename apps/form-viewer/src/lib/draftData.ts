@@ -1,5 +1,8 @@
 import {
   FieldType,
+  PageModeType,
+  resolvePageMode,
+  resolveResumeKey,
   isAddressObject,
   isCompleteRanking,
   isEmptyAddressValue,
@@ -190,4 +193,25 @@ export function buildPageResponses(
 export function resolveResumePageId(schema: FormSchema, pageId: string | null | undefined): string | undefined {
   if (!pageId) return undefined;
   return schema.pages.some((page) => page.id === pageId) ? pageId : undefined;
+}
+
+/**
+ * Mode-aware resume: `saved` is a page id or, when the form was in card mode, a step key. Returns a
+ * position valid for the form's current mode (a card key in card mode, a page id otherwise).
+ */
+export function resolveResumePosition(schema: FormSchema, saved: string | null | undefined): string | undefined {
+  return resolveResumeKey(
+    schema.pages,
+    resolvePageMode(schema.layout) === PageModeType.CARDS ? 'cards' : 'multipage',
+    saved
+  );
+}
+
+/**
+ * Respondents editing a submitted response always get the classic paged layout (card mode is for
+ * filling in a new response). Returns the same object when the form is not in card mode.
+ */
+export function classicEditSchema(schema: FormSchema): FormSchema {
+  if (resolvePageMode(schema.layout) !== PageModeType.CARDS) return schema;
+  return { ...schema, layout: { ...schema.layout, pageMode: PageModeType.MULTIPAGE } };
 }

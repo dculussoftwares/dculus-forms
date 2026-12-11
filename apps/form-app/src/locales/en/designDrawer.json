@@ -4,6 +4,17 @@
     "editableDescription": "Global look and feel for the whole form",
     "viewOnlyDescription": "View-only mode"
   },
+  "formStyle": {
+    "label": "Form style",
+    "classic": {
+      "title": "Classic",
+      "description": "All questions of a page together"
+    },
+    "cards": {
+      "title": "One question at a time",
+      "description": "Respondents answer one question per screen"
+    }
+  },
   "layoutFamily": {
     "label": "Layout family"
   },

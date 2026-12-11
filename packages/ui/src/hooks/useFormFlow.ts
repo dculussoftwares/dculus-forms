@@ -46,7 +46,11 @@ export const useFormFlow = ({
   const [index, setIndex] = useState(() => {
     if (!initialKey) return 0;
     const found = steps.findIndex((step) => step.key === initialKey);
-    return found >= 0 ? found : 0;
+    if (found >= 0) return found;
+    // Cards: a requested card that logic hides right now (a preview deep-link, a draft
+    // whose card a prefilled answer hid) opens on the nearest earlier visible card, not
+    // the first one. Classic keeps its first-page fallback unchanged.
+    return mode === 'cards' ? reconcileStepIndex(steps, allSteps, initialKey, pages) : 0;
   });
 
   // Which step the respondent is actually on, so the index can be reconciled
