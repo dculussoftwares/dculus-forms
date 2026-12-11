@@ -34,7 +34,7 @@ Before(async function (this: CustomWorld) {
   // most reliable way to suppress them, consistent with how the rest of the
   // builder already persists one-time UI state to localStorage.
   await this.context.addInitScript(() => {
-    localStorage.setItem('dculus.coachmarks.dismissed', JSON.stringify(['rail', 'design', 'gear']));
+    localStorage.setItem('dculus.coachmarks.dismissed', JSON.stringify(['rail', 'design', 'gear', 'brand']));
   });
 
   this.page = await this.context.newPage();

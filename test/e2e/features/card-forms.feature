@@ -111,6 +111,50 @@ Feature: Card-based forms: one question at a time
     Then the viewer should show the card for "card-nick"
     And the viewer input "card-nick" should have value "Amazing"
 
+  @card-forms-fullscreen
+  Scenario: A card form fills the screen, even one saved with the old boxed option
+    When I create a boxed card-mode form via GraphQL on the split layout
+    And I publish the form
+    Then the form should be published
+    When I get the form short URL
+    And I navigate to the form viewer with the short URL
+    Then the card welcome screen should promise 4 questions
+    When I start the card form
+    Then the viewer should show the card for "card-name"
+    And the viewer input "card-name" should be focused
+    And the card form should fill the screen
+    When I narrow the viewer to a phone screen
+    Then the viewer should not scroll sideways
+
+  @card-forms-builder
+  Scenario: A title and choices edited on the builder card show in the live form
+    When I create a card-mode form via GraphQL for inline editing
+    And I publish the form
+    Then the form should be published
+    When I get the form short URL
+    And I open the collaborative builder with card forms enabled
+    And I retitle the question "inline-name" on the card canvas to "What should we call you?"
+    And I go to the next builder card
+    Then the builder card should show the question "inline-choice" with choices "Yes, No"
+    When I rename choice 1 to "Absolutely" and add the choice "Maybe" on the card canvas
+    And I navigate to the form viewer with the short URL
+    Then the live card should be titled "What should we call you?" after reloading
+    When I click next in the viewer
+    Then the viewer should show the card for "inline-choice"
+    And the live card should offer the choices "Absolutely, No, Maybe"
+
+  @card-forms-builder @card-forms-flag-off
+  Scenario: With card forms turned off, nothing offers the choice but card forms still render
+    When card forms are turned off for this session
+    And I create a blank form from the create screen
+    And I open the builder of the current form
+    Then the builder canvas should show pages
+    And the builder should not offer the Card or Classic switch
+    When I create a card-mode form via GraphQL with questions across two pages
+    And I open the builder of the current form
+    Then the builder canvas should show "Card 1 of 4"
+    And the builder should not offer the Card or Classic switch
+
   @card-forms-builder
   Scenario: The Design drawer switches a published form between cards and classic pages
     When I create a classic form via GraphQL for the card style toggle
@@ -139,7 +183,20 @@ Feature: Card-based forms: one question at a time
     Then the builder canvas should show pages
     When I switch the builder style to "cards" from the toolbar
     Then the builder canvas should show "Card 1 of 2"
+    And the builder card should show the question "toggle-a"
     When I go to the next builder card
     Then the builder canvas should show "Card 2 of 2"
+    And the builder card should show the question "toggle-b" with choices "Red, Blue"
     When I switch the builder style to "multipage" from the toolbar
     Then the builder canvas should show pages
+    # Both questions and their choices survived the round trip
+    When I navigate to the form dashboard from the builder
+    And I publish the form
+    And I get the form short URL
+    And I navigate to the form viewer with the short URL
+    Then the viewer should render classic pages after reloading
+    And I should be on viewer page 1 of 2
+    And the viewer should show the text "Question A"
+    When I click next in the viewer
+    Then the viewer should show the text "Question B"
+    And the live card should offer the choices "Red, Blue"

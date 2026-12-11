@@ -309,6 +309,8 @@ export type { RankingInputProps, RankingInputLabels } from "./ranking-input"
 
 // Renderers
 export { LayoutRenderer } from "./renderers/LayoutRenderer"
+export { CardStage, cardComposition, cardTitleClass, useCardStage, CARD_COLUMN_CLASS } from "./layouts/shared/CardStage"
+export type { CardStageProps, CardComposition, CardStageContextValue } from "./layouts/shared/CardStage"
 export {
   resolveFormTheme,
   useFormTheme,

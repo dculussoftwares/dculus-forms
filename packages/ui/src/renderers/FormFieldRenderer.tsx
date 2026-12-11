@@ -7,6 +7,7 @@
  * and viewer update together.
  */
 import React, { useContext, useMemo } from 'react';
+import { Check } from 'lucide-react';
 import { Controller, Control, FieldValues, Path } from 'react-hook-form';
 import {
   FormField,
@@ -27,6 +28,7 @@ import {
   AddressField,
   RankingField,
   normalizeAddressConfig,
+  normalizeRatingConfig,
   hasRecallTokens,
   isLayoutField,
 } from '@dculus/types';
@@ -78,18 +80,116 @@ interface FieldStyles {
   labelEmphasis?: string;
   /** Card mode: show A, B, C... hotkey badges on choice options. Absent in classic. */
   optionBadges?: boolean;
+  /** Card mode, one question on screen: underlined inputs, large choice rows. Absent in classic. */
+  card?: boolean;
 }
+
+/* ── Card mode control styles (merged before brand tokens and error classes) ── */
+
+const CARD_TEXT_CLASS =
+  'rounded-none border-0 border-b-2 border-gray-300 bg-transparent px-0 shadow-none text-[22px] sm:text-[26px] text-gray-900 focus-visible:border-gray-900 focus-within:border-gray-900 dark:border-white/40 dark:bg-transparent dark:text-white dark:focus-visible:border-white dark:focus-within:border-white [&_input]:text-[22px] sm:[&_input]:text-[26px] [&_textarea]:text-[22px]';
+/** The bottom line is the focus indicator; a brand token's ring would box the field. */
+const CARD_NO_RING_CLASS = 'focus-visible:ring-0';
+const CARD_INPUT_CLASS = `h-14 ${CARD_TEXT_CLASS}`;
+const CARD_TEXTAREA_CLASS = `min-h-[3.5rem] py-2 ${CARD_TEXT_CLASS}`;
+const CARD_SELECT_CLASS = 'h-14 rounded-none border-0 border-b-2 bg-transparent px-0 text-xl dark:bg-transparent';
+const CARD_BUTTONS_CLASS = '[&_button]:h-[52px] [&_button]:min-w-[3.25rem] [&_button]:text-lg';
+/**
+ * A numbered scale (up to 11 points, 0-10) sits on one grid row so the last button never
+ * wraps alone. Literal class strings so Tailwind emits them; `rows` is the row count.
+ */
+const CARD_SCALE_BASE =
+  '[&_[role=radiogroup]]:grid [&_[role=radiogroup]]:gap-1.5 [&_button]:h-12 [&_button]:text-lg [&_button]:!min-w-0 [&_button]:!px-0';
+const CARD_SCALE_COLS: Record<number, string> = {
+  1: '[&_[role=radiogroup]]:grid-cols-1',
+  2: '[&_[role=radiogroup]]:grid-cols-2',
+  3: '[&_[role=radiogroup]]:grid-cols-3',
+  4: '[&_[role=radiogroup]]:grid-cols-4',
+  5: '[&_[role=radiogroup]]:grid-cols-5',
+  6: '[&_[role=radiogroup]]:grid-cols-6',
+  7: '[&_[role=radiogroup]]:grid-cols-7',
+  8: '[&_[role=radiogroup]]:grid-cols-8',
+  9: '[&_[role=radiogroup]]:grid-cols-9',
+  10: '[&_[role=radiogroup]]:grid-cols-10',
+  11: '[&_[role=radiogroup]]:grid-cols-11',
+};
+const CARD_SCALE_WIDE_COLS: Record<number, string> = {
+  1: '@[420px]:[&_[role=radiogroup]]:grid-cols-1',
+  2: '@[420px]:[&_[role=radiogroup]]:grid-cols-2',
+  3: '@[420px]:[&_[role=radiogroup]]:grid-cols-3',
+  4: '@[420px]:[&_[role=radiogroup]]:grid-cols-4',
+  5: '@[420px]:[&_[role=radiogroup]]:grid-cols-5',
+  6: '@[420px]:[&_[role=radiogroup]]:grid-cols-6',
+  7: '@[420px]:[&_[role=radiogroup]]:grid-cols-7',
+  8: '@[420px]:[&_[role=radiogroup]]:grid-cols-8',
+  9: '@[420px]:[&_[role=radiogroup]]:grid-cols-9',
+  10: '@[420px]:[&_[role=radiogroup]]:grid-cols-10',
+  11: '@[420px]:[&_[role=radiogroup]]:grid-cols-11',
+};
+/**
+ * Sized by the rating's own width (container query), not the screen: the layout's column can
+ * be narrow on a wide screen. A long scale uses two balanced rows (11 points: 6 + 5) until
+ * the column is 420px wide, then one row; short scales always stay on one row.
+ */
+export const cardScaleClass = (points: number): string | undefined => {
+  if (points < 1 || points > 11) return undefined;
+  const narrowColumns = points > 6 ? Math.ceil(points / 2) : points;
+  return `@container ${CARD_SCALE_BASE} ${CARD_SCALE_COLS[narrowColumns]} ${CARD_SCALE_WIDE_COLS[points]}`;
+};
+const CARD_STARS_CLASS = '[&_button_svg]:h-11 [&_button_svg]:w-11';
+
+/**
+ * A large choice row. The real radio or checkbox covers the whole row (invisible), so
+ * the row is the click target and keeps the control's semantics and keyboard behaviour.
+ */
+const CARD_CONTROL_CLASS = 'absolute inset-0 z-10 h-full w-full cursor-pointer rounded-lg opacity-0';
+
+const CardChoiceRow: React.FC<{
+  index: number;
+  htmlFor: string;
+  option: string;
+  checked: boolean;
+  invalid: boolean;
+  children: React.ReactNode;
+}> = ({ index, htmlFor, option, checked, invalid, children }) => {
+  const theme = useFormTheme();
+  return (
+    <div
+      data-testid="card-choice-row"
+      data-checked={checked || undefined}
+      className={cn(
+        'relative flex min-h-[52px] items-center gap-3 rounded-lg border px-3 py-2 transition-colors focus-within:ring-2 focus-within:ring-gray-900 dark:focus-within:ring-white',
+        checked
+          ? theme.hasPrimary
+            ? 'border-[color:var(--df-primary)] bg-[var(--df-primary-soft)] ring-1 ring-[color:var(--df-primary)] dark:bg-white/20'
+            : 'border-primary bg-primary/10 ring-1 ring-primary dark:bg-white/20'
+          : 'border-gray-300 bg-white/60 hover:bg-gray-500/10 dark:border-white/30 dark:bg-white/10',
+        invalid && !checked && 'border-[#ce5d55]'
+      )}
+    >
+      {index < 26 && <OptionBadge index={index} large />}
+      <Label htmlFor={htmlFor} className={`min-w-0 flex-1 text-base font-normal text-gray-900 dark:text-white ${WRAP_TEXT_CLASS}`}>
+        {option}
+      </Label>
+      {checked && <Check className="h-5 w-5 flex-shrink-0 text-gray-900 dark:text-white" aria-hidden="true" />}
+      {children}
+    </div>
+  );
+};
 
 /**
  * Hotkey badge for a choice option (card mode). Decorative: the option keeps its own accessible name.
  * Only the first 26 options get one, since A-Z are the only hotkeys.
  */
-const OptionBadge: React.FC<{ index: number }> = ({ index }) => (
+const OptionBadge: React.FC<{ index: number; large?: boolean }> = ({ index, large }) => (
   <span
     aria-hidden="true"
     data-testid="option-badge"
     data-df-muted=""
-    className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded border border-gray-300 text-[11px] font-semibold leading-none text-gray-500 dark:border-gray-600 dark:text-gray-400"
+    className={cn(
+      'inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded border border-gray-300 text-[11px] font-semibold leading-none text-gray-500 dark:border-gray-600 dark:text-gray-400',
+      large && 'h-7 w-7 bg-white text-xs dark:border-white/40 dark:bg-transparent dark:text-gray-200'
+    )}
   >
     {String.fromCharCode(65 + index)}
   </span>
@@ -156,13 +256,16 @@ const mutedColor = (hasSurface: boolean) => (hasSurface ? 'var(--df-muted)' : MU
 
 /* ── Char count ── */
 
-const CharCount: React.FC<{ current: number; min?: number; max?: number }> = ({ current, min, max }) => {
+const CharCount: React.FC<{ current: number; min?: number; max?: number; card?: boolean }> = ({ current, min, max, card }) => {
   const theme = useFormTheme();
   const over = max && current > max;
   const under = min && current < min;
   return (
     <div className="flex justify-end mt-1">
-      <span className="text-[10px]" style={{ color: over || under ? '#ce5d55' : mutedColor(theme.hasSurface) }}>
+      <span
+        className={card ? 'text-xs text-gray-500 dark:text-gray-300' : 'text-[10px]'}
+        style={card && !over && !under ? undefined : { color: over || under ? '#ce5d55' : mutedColor(theme.hasSurface) }}
+      >
         {current}{max ? `/${max}` : ''}{min && !max ? ` (min ${min})` : ''}
       </span>
     </div>
@@ -243,6 +346,14 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
 
   const isInteractive = mode === RendererMode.PREVIEW || mode === RendererMode.SUBMISSION || mode === RendererMode.EDIT;
   const ids = fieldDomIds(field.id);
+  const card = !!fieldStyles?.card;
+  const hint = fillableField?.hint ? (
+    card ? (
+      <p id={ids.hint} data-df-muted="" className="text-base mb-3 text-gray-600 dark:text-gray-300">{fillableField.hint}</p>
+    ) : (
+      <p id={ids.hint} className="text-xs mt-1.5" style={{ color: mutedColor(theme.hasSurface) }}>{fillableField.hint}</p>
+    )
+  ) : null;
 
   /* ── Rich text: uncontrolled, just render ── */
   if (field.type === FieldType.RICH_TEXT_FIELD) {
@@ -304,6 +415,9 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
         </div>
       )}
 
+      {/* Card mode reads the description before the control */}
+      {card && hint}
+
       {/* ── Controlled field ── */}
       <Controller
         name={field.id as Path<FieldValues>}
@@ -332,9 +446,9 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
           /* Error className — appended to Input/Textarea/SelectTrigger for consistent red border */
           const errCls = hasError ? 'border-[#ce5d55] focus-visible:border-[#ce5d55]' : '';
           /* Design-token classes sit before errCls so the semantic red border wins */
-          const inputCls = cn(inputTokenClass(theme, 'input'), errCls);
-          const textareaCls = cn(inputTokenClass(theme, 'textarea'), errCls);
-          const selectCls = cn(inputTokenClass(theme, 'select'), errCls);
+          const inputCls = cn(card && CARD_INPUT_CLASS, inputTokenClass(theme, 'input'), card && CARD_NO_RING_CLASS, errCls);
+          const textareaCls = cn(card && CARD_TEXTAREA_CLASS, inputTokenClass(theme, 'textarea'), card && CARD_NO_RING_CLASS, errCls);
+          const selectCls = cn(card && CARD_SELECT_CLASS, inputTokenClass(theme, 'select'), card && CARD_NO_RING_CLASS, errCls);
 
           switch (field.type) {
 
@@ -358,7 +472,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     disabled={!isInteractive}
                     className={inputCls}
                   />
-                  {(v?.minLength || v?.maxLength) && <CharCount current={len} min={v?.minLength} max={v?.maxLength} />}
+                  {(v?.minLength || v?.maxLength) && <CharCount current={len} min={v?.minLength} max={v?.maxLength} card={card} />}
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
@@ -383,7 +497,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     disabled={!isInteractive}
                     className={textareaCls}
                   />
-                  {(v?.minLength || v?.maxLength) && <CharCount current={len} min={v?.minLength} max={v?.maxLength} />}
+                  {(v?.minLength || v?.maxLength) && <CharCount current={len} min={v?.minLength} max={v?.maxLength} card={card} />}
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
                 </div>
               );
@@ -432,7 +546,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     error={hasError}
                     aria-describedby={describedBy}
                     aria-required={isRequired || undefined}
-                    controlClassName={inputTokenClass(theme, 'input')}
+                    controlClassName={cn(card && CARD_INPUT_CLASS, inputTokenClass(theme, 'input'))}
                     contentStyle={theme.portalStyle}
                   />
                   {hasError && <ErrorMessage id={ids.error} message={fieldState.error!.message!} />}
@@ -443,6 +557,13 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
             /* ─── Rating ─── */
             case FieldType.RATING_FIELD: {
               const rf = field as RatingField;
+              const ratingConfig = normalizeRatingConfig(rf);
+              const scaleClass = cardScaleClass(ratingConfig.maxValue - ratingConfig.minValue + 1);
+              // Seven or more stars share rows evenly too, instead of leaving one or two behind
+              const starsClass =
+                ratingConfig.maxValue > 6 && cardScaleClass(ratingConfig.maxValue)
+                  ? `${cardScaleClass(ratingConfig.maxValue)} [&_button]:!h-auto [&_button_svg]:h-auto [&_button_svg]:w-full [&_button_svg]:max-w-11 [&_button_svg]:mx-auto`
+                  : CARD_STARS_CLASS;
               return (
                 <div>
                   <RatingInput
@@ -464,7 +585,12 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     allowClear={!isRequired}
                     disabled={!isInteractive}
                     error={hasError}
-                    className={rf.ratingStyle !== 'stars' ? ratingTokenClass(theme) || undefined : undefined}
+                    className={
+                      cn(
+                        rf.ratingStyle !== 'stars' ? ratingTokenClass(theme) : undefined,
+                        card && (rf.ratingStyle !== 'stars' ? scaleClass ?? CARD_BUTTONS_CLASS : starsClass)
+                      ) || undefined
+                    }
                     {...groupA11y}
                     aria-required={isRequired || undefined}
                   />
@@ -512,6 +638,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     }}
                     onBlur={cf.onBlur}
                     timeFormat={tf.timeFormat}
+                    className={card ? '[&_select]:h-14 [&_select]:text-xl' : undefined}
                     disabled={!isInteractive}
                     error={hasError}
                     {...groupA11y}
@@ -542,7 +669,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     allowClear={!isRequired}
                     disabled={!isInteractive}
                     error={hasError}
-                    className={ratingTokenClass(theme) || undefined}
+                    className={cn(ratingTokenClass(theme), card && CARD_BUTTONS_CLASS) || undefined}
                     {...groupA11y}
                     aria-required={isRequired || undefined}
                   />
@@ -726,7 +853,24 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     aria-labelledby={fillableField?.label ? ids.label : undefined}
                     {...a11y}
                   >
-                    {options.map((option, i) => (
+                    {options.map((option, i) => card ? (
+                      <CardChoiceRow
+                        key={i}
+                        index={i}
+                        htmlFor={`${field.id}-radio-${i}`}
+                        option={option}
+                        checked={cf.value === option}
+                        invalid={hasError}
+                      >
+                        <RadioGroupItem
+                          ref={i === 0 ? cf.ref : undefined}
+                          onBlur={cf.onBlur}
+                          value={option}
+                          id={`${field.id}-radio-${i}`}
+                          className={CARD_CONTROL_CLASS}
+                        />
+                      </CardChoiceRow>
+                    ) : (
                       <div key={i} className="flex items-center gap-2.5">
                         <RadioGroupItem
                           // The first option is the field's focus target, and leaving any option marks it
@@ -768,6 +912,36 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                   >
                     {options.map((option, i) => {
                       const checked = selected.includes(option);
+                      const toggle = (val: boolean | 'indeterminate') => {
+                        if (!isInteractive) return;
+                        const next = val
+                          ? [...selected, option]
+                          : selected.filter((v) => v !== option);
+                        cf.onChange(next);
+                      };
+                      if (card) {
+                        return (
+                          <CardChoiceRow
+                            key={i}
+                            index={i}
+                            htmlFor={`${field.id}-cb-${i}`}
+                            option={option}
+                            checked={checked}
+                            invalid={hasError}
+                          >
+                            <Checkbox
+                              ref={i === 0 ? cf.ref : undefined}
+                              onBlur={cf.onBlur}
+                              id={`${field.id}-cb-${i}`}
+                              className={CARD_CONTROL_CLASS}
+                              checked={checked}
+                              aria-invalid={hasError || undefined}
+                              onCheckedChange={toggle}
+                              disabled={!isInteractive}
+                            />
+                          </CardChoiceRow>
+                        );
+                      }
                       return (
                         <div key={i} className="flex items-center gap-2.5">
                           <Checkbox
@@ -778,13 +952,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                             className={checkboxTokenClass(theme)}
                             checked={checked}
                             aria-invalid={hasError || undefined}
-                            onCheckedChange={(val) => {
-                              if (!isInteractive) return;
-                              const next = val
-                                ? [...selected, option]
-                                : selected.filter((v) => v !== option);
-                              cf.onChange(next);
-                            }}
+                            onCheckedChange={toggle}
                             disabled={!isInteractive}
                           />
                           {fieldStyles?.optionBadges && i < 26 && <OptionBadge index={i} />}
@@ -823,7 +991,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     placeholder={fillableField?.placeholder || 'Pick a date'}
                     disabled={!isInteractive}
                     error={hasError}
-                    className={inputTokenClass(theme, 'input')}
+                    className={cn(card && 'h-14 text-xl', inputTokenClass(theme, 'input'))}
                     contentClassName={calendarTokenClass(theme)}
                     contentStyle={theme.portalStyle}
                     triggerId={ids.control}
@@ -917,9 +1085,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
       />
 
       {/* ── Hint ── */}
-      {fillableField?.hint && (
-        <p id={ids.hint} className="text-xs mt-1.5" style={{ color: mutedColor(theme.hasSurface) }}>{fillableField.hint}</p>
-      )}
+      {!card && hint}
     </div>
   );
 };

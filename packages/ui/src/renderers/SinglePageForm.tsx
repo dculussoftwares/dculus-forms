@@ -21,6 +21,7 @@ interface FieldStyles {
   select: string;
   labelEmphasis?: string;
   optionBadges?: boolean;
+  card?: boolean;
 }
 
 export interface LayoutStyles {

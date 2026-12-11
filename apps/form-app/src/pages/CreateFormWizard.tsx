@@ -8,7 +8,6 @@ import {
   Textarea,
   LoadingSpinner,
   toastError,
-  Badge,
 } from '@dculus/ui';
 import { cn, generateRandomString } from '@dculus/utils';
 import type { LayoutCode, GradeRelease, FormDesignTokens } from '@dculus/types';
@@ -30,7 +29,6 @@ import {
   Video as VideoIcon,
   Layout as LayoutIcon,
   GraduationCap,
-  PenLine,
   Clock,
   EyeOff,
 } from 'lucide-react';
@@ -41,7 +39,12 @@ import { useTranslation } from '../hooks/useTranslation';
 import { getErrorDetails } from '../utils/graphqlErrors';
 import { extractSearchKeyword } from '../utils/mediaSearch';
 import { getCdnEndpoint, isCardFormsEnabled } from '../lib/config';
-import { FormStylePicker, formStyleLayoutPatch, wizardFormStyleOf, type WizardFormStyle } from '../components/wizard/FormStylePicker';
+import { formStyleLayoutPatch, type WizardFormStyle } from '../components/wizard/FormStylePicker';
+import { FormStyleSummary } from '../components/wizard/FormStyleSummary';
+import { ChoiceStep, type WizardFormType, type WizardStartMode } from '../components/wizard/ChoiceStep';
+import {
+  isQuizEnabledTemplate, isWorkingQuizTemplate, quizDefaultsFromTemplate, quizSettingsForTemplate,
+} from '../components/wizard/quizTemplates';
 import { useOrgBrandKit } from '../hooks/useOrgBrandKit';
 import { LookPicker } from '../components/form-builder/design/LookPicker';
 import { LayoutThumbnails } from '../components/form-builder/tabs/layout/LayoutThumbnails';
@@ -64,11 +67,6 @@ import { GradientSparkles } from '../components/form-builder/GradientSparkles.js
 type Step = 'choice' | 'ai' | 'appearance' | 'template' | 'quiz';
 type AIMode = 'quick' | 'standard' | 'professional';
 type PageMode = 'single' | 'multi';
-type CreationSource = 'ai' | 'quiz' | 'blank';
-
-// Where "Back" from the appearance step returns to, per creation source.
-const APPEARANCE_BACK_STEP: Record<CreationSource, Step> = { ai: 'ai', quiz: 'quiz', blank: 'choice' };
-type QuizStartMode = 'blank' | 'ai';
 
 interface AIField {
   type: string;
@@ -357,16 +355,16 @@ const CreateFormWizard: React.FC = () => {
 
   // ── Wizard state ─────────────────────────────────────────────────────────
   const [step, setStep] = useState<Step>('choice');
-  // Which choice-step card led into the shared 'appearance' step — determines
-  // whether settings.quiz is attached at creation and where "Back" returns to.
-  const [creationSource, setCreationSource] = useState<CreationSource>('ai');
+  // First screen: what is being made and how it starts. A quiz attaches settings.quiz at creation;
+  // both also decide where "Back" returns to.
+  const [formType, setFormType] = useState<WizardFormType>('form');
+  const [startMode, setStartMode] = useState<WizardStartMode>('ai');
 
   // Quiz step
   const [quizTitle, setQuizTitle] = useState('');
   const [quizTitleError, setQuizTitleError] = useState('');
   const [quizPassThresholdError, setQuizPassThresholdError] = useState('');
   const [quizDescription, setQuizDescription] = useState('');
-  const [quizStartMode, setQuizStartMode] = useState<QuizStartMode>('blank');
   const [quizPrompt, setQuizPrompt] = useState('');
   const [quizPromptError, setQuizPromptError] = useState('');
   const [quizPassThreshold, setQuizPassThreshold] = useState<number>(DEFAULT_QUIZ_SETTINGS.passThresholdPercent ?? 60);
@@ -377,8 +375,8 @@ const CreateFormWizard: React.FC = () => {
   const [prompt, setPrompt] = useState('');
   const [aiMode, setAIMode] = useState<AIMode>('standard');
   const [pageMode, setPageMode] = useState<PageMode>('single');
-  // Appearance step: classic pages or one question at a time (only offered behind the card-forms flag)
-  const [formStyle, setFormStyle] = useState<WizardFormStyle>('classic');
+  // Card form or classic form, asked on the first screen (card forms flag off: always classic)
+  const [formStyle, setFormStyle] = useState<WizardFormStyle>(() => (isCardFormsEnabled() ? 'cards' : 'classic'));
   const [promptError, setPromptError] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -420,8 +418,8 @@ const CreateFormWizard: React.FC = () => {
 
   // Template step
   const [selectedTemplate, setSelectedTemplate] = useState<any>(null);
-  // Starts at the template's own style; sent with the create request only when card forms are on
-  const [templateFormStyle, setTemplateFormStyle] = useState<WizardFormStyle>('classic');
+  // The template whose quiz policy currently fills the quiz details step
+  const quizPrefilledFrom = useRef<string | null>(null);
   const [templateTitle, setTemplateTitle] = useState('');
   const [templateTitleError, setTemplateTitleError] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -437,7 +435,10 @@ const CreateFormWizard: React.FC = () => {
   const [createForm] = useMutation(CREATE_FORM);
 
   // ── Derived ──────────────────────────────────────────────────────────────
-  const templates: any[] = templatesData?.templates ?? [];
+  // A quiz offers only templates that become working quizzes; a form offers none that would become one
+  const templates: any[] = (templatesData?.templates ?? []).filter((t: any) =>
+    formType === 'quiz' ? isWorkingQuizTemplate(t) : !isQuizEnabledTemplate(t)
+  );
 
   const categories = ['all', ...Array.from(new Set(templates.map((t: any) => t.category).filter(Boolean)))];
 
@@ -499,7 +500,6 @@ const CreateFormWizard: React.FC = () => {
 
   const handleSelectTemplate = useCallback((template: any) => {
     setSelectedTemplate(template);
-    setTemplateFormStyle(wizardFormStyleOf(template?.formSchema?.layout));
     setTemplateTitle(template.name);
     setTemplateTitleError('');
   }, []);
@@ -531,6 +531,30 @@ const CreateFormWizard: React.FC = () => {
     }
   }, [prompt, aiMode, organizationId, generateForm, t, tErr]);
 
+  const createFromTemplate = useCallback(async (details: Record<string, unknown>) => {
+    setIsCreatingFromTemplate(true);
+
+    try {
+      const { data: formData } = await createForm({
+        variables: {
+          input: {
+            ...details,
+            templateId: selectedTemplate.id,
+            organizationId,
+            ...(isCardFormsEnabled()
+              ? { pageMode: formStyle === 'cards' ? PageModeType.CARDS : PageModeType.MULTIPAGE }
+              : {}),
+          },
+        },
+      });
+      navigate(`/dashboard/form/${formData.createForm.id}`);
+    } catch (err: any) {
+      setIsCreatingFromTemplate(false);
+      const { messageKey } = getErrorDetails(err);
+      toastError(t('template.errors.failed'), tErr(messageKey) || t('template.errors.failedDesc'));
+    }
+  }, [selectedTemplate, formStyle, organizationId, createForm, navigate, t, tErr]);
+
   // Quiz step — "Continue" branches into blank creation or AI generation,
   // both of which land on the shared 'appearance' step (no parallel flow).
   const handleQuizContinue = useCallback(async () => {
@@ -546,12 +570,25 @@ const CreateFormWizard: React.FC = () => {
     }
     setQuizPassThresholdError('');
 
-    if (quizStartMode === 'blank') {
+    if (startMode === 'template') {
+      await createFromTemplate({
+        title: quizTitle.trim(),
+        description: quizDescription.trim() || undefined,
+        settings: {
+          quiz: quizSettingsForTemplate(selectedTemplate, {
+            passThresholdPercent: quizPassThreshold,
+            gradeRelease: quizGradeRelease,
+          }),
+        },
+      });
+      return;
+    }
+
+    if (startMode === 'blank') {
       setAiGeneratedFields([]);
       setAiSuggestedTitle(quizTitle.trim());
       setAiGeneratedLayout(null);
       setSelectedMedia(null);
-      setCreationSource('quiz');
       setStep('appearance');
       return;
     }
@@ -576,7 +613,6 @@ const CreateFormWizard: React.FC = () => {
       setAiSuggestedTitle(quizTitle.trim());
       if (generatedLayout) setAiGeneratedLayout(generatedLayout);
       setSelectedMedia(null);
-      setCreationSource('quiz');
       setIsGeneratingQuiz(false);
       setStep('appearance');
     } catch (err: any) {
@@ -584,16 +620,59 @@ const CreateFormWizard: React.FC = () => {
       const { messageKey } = getErrorDetails(err);
       toastError(t('quiz.errors.failed'), tErr(messageKey) || t('quiz.errors.failedDesc'));
     }
-  }, [quizTitle, quizPassThreshold, quizStartMode, quizPrompt, aiMode, organizationId, generateForm, t, tErr]);
+  }, [quizTitle, quizDescription, quizPassThreshold, quizGradeRelease, startMode, selectedTemplate, createFromTemplate, quizPrompt, aiMode, organizationId, generateForm, t, tErr]);
 
   const handleStartBlank = useCallback(() => {
     setAiGeneratedFields([]);
     setAiSuggestedTitle(t('choice.blank.defaultTitle'));
     setAiGeneratedLayout(null);
     setSelectedMedia(null);
-    setCreationSource('blank');
     setStep('appearance');
   }, [t]);
+
+  // A start card on the first screen: one click moves on
+  const handleStart = useCallback((mode: WizardStartMode) => {
+    setStartMode(mode);
+
+    if (mode === 'template') {
+      setSelectedTemplate(null);
+      setCategoryFilter('all');
+      setTemplateSearch('');
+      setStep('template');
+      return;
+    }
+
+    if (formType === 'quiz') {
+      // Values copied from a template must not follow into a blank or AI quiz
+      if (quizPrefilledFrom.current) {
+        quizPrefilledFrom.current = null;
+        setQuizTitle('');
+        setQuizDescription('');
+        setQuizPassThreshold(DEFAULT_QUIZ_SETTINGS.passThresholdPercent ?? 60);
+        setQuizGradeRelease(DEFAULT_QUIZ_SETTINGS.gradeRelease);
+      }
+      setStep('quiz');
+    } else if (mode === 'ai') {
+      setStep('ai');
+    } else {
+      handleStartBlank();
+    }
+  }, [formType, handleStartBlank]);
+
+  // Quiz template: confirm the quiz details (prefilled from the template) before creating
+  const handleContinueWithQuizTemplate = useCallback(() => {
+    if (quizPrefilledFrom.current !== selectedTemplate.id) {
+      quizPrefilledFrom.current = selectedTemplate.id;
+      const defaults = quizDefaultsFromTemplate(selectedTemplate, DEFAULT_QUIZ_SETTINGS.passThresholdPercent ?? 60);
+      setQuizTitle(selectedTemplate.name);
+      setQuizDescription('');
+      setQuizPassThreshold(defaults.passThresholdPercent);
+      setQuizGradeRelease(defaults.gradeRelease);
+    }
+    setQuizTitleError('');
+    setQuizPassThresholdError('');
+    setStep('quiz');
+  }, [selectedTemplate]);
 
   const handleCreateFormWithAppearance = useCallback(async () => {
     setIsCreatingForm(true);
@@ -609,7 +688,7 @@ const CreateFormWizard: React.FC = () => {
 
       // Only the quiz path attaches settings.quiz — the AI path's payload
       // stays byte-identical to before (additive guarantee, epic #289).
-      if (creationSource === 'quiz') {
+      if (formType === 'quiz') {
         input.description = quizDescription.trim() || undefined;
         input.settings = {
           quiz: {
@@ -664,7 +743,7 @@ const CreateFormWizard: React.FC = () => {
       const { messageKey } = getErrorDetails(err);
       toastError(t('appearance.errors.failed'), tErr(messageKey) || t('appearance.errors.failedDesc'));
     }
-  }, [aiGeneratedFields, aiSuggestedTitle, aiGeneratedLayout, pageMode, formStyle, selectedLayoutCode, brandTokens, selectedMedia, organizationId, createForm, navigate, t, tErr, creationSource, quizDescription, quizPassThreshold, quizGradeRelease]);
+  }, [aiGeneratedFields, aiSuggestedTitle, aiGeneratedLayout, pageMode, formStyle, selectedLayoutCode, brandTokens, selectedMedia, organizationId, createForm, navigate, t, tErr, formType, quizDescription, quizPassThreshold, quizGradeRelease]);
 
   const handleCreateFromTemplate = useCallback(async () => {
     if (!templateTitle.trim()) {
@@ -672,38 +751,21 @@ const CreateFormWizard: React.FC = () => {
       return;
     }
     setTemplateTitleError('');
-    setIsCreatingFromTemplate(true);
-
-    try {
-      const { data: formData } = await createForm({
-        variables: {
-          input: {
-            title: templateTitle.trim(),
-            templateId: selectedTemplate.id,
-            organizationId,
-            ...(isCardFormsEnabled()
-              ? { pageMode: templateFormStyle === 'cards' ? PageModeType.CARDS : PageModeType.MULTIPAGE }
-              : {}),
-          },
-        },
-      });
-      navigate(`/dashboard/form/${formData.createForm.id}`);
-    } catch (err: any) {
-      setIsCreatingFromTemplate(false);
-      const { messageKey } = getErrorDetails(err);
-      toastError(t('template.errors.failed'), tErr(messageKey) || t('template.errors.failedDesc'));
-    }
-  }, [templateTitle, selectedTemplate, templateFormStyle, organizationId, createForm, navigate, t, tErr]);
+    await createFromTemplate({ title: templateTitle.trim() });
+  }, [templateTitle, createFromTemplate, t]);
 
   const handleBack = useCallback(() => {
     if (step === 'choice') {
       navigate('/forms');
     } else if (step === 'appearance') {
-      setStep(APPEARANCE_BACK_STEP[creationSource]);
+      if (formType === 'quiz') setStep('quiz');
+      else setStep(startMode === 'ai' ? 'ai' : 'choice');
+    } else if (step === 'quiz' && startMode === 'template') {
+      setStep('template');
     } else {
       setStep('choice');
     }
-  }, [step, navigate, creationSource]);
+  }, [step, navigate, formType, startMode]);
 
   // ── Media selection toggle ───────────────────────────────────────────────
 
@@ -760,93 +822,13 @@ const CreateFormWizard: React.FC = () => {
 
         {/* ── Step 1: Choice ─────────────────────────────────────────────── */}
         {step === 'choice' && (
-          <div className="w-full pb-8 max-w-4xl">
-            <div className="text-center mb-10">
-              <p className="text-sm font-medium text-muted-foreground uppercase tracking-widest mb-2">
-                {t('choice.subheading')}
-              </p>
-              <h1 className="text-3xl font-bold text-foreground">
-                {t('choice.heading')}
-              </h1>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-              {/* AI Card — highlighted, blue (matches AI accent used across the app) */}
-              <button
-                type="button"
-                onClick={() => { setCreationSource('ai'); setStep('ai'); }}
-                className="relative group text-left p-7 rounded-2xl border-2 transition-all hover:shadow-lg hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                style={{ borderColor: 'rgba(37,99,235,0.35)', backgroundColor: 'rgba(59,130,246,0.06)' }}
-              >
-                <span className="absolute top-4 right-4">
-                  <Badge className="text-[10px] px-2 py-0.5 border-0" style={{ backgroundColor: 'rgb(37,99,235)', color: '#fff' }}>
-                    {t('choice.ai.badge')}
-                  </Badge>
-                </span>
-
-                <div className="mb-4 inline-flex items-center justify-center w-12 h-12 rounded-xl" style={{ backgroundColor: 'rgba(37,99,235,0.15)' }}>
-                  <AIIcon className="h-6 w-6 text-[rgb(37,99,235)]" />
-                </div>
-                <h2 className="text-xl font-semibold text-foreground mb-2">
-                  {t('choice.ai.title')}
-                </h2>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {t('choice.ai.description')}
-                </p>
-              </button>
-
-              {/* Template Card — lavender */}
-              <button
-                type="button"
-                onClick={() => setStep('template')}
-                className="relative group text-left p-7 rounded-2xl border-2 border-border bg-card hover:border-[#5c2e6b]/40 hover:bg-[var(--tf-icon-lavender)]/30 transition-all hover:shadow-lg hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <div className="mb-4 inline-flex items-center justify-center w-12 h-12 rounded-xl" style={{ backgroundColor: 'var(--tf-icon-lavender)' }}>
-                  <LayoutTemplate className="h-6 w-6" style={{ color: '#5c2e6b' }} />
-                </div>
-                <h2 className="text-xl font-semibold text-foreground mb-2">
-                  {t('choice.template.title')}
-                </h2>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {t('choice.template.description')}
-                </p>
-              </button>
-
-              {/* Quiz Card — teal, a peer of the other two (not a promotion) */}
-              <button
-                type="button"
-                onClick={() => { setCreationSource('quiz'); setStep('quiz'); }}
-                className="relative group text-left p-7 rounded-2xl border-2 border-border bg-card hover:border-[var(--tf-green)]/40 hover:bg-[var(--tf-icon-teal)]/30 transition-all hover:shadow-lg hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <div className="mb-4 inline-flex items-center justify-center w-12 h-12 rounded-xl" style={{ backgroundColor: 'var(--tf-icon-teal)' }}>
-                  <GraduationCap className="h-6 w-6" style={{ color: 'var(--tf-green)' }} />
-                </div>
-                <h2 className="text-xl font-semibold text-foreground mb-2">
-                  {t('choice.quiz.title')}
-                </h2>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {t('choice.quiz.description')}
-                </p>
-              </button>
-
-              {/* Blank Card — neutral, starts with an empty form */}
-              <button
-                type="button"
-                onClick={handleStartBlank}
-                className="relative group text-left p-7 rounded-2xl border-2 border-border bg-card hover:border-primary/40 hover:bg-muted/50 transition-all hover:shadow-lg hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <div className="mb-4 inline-flex items-center justify-center w-12 h-12 rounded-xl bg-muted">
-                  <FileText className="h-6 w-6 text-muted-foreground" />
-                </div>
-                <h2 className="text-xl font-semibold text-foreground mb-2">
-                  {t('choice.blank.title')}
-                </h2>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {t('choice.blank.description')}
-                </p>
-              </button>
-            </div>
-          </div>
+          <ChoiceStep
+            formType={formType}
+            onFormTypeChange={setFormType}
+            formStyle={formStyle}
+            onFormStyleChange={setFormStyle}
+            onStart={handleStart}
+          />
         )}
 
         {/* ── Step 2A: AI Config ─────────────────────────────────────────── */}
@@ -966,23 +948,8 @@ const CreateFormWizard: React.FC = () => {
                 />
               </div>
 
-              {/* Start mode */}
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">{t('quiz.startMode.label')}</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <ModeChip
-                    active={quizStartMode === 'blank'} onClick={() => setQuizStartMode('blank')}
-                    icon={PenLine} label={t('quiz.startMode.blank')} sub={t('quiz.startMode.blankSub')}
-                  />
-                  <ModeChip
-                    active={quizStartMode === 'ai'} onClick={() => setQuizStartMode('ai')}
-                    icon={AIIcon} label={t('quiz.startMode.ai')} sub={t('quiz.startMode.aiSub')}
-                  />
-                </div>
-              </div>
-
               {/* AI prompt — only shown when generating with AI */}
-              {quizStartMode === 'ai' && (
+              {startMode === 'ai' && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-foreground">
                     {t('quiz.aiPromptLabel')}
@@ -1047,14 +1014,19 @@ const CreateFormWizard: React.FC = () => {
               {/* Continue button */}
               <Button
                 onClick={handleQuizContinue}
-                disabled={isGeneratingQuiz}
+                disabled={isGeneratingQuiz || isCreatingFromTemplate}
                 className="w-full h-11 text-base font-medium"
                 size="lg"
               >
                 {isGeneratingQuiz ? (
                   <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t('quiz.generating')}</>
+                ) : isCreatingFromTemplate ? (
+                  <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t('template.creating')}</>
                 ) : (
-                  <><GraduationCap className="mr-2 h-4 w-4" />{t('quiz.continue')}</>
+                  <>
+                    <GraduationCap className="mr-2 h-4 w-4" />
+                    {startMode === 'template' ? t('quiz.createFromTemplate') : t('quiz.continue')}
+                  </>
                 )}
               </Button>
             </div>
@@ -1073,7 +1045,7 @@ const CreateFormWizard: React.FC = () => {
               <p className="text-sm text-muted-foreground">{t('appearance.subheading')}</p>
             </div>
 
-            <FormStylePicker value={formStyle} onChange={setFormStyle} />
+            <FormStyleSummary value={formStyle} onChange={setFormStyle} className="mb-6" />
 
             <div className="mb-6" data-testid="wizard-look-section">
               <h2 className="text-sm font-semibold text-foreground">{t('appearance.lookLabel')}</h2>
@@ -1417,8 +1389,12 @@ const CreateFormWizard: React.FC = () => {
             {!templatesLoading && filteredTemplates.length === 0 && (
               <div className="text-center py-16 text-muted-foreground">
                 <FileText className="h-10 w-10 mx-auto mb-3 opacity-30" />
-                <p className="font-medium">{t('template.noTemplates')}</p>
-                <p className="text-sm mt-1">{t('template.noTemplatesDesc')}</p>
+                <p className="font-medium">
+                  {t(formType === 'quiz' ? 'template.noQuizTemplates' : 'template.noTemplates')}
+                </p>
+                <p className="text-sm mt-1">
+                  {t(formType === 'quiz' ? 'template.noQuizTemplatesDesc' : 'template.noTemplatesDesc')}
+                </p>
               </div>
             )}
 
@@ -1497,35 +1473,49 @@ const CreateFormWizard: React.FC = () => {
             {/* Selected template confirm bar */}
             {selectedTemplate && (
               <div className="sticky bottom-0 z-10 -mb-8 bg-background border-t border-border pt-4 pb-4 mt-4">
-                <FormStylePicker value={templateFormStyle} onChange={setTemplateFormStyle} className="mb-3" />
-                <div className="flex items-end gap-3">
-                  <div className="flex-1 space-y-1">
-                    <label className="text-xs font-medium text-foreground">
-                      {t('template.confirmTitle')}
-                    </label>
-                    <Input
-                      value={templateTitle}
-                      onChange={e => { setTemplateTitle(e.target.value); setTemplateTitleError(''); }}
-                      placeholder={t('template.confirmTitlePlaceholder')}
-                      disabled={isCreatingFromTemplate}
-                      className={cn('h-9', templateTitleError && 'border-destructive')}
-                    />
-                    {templateTitleError && (
-                      <p className="text-xs text-destructive">{templateTitleError}</p>
-                    )}
+                <FormStyleSummary value={formStyle} onChange={setFormStyle} className="mb-3" />
+                {formType === 'quiz' ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm font-medium text-foreground line-clamp-1">{selectedTemplate.name}</p>
+                    <Button
+                      onClick={handleContinueWithQuizTemplate}
+                      className="h-9 shrink-0"
+                      data-testid="wizard-quiz-template-continue"
+                    >
+                      <GraduationCap className="mr-2 h-3.5 w-3.5" />
+                      {t('quiz.continue')}
+                    </Button>
                   </div>
-                  <Button
-                    onClick={handleCreateFromTemplate}
-                    disabled={isCreatingFromTemplate}
-                    className="h-9 shrink-0"
-                  >
-                    {isCreatingFromTemplate ? (
-                      <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />{t('template.creating')}</>
-                    ) : (
-                      <><Layers className="mr-2 h-3.5 w-3.5" />{t('template.confirmCreate')}</>
-                    )}
-                  </Button>
-                </div>
+                ) : (
+                  <div className="flex items-end gap-3">
+                    <div className="flex-1 space-y-1">
+                      <label className="text-xs font-medium text-foreground">
+                        {t('template.confirmTitle')}
+                      </label>
+                      <Input
+                        value={templateTitle}
+                        onChange={e => { setTemplateTitle(e.target.value); setTemplateTitleError(''); }}
+                        placeholder={t('template.confirmTitlePlaceholder')}
+                        disabled={isCreatingFromTemplate}
+                        className={cn('h-9', templateTitleError && 'border-destructive')}
+                      />
+                      {templateTitleError && (
+                        <p className="text-xs text-destructive">{templateTitleError}</p>
+                      )}
+                    </div>
+                    <Button
+                      onClick={handleCreateFromTemplate}
+                      disabled={isCreatingFromTemplate}
+                      className="h-9 shrink-0"
+                    >
+                      {isCreatingFromTemplate ? (
+                        <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />{t('template.creating')}</>
+                      ) : (
+                        <><Layers className="mr-2 h-3.5 w-3.5" />{t('template.confirmCreate')}</>
+                      )}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </div>

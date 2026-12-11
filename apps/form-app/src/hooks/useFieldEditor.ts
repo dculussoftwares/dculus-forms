@@ -101,6 +101,30 @@ export function buildFieldUpdates(
 }
 
 /**
+ * The one save pipeline for field edits, shared by the settings panel and the inline editors
+ * of the card canvas: blank options are dropped, the result is validated against the field
+ * type's schema and turned into the partial update `updateField` expects.
+ */
+export function prepareFieldSave(
+  fieldType: FieldType,
+  values: Values,
+  changedKeys: string[]
+): { updates: Values; issues: null } | { updates: null; issues: Array<{ path: Array<string | number>; message: string }> } {
+  const toSave = withoutBlankOptions(values);
+  const result = getFieldValidationSchema(fieldType).safeParse(toSave);
+  if (!result.success) return { updates: null, issues: result.error.issues as Array<{ path: Array<string | number>; message: string }> };
+  return { updates: buildFieldUpdates(fieldType, toSave, changedKeys), issues: null };
+}
+
+/** Open settings panels, so another editor of the same field can write their pending input first. */
+const pendingFlushes = new Set<() => void>();
+
+/** Writes whatever the settings panel still holds in its debounce, so it cannot overwrite a later edit. */
+export function flushPendingFieldEdits(): void {
+  pendingFlushes.forEach((flush) => flush());
+}
+
+/**
  * Form state for the field settings panel with autosave.
  *
  * Only properties the user actually changed are written, so edits made by
@@ -212,14 +236,14 @@ export function useFieldEditor({
       setSaveStatus('pending');
       return;
     }
-    const toSave = withoutBlankOptions(values);
-    if (!getFieldValidationSchema(current.type).safeParse(toSave).success) {
+    const { updates } = prepareFieldSave(current.type, values, changedKeys);
+    if (!updates) {
       setSaveStatus('invalid');
       void trigger();
       return;
     }
 
-    onSaveRef.current(buildFieldUpdates(current.type, toSave, changedKeys), current.id);
+    onSaveRef.current(updates, current.id);
     baselineRef.current = cloneValue(values);
     const savedKeys = changedKeys.some((key) => VALIDATION_KEYS.includes(key))
       ? [...changedKeys, ...VALIDATION_KEYS]
@@ -307,6 +331,13 @@ export function useFieldEditor({
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [flush]);
+
+  useEffect(() => {
+    pendingFlushes.add(flush);
+    return () => {
+      pendingFlushes.delete(flush);
+    };
   }, [flush]);
 
   // Persist pending edits when the panel closes

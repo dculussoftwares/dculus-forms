@@ -54,7 +54,7 @@ Columns: event, source file, properties (besides `organization_id`/`plan`, which
 | `organization_created` | `lib/better-auth.ts` | `organization_id` |
 | `member_invited` | `lib/better-auth.ts` (`afterCreateInvitation`) | `role` |
 | `invitation_accepted` | `lib/better-auth.ts` (`afterAcceptInvitation`) | `role` |
-| `form_created` | `graphql/resolvers/forms.ts` | `form_id`, `source` (`template`/`quiz`/`blank`/`ai`), `field_count`, `template_id`, `quiz`, `page_mode` (`multipage`/`cards`; `cards` when created as One question at a time, from the wizard or a template), `is_first` |
+| `form_created` | `graphql/resolvers/forms.ts` | `form_id`, `source` (`template`/`quiz`/`blank`/`ai`), `field_count`, `template_id`, `quiz`, `page_mode` (`multipage`/`cards`; `cards` when created as a Card form, from the wizard or a template), `is_first` |
 | `template_used` | `graphql/resolvers/forms.ts` | `form_id`, `template_id`, `slug`, `category`, `is_public` |
 | `form_published` | `graphql/resolvers/forms.ts` | `form_id`, `has_brand_kit`, `is_first` |
 | `first_response_received` | `graphql/resolvers/responses.ts` | `form_id`, `hours_since_form_created` (preview responses ignored) |
@@ -142,7 +142,7 @@ unit-tested.
 | `paywall_shown` | `components/subscription/PaywallImpression.tsx` (in `BillingSettings.tsx`, `AITokenMeter.tsx`) | `gate` (`usage_limit`/`ai_credits`), `surface` |
 | `builder_opened` | `pages/CollaborativeFormBuilder.tsx` | — |
 | `ai_assist_used` | `hooks/useAIChat.ts` | `surface` |
-| `form_presentation_changed` | `components/form-builder/design/DesignDrawer.tsx`, `components/form-builder/CanvasToolbar.tsx` (Pages / Cards switch, `source: toolbar`) | `form_id`, `page_mode` (`multipage`/`cards`), optional `source` (`toolbar`), optional `card_option` (`autoAdvance`/`showQuestionNumbers`/`showQuestionList`/`progressStyle`/`presentation`) and `card_value` (stringified new value; present only when a card option changed). Owner changed the form style (Classic vs One question at a time) or a card-mode option; behind `VITE_ENABLE_CARD_FORMS`. |
+| `form_presentation_changed` | `components/form-builder/design/DesignDrawer.tsx`, `components/form-builder/CanvasToolbar.tsx` (Classic / Card switch, `source: toolbar`) | `form_id`, `page_mode` (`multipage` = Classic form, `cards` = Card form), optional `source` (`toolbar`), optional `card_option` (`autoAdvance`/`showQuestionNumbers`/`showQuestionList`/`progressStyle`) and `card_value` (stringified new value; present only when a card option changed). Owner switched between Classic form and Card form, or changed a card option; behind `VITE_ENABLE_CARD_FORMS`. The `presentation` card option was removed when card forms became always full screen. |
 | `brand_*` | form-app brand kit and design components | per component |
 | `form_viewed`, `form_submitted` | `apps/form-viewer` | `form_id`, `embed_context` |
 

@@ -146,6 +146,20 @@
     "position": "Card {{current}} of {{total}}",
     "previous": "Previous card",
     "next": "Next card",
-    "addAfter": "Add question after"
+    "addAfter": "Add question after",
+    "titlePlaceholder": "Type your question",
+    "hintPlaceholder": "Add a description (optional)",
+    "hintLabel": "Edit question description",
+    "choicePlaceholder": "Choice {{number}}",
+    "choiceLabel": "Choice {{number}}",
+    "addChoice": "Add choice",
+    "removeChoice": "Remove choice {{number}}",
+    "emptySubtitle": "Add your first question to this page.",
+    "drag": "Drag to reorder",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "duplicate": "Duplicate",
+    "moveToPage": "Move or copy to another page",
+    "delete": "Delete"
   }
 }

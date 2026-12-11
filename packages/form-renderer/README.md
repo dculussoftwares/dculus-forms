@@ -26,12 +26,13 @@ import '@dculus/form-renderer/style.css';
   through a single deduped `<link data-df-fonts>` in `document.head`; a host with a
   strict CSP must allow `fonts.googleapis.com` (style) and `fonts.gstatic.com` (font).
   A schema without tokens renders exactly as before.
-- `layout.pageMode: 'cards'` renders one question per screen (since 0.4.0), with the same
-  intro and thank-you screens. Any other value, or none, renders the classic page view.
+- `layout.pageMode: 'cards'` renders one question per screen (since 0.4.0). The card form fills
+  its container, with the layout code's image placement on the welcome, question and thank-you
+  screens, so give the preview a height. Any other value, or none, renders the classic page view.
   Owner options under `layout.cards` (since 0.5.0, all optional): `autoAdvance` (default true),
-  `showQuestionNumbers` (true), `progressStyle` (`'bar'` | `'fraction'` | `'none'`), `showQuestionList`
-  (false: a list of the questions to jump back to), and `presentation` (`'card'` | `'fullscreen'`:
-  drops the card panel for a full-bleed, centred stage).
+  `showQuestionNumbers` (true), `progressStyle` (`'bar'` | `'fraction'` | `'none'`) and
+  `showQuestionList` (false: a list of the questions to jump back to). `presentation` is still
+  accepted but ignored.
 - A schema without pages or a layout renders nothing (`isTemplateFormSchema` checks the shape).
 - `react` and `react-dom` are peer dependencies; everything else is bundled.
 

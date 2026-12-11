@@ -8,8 +8,9 @@
  * Generic viewer steps are reused (click next/previous, fill input, choose
  * radio, submit, thank-you, stored-response assertions, device drafts).
  *
- * The builder toggle is behind the runtime flag VITE_ENABLE_CARD_FORMS, read
- * from window.__APP_CONFIG__; the builder step injects it with an init script.
+ * Authoring card forms is behind the runtime flag VITE_ENABLE_CARD_FORMS (on in
+ * local .env, unset in CI), read from window.__APP_CONFIG__. Builder steps set it
+ * with an init script so a scenario behaves the same everywhere.
  */
 
 import { When, Then } from '@cucumber/cucumber';
@@ -126,13 +127,38 @@ const cardLogicSchema = () => ({
   ],
 });
 
+/** A card form on the split layout, saved by an older build with the boxed presentation. */
+const cardFullScreenSchema = () => ({
+  ...cardFillSchema(),
+  layout: { ...layout('cards', 'Full Screen Form'), code: 'L2', cards: { presentation: 'boxed' } },
+});
+
+/** A card form with a text question and a choice question, for inline editing. */
+const cardInlineSchema = () => ({
+  layout: layout('cards', 'Inline Edit Form'),
+  isShuffleEnabled: false,
+  pages: [
+    {
+      id: 'inline-page-1',
+      title: 'Only',
+      order: 0,
+      fields: [textField('inline-name', 'Old title'), yesNoField('inline-choice', 'Pick one')],
+    },
+  ],
+});
+
 /** A classic (multipage) two-page form the builder toggle turns into cards. */
 const cardToggleSchema = () => ({
   layout: layout('multipage', 'Card Toggle Form'),
   isShuffleEnabled: false,
   pages: [
     { id: 'toggle-page-1', title: 'First', order: 0, fields: [textField('toggle-a', 'Question A')] },
-    { id: 'toggle-page-2', title: 'Second', order: 1, fields: [textField('toggle-b', 'Question B')] },
+    {
+      id: 'toggle-page-2',
+      title: 'Second',
+      order: 1,
+      fields: [{ ...yesNoField('toggle-b', 'Question B'), options: ['Red', 'Blue'] }],
+    },
   ],
 });
 
@@ -148,6 +174,14 @@ When('I create a classic form via GraphQL for the card style toggle', async func
   await createFormViaGraphQL(this, cardToggleSchema(), 'E2E Card Toggle Form');
 });
 
+When('I create a boxed card-mode form via GraphQL on the split layout', async function (this: CustomWorld) {
+  await createFormViaGraphQL(this, cardFullScreenSchema(), 'E2E Card Full Screen Form');
+});
+
+When('I create a card-mode form via GraphQL for inline editing', async function (this: CustomWorld) {
+  await createFormViaGraphQL(this, cardInlineSchema(), 'E2E Card Inline Edit Form');
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Viewer
 // ─────────────────────────────────────────────────────────────────────────────
@@ -156,6 +190,46 @@ function viewerOf(world: CustomWorld): Page {
   if (!world.viewerPage) throw new Error('Viewer page is not initialized');
   return world.viewerPage;
 }
+
+Then(
+  'the card welcome screen should promise {int} questions',
+  async function (this: CustomWorld, count: number) {
+    await expect(viewerOf(this).getByTestId('card-welcome-info')).toContainText(`${count} questions`, {
+      timeout: 30_000,
+    });
+  }
+);
+
+When('I start the card form', async function (this: CustomWorld) {
+  await viewerOf(this).getByTestId('card-welcome').getByRole('button', { name: /start/i }).click();
+});
+
+Then('the viewer input {string} should be focused', async function (this: CustomWorld, fieldId: string) {
+  await expect(viewerOf(this).locator(`input[name="${fieldId}"]`)).toBeFocused({ timeout: 10_000 });
+});
+
+Then('the card form should fill the screen', async function (this: CustomWorld) {
+  const page = viewerOf(this);
+  await expect(page.getByTestId('viewer-card')).toHaveAttribute('data-presentation', 'fullscreen');
+  const viewport = page.viewportSize()!;
+  await expect
+    .poll(async () => {
+      const box = await page.getByTestId('card-stage').boundingBox();
+      // Edge to edge, down to the bottom of the window (a viewer bar may sit above it)
+      return box && [Math.round(box.x), Math.round(box.width), Math.round(box.y + box.height)];
+    })
+    .toEqual([0, viewport.width, viewport.height]);
+});
+
+When('I narrow the viewer to a phone screen', async function (this: CustomWorld) {
+  await viewerOf(this).setViewportSize({ width: 390, height: 780 });
+});
+
+Then('the viewer should not scroll sideways', async function (this: CustomWorld) {
+  const page = viewerOf(this);
+  await expect(page.getByTestId('card-stage')).toHaveAttribute('data-narrow', '', { timeout: 10_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
 
 Then('the viewer should show the card for {string}', async function (this: CustomWorld, fieldId: string) {
   const card = viewerOf(this).getByTestId('viewer-card');
@@ -207,19 +281,122 @@ When('I press Enter in the viewer textarea {string}', async function (this: Cust
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Builder toggle
+// Builder
 // ─────────────────────────────────────────────────────────────────────────────
 
-When('I open the collaborative builder with card forms enabled', async function (this: CustomWorld) {
-  if (!this.page || !this.context) throw new Error('Page is not initialized');
-  if (!this.currentFormId) throw new Error('No current form id');
-  // Runtime config is read per call from window.__APP_CONFIG__ (config.js leaves a preset value alone)
-  await this.context.addInitScript(() => {
+/** Runtime config is read per call from window.__APP_CONFIG__ (config.js leaves a preset value alone). */
+async function setCardFormsFlag(world: CustomWorld, value: 'true' | 'false'): Promise<void> {
+  if (!world.context) throw new Error('Context is not initialized');
+  await world.context.addInitScript((flag) => {
     const w = window as unknown as { __APP_CONFIG__?: Record<string, string> };
-    w.__APP_CONFIG__ = { ...(w.__APP_CONFIG__ ?? {}), VITE_ENABLE_CARD_FORMS: 'true' };
-  });
-  await this.page.goto(`${this.baseUrl}/dashboard/form/${this.currentFormId}/builder/page-builder`);
-  await expect(this.page.getByTestId('collaborative-form-builder')).toBeVisible({ timeout: 45_000 });
+    w.__APP_CONFIG__ = { ...(w.__APP_CONFIG__ ?? {}), VITE_ENABLE_CARD_FORMS: flag };
+  }, value);
+}
+
+async function openBuilder(world: CustomWorld): Promise<void> {
+  if (!world.page) throw new Error('Page is not initialized');
+  if (!world.currentFormId) throw new Error('No current form id');
+  await world.page.goto(`${world.baseUrl}/dashboard/form/${world.currentFormId}/builder/page-builder`);
+  await expect(world.page.getByTestId('collaborative-form-builder')).toBeVisible({ timeout: 45_000 });
+}
+
+When('I open the collaborative builder with card forms enabled', async function (this: CustomWorld) {
+  await setCardFormsFlag(this, 'true');
+  await openBuilder(this);
+});
+
+When('card forms are turned off for this session', async function (this: CustomWorld) {
+  await setCardFormsFlag(this, 'false');
+});
+
+When('I open the builder of the current form', async function (this: CustomWorld) {
+  await openBuilder(this);
+});
+
+Then('the builder should not offer the Card or Classic switch', async function (this: CustomWorld) {
+  if (!this.page) throw new Error('Page is not initialized');
+  await expect(this.page.getByTestId('canvas-toolbar')).toBeVisible({ timeout: 30_000 });
+  await expect(this.page.getByTestId('canvas-toolbar-style-switch')).toHaveCount(0);
+});
+
+When('I create a blank form from the create screen', async function (this: CustomWorld) {
+  if (!this.page) throw new Error('Page is not initialized');
+  await this.page.goto('/dashboard');
+  await this.page.getByRole('button', { name: /create form/i }).click();
+  await expect(this.page.getByTestId('wizard-start-blank')).toBeVisible({ timeout: 15_000 });
+  await expect(this.page.getByTestId('wizard-form-style-section')).toHaveCount(0);
+  await this.page.getByTestId('wizard-start-blank').click();
+  await this.page.getByRole('button', { name: /^create form$/i }).click();
+  await expect(this.page).toHaveURL(/\/dashboard\/form\/[^/]+/, { timeout: 45_000 });
+  this.currentFormId = this.page.url().match(/\/dashboard\/form\/([^/?]+)/)![1];
+});
+
+When(
+  'I retitle the question {string} on the card canvas to {string}',
+  async function (this: CustomWorld, fieldId: string, title: string) {
+    if (!this.page) throw new Error('Page is not initialized');
+    const editor = this.page.getByTestId(`field-label-editor-${fieldId}`);
+    // Read-only until the collaboration connection is up
+    await expect(editor).toHaveAttribute('contenteditable', 'true', { timeout: 30_000 });
+    await editor.click();
+    await this.page.keyboard.press('ControlOrMeta+a');
+    await this.page.keyboard.type(title);
+    await expect(editor).toHaveText(title);
+    await editor.blur();
+  }
+);
+
+When(
+  'I rename choice {int} to {string} and add the choice {string} on the card canvas',
+  async function (this: CustomWorld, position: number, renamed: string, added: string) {
+    if (!this.page) throw new Error('Page is not initialized');
+    const choices = this.page.getByTestId('canvas-choices');
+    await choices.getByTestId(`canvas-choice-input-${position - 1}`).fill(renamed);
+    const count = await choices.getByTestId('canvas-choice-row').count();
+    await choices.getByTestId('canvas-choice-add').click();
+    await choices.getByTestId(`canvas-choice-input-${count}`).fill(added);
+    // The edit leaves over the collaboration socket; give it a moment before moving on
+    await this.page.waitForTimeout(1_500);
+  }
+);
+
+Then(
+  'the live card should be titled {string} after reloading',
+  async function (this: CustomWorld, title: string) {
+    const page = viewerOf(this);
+    await reloadViewerUntil(this, () =>
+      expect(page.getByTestId('viewer-card')).toContainText(title, { timeout: 5_000 })
+    );
+  }
+);
+
+Then('the viewer should show the text {string}', async function (this: CustomWorld, text: string) {
+  await expect(viewerOf(this).getByText(text, { exact: true })).toBeVisible({ timeout: 10_000 });
+});
+
+Then('the live card should offer the choices {string}', async function (this: CustomWorld, choices: string) {
+  const radios = viewerOf(this).getByRole('radio');
+  const names = choices.split(',').map((name) => name.trim());
+  await expect(radios).toHaveCount(names.length, { timeout: 10_000 });
+  for (const name of names) await expect(viewerOf(this).getByRole('radio', { name })).toBeVisible();
+});
+
+Then(
+  'the builder card should show the question {string} with choices {string}',
+  async function (this: CustomWorld, fieldId: string, choices: string) {
+    if (!this.page) throw new Error('Page is not initialized');
+    await expect(this.page.getByTestId(`field-label-editor-${fieldId}`)).toBeVisible({ timeout: 10_000 });
+    const names = choices.split(',').map((name) => name.trim());
+    await expect(this.page.getByTestId('canvas-choice-row')).toHaveCount(names.length);
+    for (const [index, name] of names.entries()) {
+      await expect(this.page.getByTestId(`canvas-choice-input-${index}`)).toHaveValue(name);
+    }
+  }
+);
+
+Then('the builder card should show the question {string}', async function (this: CustomWorld, fieldId: string) {
+  if (!this.page) throw new Error('Page is not initialized');
+  await expect(this.page.getByTestId(`field-label-editor-${fieldId}`)).toBeVisible({ timeout: 10_000 });
 });
 
 When('I choose the form style {string}', async function (this: CustomWorld, style: string) {

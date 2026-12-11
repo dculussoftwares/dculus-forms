@@ -276,6 +276,36 @@ export async function fetchLatestResponse(
 }
 
 /**
+ * Dashboard -> create screen -> "How do you want to start?". The screen asks for the form
+ * type and, when VITE_ENABLE_CARD_FORMS is on, Card or Classic (Card preselected). Classic is
+ * picked whenever the question is there, so the rest of a scenario sees the same builder and
+ * viewer with the flag on (local) and off (CI).
+ */
+export async function startFromWizard(
+  world: CustomWorld,
+  options: { type?: 'form' | 'quiz'; start: 'ai' | 'template' | 'blank' }
+): Promise<void> {
+  const page = world.page;
+  if (!page) throw new Error('Page is not initialized');
+
+  await page.goto('/dashboard');
+  await page.getByRole('button', { name: /create form/i }).click();
+  const start = page.getByTestId(`wizard-start-${options.start}`);
+  await expect(start).toBeVisible({ timeout: 15_000 });
+
+  if (options.type === 'quiz') {
+    await page.getByTestId('wizard-type-quiz').click();
+    await expect(page.getByTestId('wizard-type-quiz')).toHaveAttribute('aria-checked', 'true');
+  }
+  const classic = page.getByTestId('wizard-form-style-classic');
+  if (await classic.count()) {
+    await classic.click();
+    await expect(classic).toHaveAttribute('aria-checked', 'true');
+  }
+  await start.click();
+}
+
+/**
  * Sign in via UI
  */
 export async function signInViaUi(world: CustomWorld, options?: { skipGoto?: boolean }) {

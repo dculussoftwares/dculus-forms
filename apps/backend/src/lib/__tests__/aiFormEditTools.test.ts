@@ -886,14 +886,9 @@ describe('updateLayout form style', () => {
     expect(await run({ pageMode: 'multipage' })).toEqual({ type: 'UPDATE_LAYOUT', pageMode: 'multipage' });
   });
 
-  it('passes the presentation option through and rejects unknown values', async () => {
-    expect(await run({ pageMode: 'cards', cards: { presentation: 'fullscreen' } })).toEqual({
-      type: 'UPDATE_LAYOUT',
-      pageMode: 'cards',
-      cards: { presentation: 'fullscreen' },
-    });
+  it('does not offer a presentation option (card forms are always full screen)', () => {
     const schema = (makeFullTools().updateLayout as any).inputSchema;
-    expect(schema.safeParse({ cards: { presentation: 'poster' } }).success).toBe(false);
+    expect(schema.parse({ cards: { presentation: 'fullscreen' } })).toEqual({ cards: {} });
   });
 
   it('refuses a form-style change when the builder has card forms off', async () => {

@@ -1,0 +1,35 @@
+import { FieldType, FIELD_TYPE_DEFAULT_GRADING_MODE, type FieldGrading, type GradingMode } from '@dculus/types';
+
+/** Builds the default answer key for a field type the first time it's touched. */
+export const createDefaultGrading = (fieldType: FieldType): FieldGrading => ({
+  mode: (FIELD_TYPE_DEFAULT_GRADING_MODE as Partial<Record<FieldType, GradingMode>>)[fieldType] ?? 'manual',
+  pointValue: 1,
+  acceptedAnswers: [],
+});
+
+/**
+ * The answer-key change for marking an option of a choice field correct (or not). Shared by the
+ * settings panel and the choice rows of the card canvas, so both write the same key.
+ */
+export function markCorrectOption(
+  fieldType: FieldType,
+  grading: FieldGrading | undefined,
+  option: string,
+  checked: boolean,
+  multiple = false
+): Partial<FieldGrading> {
+  const isImageChoice = fieldType === FieldType.IMAGE_CHOICE_FIELD;
+  const isMultiple = fieldType === FieldType.CHECKBOX_FIELD || (isImageChoice && multiple);
+  const set = grading?.set ?? { scoring: 'all' as const };
+  if (isMultiple) {
+    const accepted = grading?.acceptedAnswers ?? [];
+    return {
+      mode: 'set',
+      acceptedAnswers: checked ? [...accepted, option] : accepted.filter((answer) => answer !== option),
+      set,
+    };
+  }
+  return isImageChoice
+    ? { mode: 'set', acceptedAnswers: [option], set }
+    : { mode: 'exact', acceptedAnswers: [option] };
+}

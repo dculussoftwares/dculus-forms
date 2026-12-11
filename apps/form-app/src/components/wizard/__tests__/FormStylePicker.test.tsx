@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { FormStylePicker, formStyleLayoutPatch, wizardFormStyleOf } from '../FormStylePicker';
+import { FormStylePicker, formStyleLayoutPatch } from '../FormStylePicker';
 import { buildFormSchema } from '../../../pages/CreateFormWizard';
 import en from '../../../locales/en/createFormWizard.json';
 
@@ -44,13 +44,17 @@ describe('FormStylePicker', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('offers Classic (selected by default) and One question at a time when the flag is on', () => {
+  it('offers Card form first and Classic form, each with a preview', () => {
     const onChange = jest.fn();
-    render(<FormStylePicker value="classic" onChange={onChange} />);
-    expect(screen.getByTestId('wizard-form-style-classic')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('wizard-form-style-cards')).toHaveAttribute('aria-checked', 'false');
-    fireEvent.click(screen.getByTestId('wizard-form-style-cards'));
-    expect(onChange).toHaveBeenCalledWith('cards');
+    render(<FormStylePicker value="cards" onChange={onChange} />);
+    const [first, second] = screen.getAllByRole('radio');
+    expect(first).toHaveAttribute('data-testid', 'wizard-form-style-cards');
+    expect(first).toHaveAttribute('aria-checked', 'true');
+    expect(first).toHaveTextContent('Card form');
+    expect(second).toHaveTextContent('Classic form');
+    expect(first.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(second);
+    expect(onChange).toHaveBeenCalledWith('classic');
   });
 
   it('is a roving radio group: only the selected option is tabbable, arrows select and move focus', () => {
@@ -77,14 +81,5 @@ describe('wizard form schema form style', () => {
     expect(cards.layout.pageMode).toBe('cards');
     const classic = buildFormSchema([], 'single', 'L1');
     expect('pageMode' in classic.layout).toBe(false);
-  });
-});
-
-describe('template form style', () => {
-  it("starts from the template's own style", () => {
-    expect(wizardFormStyleOf({ pageMode: 'cards' })).toBe('cards');
-    expect(wizardFormStyleOf({ pageMode: 'multipage' })).toBe('classic');
-    expect(wizardFormStyleOf({})).toBe('classic');
-    expect(wizardFormStyleOf(undefined)).toBe('classic');
   });
 });

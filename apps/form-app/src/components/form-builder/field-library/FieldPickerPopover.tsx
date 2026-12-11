@@ -1,5 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
   Input,
   Popover,
   PopoverContent,
@@ -13,6 +17,7 @@ import type { GridTarget } from '../../../store/types/store.types';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { useFieldCreation } from '../../../hooks/useFieldCreation';
+import { useIsCardMode } from '../../../hooks/useIsCardMode';
 import { useQuizMode } from '../../../contexts/QuizModeContext';
 import { useGridLayoutEnabled } from '../../../contexts/GridLayoutFlagContext';
 import {
@@ -79,6 +84,8 @@ export const FieldPickerPopover: React.FC<FieldPickerPopoverProps> = ({
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const searchInputRef = useRef<HTMLInputElement>(null);
+  // Card forms have no permanent palette, so adding content gets a full dialog
+  const asDialog = useIsCardMode();
 
   const { addField, addFieldAtIndex, addFieldToGrid, pages, setSelectedField } = useFormBuilderStore();
   const { createFieldData } = useFieldCreation();
@@ -195,36 +202,32 @@ export const FieldPickerPopover: React.FC<FieldPickerPopoverProps> = ({
 
   if (!canAdd) return null;
 
-  return (
-    <Popover
-      open={isOpen}
-      onOpenChange={(next) => {
-        setIsOpen(next);
-        if (!next) {
-          setSearch('');
-          setSelectedCategory('all');
-        }
-      }}
-    >
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent
-        className="flex flex-col h-[520px] max-h-[85vh] w-[560px] overflow-hidden p-0 shadow-2xl rounded-2xl border-[var(--tf-border-medium)] dark:border-gray-700 bg-white dark:bg-card"
-        align={align}
-        side={side}
-        sideOffset={sideOffset}
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          searchInputRef.current?.focus();
-        }}
-      >
+  const handleOpenChange = (next: boolean) => {
+    setIsOpen(next);
+    if (!next) {
+      setSearch('');
+      setSelectedCategory('all');
+    }
+  };
+  const focusSearch = (event: Event) => {
+    event.preventDefault();
+    searchInputRef.current?.focus();
+  };
+  const panelClass =
+    'flex flex-col h-[520px] max-h-[85vh] w-[560px] overflow-hidden p-0 shadow-2xl rounded-2xl border-[var(--tf-border-medium)] dark:border-gray-700 bg-white dark:bg-card';
+  // A dialog is named by its title element; the popover keeps a plain label
+  const Heading: React.ElementType = asDialog ? DialogTitle : 'span';
+
+  const panel = (
+      <>
         {/* Pinned Header */}
         <div
           className="shrink-0 flex items-center justify-between px-4 py-3 bg-[var(--tf-faint)]/60 dark:bg-gray-800/40 border-b border-[var(--tf-border)]"
         >
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#655d67] dark:text-gray-300">
+            <Heading className="text-xs font-semibold uppercase tracking-wider text-[#655d67] dark:text-gray-300">
               {title || t('title')}
-            </span>
+            </Heading>
             {(insertIndex !== undefined || gridTarget) && (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--tf-icon-lavender)] text-[#5c2e6b] font-medium">
                 {t('insertHere')}
@@ -350,6 +353,36 @@ export const FieldPickerPopover: React.FC<FieldPickerPopoverProps> = ({
               </div>
             )}
         </div>
+      </>
+  );
+
+  if (asDialog) {
+    return (
+      <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+        <DialogTrigger asChild>{children}</DialogTrigger>
+        <DialogContent
+          data-testid="add-content-dialog"
+          aria-describedby={undefined}
+          className={cn(panelClass, 'w-[min(720px,95vw)] max-w-none gap-0 h-[640px]')}
+          onOpenAutoFocus={focusSearch}
+        >
+          {panel}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  return (
+    <Popover open={isOpen} onOpenChange={handleOpenChange}>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverContent
+        className={panelClass}
+        align={align}
+        side={side}
+        sideOffset={sideOffset}
+        onOpenAutoFocus={focusSearch}
+      >
+        {panel}
       </PopoverContent>
     </Popover>
   );

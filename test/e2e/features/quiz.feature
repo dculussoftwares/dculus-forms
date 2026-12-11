@@ -26,6 +26,12 @@ Feature: Native Quiz
     And I should be able to submit the form in viewer
     Then I should see a passing quiz score on the result screen
 
+  Scenario: A quiz created from a quiz template keeps its answer keys and uses the chosen pass threshold
+    When I create a quiz from the template "Trivia Quiz" with pass threshold 55
+    Then the stored form should be a quiz with pass threshold 55 and answer keys
+    When I open the collaborative builder
+    Then quiz mode should be visible in the builder
+
   Scenario: Quiz score is visible in the responses table and can be sorted
     When I create a quiz form via GraphQL with gradeRelease "immediate"
     And I publish the quiz form

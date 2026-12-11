@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutCode } from '@dculus/types';
+import { LayoutCode, PageModeType, resolvePageMode } from '@dculus/types';
 import { RendererMode, getImageUrl } from '@dculus/utils';
 import { LayoutProps } from '../types';
 import { useResolvedColorScheme } from '../layouts/shared/theme';
@@ -18,6 +18,7 @@ import { L6WizardLayout } from '../layouts/L6WizardLayout';
 import { L7SingleLayout } from '../layouts/L7SingleLayout';
 import { L8ImageLayout } from '../layouts/L8ImageLayout';
 import { L9PagesLayout } from '../layouts/L9PagesLayout';
+import { CardFormLayout } from '../layouts/CardFormLayout';
 
 interface LayoutRendererProps extends LayoutProps {
   layoutCode: LayoutCode;
@@ -59,7 +60,11 @@ export const LayoutRenderer: React.FC<LayoutRendererProps> = ({
     embedded,
   };
 
+  // Card forms have their own screens; editing a submitted response stays classic
+  const cards = resolvePageMode(layout) === PageModeType.CARDS && mode !== RendererMode.EDIT;
+
   const renderLayout = () => {
+    if (cards) return <CardFormLayout {...commonProps} layoutCode={layoutCode} />;
     switch (layoutCode) {
       case 'L1':
         return <L1ClassicLayout {...commonProps} />;
@@ -115,7 +120,7 @@ export const LayoutRenderer: React.FC<LayoutRendererProps> = ({
   return (
     <FormThemeContext.Provider value={theme}>
       <div
-        className={`${embedded ? 'w-full' : 'w-full h-full'} ${scheme === 'dark' ? 'dark' : ''} ${theme.className}`.trimEnd()}
+        className={`${embedded ? 'w-full' : cards ? 'w-full h-full min-h-0' : 'w-full h-full'} ${scheme === 'dark' ? 'dark' : ''} ${theme.className}`.trimEnd()}
         style={wrapperStyle}
         data-df-branded={theme.branded ? '' : undefined}
       >

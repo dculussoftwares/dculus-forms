@@ -5,11 +5,22 @@
 import 'dotenv/config';
 import { seedTemplates } from './seed-templates.js';
 import { logger } from '../lib/logger.js';
+import { loadCatalog } from '../publicTemplates/loadCatalog.js';
+import { buildTemplateSchema } from '../publicTemplates/validate.js';
+import { createTemplate } from '../services/templateService.js';
 
 async function main() {
   logger.info('🌱 Seeding templates for CI E2E (no S3)...');
   // Pass empty uploadedFiles — templates will be created without background images
   await seedTemplates([]);
+  // E2E "quiz from template" needs one working quiz template (the public one, without its photo)
+  const { def } = loadCatalog().find((entry) => entry.def.slug === 'trivia-quiz')!;
+  await createTemplate({
+    name: def.name,
+    description: def.description,
+    category: def.category,
+    formSchema: buildTemplateSchema(def),
+  });
   logger.info('✅ CI template seeding complete');
 }
 

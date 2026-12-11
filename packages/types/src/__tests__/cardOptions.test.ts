@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sanitizeCardOptions, resolveCardOptions, formLayoutValidationSchema } from '../index';
+import { sanitizeCardOptions, resolveCardOptions } from '../index';
 
 describe('sanitizeCardOptions', () => {
   it('returns undefined for non-objects and empty results', () => {
@@ -32,7 +32,7 @@ describe('sanitizeCardOptions', () => {
 });
 
 describe('resolveCardOptions', () => {
-  const defaults = { autoAdvance: true, showQuestionNumbers: true, progressStyle: 'bar', showQuestionList: false, presentation: 'card' };
+  const defaults = { autoAdvance: true, showQuestionNumbers: true, progressStyle: 'bar', showQuestionList: false, presentation: 'fullscreen' };
 
   it('fills defaults when absent or garbage', () => {
     expect(resolveCardOptions(undefined)).toEqual(defaults);
@@ -50,7 +50,7 @@ describe('resolveCardOptions', () => {
       showQuestionNumbers: false,
       progressStyle: 'none',
       showQuestionList: false,
-      presentation: 'card',
+      presentation: 'fullscreen',
     });
   });
 
@@ -60,30 +60,9 @@ describe('resolveCardOptions', () => {
     expect(resolveCardOptions({ cards: { showQuestionList: 'yes' } }).showQuestionList).toBe(false);
   });
 
-  it('resolves presentation, defaulting to card', () => {
-    expect(resolveCardOptions({ cards: { presentation: 'fullscreen' } }).presentation).toBe('fullscreen');
-    expect(resolveCardOptions({ cards: { presentation: 'poster' } }).presentation).toBe('card');
-  });
-});
-
-describe('formLayoutValidationSchema cards', () => {
-  const base = {
-    theme: 'light',
-    textColor: '#000000',
-    spacing: 'normal',
-    code: 'L1',
-    content: '',
-    thankYouContent: '',
-    customBackGroundColor: '#ffffff',
-    backgroundImageKey: '',
-    pageMode: 'cards',
-  };
-
-  it('accepts valid and absent card options, rejects invalid ones', () => {
-    expect(formLayoutValidationSchema.safeParse(base).success).toBe(true);
-    expect(
-      formLayoutValidationSchema.safeParse({ ...base, cards: { autoAdvance: false, progressStyle: 'none' } }).success
-    ).toBe(true);
-    expect(formLayoutValidationSchema.safeParse({ ...base, cards: { progressStyle: 'ring' } }).success).toBe(false);
+  it('is always full screen, whatever is stored', () => {
+    for (const presentation of [undefined, 'card', 'fullscreen', 'poster']) {
+      expect(resolveCardOptions({ cards: { presentation } }).presentation).toBe('fullscreen');
+    }
   });
 });

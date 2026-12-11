@@ -12,6 +12,8 @@ import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { FieldLibrary } from '../field-library/FieldLibrary';
 import { RailPageGroup } from './RailPageGroup';
+import { CardAddContent } from './CardAddContent';
+import { useIsCardMode } from '../../../hooks/useIsCardMode';
 import { CoachMark } from '../coachmarks/CoachMark';
 
 /**
@@ -24,6 +26,7 @@ export const JourneyRail: React.FC = () => {
   const { t } = useTranslation('journeyRail');
   const permissions = useFormPermissions();
 
+  const isCardMode = useIsCardMode();
   const pages = useFormBuilderStore((state) => state.pages);
   const isConnected = useFormBuilderStore((state) => state.isConnected);
   const selection = useFormBuilderStore((state) => state.selection);
@@ -66,7 +69,7 @@ export const JourneyRail: React.FC = () => {
         style={{ borderRight: '1px solid var(--tf-border)' }}
       >
         <div className="p-3 pb-1">
-          <FieldLibrary mode="trigger" />
+          {isCardMode ? <CardAddContent /> : <FieldLibrary mode="trigger" />}
         </div>
 
         <ScrollArea className="min-h-0 flex-1 overflow-x-hidden">

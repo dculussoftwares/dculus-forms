@@ -3,7 +3,7 @@
  *
  * Reuses shared drag/settings/GraphQL-creation helpers from ./helpers wherever
  * possible. Custom steps here only cover quiz-specific UI (the wizard's
- * "Create a Quiz" card, the per-field answer-key editor, the respondent result
+ * quiz details step, the per-field answer-key editor, the respondent result
  * screen, and the responses table's Score/Status columns) — none of which has
  * existing step coverage elsewhere.
  *
@@ -18,23 +18,16 @@
 import { When, Then } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 import { CustomWorld } from '../support/world';
-import { createFormViaGraphQL } from './helpers';
+import { createFormViaGraphQL, startFromWizard } from './helpers';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Wizard — "Create a Quiz" entry point
+// Wizard — create screen with the Quiz type
 // ─────────────────────────────────────────────────────────────────────────────
 
 When('I create a quiz via the wizard titled {string}', async function (this: CustomWorld, title: string) {
   if (!this.page) throw new Error('Page is not initialized');
 
-  await this.page.goto('/dashboard');
-
-  const createButton = this.page.getByRole('button', { name: /create form/i });
-  await createButton.click();
-
-  const quizChoice = this.page.getByRole('button', { name: 'Create a Quiz' });
-  await quizChoice.waitFor({ timeout: 10_000 });
-  await quizChoice.click();
+  await startFromWizard(this, { type: 'quiz', start: 'blank' });
 
   const titleInput = this.page.getByPlaceholder(/World Capitals Trivia/i);
   await titleInput.waitFor({ timeout: 10_000 });
@@ -54,6 +47,58 @@ When('I create a quiz via the wizard titled {string}', async function (this: Cus
   // `/builder/content?screen=page:{id}`) — match any builder sub-route rather
   // than the wizard's literal target.
   await expect(this.page).toHaveURL(/\/dashboard\/form\/[^/]+\/builder\//, { timeout: 45_000 });
+});
+
+When('I create a quiz from the template {string} with pass threshold {int}', async function (
+  this: CustomWorld,
+  templateName: string,
+  threshold: number
+) {
+  if (!this.page) throw new Error('Page is not initialized');
+  await startFromWizard(this, { type: 'quiz', start: 'template' });
+
+  const card = this.page.getByTestId('template-card').filter({ hasText: templateName }).first();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await card.click();
+  await this.page.getByTestId('wizard-quiz-template-continue').click();
+
+  // The quiz details step is prefilled from the template
+  const titleInput = this.page.getByPlaceholder(/World Capitals Trivia/i);
+  await expect(titleInput).toHaveValue(templateName, { timeout: 10_000 });
+  this.newFormTitle = `${templateName} ${Date.now()}`;
+  await titleInput.fill(this.newFormTitle);
+  await this.page.locator('input[type="number"]').fill(String(threshold));
+  await this.page.getByRole('button', { name: /^create quiz$|^continue$/i }).click();
+
+  await expect(this.page).toHaveURL(/\/dashboard\/form\/[^/]+$/, { timeout: 45_000 });
+  this.currentFormId = this.page.url().match(/\/dashboard\/form\/([^/?]+)/)![1];
+});
+
+Then('the stored form should be a quiz with pass threshold {int} and answer keys', async function (
+  this: CustomWorld,
+  threshold: number
+) {
+  if (!this.page) throw new Error('Page is not initialized');
+  const response = await this.page.evaluate(
+    async ({ id, backendUrl }) => {
+      const res = await fetch(backendUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          query: `query Form($id: ID!) { form(id: $id) { settings { quiz { enabled passThresholdPercent } } formSchema } }`,
+          variables: { id },
+        }),
+      });
+      return res.json();
+    },
+    { id: this.currentFormId!, backendUrl: this.backendUrl }
+  );
+  expect(response.errors).toBeUndefined();
+  const { settings, formSchema } = response.data.form;
+  expect(settings.quiz).toMatchObject({ enabled: true, passThresholdPercent: threshold });
+  const graded = formSchema.pages.flatMap((p: any) => p.fields).filter((field: any) => field.grading);
+  expect(graded.length).toBeGreaterThan(0);
 });
 
 Then('I should be in the collaborative builder', async function (this: CustomWorld) {

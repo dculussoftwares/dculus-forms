@@ -78,7 +78,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
 
   return (
     <div
-      className="flex items-center gap-2 px-3 h-11 shrink-0"
+      className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1"
       style={{ borderBottom: '1px solid var(--tf-border-medium)' }}
       data-testid="canvas-toolbar"
     >
@@ -107,7 +107,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
 
       {showStyleSwitch && (
         <div
-          className="flex items-center rounded-lg overflow-hidden"
+          className="flex shrink-0 items-center overflow-hidden rounded-lg"
           style={{ border: '1px solid var(--tf-border-strong)' }}
           role="radiogroup"
           aria-label={t('styleSwitch.ariaLabel')}
@@ -146,7 +146,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       )}
 
       <div
-        className="flex items-center rounded-lg overflow-hidden"
+        className="flex shrink-0 items-center overflow-hidden rounded-lg"
         style={{ border: '1px solid var(--tf-border-strong)' }}
         role="group"
         aria-label={t('deviceToggle.ariaLabel')}

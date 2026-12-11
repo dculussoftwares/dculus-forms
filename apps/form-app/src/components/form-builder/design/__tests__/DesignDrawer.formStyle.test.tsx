@@ -79,7 +79,7 @@ describe('DesignDrawer form style', () => {
     expect(screen.getByTestId('form-style-classic').getAttribute('aria-checked')).toBe('false');
   });
 
-  it('writes pageMode and tracks the intent when "One question at a time" is picked', () => {
+  it('writes pageMode and tracks the intent when "Card form" is picked', () => {
     const { onLayoutUpdate } = renderDrawer();
     fireEvent.click(screen.getByTestId('form-style-cards'));
     expect(onLayoutUpdate).toHaveBeenCalledWith({ pageMode: 'cards' });
@@ -170,24 +170,10 @@ describe('DesignDrawer card options', () => {
     expect(onLayoutUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it('defaults presentation to card and writes fullscreen with tracking', () => {
-    const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards' });
-    expect(screen.getByTestId('card-option-presentation-card').getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(screen.getByTestId('card-option-presentation-fullscreen'));
-    expect(onLayoutUpdate).toHaveBeenCalledWith({ cards: { presentation: 'fullscreen' } });
-    expect(mockTrackEvent).toHaveBeenCalledWith('form_presentation_changed', {
-      form_id: 'form-1',
-      page_mode: 'cards',
-      card_option: 'presentation',
-      card_value: 'fullscreen',
-    });
-  });
-
-  it('moves the presentation selection with the arrow keys (roving radio group)', () => {
-    const { onLayoutUpdate } = renderDrawer({ pageMode: 'cards' });
-    expect(screen.getByTestId('card-option-presentation-fullscreen').getAttribute('tabindex')).toBe('-1');
-    fireEvent.keyDown(screen.getByTestId('card-option-presentation-card'), { key: 'ArrowRight' });
-    expect(onLayoutUpdate).toHaveBeenCalledWith({ cards: { presentation: 'fullscreen' } });
+  it('offers no presentation choice: card forms are always full screen', () => {
+    renderDrawer({ pageMode: 'cards' });
+    expect(screen.queryByTestId('card-option-presentation-card')).toBeNull();
+    expect(screen.queryByTestId('card-option-presentation-fullscreen')).toBeNull();
   });
 
   it('is disabled without edit permission', () => {
@@ -196,7 +182,6 @@ describe('DesignDrawer card options', () => {
     expect(sw.disabled).toBe(true);
     fireEvent.click(sw);
     fireEvent.click(screen.getByTestId('card-option-progress-none'));
-    fireEvent.click(screen.getByTestId('card-option-presentation-fullscreen'));
     expect(onLayoutUpdate).not.toHaveBeenCalled();
     expect(mockTrackEvent).not.toHaveBeenCalled();
   });
