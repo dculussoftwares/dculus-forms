@@ -20,6 +20,7 @@ interface FieldStyles {
   textarea: string;
   select: string;
   labelEmphasis?: string;
+  optionBadges?: boolean;
 }
 
 export interface LayoutStyles {

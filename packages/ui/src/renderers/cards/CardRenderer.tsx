@@ -18,6 +18,7 @@ import { useFormResponseContext } from '../FormResponseContext';
 import { useFormFlow } from '../../hooks/useFormFlow';
 import { useFormCompletion } from '../../hooks/useFormCompletion';
 import { RecallText } from '../../hooks/useRecall';
+import { useAutoAdvance } from './useAutoAdvance';
 import { useFormResponseStore } from '../../stores/useFormResponseStore';
 import { createPageDefaultValues, validatePageData } from '../../utils/zodSchemaBuilder';
 import { DEFAULT_LAYOUT_STYLES } from '../../constants/formStyles';
@@ -173,6 +174,8 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
           step?.kind === 'question'
             ? cn(LABEL_EMPHASIS, theme.tokens.headingFont ? HEADING_FONT_LABEL : '')
             : undefined,
+        // Hotkey letters (A, B, C...) on the options of a single-question card
+        optionBadges: step?.kind === 'question' ? true : undefined,
       },
     };
   }, [layoutStyles, step?.kind, theme.tokens.headingFont]);
@@ -355,6 +358,30 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     onValidationError,
     sweepForInvalid,
   ]);
+
+  // Hotkeys and auto-advance for a card holding exactly one question (never a grid card)
+  const choiceField = step?.kind === 'question' && answerableFields.length === 1 ? answerableFields[0] : undefined;
+  const isAnswerValid = useCallback((): boolean => {
+    if (!page || !choiceField) return false;
+    const store = useFormResponseStore.getState();
+    const visibility = evaluateConditions(formSchema?.conditions, store.getAllResponses(), { pages });
+    const result = validatePageData(
+      page,
+      store.getPageResponses(page.id),
+      visibility.hiddenFieldIds,
+      visibility.requiredOverrides
+    );
+    return !result.errors.some((error) => error.field.split('.')[0] === choiceField.id);
+  }, [page, choiceField, formSchema, pages]);
+  useAutoAdvance({
+    rootRef,
+    field: choiceField,
+    pageId: page?.id,
+    stepKey,
+    isLast: flow.isLast,
+    advance: goNext,
+    isAnswerValid,
+  });
 
   const goPrev = useCallback(() => {
     if (inFlight.current || !step || index <= 0) return;
