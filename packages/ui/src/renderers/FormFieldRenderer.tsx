@@ -76,7 +76,24 @@ interface FieldStyles {
   select: string;
   /** Card mode: extra classes merged over the label's own (larger, heading font). Absent in classic. */
   labelEmphasis?: string;
+  /** Card mode: show A, B, C... hotkey badges on choice options. Absent in classic. */
+  optionBadges?: boolean;
 }
+
+/**
+ * Hotkey badge for a choice option (card mode). Decorative: the option keeps its own accessible name.
+ * Only the first 26 options get one, since A-Z are the only hotkeys.
+ */
+const OptionBadge: React.FC<{ index: number }> = ({ index }) => (
+  <span
+    aria-hidden="true"
+    data-testid="option-badge"
+    data-df-muted=""
+    className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded border border-gray-300 text-[11px] font-semibold leading-none text-gray-500 dark:border-gray-600 dark:text-gray-400"
+  >
+    {String.fromCharCode(65 + index)}
+  </span>
+);
 
 interface FormFieldRendererProps<T extends FieldValues = FieldValues> {
   field: FormField;
@@ -583,6 +600,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     }}
                     onBlur={cf.onBlur}
                     allowClear={!isRequired}
+                    showBadges={fieldStyles?.optionBadges || undefined}
                     disabled={!isInteractive}
                     error={hasError}
                     className={imageChoiceTokenClass(theme) || undefined}
@@ -720,6 +738,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                           className={radioTokenClass(theme)}
                           style={hasError && !cf.value ? { borderColor: '#ce5d55' } : {}}
                         />
+                        {fieldStyles?.optionBadges && i < 26 && <OptionBadge index={i} />}
                         <Label
                           htmlFor={`${field.id}-radio-${i}`}
                           className={`min-w-0 text-sm font-normal cursor-pointer ${WRAP_TEXT_CLASS}`}
@@ -768,6 +787,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                             }}
                             disabled={!isInteractive}
                           />
+                          {fieldStyles?.optionBadges && i < 26 && <OptionBadge index={i} />}
                           <Label
                             htmlFor={`${field.id}-cb-${i}`}
                             className={`min-w-0 text-sm font-normal cursor-pointer ${WRAP_TEXT_CLASS}`}

@@ -46,6 +46,13 @@
       "promptRequired": "Please describe the form you want to create",
       "failed": "Failed to generate form",
       "failedDesc": "Something went wrong. Please try again."
+    },
+    "formStyle": "Form style",
+    "formStyleOptions": {
+      "classic": "Classic",
+      "classicSub": "Whole pages at a time",
+      "cards": "One question at a time",
+      "cardsSub": "Each question on its own screen"
     }
   },
   "quiz": {

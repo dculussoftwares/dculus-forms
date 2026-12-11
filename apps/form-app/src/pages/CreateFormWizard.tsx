@@ -40,7 +40,8 @@ import { useAppConfig } from '@/hooks';
 import { useTranslation } from '../hooks/useTranslation';
 import { getErrorDetails } from '../utils/graphqlErrors';
 import { extractSearchKeyword } from '../utils/mediaSearch';
-import { getCdnEndpoint } from '../lib/config';
+import { getCdnEndpoint, isCardFormsEnabled } from '../lib/config';
+import { FormStylePicker, formStyleLayoutPatch, type WizardFormStyle } from '../components/wizard/FormStylePicker';
 import { useOrgBrandKit } from '../hooks/useOrgBrandKit';
 import { LookPicker } from '../components/form-builder/design/LookPicker';
 import { LayoutThumbnails } from '../components/form-builder/tabs/layout/LayoutThumbnails';
@@ -249,17 +250,19 @@ function buildFieldJson(f: AIField) {
   return base;
 }
 
-function buildFormSchema(
+export function buildFormSchema(
   fields: AIField[],
   pageMode: PageMode,
   layoutCode: LayoutCode = 'L1',
   layoutOverrides?: { content?: string; customCTAButtonName?: string },
-  tokens?: FormDesignTokens
+  tokens?: FormDesignTokens,
+  formStyle: WizardFormStyle = 'classic'
 ) {
   const layout = {
     theme: 'LIGHT', primaryColor: '#3b82f6',
     backgroundColor: '#ffffff', textColor: '#000000', spacing: 'NORMAL',
     code: layoutCode,
+    ...formStyleLayoutPatch(formStyle),
     ...(tokens ? { tokens } : {}),
     ...(layoutOverrides?.content ? { content: layoutOverrides.content } : {}),
     ...(layoutOverrides?.customCTAButtonName ? { customCTAButtonName: layoutOverrides.customCTAButtonName } : {}),
@@ -374,6 +377,8 @@ const CreateFormWizard: React.FC = () => {
   const [prompt, setPrompt] = useState('');
   const [aiMode, setAIMode] = useState<AIMode>('standard');
   const [pageMode, setPageMode] = useState<PageMode>('single');
+  // Appearance step: classic pages or one question at a time (only offered behind the card-forms flag)
+  const [formStyle, setFormStyle] = useState<WizardFormStyle>('classic');
   const [promptError, setPromptError] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -591,7 +596,7 @@ const CreateFormWizard: React.FC = () => {
     setIsCreatingForm(true);
 
     try {
-      const formSchema = buildFormSchema(aiGeneratedFields, pageMode, selectedLayoutCode, aiGeneratedLayout ?? undefined, brandTokens);
+      const formSchema = buildFormSchema(aiGeneratedFields, pageMode, selectedLayoutCode, aiGeneratedLayout ?? undefined, brandTokens, isCardFormsEnabled() ? formStyle : 'classic');
 
       const input: Record<string, unknown> = {
         title: aiSuggestedTitle,
@@ -656,7 +661,7 @@ const CreateFormWizard: React.FC = () => {
       const { messageKey } = getErrorDetails(err);
       toastError(t('appearance.errors.failed'), tErr(messageKey) || t('appearance.errors.failedDesc'));
     }
-  }, [aiGeneratedFields, aiSuggestedTitle, aiGeneratedLayout, pageMode, selectedLayoutCode, brandTokens, selectedMedia, organizationId, createForm, navigate, t, tErr, creationSource, quizDescription, quizPassThreshold, quizGradeRelease]);
+  }, [aiGeneratedFields, aiSuggestedTitle, aiGeneratedLayout, pageMode, formStyle, selectedLayoutCode, brandTokens, selectedMedia, organizationId, createForm, navigate, t, tErr, creationSource, quizDescription, quizPassThreshold, quizGradeRelease]);
 
   const handleCreateFromTemplate = useCallback(async () => {
     if (!templateTitle.trim()) {
@@ -1061,6 +1066,8 @@ const CreateFormWizard: React.FC = () => {
               </div>
               <p className="text-sm text-muted-foreground">{t('appearance.subheading')}</p>
             </div>
+
+            <FormStylePicker value={formStyle} onChange={setFormStyle} />
 
             <div className="mb-6" data-testid="wizard-look-section">
               <h2 className="text-sm font-semibold text-foreground">{t('appearance.lookLabel')}</h2>

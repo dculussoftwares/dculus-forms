@@ -54,7 +54,7 @@ Columns: event, source file, properties (besides `organization_id`/`plan`, which
 | `organization_created` | `lib/better-auth.ts` | `organization_id` |
 | `member_invited` | `lib/better-auth.ts` (`afterCreateInvitation`) | `role` |
 | `invitation_accepted` | `lib/better-auth.ts` (`afterAcceptInvitation`) | `role` |
-| `form_created` | `graphql/resolvers/forms.ts` | `form_id`, `source` (`template`/`quiz`/`blank`/`ai`), `field_count`, `template_id`, `quiz`, `is_first` |
+| `form_created` | `graphql/resolvers/forms.ts` | `form_id`, `source` (`template`/`quiz`/`blank`/`ai`), `field_count`, `template_id`, `quiz`, `page_mode` (`multipage`/`cards`; `cards` when created as One question at a time, from the wizard or a template), `is_first` |
 | `template_used` | `graphql/resolvers/forms.ts` | `form_id`, `template_id`, `slug`, `category`, `is_public` |
 | `form_published` | `graphql/resolvers/forms.ts` | `form_id`, `has_brand_kit`, `is_first` |
 | `first_response_received` | `graphql/resolvers/responses.ts` | `form_id`, `hours_since_form_created` (preview responses ignored) |

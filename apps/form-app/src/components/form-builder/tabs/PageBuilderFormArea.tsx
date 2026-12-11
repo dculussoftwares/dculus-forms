@@ -1,6 +1,6 @@
 import React, { useMemo, useEffect } from 'react';
 import { ScrollArea, Button, toast, resolveFormTheme, useFormFonts, FormThemeContext, buttonTokenClass, RecallTextPreview } from '@dculus/ui';
-import { FormPage, FormField, FieldType, buildPageTree, countQuestionFields, isLayoutField, pageHasGrid } from '@dculus/types';
+import { FormPage, FormField, FieldType, PageModeType, buildPageTree, countQuestionFields, isLayoutField, pageHasGrid, resolvePageMode } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-react';
 import { RecallInput } from '../recall/RecallInput';
@@ -402,6 +402,7 @@ export const PageHeader: React.FC<{
   const recall = useAnswerRecall(selectedPage ? { kind: 'page', pageId: selectedPage.id } : null);
   const permissions = useFormPermissions();
   const updatePageTitle = useFormBuilderStore((state) => state.updatePageTitle);
+  const layout = useFormBuilderStore((state) => state.layout);
   const canEditTitle = permissions.canEditFields();
   const [isEditing, setIsEditing] = React.useState(false);
   const [draft, setDraft] = React.useState('');
@@ -435,6 +436,7 @@ export const PageHeader: React.FC<{
   }
 
   const questionCount = countQuestionFields(selectedPage.fields);
+  const isCardMode = resolvePageMode(layout) === PageModeType.CARDS;
 
   return (
     <div className="mb-4 flex items-baseline gap-3 sm:mb-6">
@@ -494,6 +496,15 @@ export const PageHeader: React.FC<{
           values: { count: questionCount },
         })}
       </span>
+      {isCardMode && (
+        <span
+          data-testid="page-card-mode-tag"
+          title={t('cardMode.pageTagHint')}
+          className="rounded-full border border-[var(--tf-border-medium)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#655d67] dark:text-gray-400"
+        >
+          {t('cardMode.pageTag')}
+        </span>
+      )}
     </div>
   );
 };

@@ -179,7 +179,8 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
     submitError,
     onDismissSubmitError,
     uploadFile: onUploadFile,
-  }), [formSchema, mode, onFormSubmit, onResponseUpdate, formId, responseId, responseCopySettings, onResponseCopyConsentChange, onPageChange, hiddenFieldIds, hiddenPageIds, getHiddenFieldIds, requiredOverrides, getRequiredOverrides, submitError, onDismissSubmitError, onUploadFile]);
+    embedded,
+  }), [embedded, formSchema, mode, onFormSubmit, onResponseUpdate, formId, responseId, responseCopySettings, onResponseCopyConsentChange, onPageChange, hiddenFieldIds, hiddenPageIds, getHiddenFieldIds, requiredOverrides, getRequiredOverrides, submitError, onDismissSubmitError, onUploadFile]);
 
   return (
     <FormResponseContext.Provider value={contextValue}>

@@ -131,5 +131,10 @@
     "brandCustom": "தனிப்பயன்",
     "makeItYours": "உங்கள் பாணியில் மாற்றுங்கள்",
     "editBrand": "பிராண்ட் & ஸ்டைலைத் திருத்து"
+  },
+  "cardMode": {
+    "cardNumber": "அட்டை {{number}}",
+    "pageTag": "அட்டை",
+    "pageTagHint": "ஒரு திரையில் ஒரு கேள்வி காட்டப்படும்"
   }
 }
