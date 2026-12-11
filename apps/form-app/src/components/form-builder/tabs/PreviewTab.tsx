@@ -3,7 +3,13 @@ import { useMutation } from '@apollo/client/react';
 import { Monitor, Smartphone } from 'lucide-react';
 import { useFormBuilderStore } from '@/store/useFormBuilderStore.ts';
 import { FormRenderer, toastSuccess, toastError } from '@dculus/ui';
-import { DEFAULT_THANK_YOU_CONTENT, PageModeType, type FormSchema } from '@dculus/types';
+import {
+  DEFAULT_THANK_YOU_CONTENT,
+  PageModeType,
+  buildFlowSteps,
+  resolvePageMode,
+  type FormSchema,
+} from '@dculus/types';
 import { RendererMode } from '@dculus/utils';
 import { getCdnEndpoint } from '../../../lib/config';
 import { SUBMIT_RESPONSE } from '../../../graphql/mutations';
@@ -19,7 +25,7 @@ interface PreviewTabProps {
 
 export const PreviewTab: React.FC<PreviewTabProps> = ({ formId }) => {
   const { t } = useTranslation('previewTab');
-  const { pages, layout, conditions, selectedPageId } = useFormBuilderStore();
+  const { pages, layout, conditions, selectedPageId, selectedFieldId } = useFormBuilderStore();
   const cdnEndpoint = getCdnEndpoint();
   const [submitCount, setSubmitCount] = useState(0);
   const [previewMode, setPreviewMode] = useState<PreviewMode>('desktop');
@@ -53,6 +59,15 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({ formId }) => {
     }),
     [pages, layout, conditions]
   );
+
+  // Card mode: land on the card holding the field selected in the builder; otherwise the page.
+  const initialPageId = React.useMemo(() => {
+    if (resolvePageMode(layout) === PageModeType.CARDS && selectedFieldId) {
+      const step = buildFlowSteps(pages || [], 'cards').find((s) => s.fieldIds.includes(selectedFieldId));
+      if (step) return step.key;
+    }
+    return selectedPageId ?? undefined;
+  }, [pages, layout, selectedFieldId, selectedPageId]);
 
   const handlePreviewSubmit = useCallback(
     async (_formId: string, data: Record<string, any>) => {
@@ -92,7 +107,7 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({ formId }) => {
       mode={RendererMode.PREVIEW}
       formId={formId}
       onFormSubmit={handlePreviewSubmit}
-      initialPageId={selectedPageId ?? undefined}
+      initialPageId={initialPageId}
       screenOverride={previewStep === 'finish' ? 'thankYou' : undefined}
       thankYouMessage={submittedThankYouMessage}
     />

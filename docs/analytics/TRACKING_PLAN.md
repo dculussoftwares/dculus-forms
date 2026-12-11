@@ -142,6 +142,7 @@ unit-tested.
 | `paywall_shown` | `components/subscription/PaywallImpression.tsx` (in `BillingSettings.tsx`, `AITokenMeter.tsx`) | `gate` (`usage_limit`/`ai_credits`), `surface` |
 | `builder_opened` | `pages/CollaborativeFormBuilder.tsx` | — |
 | `ai_assist_used` | `hooks/useAIChat.ts` | `surface` |
+| `form_presentation_changed` | `components/form-builder/design/DesignDrawer.tsx` | `form_id`, `page_mode` (`multipage`/`cards`). Owner changed the form style (Classic vs One question at a time); behind `VITE_ENABLE_CARD_FORMS`. |
 | `brand_*` | form-app brand kit and design components | per component |
 | `form_viewed`, `form_submitted` | `apps/form-viewer` | `form_id`, `embed_context` |
 
