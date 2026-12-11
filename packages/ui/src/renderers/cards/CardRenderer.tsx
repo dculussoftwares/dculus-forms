@@ -43,6 +43,7 @@ import {
 } from '../navigationShared';
 import { useStableStageHeight } from './useStableStageHeight';
 import { useKeepFocusedVisible } from './useKeepFocusedVisible';
+import { useFillViewport } from './useFillViewport';
 import { QUESTION_LIST_ATTR, QuestionListPanel } from './QuestionListPanel';
 
 /** True for an answer a respondent has not given (false and 0 are answers). */
@@ -110,6 +111,8 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
   const cardOptions = useMemo(() => resolveCardOptions(formSchema?.layout), [formSchema?.layout]);
   const rootRef = useRef<HTMLDivElement>(null);
   const fullscreen = cardOptions.presentation === 'fullscreen';
+  // Standalone full screen reaches the viewport bottom from wherever the stage starts (below any bar)
+  const fillMinHeight = useFillViewport(rootRef, fullscreen && !embedded);
   const stageMinHeight = useStableStageHeight(rootRef, !!embedded);
   useKeepFocusedVisible(rootRef);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -482,7 +485,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       aria-label={announcement || 'Form'}
-      style={stageMinHeight ? { minHeight: stageMinHeight } : undefined}
+      style={stageMinHeight ? { minHeight: stageMinHeight } : fillMinHeight ? { minHeight: fillMinHeight } : undefined}
       className={`flex flex-col min-h-full outline-none ${fullscreen && !embedded ? 'min-h-dvh ' : ''}${mutedClass ? `${mutedClass} ` : ''}${className}`}
       data-presentation={fullscreen ? 'fullscreen' : 'card'}
       data-testid="viewer-card"

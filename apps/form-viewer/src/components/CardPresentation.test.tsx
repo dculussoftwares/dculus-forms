@@ -96,6 +96,18 @@ describe('layout.cards.presentation', () => {
     expect(screen.getByTestId('viewer-prev-button')).toBeInTheDocument();
   });
 
+  it('standalone fullscreen stops at the viewport bottom even below a bar (account / sign-in prompt)', () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ top: 63, bottom: 929, left: 0, right: 0, width: 0, height: 866, x: 0, y: 63, toJSON: () => ({}) });
+    try {
+      renderForm(cards('fullscreen'));
+      expect(screen.getByTestId('viewer-card').getAttribute('style')).toBe('min-height: calc(100dvh - 63px);');
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it('fullscreen uses a larger question label', () => {
     renderForm(cards('fullscreen'));
     expect(screen.getByText('Alpha').className).toContain('text-4xl');
