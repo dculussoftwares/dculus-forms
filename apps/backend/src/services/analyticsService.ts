@@ -354,10 +354,18 @@ const updateFormStartTime = async (data: UpdateFormStartTimeData): Promise<void>
 // Card-mode drop-off: only ever moves the furthest step forward. The WHERE clause makes it
 // monotonic and race-safe, and it can only update an existing view row (never creates one).
 const updateFurthestStep = async (data: FurthestStepData): Promise<number> => {
+  // Only the session's latest view: a returning session gets a new view row after the dedupe
+  // window, and progress made now must not rewrite (and double-count) the earlier visits
+  const [latest] = await formViewAnalyticsRepository.findMany({
+    where: { formId: data.formId, sessionId: data.sessionId },
+    orderBy: { viewedAt: 'desc' },
+    take: 1,
+    select: { id: true },
+  });
+  if (!latest) return 0;
   const result = await formViewAnalyticsRepository.updateMany({
     where: {
-      formId: data.formId,
-      sessionId: data.sessionId,
+      id: latest.id,
       OR: [{ furthestStepIndex: null }, { furthestStepIndex: { lt: data.stepIndex } }],
     },
     data: {

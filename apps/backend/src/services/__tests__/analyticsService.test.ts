@@ -853,18 +853,34 @@ describe('generateDateRange', () => {
 });
 
 describe('updateFurthestStep (card drop-off)', () => {
-  it('only advances: guards the update on a null or lower stored index', async () => {
+  it("only advances, and only the session's latest view row", async () => {
+    vi.mocked(formViewAnalyticsRepository.findMany).mockResolvedValue([{ id: 'view-latest' }] as never);
     vi.mocked(formViewAnalyticsRepository.updateMany).mockResolvedValue({ count: 1 } as never);
     await analyticsService.updateFurthestStep({
       formId: 'f1', sessionId: 's-123456', stepKey: 'p1::b', stepIndex: 2, stepCount: 5,
     });
+    expect(formViewAnalyticsRepository.findMany).toHaveBeenCalledWith({
+      where: { formId: 'f1', sessionId: 's-123456' },
+      orderBy: { viewedAt: 'desc' },
+      take: 1,
+      select: { id: true },
+    });
     expect(formViewAnalyticsRepository.updateMany).toHaveBeenCalledWith({
       where: {
-        formId: 'f1',
-        sessionId: 's-123456',
+        id: 'view-latest',
         OR: [{ furthestStepIndex: null }, { furthestStepIndex: { lt: 2 } }],
       },
       data: { furthestStepKey: 'p1::b', furthestStepIndex: 2, stepCount: 5 },
     });
+  });
+
+  it('does nothing when the session has no view row yet', async () => {
+    vi.mocked(formViewAnalyticsRepository.findMany).mockResolvedValue([] as never);
+    vi.mocked(formViewAnalyticsRepository.updateMany).mockClear();
+    const count = await analyticsService.updateFurthestStep({
+      formId: 'f1', sessionId: 's-123456', stepKey: 'p1::a', stepIndex: 0, stepCount: 5,
+    });
+    expect(count).toBe(0);
+    expect(formViewAnalyticsRepository.updateMany).not.toHaveBeenCalled();
   });
 });

@@ -173,14 +173,19 @@ const isWellFormedAction = (action: unknown): action is ConditionAction => {
  */
 const buildFieldOrder = (
   pages: readonly FormPage[]
-): { position: Map<string, number>; ordered: { id: string; layout: boolean }[] } => {
+): { position: Map<string, number>; ordered: { id: string; skippable: boolean }[] } => {
   const position = new Map<string, number>();
-  const ordered: { id: string; layout: boolean }[] = [];
+  const ordered: { id: string; skippable: boolean }[] = [];
   for (const page of pages) {
     for (const field of page.fields ?? []) {
       if (field.deleted) continue;
       position.set(field.id, ordered.length);
-      ordered.push({ id: field.id, layout: isLayoutField(field) });
+      // A skip hides questions only: layout containers have no answer, and hidden fields carry
+      // URL-parameter values the respondent never sees, so they must survive the skip
+      ordered.push({
+        id: field.id,
+        skippable: !isLayoutField(field) && field.type !== FieldType.HIDDEN_FIELD,
+      });
     }
   }
   return { position, ordered };
@@ -670,7 +675,7 @@ export const evaluateConditions = (
     for (const [triggerPos, targetPos] of maxFieldSkipTargetByTrigger) {
       for (let k = triggerPos + 1; k < targetPos; k++) {
         const entry = fieldOrder.ordered[k];
-        if (entry && !entry.layout) nextFields.add(entry.id);
+        if (entry?.skippable) nextFields.add(entry.id);
       }
     }
 
@@ -854,7 +859,7 @@ export const detectConditionCycles = (
         if (targetPos !== undefined && triggerPos !== undefined && targetPos > triggerPos) {
           for (let k = triggerPos + 1; k < targetPos; k++) {
             const entry = fieldOrder.ordered[k];
-            if (entry && !entry.layout) set.add(entry.id);
+            if (entry?.skippable) set.add(entry.id);
           }
         }
       } else if (action.type === 'skipToPage') {

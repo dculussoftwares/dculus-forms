@@ -53,6 +53,21 @@ export const useFormAnalytics = ({ formId, enabled = true }: UseFormAnalyticsOpt
 
   // Furthest card index already reported by this page load
   const furthestReportedRef = useRef(-1);
+
+  // Settles once this form's view row exists (or tracking it failed). Step progress waits for it:
+  // the card renderer reports its first card in a child effect, before the view is tracked, and
+  // the step update never creates a row, so an early report would be lost.
+  const viewTrackedRef = useRef<{ formId: string; promise: Promise<void>; settle: () => void } | null>(null);
+  const viewTrackedFor = useCallback((id: string) => {
+    if (viewTrackedRef.current?.formId !== id) {
+      let settle: () => void = () => undefined;
+      const promise = new Promise<void>((resolve) => {
+        settle = resolve;
+      });
+      viewTrackedRef.current = { formId: id, promise, settle };
+    }
+    return viewTrackedRef.current;
+  }, []);
   useEffect(() => {
     furthestReportedRef.current = -1;
   }, [formId]);
@@ -96,8 +111,10 @@ export const useFormAnalytics = ({ formId, enabled = true }: UseFormAnalyticsOpt
     } catch (error) {
       // Silently handle analytics errors to not disrupt form viewing
       console.warn('Analytics tracking failed:', error);
+    } finally {
+      viewTrackedFor(formId).settle();
     }
-  }, [formId, enabled, generateSessionId, trackFormView]);
+  }, [formId, enabled, generateSessionId, trackFormView, viewTrackedFor]);
 
   const trackFormStartTime = useCallback(async () => {
     if (!enabled || !formId) {
@@ -137,13 +154,15 @@ export const useFormAnalytics = ({ formId, enabled = true }: UseFormAnalyticsOpt
     (stepKey: string, stepIndex: number, stepCount: number) => {
       if (!enabled || !formId || stepIndex <= furthestReportedRef.current) return;
       furthestReportedRef.current = stepIndex;
-      void Promise.resolve(
-        trackFormStep({
-          variables: { input: { formId, sessionId: generateSessionId(), stepKey, stepIndex, stepCount } }
-        })
-      ).catch(() => undefined);
+      void viewTrackedFor(formId)
+        .promise.then(() =>
+          trackFormStep({
+            variables: { input: { formId, sessionId: generateSessionId(), stepKey, stepIndex, stepCount } }
+          })
+        )
+        .catch(() => undefined);
     },
-    [enabled, formId, generateSessionId, trackFormStep]
+    [enabled, formId, generateSessionId, trackFormStep, viewTrackedFor]
   );
 
   useEffect(() => {

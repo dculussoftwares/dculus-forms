@@ -6,7 +6,8 @@ import {
   sanitizeConditions,
   type ConditionalRule,
 } from './conditions.js';
-import { FormPage, TextInputField, TextFieldValidation } from './index.js';
+import { FormPage, HiddenField, FillableFormFieldValidation, TextInputField, TextFieldValidation } from './index.js';
+import { buildFlowSteps } from './formFlow.js';
 
 const tv = new TextFieldValidation(false);
 const f = (id: string) => new TextInputField(id, id, '', '', '', '', tv);
@@ -46,6 +47,20 @@ describe('skipToField', () => {
     expect(res.hiddenPageIds.has('p2')).toBe(true);
     expect(res.hiddenPageIds.has('p1')).toBe(false);
     expect(res.hiddenPageIds.has('p3')).toBe(false);
+  });
+
+  it('keeps hidden (URL parameter) fields in the skipped range, and classic still skips the page', () => {
+    const utm = new HiddenField('utm', 'utm', 'x', '', '', '', new FillableFormFieldValidation(false), 'utm');
+    const withUtm = {
+      pages: [pages[0], { ...pages[1], fields: [f('d'), utm] }, pages[2]],
+    };
+    const answers = { p1: { a: 'go' }, p2: { utm: 'campaign' } };
+    const res = evaluateConditions([skip('a', 'f')], answers, withUtm);
+    expect(res.hiddenFieldIds.has('utm')).toBe(false);
+    expect(stripHiddenResponses(answers, res).p2).toEqual({ utm: 'campaign' });
+    // p2 has nothing left to answer, so neither presentation stops on it
+    expect(buildFlowSteps(withUtm.pages, 'multipage', res).map((s) => s.pageId)).toEqual(['p1', 'p3']);
+    expect(buildFlowSteps(withUtm.pages, 'cards', res).map((s) => s.key)).toEqual(['p1::a', 'p3::f']);
   });
 
   it('latest-positioned term field is the trigger', () => {
