@@ -111,6 +111,7 @@ field: `id`, `type`, `label`, `hint`, `placeholder`, `prefix`, `defaultValue`,
 | `url_field` | — | A website or profile link | Stored with `https://` added; only http(s) addresses are accepted |
 | `time_field` | `minTime`, `maxTime` (`"HH:mm"`), `timeFormat` (`"12h"`/`"24h"`) | A time of day (pickup, appointment) | A `minTime` after `maxTime` wraps past midnight; no placeholder |
 | `yes_no_field` | `yesLabel`, `noLabel` | A two-way answer | Stored as `yes`/`no`, labels are display only; `defaultValue` is `"yes"` or `"no"` |
+| `rating_field` | `ratingStyle` (`"stars"`/`"scale"`), `minValue` (0 or 1, scale only), `maxValue` (3–10), `lowLabel`, `highLabel` (≤ 40 chars) | Stars or a row of numbered buttons; **NPS** ("How likely are you to recommend…") | Stored as a number. A `scale` from 0 to 10 is the NPS question: analytics show promoters/passives/detractors and the score. Ask NPS with this, not with a `radio_field` of `"0"…"10"` |
 | `slider_field` | `minValue`, `maxValue`, `step`, `lowLabel`, `highLabel`, `showValue` | A number on a scale (satisfaction 0-10, budget) | Stored as a number; `defaultValue` is a numeric string on the step grid; no placeholder |
 | `image_choice_field` | `options` (2-12 names), `optionImages` (one `https://` address per option, `""` for none), `multiple` | Picking from pictures (styles, products) | Stored as a list of option names; needs picture URLs that stay online, so use only for templates with hosted images |
 | `signature_field` | `allowTyped` | A signature on a waiver, release or agreement | Drawn, or typed when `allowTyped` is on (default). Stored as one PNG file key; no placeholder or `defaultValue` |
@@ -227,7 +228,7 @@ untouched.
 | `contact-form` | Business | L5 | 1 | 6 | ~2 min | pexels 7709148 | grid, text_input, email, phone_number, radio, text_area |
 | `event-registration-form` | Events | L8 | 2 | 12 | ~3 min | pexels 22669860 | grid, text_input, email, phone_number, radio, checkbox, text_area, select |
 | `job-application-form` | HR & Recruiting | L2 | 3 | 16 | ~4 min | pexels 5439153 | grid, text_input, email, phone_number, select, radio, date, number, text_area, file_upload, checkbox |
-| `customer-satisfaction-survey` | Feedback & Surveys | L9 | 1 | 6 | ~2 min | pexels 6612709 | radio, checkbox, text_area, email |
+| `customer-satisfaction-survey` | Feedback & Surveys | L9 | 1 | 6 | ~2 min | pexels 6612709 | rating, radio, checkbox, text_area, email |
 | `employee-onboarding-form` | HR & Recruiting | L1 | 4 | 20 | ~5 min | pexels 3865537 | grid, text_input, date, email, phone_number, text_area, select, radio, checkbox, file_upload |
 | `restaurant-reservation-form` | Hospitality | L3 | 1 | 9 | ~2 min | pexels 17057034 | grid, date, select, number, radio, text_input, phone_number, email, text_area |
 | `wedding-rsvp-form` | Events | L4 | 1 | 8 | ~2 min | pexels 33104578 | text_input, email, radio, number, text_area |
@@ -264,7 +265,7 @@ untouched.
 | `maintenance-request-form` | Real Estate | L3 | 1 | 12 | pexels 7641255 | grid, text_input, phone_number, email, select, radio, text_area, file_upload |
 | `medical-history-form` | Healthcare | L6 | 4 | 20 | pexels 7578799 | grid, text_input, date, radio, email, phone_number, checkbox, text_area, rich_text |
 | `newsletter-signup-form` | Marketing & Sales | L8 | 1 | 5 | pexels 6816989 | grid, text_input, email, checkbox, radio, rich_text |
-| `nps-survey` | Feedback & Surveys | L9 | 1 | 6 | pexels 5990939 | radio, text_area, email, checkbox |
+| `nps-survey` | Feedback & Surveys | L9 | 1 | 6 | pexels 5990939 | rating, text_area, radio, email, checkbox |
 | `order-form` | Marketing & Sales | L7 | 1 | 13 | pexels 7310197 | grid, text_input, phone_number, email, select, number, radio, text_area, date |
 | `party-rsvp-form` | Events | L4 | 1 | 9 | pexels 23495684 | text_input, radio, grid, number, checkbox, email, phone_number, text_area |
 | `permit-application-form` | Government | L2 | 3 | 20 | pexels 6285155 | grid, text_input, email, phone_number, radio, text_area, select, number, date, file_upload, rich_text, checkbox |
