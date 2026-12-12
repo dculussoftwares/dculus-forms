@@ -12,6 +12,7 @@ import {
 import { Button } from '@dculus/ui';
 import { cn } from '@dculus/utils';
 import { ArrowRightLeft, Columns2, Copy, GripVertical, Plus, Settings, Trash2 } from 'lucide-react';
+import type { GridTarget } from '../../../store/types/store.types';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useTranslation } from '../../../hooks/useTranslation';
@@ -43,6 +44,13 @@ const useActiveIsGrid = (): boolean => {
   if (data.type === 'field-type') return data.fieldType?.type === FieldType.GRID_FIELD;
   return false;
 };
+
+/** Draws one question of a column in place of the classic field card. */
+export type RenderGridField = (args: {
+  field: FormField;
+  index: number;
+  columnMoves: { up?: GridTarget; down?: GridTarget };
+}) => React.ReactNode;
 
 // =============================================================================
 // ColumnDropIndicator
@@ -111,6 +119,7 @@ interface GridColumnProps {
   isDelayingExpansion: boolean;
   isAnyDragActive: boolean;
   dropDisabled: boolean;
+  renderField?: RenderGridField;
 }
 
 const stopClick = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -127,6 +136,7 @@ const GridColumn: React.FC<GridColumnProps> = React.memo(
     isDelayingExpansion,
     isAnyDragActive,
     dropDisabled,
+    renderField,
   }) => {
     const { t } = useTranslation('gridLayout');
     const canEdit = useFormPermissions().canEditFields();
@@ -171,7 +181,10 @@ const GridColumn: React.FC<GridColumnProps> = React.memo(
         style={lockedHeight ? { minHeight: lockedHeight } : undefined}
         className={cn(
           'min-w-0 flex flex-col rounded-lg p-1.5 transition-colors duration-150',
-          isOver && !disabled ? 'bg-[var(--tf-tab-bg)]' : 'bg-[var(--tf-faint)]/50'
+          // The card canvas sits on the form's own background, so columns stay see-through there
+          renderField
+            ? isOver && !disabled && 'bg-gray-500/15'
+            : isOver && !disabled ? 'bg-[var(--tf-tab-bg)]' : 'bg-[var(--tf-faint)]/50'
         )}
       >
         <ColumnDropIndicator
@@ -183,24 +196,30 @@ const GridColumn: React.FC<GridColumnProps> = React.memo(
           isAnyDragActive={isAnyDragActive}
           disabled={disabled}
         />
-        {fields.map((field: FormField, n: number) => (
+        {fields.map((field: FormField, n: number) => {
+          const columnMoves = {
+            up: n > 0 ? { gridId, column: column.index, beforeFieldId: fields[n - 1].id } : undefined,
+            down:
+              n < fields.length - 1
+                ? { gridId, column: column.index, beforeFieldId: fields[n + 2]?.id ?? null }
+                : undefined,
+          };
+          return (
           <div key={field.id} onClick={stopClick}>
-            <DraggableFieldCard
-              field={field}
-              index={pageIndexOf(field.id)}
-              pageId={pageId}
-              totalFields={totalFields}
-              isRecentlyDropped={field.id === recentlyDroppedFieldId}
-              isDelayingExpansion={isDelayingExpansion}
-              density="compact"
-              columnMoves={{
-                up: n > 0 ? { gridId, column: column.index, beforeFieldId: fields[n - 1].id } : undefined,
-                down:
-                  n < fields.length - 1
-                    ? { gridId, column: column.index, beforeFieldId: fields[n + 2]?.id ?? null }
-                    : undefined,
-              }}
-            />
+            {renderField ? (
+              renderField({ field, index: pageIndexOf(field.id), columnMoves })
+            ) : (
+              <DraggableFieldCard
+                field={field}
+                index={pageIndexOf(field.id)}
+                pageId={pageId}
+                totalFields={totalFields}
+                isRecentlyDropped={field.id === recentlyDroppedFieldId}
+                isDelayingExpansion={isDelayingExpansion}
+                density="compact"
+                columnMoves={columnMoves}
+              />
+            )}
             <ColumnDropIndicator
               pageId={pageId}
               gridId={gridId}
@@ -211,7 +230,8 @@ const GridColumn: React.FC<GridColumnProps> = React.memo(
               disabled={disabled}
             />
           </div>
-        ))}
+          );
+        })}
         {isEmpty && (
           <div
             className="flex-1 min-h-[72px] flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-[rgba(60,50,62,0.12)] px-2 py-3 text-center"
@@ -350,6 +370,10 @@ export interface GridBlockProps {
   recentlyDroppedFieldId?: string | null;
   isDelayingExpansion?: boolean;
   isAnyDragActive?: boolean;
+  /** Set by the card canvas: questions look like the live form and the block takes its colours. */
+  renderField?: RenderGridField;
+  /** One column under the other, as the live form does on a phone. */
+  stacked?: boolean;
 }
 
 /** A grid layout block on the builder canvas (§8.2). */
@@ -361,7 +385,10 @@ export const GridBlock: React.FC<GridBlockProps> = ({
   recentlyDroppedFieldId,
   isDelayingExpansion = false,
   isAnyDragActive = false,
+  renderField,
+  stacked = false,
 }) => {
+  const onCard = !!renderField;
   const { t } = useTranslation('gridLayout');
   const cardNumber = useCardNumber(grid.id);
   const permissions = useFormPermissions();
@@ -438,12 +465,15 @@ export const GridBlock: React.FC<GridBlockProps> = ({
       onClick={handleSelect}
       className={cn(
         cardNumber !== undefined && 'relative',
-        'group/grid rounded-xl bg-white dark:bg-card p-2.5 transition-all duration-150',
+        'group/grid rounded-xl p-2.5 transition-all duration-150',
+        !onCard && 'bg-white dark:bg-card',
         isDragging ? 'opacity-40' : !isSelected && 'cursor-pointer hover:shadow-sm'
       )}
       style={{
-        border: isSelected ? '1.5px solid #3c323e' : '1px dashed rgba(81,76,84,0.25)',
-        boxShadow: isSelected ? '0 0 0 3px rgba(60,50,62,0.08)' : undefined,
+        border: isSelected
+          ? `1.5px solid ${onCard ? 'currentColor' : '#3c323e'}`
+          : `1px dashed ${onCard ? 'rgba(128,128,128,0.45)' : 'rgba(81,76,84,0.25)'}`,
+        boxShadow: isSelected && !onCard ? '0 0 0 3px rgba(60,50,62,0.08)' : undefined,
       }}
     >
       <CardNumberBadge number={cardNumber} />
@@ -541,7 +571,11 @@ export const GridBlock: React.FC<GridBlockProps> = ({
       {/* Columns */}
       <div
         ref={columnsRef}
-        className={cn('relative grid [grid-template-columns:var(--gc)]', IN_PHONE_FRAME_STACKED)}
+        className={cn(
+          'relative grid [grid-template-columns:var(--gc)]',
+          IN_PHONE_FRAME_STACKED,
+          stacked && '!grid-cols-1'
+        )}
         style={{ '--gc': widths.map((w) => `minmax(0, ${w}fr)`).join(' '), gap: COLUMN_GAP } as React.CSSProperties}
       >
         {columns.map((column) => (
@@ -557,10 +591,12 @@ export const GridBlock: React.FC<GridBlockProps> = ({
             isDelayingExpansion={isDelayingExpansion}
             isAnyDragActive={isAnyDragActive}
             dropDisabled={activeIsGrid}
+            renderField={renderField}
           />
         ))}
         {canEdit &&
           !isAnyDragActive &&
+          !stacked &&
           widths.slice(0, -1).map((_, i) => (
             <ColumnDivider
               key={i}

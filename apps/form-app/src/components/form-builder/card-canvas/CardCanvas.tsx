@@ -223,6 +223,17 @@ const CardQuestion: React.FC<CardCanvasProps> = ({
                         recentlyDroppedFieldId={recentlyDroppedFieldId}
                         isDelayingExpansion={isDelayingExpansion}
                         isAnyDragActive={isAnyDragActive}
+                        stacked={stage?.narrow}
+                        renderField={({ field, index, columnMoves }) => (
+                          <CardFieldBlock
+                            field={field}
+                            pageId={page.id}
+                            index={index}
+                            totalFields={page.fields.length}
+                            isAnchor={false}
+                            columnMoves={columnMoves}
+                          />
+                        )}
                       />
                     )}
                   </div>

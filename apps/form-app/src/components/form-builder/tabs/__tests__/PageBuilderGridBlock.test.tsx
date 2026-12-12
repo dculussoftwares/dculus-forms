@@ -294,4 +294,28 @@ describe('GridBlock', () => {
     expect(screen.queryByTestId('grid-duplicate-button-g1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('grid-drag-handle-g1')).not.toBeInTheDocument();
   });
+
+  it('card canvas: draws the questions with renderField and keeps the block see-through', () => {
+    const fields = pageFields();
+    const node = buildPageTree(fields).find((n): n is Extract<PageNode, { kind: 'grid' }> => n.kind === 'grid')!;
+    render(
+      <DndContext>
+        <GridBlock
+          grid={node.grid}
+          columns={node.columns}
+          pageId="page-1"
+          pageFields={fields}
+          stacked
+          renderField={({ field, columnMoves }) => (
+            <div data-testid={`card-question-${field.id}`} data-column-moves={JSON.stringify(columnMoves)} />
+          )}
+        />
+      </DndContext>
+    );
+    expect(screen.getByTestId('card-question-a')).toBeInTheDocument();
+    expect(screen.getByTestId('card-question-b')).toBeInTheDocument();
+    expect(screen.queryByTestId(/^field-content-/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('grid-block-g1').className).not.toContain('bg-white');
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+  });
 });

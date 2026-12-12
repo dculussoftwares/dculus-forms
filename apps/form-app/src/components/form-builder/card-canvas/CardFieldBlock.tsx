@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { useDndContext, useDraggable } from '@dnd-kit/core';
 import { FieldPreview, FormFieldRenderer, cardTitleClass, useCardStage, useFormTheme } from '@dculus/ui';
 import { FieldType, type FillableFormField, type FormField } from '@dculus/types';
+import type { GridTarget } from '../../../store/types/store.types';
 import { RendererMode, cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { useAnswerRecall } from '../../../hooks/useAnswerRecall';
@@ -16,8 +17,15 @@ import { InlineChoices } from './InlineChoices';
 const CHOICE_TYPES: string[] = [FieldType.SELECT_FIELD, FieldType.RADIO_FIELD, FieldType.CHECKBOX_FIELD];
 const CONTROL_STYLES = { container: '', label: '', input: '', textarea: '', select: '', card: true, optionBadges: true };
 
+// The live form keeps a grid card's controls at the normal size, without hotkey letters
+const GRID_CONTROL_STYLES = { ...CONTROL_STYLES, card: false, optionBadges: false };
+
 /** The answer control exactly as a respondent sees it, switched off. */
-const ControlPreview: React.FC<{ field: FormField; placeholder: string }> = ({ field, placeholder }) => {
+const ControlPreview: React.FC<{ field: FormField; placeholder: string; inGrid?: boolean }> = ({
+  field,
+  placeholder,
+  inGrid,
+}) => {
   const defaultValue = (field as { defaultValue?: unknown }).defaultValue;
   const { control } = useForm({ defaultValues: { [field.id]: defaultValue ?? '' } });
   // Title and description are the inline editors above, so the renderer gets neither
@@ -32,7 +40,7 @@ const ControlPreview: React.FC<{ field: FormField; placeholder: string }> = ({ f
       className="pointer-events-none [&_button:disabled]:opacity-100 [&_input:disabled]:opacity-100 [&_textarea:disabled]:opacity-100 [&_[aria-disabled=true]]:opacity-100"
       data-testid="card-control-preview"
     >
-      <FormFieldRenderer field={bare} control={control} fieldStyles={CONTROL_STYLES} mode={RendererMode.BUILDER} />
+      <FormFieldRenderer field={bare} control={control} fieldStyles={inGrid ? GRID_CONTROL_STYLES : CONTROL_STYLES} mode={RendererMode.BUILDER} />
     </div>
   );
 };
@@ -98,9 +106,12 @@ export const CardFieldBlock: React.FC<{
   /** The question the card is about: its actions stay visible. */
   isAnchor: boolean;
   number?: number;
-}> = ({ field, pageId, index, totalFields, isAnchor, number }) => {
+  /** A question inside a grid column: normal-size title, moves stay in its column. */
+  columnMoves?: { up?: GridTarget; down?: GridTarget };
+}> = ({ field, pageId, index, totalFields, isAnchor, number, columnMoves }) => {
+  const inGrid = columnMoves !== undefined;
   const { t } = useTranslation('pageBuilderTab');
-  const actions = useFieldActions({ field, pageId, index, totalFields });
+  const actions = useFieldActions({ field, pageId, index, totalFields, columnMoves });
   const { canEdit, canReorder, isSelected } = actions;
   const isConnected = useFormBuilderStore((state) => state.isConnected);
   const readOnly = !canEdit || !isConnected;
@@ -173,12 +184,12 @@ export const CardFieldBlock: React.FC<{
                 placeholder={t('cardCanvas.titlePlaceholder')}
                 ariaLabel={t('fieldCard.editQuestion')}
                 className={cn(
-                  cardTitleClass(!!stage?.narrow),
+                  inGrid ? 'text-sm font-medium leading-snug' : cardTitleClass(!!stage?.narrow),
                   theme.tokens.headingFont && 'font-[family-name:var(--df-font-heading)]'
                 )}
               />
               {validation?.required && !isHidden && (
-                <span className="pt-1 text-2xl text-red-500" title={t('fieldCard.requiredFieldTooltip')}>
+                <span className={cn('text-red-500', inGrid ? 'text-sm' : 'pt-1 text-2xl')} title={t('fieldCard.requiredFieldTooltip')}>
                   *
                 </span>
               )}
@@ -194,7 +205,7 @@ export const CardFieldBlock: React.FC<{
                 readOnly={readOnly}
                 placeholder={t('cardCanvas.hintPlaceholder')}
                 ariaLabel={t('cardCanvas.hintLabel')}
-                className="text-base text-gray-600 dark:text-gray-300"
+                className={cn('text-gray-600 dark:text-gray-300', inGrid ? 'text-xs' : 'text-base')}
               />
             </div>
           )}
@@ -207,6 +218,7 @@ export const CardFieldBlock: React.FC<{
               key={JSON.stringify((field as { defaultValue?: unknown }).defaultValue ?? '')}
               field={field}
               placeholder={recall.readable(placeholder)}
+              inGrid={inGrid}
             />
           )}
         </>
