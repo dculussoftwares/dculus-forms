@@ -72,6 +72,25 @@
     "bulkUpdated": "{{count}} புலங்கள் புதுப்பிக்கப்பட்டன",
     "undoThis": "இதை செயல் தவிர்"
   },
+  "opLabel": {
+    "addedField": "\"{{name}}\" சேர்க்கப்பட்டது",
+    "addedFieldUnnamed": "புலம் சேர்க்கப்பட்டது",
+    "updatedField": "புலம் புதுப்பிக்கப்பட்டது",
+    "updatedFields": "{{count}} புலங்கள் புதுப்பிக்கப்பட்டன",
+    "removedField": "புலம் நீக்கப்பட்டது",
+    "removedFields": "{{count}} புலங்கள் நீக்கப்பட்டன",
+    "copiedField": "புலம் நகலெடுக்கப்பட்டது",
+    "movedField": "புலம் நகர்த்தப்பட்டது",
+    "reorderedPages": "பக்கங்கள் மறுவரிசைப்படுத்தப்பட்டன",
+    "reorderedFields": "புலங்கள் மறுவரிசைப்படுத்தப்பட்டன",
+    "updatedLayout": "தளவமைப்பு புதுப்பிக்கப்பட்டது",
+    "renamedPage": "பக்கம் \"{{name}}\" என மறுபெயரிடப்பட்டது",
+    "renamedPageUnnamed": "பக்கம் மறுபெயரிடப்பட்டது",
+    "addedPage": "\"{{name}}\" பக்கம் சேர்க்கப்பட்டது",
+    "addedPageUnnamed": "பக்கம் சேர்க்கப்பட்டது",
+    "removedPage": "பக்கம் நீக்கப்பட்டது",
+    "changedForm": "படிவம் மாற்றப்பட்டது"
+  },
   "tokenMeter": {
     "label": "இந்த மாதம் AI பயன்பாடு",
     "used": "{{percent}}% பயன்படுத்தப்பட்டது",

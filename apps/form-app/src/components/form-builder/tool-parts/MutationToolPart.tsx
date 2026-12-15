@@ -40,7 +40,7 @@ const MutationToolPart: React.FC<Props> = ({ part }) => {
   return (
     <span className={`${CHIP} border-green-200 bg-green-50 font-medium text-green-700`}>
       <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-      {part.output ? buildOpLabel(part.output as Record<string, unknown>) : t('toolStatus.default')}
+      {part.output ? buildOpLabel(part.output as Record<string, unknown>, t) : t('toolStatus.default')}
     </span>
   );
 };

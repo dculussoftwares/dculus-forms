@@ -73,7 +73,7 @@ const ChangeSummaryCard: React.FC<Props> = ({ message, onUndo, canUndo }) => {
           const color = opColor(output?.type ?? '');
           return (
             <div key={i} className={cn('font-mono', COLOR_CLASSES[color])}>
-              {PREFIX[color]} {buildOpLabel(output)}
+              {PREFIX[color]} {buildOpLabel(output, t)}
             </div>
           );
         })}

@@ -72,6 +72,25 @@
     "bulkUpdated": "Updated {{count}} fields",
     "undoThis": "Undo this"
   },
+  "opLabel": {
+    "addedField": "Added \"{{name}}\"",
+    "addedFieldUnnamed": "Added field",
+    "updatedField": "Updated field",
+    "updatedFields": "Updated {{count}} fields",
+    "removedField": "Removed field",
+    "removedFields": "Removed {{count}} fields",
+    "copiedField": "Copied field",
+    "movedField": "Moved field",
+    "reorderedPages": "Reordered pages",
+    "reorderedFields": "Reordered fields",
+    "updatedLayout": "Updated layout",
+    "renamedPage": "Renamed page \"{{name}}\"",
+    "renamedPageUnnamed": "Renamed page",
+    "addedPage": "Added page \"{{name}}\"",
+    "addedPageUnnamed": "Added page",
+    "removedPage": "Removed page",
+    "changedForm": "Changed form"
+  },
   "tokenMeter": {
     "label": "AI usage this month",
     "used": "{{percent}}% used",

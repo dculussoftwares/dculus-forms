@@ -25,28 +25,31 @@ import type { AskAIBuilderContext } from '../lib/askAIContext';
 
 const API_URL = getApiBaseUrl();
 
-export function buildOpLabel(op: Record<string, unknown>): string {
+/** The `t` of useTranslation('aiEditDrawer'); buildOpLabel lives outside a component, so callers pass it in. */
+export type OpLabelTranslate = (key: string, options?: { values?: Record<string, string | number> }) => string;
+
+const countOf = (list: unknown) => (Array.isArray(list) ? list.length : 0);
+const textOf = (value: unknown) => (typeof value === 'string' && value.trim() !== '' ? value : null);
+
+/** Chip label for one applied AI operation, from the `opLabel` keys of the aiEditDrawer namespace. */
+export function buildOpLabel(op: Record<string, unknown>, t: OpLabelTranslate): string {
+  const counted = (count: number, one: string, many: string) =>
+    count > 1 ? t(many, { values: { count } }) : t(one);
+  const named = (name: string | null, key: string) =>
+    name ? t(key, { values: { name } }) : t(`${key}Unnamed`);
+
   switch (op?.type) {
-    case 'ADD_FIELD': return `Added "${(op.label as string) ?? 'field'}"`;
-    case 'UPDATE_FIELDS': {
-      const count = Array.isArray(op.fieldIds) ? (op.fieldIds as unknown[]).length : 0;
-      return count > 1 ? `Updated ${count} fields` : 'Updated field';
-    }
-    case 'UPDATE_FIELDS_BATCH': {
-      const count = Array.isArray(op.items) ? (op.items as unknown[]).length : 0;
-      return count > 1 ? `Updated ${count} fields` : 'Updated field';
-    }
-    case 'REMOVE_FIELDS': {
-      const count = Array.isArray(op.fieldIds) ? (op.fieldIds as unknown[]).length : 0;
-      return count > 1 ? `Removed ${count} fields` : 'Removed field';
-    }
-    case 'RELOCATE_FIELD': return op.mode === 'copy' ? 'Copied field' : 'Moved field';
-    case 'REORDER': return op.scope === 'pages' ? 'Reordered pages' : 'Reordered fields';
-    case 'UPDATE_LAYOUT': return 'Updated layout';
-    case 'RENAME_PAGE': return `Renamed page "${(op.newTitle as string) ?? 'page'}"`;
-    case 'ADD_PAGE': return `Added page "${(op.title as string) ?? 'page'}"`;
-    case 'REMOVE_PAGE': return 'Removed page';
-    default: return 'Changed form';
+    case 'ADD_FIELD': return named(textOf(op.label), 'opLabel.addedField');
+    case 'UPDATE_FIELDS': return counted(countOf(op.fieldIds), 'opLabel.updatedField', 'opLabel.updatedFields');
+    case 'UPDATE_FIELDS_BATCH': return counted(countOf(op.items), 'opLabel.updatedField', 'opLabel.updatedFields');
+    case 'REMOVE_FIELDS': return counted(countOf(op.fieldIds), 'opLabel.removedField', 'opLabel.removedFields');
+    case 'RELOCATE_FIELD': return t(op.mode === 'copy' ? 'opLabel.copiedField' : 'opLabel.movedField');
+    case 'REORDER': return t(op.scope === 'pages' ? 'opLabel.reorderedPages' : 'opLabel.reorderedFields');
+    case 'UPDATE_LAYOUT': return t('opLabel.updatedLayout');
+    case 'RENAME_PAGE': return named(textOf(op.newTitle), 'opLabel.renamedPage');
+    case 'ADD_PAGE': return named(textOf(op.title), 'opLabel.addedPage');
+    case 'REMOVE_PAGE': return t('opLabel.removedPage');
+    default: return t('opLabel.changedForm');
   }
 }
 
