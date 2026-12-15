@@ -18,6 +18,12 @@ jest.mock('../../field-library/FieldPickerPopover', () => ({ FieldPickerPopover:
 jest.mock('../../../../hooks/useFormPermissions', () => ({ useFormPermissions: () => ({}) }));
 jest.mock('../../../../hooks/useTranslation', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 jest.mock('../../../../lib/config', () => ({ getCdnEndpoint: () => '' }));
+// The real store reads import.meta (Vite), which jest cannot load
+const mockStoreState = { updatePageShowName: jest.fn(), updatePageTitle: jest.fn() };
+jest.mock('../../../../store/useFormBuilderStore', () => ({
+  useFormBuilderStore: (selector: (state: typeof mockStoreState) => unknown) => selector(mockStoreState),
+}));
+jest.mock('../../recall/RecallInput', () => ({ RecallInput: () => null }));
 
 describe('CardCanvas narrow', () => {
   beforeEach(() => {
@@ -25,9 +31,9 @@ describe('CardCanvas narrow', () => {
   });
 
   it('lets the stage measure itself on the Desktop toggle and forces phone layout only on Mobile', () => {
-    render(<CardCanvas {...({ layout: {}, narrow: false } as any)} />);
+    render(<CardCanvas {...({ layout: {}, page: { id: 'p1', fields: [] }, narrow: false } as any)} />);
     expect(stageProps[0].narrow).toBeUndefined();
-    render(<CardCanvas {...({ layout: {}, narrow: true } as any)} />);
+    render(<CardCanvas {...({ layout: {}, page: { id: 'p1', fields: [] }, narrow: true } as any)} />);
     expect(stageProps[1].narrow).toBe(true);
   });
 });

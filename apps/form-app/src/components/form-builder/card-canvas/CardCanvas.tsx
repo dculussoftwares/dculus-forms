@@ -364,7 +364,9 @@ export const CardCanvas: React.FC<CardCanvasProps> = (props) => (
   <div className="relative h-full min-h-0 flex-1 bg-[var(--tf-faint)] dark:bg-background" data-testid="page-card">
     <div className={cn('absolute overflow-hidden', props.narrow ? 'inset-0' : 'inset-4 rounded-xl shadow-lg ring-1 ring-black/10')}>
       <CardStage layout={props.layout} cdnEndpoint={getCdnEndpoint()} narrow={props.narrow || undefined}>
-        <CardQuestion {...props} />
+        {/* Keyed by page: a page change unmounts the title editor, whose cleanup saves the draft
+            to the page it was opened on (not the newly selected one). */}
+        <CardQuestion key={props.page.id} {...props} />
       </CardStage>
     </div>
   </div>

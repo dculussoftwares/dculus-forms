@@ -920,7 +920,8 @@ export const FormArea: React.FC<{
                 themed={brandTheme.hasPrimary}
               />
 
-              <PageHeader selectedPage={selectedPage} headingFont={!!tokens?.headingFont} />
+              {/* Keyed by page so an open title edit is saved to the page it was opened on */}
+              <PageHeader key={selectedPage?.id} selectedPage={selectedPage} headingFont={!!tokens?.headingFont} />
 
               {/* Form Fields Container - Drop Zone */}
               <div
