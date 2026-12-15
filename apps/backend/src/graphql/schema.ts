@@ -2527,6 +2527,29 @@ export const typeDefs = gql`
     "QUIZ ONLY: verbatim label(s) of the correct option(s); null for non-quiz / non-graded fields"
     correctAnswers: [String!]
     section: String!
+    "Type-specific setup (rating, slider, matrix, yesNo, imageChoice, hidden); null when the defaults fit"
+    settings: AIGeneratedFieldSettings
+  }
+
+  type AIGeneratedFieldSettings {
+    "rating: stars | scale"
+    ratingStyle: String
+    "rating scale: 0 or 1; slider: lowest value"
+    minValue: Float
+    "rating: 3-10; slider: highest value"
+    maxValue: Float
+    "slider step"
+    step: Float
+    lowLabel: String
+    highLabel: String
+    "matrix scale points"
+    columns: [String!]
+    yesLabel: String
+    noLabel: String
+    "image choice: several picks allowed"
+    multiple: Boolean
+    "hidden: URL parameter that fills the field"
+    paramName: String
   }
 
   type AIGeneratedLayout {

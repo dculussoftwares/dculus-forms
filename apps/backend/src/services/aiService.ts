@@ -2,6 +2,16 @@ import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import { getFastModel, getPrimaryModel } from '../lib/ai.js';
 import { logger } from '../lib/logger.js';
+import {
+  IMAGE_CHOICE_MAX_OPTIONS,
+  MATRIX_MAX_COLUMNS,
+  MATRIX_MIN_COLUMNS,
+  normalizeHiddenParamName,
+  normalizeRatingConfig,
+  normalizeSliderConfig,
+  normalizeSliderLabel,
+  normalizeYesNoLabel,
+} from '@dculus/types';
 
 export type AIFormMode = 'quick' | 'standard' | 'professional';
 
@@ -10,28 +20,68 @@ const AIFieldOptionSchema = z.object({
   label: z.string(),
 });
 
+// Every field type token the generator may return. The form-app wizard maps each one to a builder
+// field type (apps/form-app/src/lib/aiFormSchema.ts); keep the two lists in step.
+export const AI_FORM_FIELD_TYPES = [
+  'text',
+  'textarea',
+  'email',
+  'number',
+  'date',
+  'select',
+  'radio',
+  'checkbox',
+  'file',
+  'phone',
+  'rating',
+  'url',
+  'time',
+  'yesNo',
+  'slider',
+  'imageChoice',
+  'signature',
+  'matrix',
+  'address',
+  'ranking',
+  'hidden',
+] as const;
+export type AIFormFieldType = (typeof AI_FORM_FIELD_TYPES)[number];
+
+// Type-specific setup. One nullable object instead of a dozen top-level keys: most fields send
+// `"settings": null`, which keeps the strict-structured-output payload small. When present, every
+// key is still sent (null when it does not apply). The numbers are not range-checked here (not
+// every provider accepts min/max in strict mode); normalizeGeneratedFields clamps them.
+const AIFieldSettingsSchema = z.object({
+  ratingStyle: z
+    .enum(['stars', 'scale'])
+    .nullable()
+    .describe('RATING ONLY: "stars" (default) or "scale" (numbered buttons, e.g. NPS 0-10)'),
+  minValue: z
+    .number()
+    .nullable()
+    .describe('RATING scale: first number, 0 or 1 (stars always start at 1). SLIDER: lowest value. null otherwise'),
+  maxValue: z
+    .number()
+    .nullable()
+    .describe('RATING: highest value, 3-10 (default 5). SLIDER: highest value, above minValue. null otherwise'),
+  step: z.number().nullable().describe('SLIDER ONLY: step between values (default 1)'),
+  lowLabel: z.string().nullable().describe('RATING/SLIDER: short label at the low end, e.g. "Not likely"'),
+  highLabel: z.string().nullable().describe('RATING/SLIDER: short label at the high end, e.g. "Very likely"'),
+  columns: z
+    .array(z.string())
+    .nullable()
+    .describe('MATRIX ONLY: 2-10 scale points shared by every statement, e.g. ["Poor","Fair","Good","Excellent"]; null for the default agreement scale'),
+  yesLabel: z.string().nullable().describe('YES/NO ONLY: text of the Yes button, e.g. "I agree" (default "Yes")'),
+  noLabel: z.string().nullable().describe('YES/NO ONLY: text of the No button (default "No")'),
+  multiple: z.boolean().nullable().describe('IMAGE CHOICE ONLY: true lets respondents pick several pictures (default one)'),
+  paramName: z
+    .string()
+    .nullable()
+    .describe('HIDDEN ONLY: URL parameter that fills the field, e.g. "utm_source"'),
+});
+
 const AIFieldSchema = z.object({
-  type: z.enum([
-    'text',
-    'textarea',
-    'email',
-    'number',
-    'date',
-    'select',
-    'radio',
-    'checkbox',
-    'file',
-    'phone',
-    'rating',
-    'url',
-    'time',
-    'yesNo',
-    'slider',
-    'signature',
-    'matrix',
-    'address',
-    'ranking',
-  ]),
+  type: z.enum(AI_FORM_FIELD_TYPES),
   label: z.string().describe('The question or field label shown to users'),
   // Use nullable instead of optional so every key is always present in the JSON output.
   placeholder: z.string().nullable().describe('Helper text inside the input, or null'),
@@ -39,7 +89,7 @@ const AIFieldSchema = z.object({
   options: z
     .array(AIFieldOptionSchema)
     .nullable()
-    .describe('Option list for select/radio/checkbox types, or null for others'),
+    .describe('Option list for select/radio/checkbox/imageChoice/ranking, the statements of a matrix, or null for others'),
   correctAnswers: z
     .array(z.string())
     .nullable()
@@ -51,6 +101,9 @@ const AIFieldSchema = z.object({
     .describe(
       'Short name (2-4 words) of the logical section/page this field belongs to, e.g. "Personal Information", "Contact Details". Fields with the same section name, listed consecutively, are grouped onto the same page.'
     ),
+  settings: AIFieldSettingsSchema.nullable().describe(
+    'Type-specific setup for rating, slider, matrix, yesNo, imageChoice and hidden fields (every key present, null when unused); null for all other types or when the defaults fit'
+  ),
 });
 
 const AILayoutSchema = z.object({
@@ -77,6 +130,7 @@ const AIFormSchema = z.object({
 });
 
 export type AIGeneratedField = z.infer<typeof AIFieldSchema>;
+export type AIGeneratedFieldSettings = z.infer<typeof AIFieldSettingsSchema>;
 export type AIGeneratedLayout = z.infer<typeof AILayoutSchema>;
 export type AIGeneratedForm = z.infer<typeof AIFormSchema> & { tokensUsed: number };
 
@@ -92,7 +146,8 @@ You MUST respond with valid JSON matching EXACTLY this structure — no extra ke
       "required": true,
       "options": null,
       "correctAnswers": null,
-      "section": "Personal Information"
+      "section": "Personal Information",
+      "settings": null
     }
   ],
   "layout": {
@@ -103,33 +158,43 @@ You MUST respond with valid JSON matching EXACTLY this structure — no extra ke
 
 Strict rules:
 - "suggestedTitle" MUST be a short descriptive title string.
-- Each field MUST have: type, label, placeholder (string or null), required (boolean), options (array or null), correctAnswers (array or null), section (string).
+- Each field MUST have: type, label, placeholder (string or null), required (boolean), options (array or null), correctAnswers (array or null), section (string), settings (object or null).
 - "required" MUST be true or false — never omit it.
 - "placeholder" MUST be a string or null — never omit it.
-- "options" MUST be an array of {"value": "...", "label": "..."} objects for select/radio/checkbox fields; null for all other field types.
+- "options" MUST be an array of {"value": "...", "label": "..."} objects for select/radio/checkbox/imageChoice/ranking fields and for the statements of a matrix; null for all other field types.
 - "correctAnswers" MUST be null for a normal (non-quiz) form.
 - "section" MUST be a short (2-4 word) name for the logical group/page this field belongs to. List fields belonging to the same section consecutively — they will become one page together.
+- "settings" MUST be null unless the field is a rating, slider, matrix, yesNo, imageChoice or hidden field whose defaults do not fit. When it is an object it MUST contain every key — ratingStyle, minValue, maxValue, step, lowLabel, highLabel, columns, yesLabel, noLabel, multiple, paramName — with null for each key that does not apply to that field type.
 - "layout.content" MUST use only <h1> and <p> tags — no other HTML.
 - "layout.customCTAButtonName" MUST be a short action-oriented label (max 4 words).`;
+
+// Shared guidance on the specialised field types and their settings (standard + professional).
+const FIELD_TYPE_GUIDE = `Field type guide:
+- phone for phone/contact-number questions instead of a plain text field; url for website or profile links; time for a time of day (arrival, pickup, appointment); address for a postal or mailing address instead of several text fields.
+- yesNo for simple yes/no questions instead of a two-option radio list (custom button text such as "I agree" goes in settings.yesLabel / settings.noLabel).
+- rating for satisfaction, quality or feedback questions instead of a radio list of numbers. It is a 5-star scale by default (settings null). For a numbered scale set settings.ratingStyle "scale" with minValue 0 or 1 and maxValue 3-10 — e.g. "How likely are you to recommend us?" is an NPS question: ratingStyle "scale", minValue 0, maxValue 10, lowLabel "Not likely", highLabel "Very likely".
+- slider for a value on a range (budget, hours, a percentage); put the range in settings.minValue / maxValue / step (default 0 to 100 in steps of 1).
+- imageChoice when respondents pick between visual things (designs, products, colours, venues); give 2-12 short option labels — the pictures are added later in the builder. settings.multiple true lets them pick several.
+- signature only for agreements, consents and declarations that need a signature.
+- matrix for several statements rated on the same scale: the statements go in "options"; settings.columns holds the scale points (null = Strongly disagree to Strongly agree).
+- ranking (3-6 options) to order choices by preference.`;
+
+// Hidden fields are tracking plumbing, not questions: professional mode only, and only on request.
+const HIDDEN_FIELD_RULE = `- hidden ONLY when the request asks to track where respondents come from (campaign, source, referral): one hidden field per URL parameter, settings.paramName set to the parameter (e.g. "utm_source", "utm_campaign"), required false, placed last in the final section. Never use hidden for anything a respondent should answer.`;
 
 const MODE_SYSTEM_PROMPTS: Record<AIFormMode, string> = {
   quick: `You are a form builder assistant. Create MINIMAL forms with at most 5 fields.
 Focus only on the most essential information — nothing extra.
-Use simple field types (text, email, number, textarea).
+Use simple field types (text, email, number, textarea); use phone for a phone number and yesNo for a plain yes/no question.
 Keep labels short and direct. Set placeholder to null unless it genuinely helps.
-Set options to null for non-choice fields (including rating).
+Set options to null for non-choice fields (including rating) and settings to null.
 Assign every field the same "section" name (e.g. "Details") since a quick form is a single short page.
 ${JSON_SCHEMA_RULES}`,
 
   standard: `You are a form builder assistant. Create well-balanced forms with 6–10 fields.
-Include appropriate field types (text, email, phone, number, date, select, radio, checkbox, textarea, file, rating, url, time, yesNo, slider, signature, matrix, address, ranking).
-Mix field types naturally — use radio or select for categorical choices, textarea for long answers,
-and phone for phone/contact-number questions instead of a plain text field.
-Use rating (a 5-star scale) for satisfaction, quality or feedback questions instead of a radio list of numbers.
-Use url for website or profile links, time for a time of day (arrival, pickup, appointment), and yesNo for simple yes/no questions instead of a two-option radio list.
-Use slider for a value on a range (budget, hours, a 0-100 score); it always runs 0 to 100 in steps of 1 (a custom range or step is set later in the builder), so only use it when that fits.
-Use signature only for agreements, consents and declarations that need a signature, and matrix for several statements rated on the same scale (put the statements in options; the scale defaults to Strongly disagree to Strongly agree).
-Use address for a postal or mailing address instead of several text fields, and ranking (with 3-6 options) to order choices by preference.
+Include appropriate field types (text, email, phone, number, date, select, radio, checkbox, textarea, file, rating, url, time, yesNo, slider, imageChoice, signature, matrix, address, ranking).
+Mix field types naturally — use radio or select for categorical choices and textarea for long answers.
+${FIELD_TYPE_GUIDE}
 Keep labels concise and user-friendly. Set placeholder to null if not needed.
 Set options to null for non-choice fields.
 Organize fields into 2-3 logical sections with short, descriptive names (e.g. "Personal Information", "Preferences") —
@@ -137,13 +202,12 @@ list fields belonging to the same section consecutively so each section becomes 
 ${JSON_SCHEMA_RULES}`,
 
   professional: `You are a form builder assistant. Create comprehensive, professional forms with 10–20 fields.
-Use a rich variety of field types. Include detailed labels and helpful placeholder text where appropriate.
+Use a rich variety of field types (text, email, phone, number, date, select, radio, checkbox, textarea, file, rating, url, time, yesNo, slider, imageChoice, signature, matrix, address, ranking, hidden).
+Include detailed labels and helpful placeholder text where appropriate.
 Group related fields logically. Use radio/select for categorical choices, checkboxes for multi-select,
-textarea for open-ended answers, and specialized types (date, file, number, phone, rating) where natural —
-use phone specifically for phone/contact-number questions instead of a plain text field,
-and rating (a 5-star scale) for satisfaction or feedback questions instead of a radio list of numbers.
-Also use url for website or profile links, time for a time of day, and yesNo for simple yes/no questions instead of a two-option radio list.
-Use address for a postal or mailing address, and ranking (options listed, 3-6) to order choices by preference.
+textarea for open-ended answers, and specialized types (date, file, number) where natural.
+${FIELD_TYPE_GUIDE}
+${HIDDEN_FIELD_RULE}
 Set options to null for non-choice fields. Set placeholder to null only if truly unnecessary.
 Organize fields into 3-6 logical sections with short, descriptive names (e.g. "Personal Information",
 "Employment History", "Emergency Contact") — list fields belonging to the same section consecutively,
@@ -180,16 +244,20 @@ function shuffled<T>(items: readonly T[]): T[] {
   return out;
 }
 
+// Types whose "options" are answer choices a quiz can key (the rest — ranking, matrix — keep their order)
+const QUIZ_CHOICE_TYPES: ReadonlySet<string> = new Set(['select', 'radio', 'checkbox', 'imageChoice']);
+
 /**
  * For a quiz generation result: shuffle each question's options so the correct
  * choice isn't predictably first, and drop any `correctAnswers` entry the model
  * hallucinated that doesn't match a real option. A question left without a
  * usable key comes back with `correctAnswers: null` (keyed = false downstream).
+ * Ranking options and matrix statements are not answer choices and keep their order.
  * Exported for unit testing — pure, no I/O.
  */
 export function prepareQuizFields(fields: AIGeneratedField[]): AIGeneratedField[] {
   return fields.map((field) => {
-    if (!field.options || field.options.length < 2) {
+    if (!QUIZ_CHOICE_TYPES.has(field.type) || !field.options || field.options.length < 2) {
       return { ...field, correctAnswers: null };
     }
     const options = shuffled(field.options);
@@ -197,6 +265,103 @@ export function prepareQuizFields(fields: AIGeneratedField[]): AIGeneratedField[
     const correct = (field.correctAnswers ?? []).filter((a) => labels.has(a));
     return { ...field, options, correctAnswers: correct.length > 0 ? correct : null };
   });
+}
+
+const EMPTY_SETTINGS: AIGeneratedFieldSettings = {
+  ratingStyle: null,
+  minValue: null,
+  maxValue: null,
+  step: null,
+  lowLabel: null,
+  highLabel: null,
+  columns: null,
+  yesLabel: null,
+  noLabel: null,
+  multiple: null,
+  paramName: null,
+};
+
+/** The settings a field type actually uses, cleaned with the shared field rules; null when none apply. */
+function normalizeFieldSettings(
+  type: AIFormFieldType,
+  raw: AIGeneratedFieldSettings | null
+): AIGeneratedFieldSettings | null {
+  const s = raw ?? EMPTY_SETTINGS;
+  const labels = {
+    lowLabel: normalizeSliderLabel(s.lowLabel) ?? null,
+    highLabel: normalizeSliderLabel(s.highLabel) ?? null,
+  };
+  switch (type) {
+    case 'rating': {
+      if (!raw) return null;
+      const config = normalizeRatingConfig({ ratingStyle: s.ratingStyle, minValue: s.minValue, maxValue: s.maxValue });
+      return { ...EMPTY_SETTINGS, ...config, ...labels };
+    }
+    case 'slider': {
+      if (!raw) return null;
+      const config = normalizeSliderConfig({ minValue: s.minValue, maxValue: s.maxValue, step: s.step });
+      return { ...EMPTY_SETTINGS, ...config, ...labels };
+    }
+    case 'matrix': {
+      const columns = (s.columns ?? [])
+        .map((c) => (typeof c === 'string' ? c.trim() : ''))
+        .filter((c) => c !== '')
+        .slice(0, MATRIX_MAX_COLUMNS);
+      return columns.length >= MATRIX_MIN_COLUMNS ? { ...EMPTY_SETTINGS, columns } : null;
+    }
+    case 'yesNo': {
+      const yesLabel = normalizeYesNoLabel(s.yesLabel) ?? null;
+      const noLabel = normalizeYesNoLabel(s.noLabel) ?? null;
+      return yesLabel || noLabel ? { ...EMPTY_SETTINGS, yesLabel, noLabel } : null;
+    }
+    case 'imageChoice':
+      return s.multiple === true ? { ...EMPTY_SETTINGS, multiple: true } : null;
+    case 'hidden': {
+      const paramName = normalizeHiddenParamName(s.paramName);
+      return paramName ? { ...EMPTY_SETTINGS, paramName } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Cleans a generation result before it reaches the wizard: keeps only the settings each type
+ * uses (clamped to the field rules), caps image choice options, and enforces the hidden-field
+ * policy — hidden fields only in professional mode, only with a usable URL parameter name, and
+ * never required. Exported for unit testing — pure, no I/O.
+ */
+export function normalizeGeneratedFields(fields: AIGeneratedField[], mode: AIFormMode): AIGeneratedField[] {
+  const out: AIGeneratedField[] = [];
+  for (const field of fields) {
+    const settings = normalizeFieldSettings(field.type, field.settings ?? null);
+    if (field.type === 'hidden') {
+      if (mode !== 'professional' || !settings?.paramName) {
+        logger.warn({ mode, hasParam: Boolean(settings?.paramName) }, 'Dropping AI-generated hidden field');
+        continue;
+      }
+      out.push({ ...field, required: false, placeholder: null, options: null, correctAnswers: null, settings });
+      continue;
+    }
+    const options =
+      field.type === 'imageChoice' && field.options
+        ? field.options.slice(0, IMAGE_CHOICE_MAX_OPTIONS)
+        : field.options;
+    out.push({ ...field, options, settings });
+  }
+  return out;
+}
+
+/** How many pages the multi-page wizard would make: runs of consecutive fields sharing a section. */
+export function countGeneratedSections(fields: Pick<AIGeneratedField, 'section'>[]): number {
+  let count = 0;
+  let previous: string | null = null;
+  for (const field of fields) {
+    const section = field.section?.trim() ?? '';
+    if (previous === null || section !== previous) count++;
+    previous = section;
+  }
+  return count;
 }
 
 export async function generateFormWithAI(
@@ -216,9 +381,10 @@ export async function generateFormWithAI(
 
   const tokensUsed = usage?.totalTokens ?? 0;
 
+  const normalized = normalizeGeneratedFields(output.fields, mode);
   const fields = quiz
-    ? prepareQuizFields(output.fields)
-    : output.fields.map((f) => ({ ...f, correctAnswers: null }));
+    ? prepareQuizFields(normalized)
+    : normalized.map((f) => ({ ...f, correctAnswers: null }));
 
   logger.info({ tokensUsed, fieldCount: fields.length, mode, quiz }, 'AI form generation complete');
 

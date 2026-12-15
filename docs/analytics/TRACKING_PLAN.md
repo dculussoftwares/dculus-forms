@@ -85,6 +85,7 @@ Columns: event, source file, properties (besides `organization_id`/`plan`, which
 | `quiz_enabled` | `graphql/resolvers/forms.ts` | `form_id`, `grade_release` (only on off → on) |
 | `response_tagged` | `graphql/resolvers/tags.ts` | `form_id`, `source: manual` |
 | `ai_credits_used` | `services/aiUsageService.ts` | `credits`, `tokens`, `tier` |
+| `ai_form_generated` | `graphql/resolvers/ai.ts` | `mode` (`quick`/`standard`/`professional`), `quiz`, `field_count`, `section_count` (pages the multi-page option would make). Only on success; never the prompt, title or labels. |
 | `email_sent` | `services/emailService.ts` (observer, wired in `index.ts` to `trackEmailSentEvent`) | `kind` (`form_notification`, `automation`, `respondent_copy`, `invitation`, `otp`, `password_reset`, `magic_link`, `automation_failure`, `form_published`, `other`), `status` (`sent`/`failed`). Never the recipient or content. |
 
 ### Limits and revenue (backend)

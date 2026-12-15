@@ -55,6 +55,7 @@ export type ProductEventName =
   | 'pdf_template_created'
   | 'pdf_generated'
   | 'ai_credits_used'
+  | 'ai_form_generated'
   // Emails
   | 'email_sent'
   // Upgrade intent

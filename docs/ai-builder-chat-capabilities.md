@@ -4,9 +4,15 @@
 > system-prompt behaviour. Use this as a manual test checklist or to scope new AI features.
 
 **Backend entry point:** `POST /api/ai/chat` → `ToolLoopAgent` (max 15 steps)  
-**Tools available:** 14 (`listFields`, `getField`, `addField`, `updateFields`, `removeFields`,
-`reorder`, `updateLayout`, `renamePage`, `addPage`, `removePage`, `navigateToPage`,
-`proposeValidation`, `relocateField`, `proposeFieldTypeChange`)  
+**Tools available:** up to 20, chosen per turn by intent tier (`apps/backend/src/lib/aiFormEditTools.ts`,
+`createFormEditTools`):
+- *minimal* (questions): `addField`, `updateFields`, `addPage`, `navigateToPage`, `updateLayout`
+- *core* (simple edits): minimal + `updateFieldsBatch`, `removeFields`, `renamePage`, `reorder`,
+  `removePage` (only when the form has more than one page)
+- *full*: core + `relocateField`, `proposeValidation` (more than 2 fields), `proposeFieldTypeChange`,
+  `upsertConditionRule`, and — only for callers who may manage integrations — `listPlugins`,
+  `proposePlugin`, `updatePlugin`, `removePlugin`
+
 **Conditional read tools:** `listFields`/`getField` are included only for large forms
 (> 40 fields). Small forms receive a full compact form snapshot inline (in the per-turn
 `<current_context>` block), so the model edits without read round-trips.  
@@ -24,16 +30,47 @@ a trailing ephemeral message that is never persisted.
 
 ---
 
-## 1. Form Generation (AIFormBar — one-shot, no conversation)
+## 1. Form Generation (Create form wizard — one-shot, no conversation)
+
+`generateFormWithAI` (GraphQL, `apps/backend/src/services/aiService.ts`) returns a title, intro
+HTML, CTA label and a flat field list; the wizard (`apps/form-app/src/lib/aiFormSchema.ts`) turns
+it into pages and fields. Modes: `quick` (≤5 fields, one section), `standard` (6–10 fields, 2–3
+sections), `professional` (10–20 fields, 3–6 sections). `quiz: true` adds an answer key
+(`correctAnswers`) to radio/checkbox questions and reshuffles their options.
+
+**Field types the generator can return:** `text` · `textarea` · `email` · `number` · `date` ·
+`select` · `radio` · `checkbox` · `file` · `phone` · `rating` · `url` · `time` · `yesNo` ·
+`slider` · `imageChoice` · `signature` · `matrix` · `address` · `ranking` · `hidden`
+(professional mode only, for URL tracking parameters such as `utm_source`; dropped in other modes
+or without a valid parameter name). Not generated: rich text blocks and grid layouts.
+
+**Type-specific settings** (one nullable `settings` object per field, cleaned on the server):
+rating style / scale / end labels (e.g. NPS 0–10), slider range and step, matrix scale columns
+(statements come from `options`), yes/no button labels, image choice `multiple` (labels only —
+pictures are added later in the builder), hidden-field `paramName`. Address parts, time limits,
+file types and validation rules keep their defaults and are set later (by hand or via chat).
+
+**Form style:** the wizard's Card / Classic choice (shown only when `VITE_ENABLE_CARD_FORMS` is on)
+is applied to generated forms through `layout.pageMode`. Single vs multi-page decides whether the
+AI sections become separate pages.
+
+**Tracking:** a successful generation sends `ai_form_generated` (`mode`, `quiz`, `field_count`,
+`section_count`); never the prompt or any label.
 
 | # | Prompt | Expected behaviour | Mode |
 |---|--------|-------------------|------|
 | G1 | `"Contact form"` | ≤5 fields (name, email, message). Simple types only. | quick |
-| G2 | `"Employee onboarding form"` | 6–10 fields, mixed types (text, date, select, file). | standard |
-| G3 | `"Medical intake form"` | 10–20 fields. Rich variety including checkboxes, date, number, file. | professional |
+| G2 | `"Employee onboarding form"` | 6–10 fields, mixed types (text, date, select, file, address). | standard |
+| G3 | `"Medical intake form"` | 10–20 fields. Rich variety including checkboxes, date, number, file, signature. | professional |
 | G4 | Any prompt | Generates `<h1>` title + `<p>` description as HTML intro. Sets CTA button label (max 4 words). | all |
 | G5 | `"xyz"` (< 3 chars) | Rejected — 400 Bad Request. | — |
 | G6 | Prompt > 1000 chars | Rejected — 400 Bad Request. | — |
+| G7 | `"Customer feedback survey with an NPS question"` | `rating` with `ratingStyle: "scale"`, 0–10, end labels. | standard |
+| G8 | `"Vote for our new logo"` | `imageChoice` with option labels and empty pictures. | standard |
+| G9 | `"Event signup, track the utm_source and utm_campaign"` | Two `hidden` fields with those `paramName`s, last section, not required. | professional |
+| G10 | Same as G9 | No hidden fields. | quick / standard |
+| G11 | `"Rate our service, food and ambience from poor to excellent"` | `matrix` with those rows and custom `columns`. | standard |
+| G12 | Cards chosen on the first wizard screen | Generated form opens as a card form. | all |
 
 ---
 
@@ -52,7 +89,7 @@ a trailing ephemeral message that is never persisted.
 | F7 | `"Add a field to page 5"` (form has 3 pages) | Asks for clarification — does not create pages 4 and 5. |
 | F8 | `"Add a field to page 4"` (form has 3 pages) | Automatically creates page 4 then adds the field. |
 
-**Supported field types:** `text` · `textarea` · `email` · `number` · `date` · `select` · `radio` · `checkbox` · `file`
+**Supported field types (`addField`):** `text` · `textarea` · `email` · `number` · `date` · `select` · `radio` · `checkbox` · `file` · `phone` · `rating` · `hidden` · `url` · `time` · `yesNo` · `slider` · `imageChoice` · `signature` · `matrix` · `address` · `ranking`
 
 ### 2b. Update Field
 
@@ -233,7 +270,7 @@ Maximum 3 chips shown at a time.
 
 ## 13. Token Cost Reference (per message)
 
-The system prompt, the 13 tool definitions, and pruned history form a **byte-stable cacheable
+The system prompt, the tool definitions for the turn's tier, and pruned history form a **byte-stable cacheable
 prefix** (keyed by `promptCacheKey` = conversation id). After the first step/turn, that prefix is
 served from the Azure/OpenAI prefix cache at a discount — only the per-turn ephemeral context and
 the new completion are billed at full rate.
@@ -241,7 +278,7 @@ the new completion are billed at full rate.
 | Component | Tokens | Cached after step 1? |
 |-----------|--------|----------------------|
 | System prompt (static) | ~330 | ✅ |
-| Tool definitions (13 tools) | ~700 | ✅ |
+| Tool definitions (5–20 tools by tier; figure measured when there were 13) | ~700 | ✅ |
 | History (20 msgs, pruned) | ~1,000–2,500 | ✅ (grow-only prefix) |
 | Ephemeral context: page + compact snapshot (small form) | ~150–600 | ❌ (per-turn) |
 | User message | ~20–50 | ❌ |

@@ -9,10 +9,10 @@ import {
   LoadingSpinner,
   toastError,
 } from '@dculus/ui';
-import { cn, generateRandomString } from '@dculus/utils';
+import { cn } from '@dculus/utils';
 import type { LayoutCode, GradeRelease, FormDesignTokens } from '@dculus/types';
-import { ADDRESS_PARTS, DEFAULT_ADDRESS_REQUIRED_PARTS, PageModeType } from '@dculus/types';
-import { DEFAULT_QUIZ_SETTINGS, buildAnswerKeyGrading } from '@dculus/types/quiz.js';
+import { PageModeType } from '@dculus/types';
+import { DEFAULT_QUIZ_SETTINGS } from '@dculus/types/quiz.js';
 import {
   LayoutTemplate,
   ArrowLeft,
@@ -39,7 +39,8 @@ import { useTranslation } from '../hooks/useTranslation';
 import { getErrorDetails } from '../utils/graphqlErrors';
 import { extractSearchKeyword } from '../utils/mediaSearch';
 import { getCdnEndpoint, isCardFormsEnabled } from '../lib/config';
-import { formStyleLayoutPatch, wizardFormStyleOf, type WizardFormStyle } from '../components/wizard/FormStylePicker';
+import { wizardFormStyleOf, type WizardFormStyle } from '../components/wizard/FormStylePicker';
+import { buildFormSchema, type AIField, type AIPageMode } from '../lib/aiFormSchema';
 import { FormStyleSummary } from '../components/wizard/FormStyleSummary';
 import { ChoiceStep, type WizardFormType, type WizardStartMode } from '../components/wizard/ChoiceStep';
 import {
@@ -66,19 +67,10 @@ import { GradientSparkles } from '../components/form-builder/GradientSparkles.js
 
 type Step = 'choice' | 'ai' | 'appearance' | 'template' | 'quiz';
 type AIMode = 'quick' | 'standard' | 'professional';
-type PageMode = 'single' | 'multi';
+type PageMode = AIPageMode;
 
-interface AIField {
-  type: string;
-  label: string;
-  placeholder: string | null;
-  required: boolean;
-  options: Array<{ value: string; label: string }> | null;
-  // Quiz generation only: verbatim label(s) of the correct option(s). Present
-  // (non-null) => attach a pre-filled answer key when building the field JSON.
-  correctAnswers?: string[] | null;
-  section: string;
-}
+// Kept exported from the page for existing callers; the converter lives in lib/aiFormSchema
+export { buildFormSchema };
 
 type MediaType = 'photo' | 'video';
 
@@ -134,167 +126,6 @@ function VideoThumbButton({ poster, previewSrc, alt, isSelected, onClick }: Vide
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const AI_TYPE_MAP: Record<string, string> = {
-  text: 'text_input_field',
-  textarea: 'text_area_field',
-  email: 'email_field',
-  number: 'number_field',
-  date: 'date_field',
-  select: 'select_field',
-  radio: 'radio_field',
-  checkbox: 'checkbox_field',
-  file: 'file_upload_field',
-  phone: 'phone_number_field',
-  rating: 'rating_field',
-  url: 'url_field',
-  time: 'time_field',
-  yesNo: 'yes_no_field',
-  slider: 'slider_field',
-  signature: 'signature_field',
-  matrix: 'matrix_field',
-  address: 'address_field',
-  ranking: 'ranking_field',
-};
-
-function buildFieldJson(f: AIField) {
-  const fieldType = AI_TYPE_MAP[f.type] ?? 'text_input_field';
-  const base = {
-    id: `f${generateRandomString(9)}`,
-    type: fieldType,
-    label: f.label,
-    placeholder: f.placeholder ?? '',
-    required: f.required,
-    defaultValue: '',
-    prefix: '',
-    hint: '',
-  };
-  if (['select_field', 'radio_field', 'checkbox_field'].includes(fieldType)) {
-    const grading = f.correctAnswers?.length
-      ? buildAnswerKeyGrading(fieldType, f.correctAnswers)
-      : undefined;
-    return {
-      ...base,
-      options: f.options?.map(o => o.label) ?? ['Option 1', 'Option 2'],
-      ...(fieldType === 'select_field' ? { multiple: false } : {}),
-      ...(grading ? { grading } : {}),
-    };
-  }
-  if (fieldType === 'rating_field') {
-    // A five-star widget has no placeholder; the builder can switch it to a number scale later
-    return {
-      id: base.id, type: fieldType, label: f.label, required: f.required,
-      hint: '', prefix: '', defaultValue: '',
-      ratingStyle: 'stars', minValue: 1, maxValue: 5,
-    };
-  }
-  if (fieldType === 'slider_field') {
-    // A widget, not a text box: no placeholder. The wizard picks only the question; the range starts at 0-100.
-    return {
-      id: base.id, type: fieldType, label: f.label, required: f.required,
-      hint: '', prefix: '', defaultValue: '',
-      minValue: 0, maxValue: 100, step: 1, showValue: true,
-    };
-  }
-  if (fieldType === 'signature_field') {
-    return {
-      id: base.id, type: fieldType, label: f.label, required: f.required,
-      hint: '', prefix: '', defaultValue: '', allowTyped: true,
-    };
-  }
-  if (fieldType === 'matrix_field') {
-    // The statements arrive as options; the scale is the default agreement scale. The server seeder
-    // gives plain labels their ids.
-    const statements = (f.options ?? []).map((o) => o.label).filter((label) => label && label.trim() !== '');
-    return {
-      id: base.id, type: fieldType, label: f.label, required: f.required,
-      hint: '', prefix: '', defaultValue: '',
-      rows: statements.length > 0 ? statements : ['Statement 1', 'Statement 2', 'Statement 3'],
-      columns: ['Strongly disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly agree'],
-      requireAllRows: true,
-    };
-  }
-  if (fieldType === 'time_field' || fieldType === 'yes_no_field') {
-    // Widgets, not text boxes: no placeholder. A time field starts on the 12-hour display.
-    return {
-      id: base.id, type: fieldType, label: f.label, required: f.required,
-      hint: '', prefix: '', defaultValue: '',
-      ...(fieldType === 'time_field' ? { timeFormat: '12h' } : {}),
-    };
-  }
-  if (fieldType === 'address_field') {
-    // A widget with sub-parts, not a text box: no placeholder. Street, city and country are asked by default.
-    return {
-      id: base.id, type: fieldType, label: f.label, required: f.required,
-      hint: '', prefix: '', defaultValue: '',
-      shownParts: [...ADDRESS_PARTS], requiredParts: [...DEFAULT_ADDRESS_REQUIRED_PARTS],
-    };
-  }
-  if (fieldType === 'ranking_field') {
-    // The options to put in order; the wizard may omit them, so seed a few to rank
-    const options = f.options?.map(o => o.label).filter(label => label.trim() !== '') ?? [];
-    return {
-      id: base.id, type: fieldType, label: f.label, required: f.required,
-      hint: '', prefix: '', defaultValue: '',
-      options: options.length >= 2 ? options : ['Option 1', 'Option 2', 'Option 3'],
-    };
-  }
-  if (fieldType === 'file_upload_field') {
-    return {
-      id: base.id, type: fieldType, label: f.label, required: f.required,
-      hint: '', prefix: '', allowedMimeTypes: [], maxFileSizeMb: 5, maxFiles: 1,
-    };
-  }
-  return base;
-}
-
-export function buildFormSchema(
-  fields: AIField[],
-  pageMode: PageMode,
-  layoutCode: LayoutCode = 'L1',
-  layoutOverrides?: { content?: string; customCTAButtonName?: string },
-  tokens?: FormDesignTokens,
-  formStyle: WizardFormStyle = 'classic'
-) {
-  const layout = {
-    theme: 'LIGHT', primaryColor: '#3b82f6',
-    backgroundColor: '#ffffff', textColor: '#000000', spacing: 'NORMAL',
-    code: layoutCode,
-    ...formStyleLayoutPatch(formStyle),
-    ...(tokens ? { tokens } : {}),
-    ...(layoutOverrides?.content ? { content: layoutOverrides.content } : {}),
-    ...(layoutOverrides?.customCTAButtonName ? { customCTAButtonName: layoutOverrides.customCTAButtonName } : {}),
-  };
-  const fieldJsons = fields.map(buildFieldJson);
-
-  if (pageMode === 'single') {
-    return {
-      pages: [{ id: `p${generateRandomString(9)}`, title: 'Page 1', fields: fieldJsons, order: 1, showPageName: true }],
-      layout, isShuffleEnabled: false,
-    };
-  }
-
-  // Group consecutive fields sharing the same AI-assigned section name onto one page,
-  // using that section name as the page title.
-  const pages: any[] = [];
-  let start = 0;
-  while (start < fields.length) {
-    const section = fields[start].section?.trim() || `Page ${pages.length + 1}`;
-    let end = start + 1;
-    while (end < fields.length && (fields[end].section?.trim() || '') === section) {
-      end++;
-    }
-    pages.push({
-      id: `p${generateRandomString(9)}`,
-      title: section,
-      fields: fieldJsons.slice(start, end),
-      order: pages.length + 1,
-      showPageName: true,
-    });
-    start = end;
-  }
-  return { pages, layout, isShuffleEnabled: false };
-}
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 

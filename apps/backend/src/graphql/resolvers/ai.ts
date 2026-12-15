@@ -1,9 +1,10 @@
 import { requireAuth, requireOrganizationMembership, type BetterAuthContext } from '../../middleware/better-auth-middleware.js';
 import { createGraphQLError } from '#graphql-errors';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
-import { generateFormWithAI, type AIFormMode } from '../../services/aiService.js';
+import { countGeneratedSections, generateFormWithAI, type AIFormMode } from '../../services/aiService.js';
 import { checkAITokenBudget, recordAITokenUsage, getAITokenUsage } from '../../services/aiUsageService.js';
 import { logger } from '../../lib/logger.js';
+import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
 
 export const aiResolvers = {
   Query: {
@@ -47,6 +48,16 @@ export const aiResolvers = {
         const result = await generateFormWithAI(prompt.trim(), mode, { quiz });
         // generateFormWithAI always calls getPrimaryModel() (lib/ai.ts) — the 'mini' tier.
         await recordAITokenUsage(organizationId, result.tokensUsed, 'mini');
+        // Shape only: never the prompt, labels or options
+        trackOrgEvent('ai_form_generated', organizationId, {
+          profileId: context.auth.user!.id,
+          properties: {
+            mode,
+            quiz: Boolean(quiz),
+            field_count: result.fields.length,
+            section_count: countGeneratedSections(result.fields),
+          },
+        });
         return result;
       } catch (error) {
         logger.error({ err: error, organizationId }, 'AI form generation failed');

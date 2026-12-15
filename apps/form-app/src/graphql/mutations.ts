@@ -302,6 +302,19 @@ export const GENERATE_FORM_WITH_AI : TypedDocumentNode<any, any> = gql`
         }
         correctAnswers
         section
+        settings {
+          ratingStyle
+          minValue
+          maxValue
+          step
+          lowLabel
+          highLabel
+          columns
+          yesLabel
+          noLabel
+          multiple
+          paramName
+        }
       }
       layout {
         content
