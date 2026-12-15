@@ -26,6 +26,7 @@ vi.mock('ai', async (importOriginal) => {
   return { ...actual, generateText: vi.fn().mockResolvedValue({ text: 'User added 3 fields and renamed page 1.' }) };
 });
 vi.mock('../../lib/prisma.js', () => ({ prisma: {} }));
+vi.mock('../aiUsageService.js', () => ({ recordAITokenUsage: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../lib/ai.js', () => ({
   getFastModel: vi.fn().mockReturnValue('mock-nano'),
   getPrimaryModel: vi.fn().mockReturnValue('mock-mini'),
@@ -38,6 +39,7 @@ vi.mock('../../lib/logger.js', () => ({
 }));
 
 const { pruneToolCallsFromHistory, summarizeHistoryIfNeeded } = await import('../aiChatService.js');
+const { recordAITokenUsage } = await import('../aiUsageService.js');
 
 describe('pruneToolCallsFromHistory', () => {
   it('returns messages unchanged when 4 or fewer messages', () => {
@@ -138,5 +140,36 @@ describe('summarizeHistoryIfNeeded', () => {
     );
     const result = await summarizeHistoryIfNeeded(msgs);
     expect(result).toBe(msgs);
+  });
+
+  it('keeps the last 4 messages verbatim after the summary', async () => {
+    const msgs = Array.from({ length: 12 }, (_, i) =>
+      i % 2 === 0 ? makeUserMsg(`user ${i}`) : makeAssistantTextMsg(`reply ${i}`)
+    );
+    const result = await summarizeHistoryIfNeeded(msgs);
+    expect(result).toHaveLength(5);
+    expect(result.slice(1)).toEqual(msgs.slice(-4));
+  });
+
+  it('bills the summary tokens to the organization on the nano tier', async () => {
+    const { generateText } = await import('ai');
+    vi.mocked(generateText).mockResolvedValueOnce({ text: 'summary', usage: { totalTokens: 77 } } as any);
+    vi.mocked(recordAITokenUsage).mockClear();
+    const msgs = Array.from({ length: 10 }, (_, i) =>
+      i % 2 === 0 ? makeUserMsg(`user ${i}`) : makeAssistantTextMsg(`reply ${i}`)
+    );
+    await summarizeHistoryIfNeeded(msgs, 'org_1');
+    expect(recordAITokenUsage).toHaveBeenCalledWith('org_1', 77, 'nano');
+  });
+
+  it('still returns the summary when billing fails', async () => {
+    const { generateText } = await import('ai');
+    vi.mocked(generateText).mockResolvedValueOnce({ text: 'summary', usage: { totalTokens: 77 } } as any);
+    vi.mocked(recordAITokenUsage).mockRejectedValueOnce(new Error('db down'));
+    const msgs = Array.from({ length: 10 }, (_, i) =>
+      i % 2 === 0 ? makeUserMsg(`user ${i}`) : makeAssistantTextMsg(`reply ${i}`)
+    );
+    const result = await summarizeHistoryIfNeeded(msgs, 'org_1');
+    expect((result[0].parts as any[])[0].text).toContain('summary');
   });
 });

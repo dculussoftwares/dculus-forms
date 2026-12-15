@@ -65,6 +65,7 @@ export interface UsageStats {
 export type FormEditOpType =
   | 'ADD_FIELD'
   | 'UPDATE_FIELDS'
+  | 'UPDATE_FIELDS_BATCH'
   | 'REMOVE_FIELDS'
   | 'RELOCATE_FIELD'
   | 'REORDER_FIELDS'

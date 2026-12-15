@@ -59,7 +59,8 @@ describe('createFormEditTools', () => {
     expect(keys).toContain('proposeValidation');
     expect(keys).toContain('proposeFieldTypeChange');
     expect(keys).toContain('upsertConditionRule');
-    expect(keys).toHaveLength(15);
+    expect(keys).toContain('updateFieldsBatch');
+    expect(keys).toHaveLength(16);
   });
 
   it('returns full tools when includeReadTools is explicitly true', () => {
@@ -99,6 +100,7 @@ describe('createFormEditTools', () => {
     const keys = Object.keys(tools);
     expect(keys).toContain('removeFields');
     expect(keys).toContain('reorder');
+    expect(keys).toContain('updateFieldsBatch');
     expect(keys).not.toContain('relocateField');
     expect(keys).not.toContain('proposeValidation');
     expect(keys).not.toContain('proposeFieldTypeChange');
@@ -797,6 +799,103 @@ describe('updateFields', () => {
     const result = await tools.updateFields.execute!({ fieldIds: ['f-1'], updates: { min: 0, max: 100 } }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual({ type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { min: 0, max: 100 } });
   });
+
+  it('accepts placeholder: null (and hint: null) and turns them into a clear', async () => {
+    const tools = makeFullTools();
+    const parsed = tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: { placeholder: null, hint: null } });
+    expect(parsed.success).toBe(true);
+    const result = await tools.updateFields.execute!(parsed.data, { messages: [], toolCallId: 'test' });
+    expect(result).toEqual({ type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { placeholder: '', hint: '' } });
+  });
+
+  it('treats a null or blank label and a null required as "leave unchanged"', async () => {
+    const tools = makeFullTools();
+    const parsed = tools.updateFields.inputSchema.safeParse({
+      fieldIds: ['f-1'], updates: { label: null, required: null, options: null, placeholder: 'Jane' },
+    });
+    expect(parsed.success).toBe(true);
+    const result = await tools.updateFields.execute!(parsed.data, { messages: [], toolCallId: 'test' });
+    expect(result).toEqual({ type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { placeholder: 'Jane' } });
+    const blank = await tools.updateFields.execute!({ fieldIds: ['f-1'], updates: { label: '   ' } }, { messages: [], toolCallId: 'test' });
+    expect((blank as any).updates).toEqual({});
+  });
+
+  it('keeps null on keys where it already means "clear" (min/max, rating labels)', async () => {
+    const tools = makeFullTools();
+    const result = await tools.updateFields.execute!({ fieldIds: ['f-1'], updates: { min: null, lowLabel: null } }, { messages: [], toolCallId: 'test' });
+    expect((result as any).updates).toEqual({ min: null, lowLabel: null });
+  });
+
+  it('unwraps updates sent as a one-element array', () => {
+    const tools = makeFullTools();
+    const parsed = tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: [{ label: 'Your name' }] });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data.updates).toEqual({ label: 'Your name' });
+    expect(tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: [{ label: 'a' }, { label: 'b' }] }).success).toBe(false);
+  });
+});
+
+describe('updateFieldsBatch', () => {
+  const ctx = { messages: [], toolCallId: 'test' };
+
+  it('returns one UPDATE_FIELDS_BATCH op with different updates per field', async () => {
+    const tools = makeFullTools();
+    const parsed = tools.updateFieldsBatch.inputSchema.safeParse({
+      items: [
+        { fieldId: 'f-1', updates: { label: 'பெயர்', placeholder: null } },
+        { fieldId: 'f-2', updates: [{ label: 'நாடு', options: ['அமெரிக்கா', 'இங்கிலாந்து'] }] },
+      ],
+    });
+    expect(parsed.success).toBe(true);
+    const result = await tools.updateFieldsBatch.execute!(parsed.data, ctx);
+    expect(result).toEqual({
+      type: 'UPDATE_FIELDS_BATCH',
+      items: [
+        { fieldId: 'f-1', updates: { label: 'பெயர்', placeholder: '' } },
+        { fieldId: 'f-2', updates: { label: 'நாடு', options: ['அமெரிக்கா', 'இங்கிலாந்து'] } },
+      ],
+    });
+  });
+
+  it('rejects unknown field ids and lists them', async () => {
+    const tools = makeFullTools();
+    const result: any = await tools.updateFieldsBatch.execute!({
+      items: [{ fieldId: 'f-1', updates: { label: 'A' } }, { fieldId: 'nope', updates: { label: 'B' } }],
+    }, ctx);
+    expect(result.type).toBeUndefined();
+    expect(result.error).toContain('nope');
+    expect(result.error).not.toContain('f-1,');
+  });
+
+  it('caps the batch size', () => {
+    const tools = makeFullTools();
+    const items = Array.from({ length: 61 }, () => ({ fieldId: 'f-1', updates: { label: 'x' } }));
+    expect(tools.updateFieldsBatch.inputSchema.safeParse({ items }).success).toBe(false);
+    expect(tools.updateFieldsBatch.inputSchema.safeParse({ items: items.slice(0, 60) }).success).toBe(true);
+  });
+
+  it('validates slider ranges and applies nothing when one item is invalid', async () => {
+    const schema = {
+      pages: [{ id: 'page-1', fields: [
+        { id: 's-1', type: 'slider_field', label: 'S', minValue: 10, maxValue: 50 },
+        { id: 's-2', type: 'slider_field', label: 'T', minValue: 0, maxValue: 100 },
+      ] }],
+    };
+    const tools = makeFullTools(schema);
+    const bad: any = await tools.updateFieldsBatch.execute!({
+      items: [{ fieldId: 's-2', updates: { sliderMax: 20 } }, { fieldId: 's-1', updates: { sliderMin: 60 } }],
+    }, ctx);
+    expect(bad.error).toMatch(/s-1/);
+    // s-2's range was not committed: a later min of 30 is still valid against max 100
+    const ok: any = await tools.updateFields.execute!({ fieldIds: ['s-2'], updates: { sliderMin: 30 } }, ctx);
+    expect(ok.type).toBe('UPDATE_FIELDS');
+  });
+
+  it('is offered in the core and full tiers but not minimal', () => {
+    expect(Object.keys(createFormEditTools(mockSchema, { toolTier: 'core' }))).toContain('updateFieldsBatch');
+    expect(Object.keys(createFormEditTools(mockSchema, { toolTier: 'full' }))).toContain('updateFieldsBatch');
+    expect(Object.keys(createFormEditTools(mockSchema, { toolTier: 'minimal' }))).not.toContain('updateFieldsBatch');
+  });
 });
 
 describe('removeFields (propose, no immediate delete)', () => {
@@ -1057,7 +1156,8 @@ describe('tool description lengths', () => {
     listFields:             130,
     getField:               120,
     addField:               250,   // enhanced: embeds "use addField, never updateFields" rule
-    updateFields:           300,   // enhanced: embeds batching + explicit edit rules
+    updateFields:           420,   // enhanced: embeds batching + explicit edit rules + null clears
+    updateFieldsBatch:      260,
     removeFields:           250,
     relocateField:          250,   // enhanced: embeds merge-pages workflow
     reorder:                125,

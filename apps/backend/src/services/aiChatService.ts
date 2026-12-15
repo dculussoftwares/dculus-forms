@@ -3,20 +3,34 @@ import type { UIMessage } from 'ai';
 import { aiChatRepository } from '../repositories/aiChatRepository.js';
 import { getFastModel } from '../lib/ai.js';
 import { logger } from '../lib/logger.js';
+import { recordAITokenUsage } from './aiUsageService.js';
 
 /**
- * Maximum number of persisted messages to load into context per turn.
- * Reduced from 10 → 6 (Phase 1.3): We summarise older turns instead of
- * carrying them verbatim, so 6 recent messages is sufficient context.
+ * Maximum number of persisted messages to load into context per turn (about 6 turns). Older
+ * messages in that window are summarised (see summarizeHistoryIfNeeded) instead of carried
+ * verbatim. This must hold more than SUMMARISE_AFTER_USER_TURNS user turns, or summarisation
+ * can never fire (it was 6 messages = 3 user turns, so it never did).
  */
-const MAX_HISTORY_MESSAGES = 6;
+export const MAX_HISTORY_MESSAGES = 12;
 
 /**
- * Summarise history when the conversation has grown beyond this many user
- * turns. Below this threshold we don't bother — the cost saving is minimal
- * and the summary itself adds a small latency hit.
+ * Summarise history when the loaded window holds more than this many user turns. Below this
+ * threshold we don't bother — the cost saving is minimal and the summary adds latency.
  */
-const SUMMARISE_AFTER_USER_TURNS = 4;
+export const SUMMARISE_AFTER_USER_TURNS = 4;
+
+/** Messages at the end of the history that are always kept verbatim (the last 2 turns). */
+export const RECENT_MESSAGES_KEPT = 4;
+
+/** Bills the fast-model tokens of a side call (title, summary). Errors are logged, never thrown. */
+async function billSideCall(organizationId: string | undefined, tokens: number | undefined, purpose: string): Promise<void> {
+  if (!organizationId || !tokens || tokens <= 0) return;
+  try {
+    await recordAITokenUsage(organizationId, tokens, 'nano');
+  } catch (err) {
+    logger.warn({ err, organizationId, purpose }, 'Failed to record AI side-call token usage');
+  }
+}
 
 export const MAX_TOOL_RESULT_CHARS = 8_000;
 
@@ -127,32 +141,31 @@ export function pruneToolCallsFromHistory(messages: UIMessage[]): UIMessage[] {
 }
 
 /**
- * When the conversation is long enough, generate a compact summary of the
- * older half using the fast ('nano' tier) model. Inject the summary as a synthetic user
- * message at the start of the context so the model retains the overall
- * conversation intent without carrying every old message verbatim.
+ * When the conversation is long enough (more than SUMMARISE_AFTER_USER_TURNS user turns in the
+ * loaded window), summarise everything except the last RECENT_MESSAGES_KEPT messages with the
+ * fast ('nano' tier) model, and inject the summary as a synthetic user message at the start of
+ * the context so the model keeps the conversation's intent without every old message verbatim.
+ * The summary's tokens are billed to `organizationId` (when given).
  *
- * Returns the (possibly summarised) message list. Never mutates the input.
- * Safe to call on every turn — returns unchanged messages if the threshold
- * is not met.
+ * Returns the (possibly summarised) message list. Never mutates the input, never throws.
  */
 export async function summarizeHistoryIfNeeded(
-  messages: UIMessage[]
+  messages: UIMessage[],
+  organizationId?: string
 ): Promise<UIMessage[]> {
   const userTurns = messages.filter((m) => m.role === 'user').length;
-  if (userTurns <= SUMMARISE_AFTER_USER_TURNS) return messages;
+  if (userTurns <= SUMMARISE_AFTER_USER_TURNS || messages.length <= RECENT_MESSAGES_KEPT) return messages;
 
-  // Split: summarise the older half, keep the recent half verbatim.
-  const splitAt = Math.floor(messages.length / 2);
-  const older = messages.slice(0, splitAt);
-  const recent = messages.slice(splitAt);
+  const older = messages.slice(0, -RECENT_MESSAGES_KEPT);
+  const recent = messages.slice(-RECENT_MESSAGES_KEPT);
 
-  // Extract text content from older messages for summarisation input.
+  // Extract text content from older messages for summarisation input (all text parts, so the
+  // "[used tools: …]" note left by pruneToolCallsFromHistory is kept).
   const olderText = older
     .map((m) => {
-      const textPart = (m.parts as any[])?.find((p: any) => p.type === 'text');
-      const text = textPart?.text ?? (m as any).content ?? '';
-      return `${m.role === 'user' ? 'User' : 'AI'}: ${text.slice(0, 400)}`;
+      const parts = ((m.parts as any[]) ?? []).filter((p: any) => p?.type === 'text' && typeof p.text === 'string');
+      const text = parts.length > 0 ? parts.map((p: any) => p.text).join(' ') : ((m as any).content ?? '');
+      return text ? `${m.role === 'user' ? 'User' : 'AI'}: ${String(text).slice(0, 400)}` : '';
     })
     .filter(Boolean)
     .join('\n');
@@ -160,10 +173,11 @@ export async function summarizeHistoryIfNeeded(
   if (!olderText.trim()) return messages;
 
   try {
-    const { text: summary } = await generateText({
+    const { text: summary, usage } = await generateText({
       model: getFastModel(), // use nano — cheap, fast, good enough for summary
       prompt: `Summarise this form-editing conversation in 2-3 sentences (actions taken, what changed):\n\n${olderText}`,
     });
+    await billSideCall(organizationId, usage?.totalTokens, 'history-summary');
 
     const summaryMsg: UIMessage = {
       id: `history-summary-${Date.now()}`,
@@ -211,13 +225,15 @@ export async function saveConversationMessages(
   await aiChatRepository.touchConversation(conversationId);
 }
 
-// Fire-and-forget: generates a short title from the first user message
-export function autoGenerateTitle(conversationId: string, firstMessage: string): void {
+// Fire-and-forget: generates a short title from the first user message. Its tokens are billed to
+// `organizationId` (when given); every failure is logged, never thrown.
+export function autoGenerateTitle(conversationId: string, firstMessage: string, organizationId?: string): void {
   generateText({
     model: getFastModel(),
     prompt: `Generate a short title (max 7 words, no quotes) for a form editing conversation that starts with: "${firstMessage.slice(0, 200)}"`,
   })
-    .then(async ({ text }) => {
+    .then(async ({ text, usage }) => {
+      await billSideCall(organizationId, usage?.totalTokens, 'conversation-title');
       try {
         const title = text.trim().slice(0, 60);
         await aiChatRepository.updateConversation(conversationId, { title });

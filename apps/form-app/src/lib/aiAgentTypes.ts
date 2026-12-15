@@ -51,6 +51,14 @@ export interface UpdateFieldsToolPart {
   output?: { type: 'UPDATE_FIELDS'; fieldIds: string[]; updates: Record<string, unknown> };
 }
 
+export interface UpdateFieldsBatchToolPart {
+  type: 'tool-updateFieldsBatch';
+  toolCallId: string;
+  state: ToolState;
+  input?: { items: Array<{ fieldId: string; updates: Record<string, unknown> }> };
+  output?: { type: 'UPDATE_FIELDS_BATCH'; items: Array<{ fieldId: string; updates: Record<string, unknown> }> };
+}
+
 // removeFields is a PROPOSAL: it returns a confirmation op, not an immediate delete.
 export interface RemoveFieldsToolPart {
   type: 'tool-removeFields';
@@ -180,6 +188,7 @@ export type FormEditToolPart =
   | GetFieldToolPart
   | AddFieldToolPart
   | UpdateFieldsToolPart
+  | UpdateFieldsBatchToolPart
   | RemoveFieldsToolPart
   | RelocateFieldToolPart
   | ReorderToolPart
@@ -209,6 +218,7 @@ export type FormEditAgentUIMessage = Omit<UIMessage, 'parts'> & {
 export type MutationToolPart =
   | AddFieldToolPart
   | UpdateFieldsToolPart
+  | UpdateFieldsBatchToolPart
   | RelocateFieldToolPart
   | ReorderToolPart
   | UpdateLayoutToolPart
@@ -217,7 +227,7 @@ export type MutationToolPart =
   | NavigateToPageToolPart;
 
 export const MUTATION_TOOL_NAMES = new Set([
-  'addField', 'updateFields', 'relocateField', 'reorder',
+  'addField', 'updateFields', 'updateFieldsBatch', 'relocateField', 'reorder',
   'updateLayout', 'renamePage', 'addPage', 'navigateToPage',
 ]);
 

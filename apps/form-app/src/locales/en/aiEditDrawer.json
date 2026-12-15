@@ -34,6 +34,7 @@
     "getField": "Reading field details…",
     "addField": "Adding field…",
     "updateFields": "Updating fields…",
+    "updateFieldsBatch": "Updating fields…",
     "removeFields": "Preparing deletion…",
     "relocateField": "Moving field…",
     "reorder": "Reordering…",

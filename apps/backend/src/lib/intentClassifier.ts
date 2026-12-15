@@ -34,6 +34,8 @@ const COMPLEX_PATTERNS: RegExp[] = [
   /\ball\s+(fields?|questions?)\b.{0,20}\b(required|optional|validation)\b/i,
   /\b(apply|add)\b.{0,20}\bvalidation\b.{0,30}\b(all|every|each)\b/i,
   /\bconvert\b.{0,30}\b(into|to)\b.{0,30}\b(form|survey|quiz)\b/i,
+  // Whole-form translation touches every field, page title and the intro (many steps)
+  new RegExp(`${NOT_A_QUESTION}.*\\b(translate|translation)\\b`, 'i'),
   // ── Edits that only full-tier tools can perform ────────────────────────────
   // The 'core' tier has no upsertConditionRule, proposeFieldTypeChange or relocateField, so
   // routing these as 'simple' leaves the model unable to act (it can only describe the change).
@@ -61,6 +63,8 @@ const COMPLEX_PATTERNS: RegExp[] = [
   /\b(plugin|integration|automation)s?\b/i,
   /\b(send|sends|fire|trigger|notify|alert)\b.{0,50}\b(email|notification|message)\b/i,
   /\b(email|notify|alert)\b.{0,40}\b(me|us|when|on|after|every)\b.{0,40}\b(submit|submission|response|filled)/i,
+  // "email me when someone answers yes": an automation request even without "submit" wording
+  new RegExp(`${NOT_A_QUESTION}.*\\b(email|notify|alert)\\s+(me|us)\\b`, 'i'),
 ];
 
 // Matches requests that are likely pure questions (no edits) — no tool loop needed.
@@ -91,9 +95,17 @@ const SIMPLE_PATTERNS: RegExp[] = [
 ];
 
 /**
+ * A letter from a non-Latin script (Tamil, Devanagari, …). The patterns here are English-only,
+ * so such a message could never match a complex pattern and used to fall through to 'simple'
+ * (core tools: no conditions, type changes or cross-page moves).
+ */
+const NON_LATIN_LETTER = /(?!\p{Script=Latin})\p{L}/u;
+
+/**
  * Classify a user message into an intent tier.
- * Order: complex → simple → question → fallback to 'simple'
- * (defaulting to 'simple' keeps nano as the cost-saving default for ambiguous messages)
+ * Order: complex → simple → non-Latin text → question → fallback to 'simple'
+ * Non-Latin messages without a clear English simple match go to 'complex': the English regexes
+ * cannot read them, and both model tiers now cost the same, so this only widens the tool set.
  */
 export function classifyIntent(message: string): IntentTier {
   const trimmed = message.trim();
@@ -104,6 +116,9 @@ export function classifyIntent(message: string): IntentTier {
 
   // Simple single-op check next — catches "add email field" before question check
   if (SIMPLE_PATTERNS.some((p) => p.test(trimmed))) return 'simple';
+
+  // Tamil (or any other non-Latin) message: the English patterns can't classify it
+  if (NON_LATIN_LETTER.test(trimmed)) return 'complex';
 
   // Pure question — no edits expected, skip tool loop
   if (QUESTION_PATTERNS.some((p) => p.test(trimmed))) return 'question';

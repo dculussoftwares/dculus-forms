@@ -217,6 +217,63 @@ describe('applyAIOp — UPDATE_FIELDS', () => {
     applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['unknown'], updates: { label: 'X' } }, store as any);
     expect(store.updateField).not.toHaveBeenCalled();
   });
+
+  it('clears placeholder/hint on null and never blanks the label or required flag', () => {
+    const store = makeStore();
+    applyAIOp(
+      { type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { label: null, required: null, placeholder: null, hint: null } },
+      store as any
+    );
+    expect(store.updateField).toHaveBeenCalledWith('page-1', 'f-1', { placeholder: '', hint: '' });
+  });
+
+  it('ignores a blank label and skips an update left empty', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { label: '  ' } }, store as any);
+    expect(store.updateField).not.toHaveBeenCalled();
+  });
+
+  it('keeps null on keys where it means "clear" (e.g. lowLabel)', () => {
+    const store = makeStore();
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { lowLabel: null } }, store as any);
+    expect(store.updateField).toHaveBeenCalledWith('page-1', 'f-1', { lowLabel: null });
+  });
+});
+
+describe('applyAIOp — UPDATE_FIELDS_BATCH', () => {
+  it('applies different updates to each field', () => {
+    const store = makeStore();
+    applyAIOp(
+      {
+        type: 'UPDATE_FIELDS_BATCH',
+        items: [
+          { fieldId: 'f-1', updates: { label: 'பெயர்', placeholder: null } },
+          { fieldId: 'f-3', updates: { label: 'மின்னஞ்சல்' } },
+        ],
+      },
+      store as any
+    );
+    expect(store.updateField).toHaveBeenCalledWith('page-1', 'f-1', { label: 'பெயர்', placeholder: '' });
+    expect(store.updateField).toHaveBeenCalledWith('page-2', 'f-3', { label: 'மின்னஞ்சல்' });
+    expect(store.setAIHighlightedFieldId).toHaveBeenCalledWith('f-3');
+  });
+
+  it('skips unknown fields and malformed items without throwing', () => {
+    const store = makeStore();
+    applyAIOp(
+      { type: 'UPDATE_FIELDS_BATCH', items: [null, { fieldId: 'nope', updates: { label: 'X' } }, { fieldId: 'f-2', updates: { required: true } }] },
+      store as any
+    );
+    expect(store.updateField).toHaveBeenCalledTimes(1);
+    expect(store.updateField).toHaveBeenCalledWith('page-1', 'f-2', { required: true });
+  });
+
+  it('invalidates the schema cache like other mutations', () => {
+    const store = makeStore();
+    (global as any).fetch.mockClear();
+    applyAIOp({ type: 'UPDATE_FIELDS_BATCH', items: [{ fieldId: 'f-1', updates: { label: 'A' } }] }, store as any, 'form-1');
+    expect((global as any).fetch).toHaveBeenCalled();
+  });
 });
 
 describe('applyAIOp — PROPOSE_DELETE_FIELDS (no immediate delete)', () => {

@@ -180,25 +180,28 @@ function resolveField(schema: { pages: any[] }, reference: string): any | null {
   return partial.length === 1 ? partial[0] : null;
 }
 
-const updatesSchema = z.object({
-  label: z.string().optional(),
-  required: z.boolean().optional(),
-  placeholder: z.string().optional(),
-  hint: z.string().optional(),
-  options: z.array(z.string()).optional(),
+// Models (strict structured outputs especially) send null for props they mean to skip. null is
+// accepted everywhere below and normalised by normalizeFieldUpdates: placeholder/hint null clears
+// the text, every other null leaves the value unchanged (a null label never blanks a label).
+const updatesObjectSchema = z.object({
+  label: z.string().nullable().optional().describe('New label; null/omit keeps it'),
+  required: z.boolean().nullable().optional(),
+  placeholder: z.string().nullable().optional().describe('New placeholder; null clears it'),
+  hint: z.string().nullable().optional().describe('New hint; null clears it'),
+  options: z.array(z.string()).nullable().optional(),
   validation: z.object({
     required: z.boolean().optional(),
     minLength: z.number().nullable().optional(),
     maxLength: z.number().nullable().optional(),
     minSelections: z.number().nullable().optional(),
     maxSelections: z.number().nullable().optional(),
-  }).optional(),
+  }).nullable().optional(),
   min: z.number().nullable().optional(),
   max: z.number().nullable().optional(),
   // Rating fields only
-  ratingStyle: z.enum(['stars', 'scale']).optional(),
-  minValue: z.union([z.literal(0), z.literal(1)]).optional(),
-  maxValue: z.number().int().min(3).max(10).optional(),
+  ratingStyle: z.enum(['stars', 'scale']).nullable().optional(),
+  minValue: z.union([z.literal(0), z.literal(1)]).nullable().optional(),
+  maxValue: z.number().int().min(3).max(10).nullable().optional(),
   lowLabel: z.string().nullable().optional(),
   highLabel: z.string().nullable().optional(),
   minDate: z.string().nullable().optional(),
@@ -214,14 +217,14 @@ const updatesSchema = z.object({
   sliderMin: z.number().nullable().optional().describe('SLIDER ONLY: lowest value (default 0)'),
   sliderMax: z.number().nullable().optional().describe('SLIDER ONLY: highest value, above sliderMin (default 100)'),
   step: z.number().positive().nullable().optional().describe('SLIDER ONLY: step between values (default 1)'),
-  showValue: z.boolean().optional().describe('SLIDER ONLY: show the chosen number above the track'),
+  showValue: z.boolean().nullable().optional().describe('SLIDER ONLY: show the chosen number above the track'),
   // Image choice only: pictures are added by people in the builder; the AI can only set the mode
-  multiple: z.boolean().optional().describe('IMAGE CHOICE ONLY: true lets respondents pick several options'),
+  multiple: z.boolean().nullable().optional().describe('IMAGE CHOICE ONLY: true lets respondents pick several options'),
   // Matrix fields only: statements and scale points, as labels (existing ones keep their answers)
-  rows: z.array(z.string().max(120)).min(1).max(20).optional().describe('MATRIX ONLY: row statements'),
-  columns: z.array(z.string().max(120)).min(2).max(10).optional().describe('MATRIX ONLY: scale points, e.g. Strongly disagree..Strongly agree'),
-  requireAllRows: z.boolean().optional().describe('MATRIX ONLY: when required, every row must be answered'),
-  allowTyped: z.boolean().optional().describe('SIGNATURE ONLY: also offer typing a name'),
+  rows: z.array(z.string().max(120)).min(1).max(20).nullable().optional().describe('MATRIX ONLY: row statements'),
+  columns: z.array(z.string().max(120)).min(2).max(10).nullable().optional().describe('MATRIX ONLY: scale points, e.g. Strongly disagree..Strongly agree'),
+  requireAllRows: z.boolean().nullable().optional().describe('MATRIX ONLY: when required, every row must be answered'),
+  allowTyped: z.boolean().nullable().optional().describe('SIGNATURE ONLY: also offer typing a name'),
   // Address fields only: which parts are shown / required (a required part must be shown)
   shownParts: z.array(z.enum(ADDRESS_PARTS)).min(1).nullable().optional().describe('ADDRESS ONLY: parts to show: line1, line2, city, state, postalCode, country'),
   requiredParts: z.array(z.enum(ADDRESS_PARTS)).nullable().optional().describe('ADDRESS ONLY: parts that must be filled in; each must be a shown part'),
@@ -235,6 +238,41 @@ const updatesSchema = z.object({
     .optional(),
 });
 
+// Models sometimes wrap `updates` in a one-element array; unwrap it instead of failing the call.
+const updatesSchema = z.preprocess(
+  (value) => (Array.isArray(value) && value.length === 1 ? value[0] : value),
+  updatesObjectSchema
+);
+
+type FieldUpdates = z.infer<typeof updatesObjectSchema>;
+
+// null on these clears the text; on every other "null means unchanged" key it is dropped.
+const CLEARED_BY_NULL = new Set(['placeholder', 'hint']);
+// Keys whose null already has a meaning downstream (clear a bound/label) and is passed through.
+const NULL_PASSES_THROUGH = new Set([
+  'min', 'max', 'lowLabel', 'highLabel', 'minDate', 'maxDate', 'minTime', 'maxTime',
+  'yesLabel', 'noLabel', 'step', 'shownParts', 'requiredParts', 'defaultCountry', 'paramName',
+  // Slider bounds: null = unchanged, handled by prepareFieldUpdates
+  'sliderMin', 'sliderMax',
+]);
+
+/** Make null handling explicit: placeholder/hint null → '' (clear); label/required/... null → dropped. */
+export function normalizeFieldUpdates(updates: FieldUpdates): FieldUpdates {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(updates)) {
+    if (value === undefined) continue;
+    if (value === null) {
+      if (CLEARED_BY_NULL.has(key)) out[key] = '';
+      else if (NULL_PASSES_THROUGH.has(key)) out[key] = null;
+      continue;
+    }
+    // An empty label would blank the question; treat it like "leave unchanged"
+    if (key === 'label' && typeof value === 'string' && value.trim() === '') continue;
+    out[key] = value;
+  }
+  return out as FieldUpdates;
+}
+
 export type ToolTier = 'full' | 'core' | 'minimal';
 
 // Plugin (integration) types the AI may propose. Mirrors the handlers registered in
@@ -242,6 +280,9 @@ export type ToolTier = 'full' | 'core' | 'minimal';
 // quiz-grading is deprecated (native quiz mode replaces it — see Form Settings → Quiz) and is
 // deliberately excluded so the AI stops proposing a plugin type the API no longer accepts.
 const AI_PLUGIN_TYPES = ['webhook', 'email'] as const;
+
+/** Most fields one updateFieldsBatch call may change (keeps a single tool call's input bounded). */
+export const MAX_BATCH_ITEMS = 60;
 
 export function createFormEditTools(
   schema: { pages: any[] },
@@ -263,6 +304,48 @@ export function createFormEditTools(
   // Deep-clone so in-turn mutations don't corrupt the shared schema cache, and so later tool
   // calls in the same AI turn (e.g. removePage after relocateField) see accurate field counts.
   const workingSchema: { pages: any[] } = JSON.parse(JSON.stringify(schema));
+
+  /**
+   * Normalises one updates object and validates slider ranges against workingSchema. `commit`
+   * records the accepted slider range so later tool calls in this turn validate against it.
+   */
+  const prepareFieldUpdates = (
+    fieldIds: string[],
+    rawUpdates: FieldUpdates
+  ): { updates: FieldUpdates; commit: () => void } | { error: string } => {
+    // A null slider bound means "leave it unchanged", the same as leaving it out, so the range
+    // that is checked is the range that gets applied
+    const { sliderMin: rawMin, sliderMax: rawMax, ...restUpdates } = normalizeFieldUpdates(rawUpdates);
+    const sliderMin = rawMin ?? undefined;
+    const sliderMax = rawMax ?? undefined;
+    const updates = {
+      ...restUpdates,
+      ...(sliderMin !== undefined && { sliderMin }),
+      ...(sliderMax !== undefined && { sliderMax }),
+    } as FieldUpdates;
+    const sliders: any[] = [];
+    if (sliderMin !== undefined || sliderMax !== undefined) {
+      for (const fieldId of fieldIds) {
+        const existing = findFieldInSchema(workingSchema, fieldId)?.field;
+        if (existing?.type !== 'slider_field' && existing?.type !== 'SLIDER_FIELD') continue;
+        const rangeError = sliderRangeError(
+          sliderMin ?? existing.minValue ?? 0,
+          sliderMax ?? existing.maxValue ?? 100
+        );
+        if (rangeError) return rangeError;
+        sliders.push(existing);
+      }
+    }
+    return {
+      updates,
+      commit: () => {
+        for (const existing of sliders) {
+          if (sliderMin !== undefined) existing.minValue = sliderMin;
+          if (sliderMax !== undefined) existing.maxValue = sliderMax;
+        }
+      },
+    };
+  };
 
   // Per-field response count for delete/convert warnings (0 when formId is unavailable).
   const responseCountFor = async (fieldId: string): Promise<number> => {
@@ -428,41 +511,46 @@ export function createFormEditTools(
 
     updateFields: tool({
       description:
-        'Update existing fields. Use ONLY for explicit edits ("rename", "change options", "make required") — never for "add" requests. Pass multiple fieldIds for batch updates. text: validation.min/maxLength. number: min/max. date: minDate/maxDate. rating: ratingStyle/minValue/maxValue/lowLabel/highLabel.',
+        'Update existing fields. Use ONLY for explicit edits ("rename", "change options", "make required") — never for "add" requests. Pass multiple fieldIds to apply the SAME updates to each; for different values per field use updateFieldsBatch. Set placeholder/hint to null to clear them. text: validation.min/maxLength. number: min/max. date: minDate/maxDate. rating: ratingStyle/minValue/maxValue/lowLabel/highLabel.',
       inputSchema: z.object({
         fieldIds: z.array(z.string()).min(1).describe('IDs of all fields to update (min 1)'),
         updates: updatesSchema,
       }),
       execute: async (args) => {
-        // A null slider bound means "leave it unchanged", the same as leaving it out, so the range
-        // that is checked is the range that gets applied
-        const { sliderMin: rawMin, sliderMax: rawMax, ...restUpdates } = args.updates;
-        const sliderMin = rawMin ?? undefined;
-        const sliderMax = rawMax ?? undefined;
-        const updates = {
-          ...restUpdates,
-          ...(sliderMin !== undefined && { sliderMin }),
-          ...(sliderMax !== undefined && { sliderMax }),
-        } as typeof args.updates;
-        if (sliderMin !== undefined || sliderMax !== undefined) {
-          const sliders: any[] = [];
-          for (const fieldId of args.fieldIds) {
-            const existing = findFieldInSchema(workingSchema, fieldId)?.field;
-            if (existing?.type !== 'slider_field' && existing?.type !== 'SLIDER_FIELD') continue;
-            const rangeError = sliderRangeError(
-              sliderMin ?? existing.minValue ?? 0,
-              sliderMax ?? existing.maxValue ?? 100
-            );
-            if (rangeError) return rangeError;
-            sliders.push(existing);
-          }
-          // Later tool calls in this turn validate against the range accepted here
-          for (const existing of sliders) {
-            if (sliderMin !== undefined) existing.minValue = sliderMin;
-            if (sliderMax !== undefined) existing.maxValue = sliderMax;
-          }
+        const prepared = prepareFieldUpdates(args.fieldIds, args.updates);
+        if ('error' in prepared) return prepared;
+        prepared.commit();
+        return { type: 'UPDATE_FIELDS' as const, ...args, updates: prepared.updates };
+      },
+    }),
+
+    updateFieldsBatch: tool({
+      description:
+        'Update many fields at once, each with DIFFERENT values (e.g. translate or reword the whole form). One call, one item per field. Keep every {{fieldId}} recall token exactly; when translating, translate options too. Same updates shape as updateFields.',
+      inputSchema: z.object({
+        items: z
+          .array(z.object({ fieldId: z.string().describe('Field ID from the context'), updates: updatesSchema }))
+          .min(1)
+          .max(MAX_BATCH_ITEMS)
+          .describe(`One entry per field (max ${MAX_BATCH_ITEMS}); split larger forms into several calls`),
+      }),
+      execute: async ({ items }) => {
+        const unknown = items.map((item) => item.fieldId).filter((id) => !findFieldInSchema(workingSchema, id));
+        if (unknown.length > 0) {
+          return { error: `Unknown field ids: ${[...new Set(unknown)].join(', ')}. Use ids from the form context. Nothing was changed.` };
         }
-        return { type: 'UPDATE_FIELDS' as const, ...args, updates };
+        // Validate every item before committing any, so a bad item never half-applies the batch
+        const prepared: Array<{ fieldId: string; updates: FieldUpdates; commit: () => void }> = [];
+        for (const item of items) {
+          const result = prepareFieldUpdates([item.fieldId], item.updates);
+          if ('error' in result) return { error: `${item.fieldId}: ${result.error} Nothing was changed.` };
+          prepared.push({ fieldId: item.fieldId, ...result });
+        }
+        for (const entry of prepared) entry.commit();
+        return {
+          type: 'UPDATE_FIELDS_BATCH' as const,
+          items: prepared.map(({ fieldId, updates }) => ({ fieldId, updates })),
+        };
       },
     }),
 
@@ -1043,7 +1131,7 @@ export function createFormEditTools(
 
   // Conditional tool inclusion based on tier and form state:
   // - 'minimal': core CRUD only (addField, updateFields, addPage, navigateToPage, updateLayout)
-  // - 'core': minimal + removeFields, renamePage, reorder, removePage
+  // - 'core': minimal + updateFieldsBatch, removeFields, renamePage, reorder, removePage
   // - 'full': all tools including proposals and relocation
   const minimalTools = {
     addField: mutationTools.addField,
@@ -1055,6 +1143,7 @@ export function createFormEditTools(
 
   const coreTools = {
     ...minimalTools,
+    updateFieldsBatch: mutationTools.updateFieldsBatch,
     removeFields: mutationTools.removeFields,
     renamePage: mutationTools.renamePage,
     reorder: mutationTools.reorder,
@@ -1090,6 +1179,7 @@ export function createFormEditTools(
 export type FormOperation =
   | { type: 'ADD_FIELD'; pageId: string; insertAfterFieldId: string | null; fieldType: string; label: string; required: boolean; placeholder: string | null; options: string[] | null; correctAnswers?: string[] | null; ratingStyle?: 'stars' | 'scale' | null; ratingMin?: 0 | 1 | null; ratingMax?: number | null; lowLabel?: string | null; highLabel?: string | null; sliderMin?: number | null; sliderMax?: number | null; sliderStep?: number | null; multiple?: boolean | null; paramName?: string | null }
   | { type: 'UPDATE_FIELDS'; fieldIds: string[]; updates: Record<string, unknown> }
+  | { type: 'UPDATE_FIELDS_BATCH'; items: Array<{ fieldId: string; updates: Record<string, unknown> }> }
   | { type: 'RELOCATE_FIELD'; fieldId: string; targetPageId: string; insertAfterFieldId: string | null; mode: 'move' | 'copy' }
   | { type: 'REORDER'; scope: 'fields' | 'pages'; ids: string[]; pageId?: string }
   | { type: 'UPDATE_LAYOUT'; content?: string; customCTAButtonName?: string; tokens?: Record<string, string>; pageMode?: 'multipage' | 'cards'; cards?: CardOptions }

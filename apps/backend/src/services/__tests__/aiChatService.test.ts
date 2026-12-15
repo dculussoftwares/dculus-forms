@@ -21,6 +21,10 @@ vi.mock('../../lib/ai.js', () => ({
   getFastModel: vi.fn(() => 'mock-fast-model'),
 }));
 
+vi.mock('../aiUsageService.js', () => ({
+  recordAITokenUsage: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('ai', async (importOriginal) => ({
   ...(await importOriginal<typeof import('ai')>()),
   generateText: vi.fn().mockResolvedValue({ text: 'Short title' }),
@@ -141,10 +145,10 @@ describe('loadConversationMessages', () => {
     expect(result).toEqual([]);
   });
 
-  it('returns at most 6 messages in ascending order (MAX_HISTORY_MESSAGES=6)', async () => {
-    // Simulate Prisma returning 6 messages in desc order (newest first).
-    // Phase 1.3: MAX_HISTORY_MESSAGES reduced from 10 → 6.
-    const fakeMessages = Array.from({ length: 6 }, (_, i) => ({
+  it('returns at most 12 messages in ascending order (MAX_HISTORY_MESSAGES=12)', async () => {
+    // Simulate Prisma returning 12 messages in desc order (newest first). 12 messages hold
+    // 6 user turns, enough for summarizeHistoryIfNeeded (> 4 user turns) to fire.
+    const fakeMessages = Array.from({ length: 12 }, (_, i) => ({
       data: { id: `msg-${i}`, role: 'user', content: `message ${i}`, parts: [] },
     }));
     (prisma.aIChatMessage.findMany as any).mockResolvedValue(fakeMessages);
@@ -154,13 +158,13 @@ describe('loadConversationMessages', () => {
     expect(prisma.aIChatMessage.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         orderBy: { createdAt: 'desc' },
-        take: 6,
+        take: 12,
       })
     );
-    expect(result).toHaveLength(6);
-    // After reverse(), first element should be the last from the desc array (msg-5)
-    expect((result[0] as any).id).toBe('msg-5');
-    expect((result[5] as any).id).toBe('msg-0');
+    expect(result).toHaveLength(12);
+    // After reverse(), first element should be the last from the desc array (msg-11)
+    expect((result[0] as any).id).toBe('msg-11');
+    expect((result[11] as any).id).toBe('msg-0');
   });
 
   it('returns all messages when fewer than 20 exist', async () => {
@@ -270,6 +274,32 @@ describe('autoGenerateTitle', () => {
       where: { id: 'conv_1' },
       data: { title: 'My Form Title' },
     });
+  });
+
+  it('bills the title tokens to the organization on the nano tier', async () => {
+    const { generateText } = await import('ai');
+    const { recordAITokenUsage } = await import('../aiUsageService.js');
+    (generateText as any).mockResolvedValue({ text: 'Title', usage: { totalTokens: 42 } });
+    (prisma.aIChatConversation.update as any).mockResolvedValue({});
+
+    autoGenerateTitle('conv_1', 'Hello', 'org_1');
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    expect(recordAITokenUsage).toHaveBeenCalledWith('org_1', 42, 'nano');
+    expect(prisma.aIChatConversation.update).toHaveBeenCalled();
+  });
+
+  it('still saves the title when billing fails', async () => {
+    const { generateText } = await import('ai');
+    const { recordAITokenUsage } = await import('../aiUsageService.js');
+    (generateText as any).mockResolvedValue({ text: 'Title', usage: { totalTokens: 42 } });
+    vi.mocked(recordAITokenUsage).mockRejectedValueOnce(new Error('db down'));
+    (prisma.aIChatConversation.update as any).mockResolvedValue({});
+
+    autoGenerateTitle('conv_1', 'Hello', 'org_1');
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    expect(prisma.aIChatConversation.update).toHaveBeenCalled();
   });
 
   it('does not throw when the conversation is deleted before title saves', async () => {

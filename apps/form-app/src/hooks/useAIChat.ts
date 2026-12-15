@@ -32,6 +32,10 @@ export function buildOpLabel(op: Record<string, unknown>): string {
       const count = Array.isArray(op.fieldIds) ? (op.fieldIds as unknown[]).length : 0;
       return count > 1 ? `Updated ${count} fields` : 'Updated field';
     }
+    case 'UPDATE_FIELDS_BATCH': {
+      const count = Array.isArray(op.items) ? (op.items as unknown[]).length : 0;
+      return count > 1 ? `Updated ${count} fields` : 'Updated field';
+    }
     case 'REMOVE_FIELDS': {
       const count = Array.isArray(op.fieldIds) ? (op.fieldIds as unknown[]).length : 0;
       return count > 1 ? `Removed ${count} fields` : 'Removed field';

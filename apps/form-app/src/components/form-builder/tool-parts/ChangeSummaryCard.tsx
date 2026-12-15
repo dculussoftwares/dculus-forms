@@ -11,7 +11,7 @@ type OpColor = 'green' | 'blue' | 'red';
 // summarized here as completed changes. (REMOVE_FIELDS/REMOVE_PAGE remain in REMOVE_OPS only for
 // coloring legacy summaries from old conversations.)
 const MUTATION_OUTPUT_TYPES = new Set([
-  'ADD_FIELD', 'UPDATE_FIELDS', 'RELOCATE_FIELD', 'REORDER',
+  'ADD_FIELD', 'UPDATE_FIELDS', 'UPDATE_FIELDS_BATCH', 'RELOCATE_FIELD', 'REORDER',
   'UPDATE_LAYOUT', 'RENAME_PAGE', 'ADD_PAGE',
 ]);
 

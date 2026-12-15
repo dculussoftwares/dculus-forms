@@ -189,24 +189,117 @@ function findPageForField(pages: any[], fieldId: string): string | null {
   return null;
 }
 
+type AIOpStore = Pick<
+  FormBuilderState,
+  | 'pages' | 'layout' | 'addField' | 'addFieldAtIndex' | 'updateField' | 'removeField'
+  | 'reorderFields' | 'updateLayout' | 'updatePageTitle' | 'reorderPages'
+  | 'addPageAtPosition' | 'removePage' | 'setSelectedPage'
+  | 'setAIHighlightedFieldId' | 'setPendingValidationSuggestions' | 'addPendingConditionSuggestion'
+  | 'moveFieldBetweenPages' | 'addPendingDestructiveAction' | 'addPendingPluginProposal'
+>;
+
+// Same null rules as the backend's normalizeFieldUpdates (aiFormEditTools.ts): null placeholder/hint
+// clears the text, null on these keys means "leave unchanged", and other nulls pass through
+// (they already mean "clear", e.g. a rating's lowLabel or a number's min).
+const NULL_CLEARS_TEXT = new Set(['placeholder', 'hint']);
+const NULL_KEEPS_VALUE = new Set([
+  'label', 'required', 'options', 'validation', 'ratingStyle', 'minValue', 'maxValue', 'showValue',
+  'multiple', 'rows', 'columns', 'requireAllRows', 'allowTyped', 'sliderMin', 'sliderMax',
+]);
+
+/** Normalise AI field updates so a null or blank label can never blank a question. */
+export function normalizeAIFieldUpdates(raw: unknown): Record<string, any> {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const out: Record<string, any> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (value === undefined) continue;
+    if (value === null) {
+      if (NULL_CLEARS_TEXT.has(key)) out[key] = '';
+      else if (!NULL_KEEPS_VALUE.has(key)) out[key] = null;
+      continue;
+    }
+    if (key === 'label' && (typeof value !== 'string' || value.trim() === '')) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+function highlightField(store: AIOpStore, fieldId: string | null): void {
+  if (!fieldId) return;
+  store.setAIHighlightedFieldId(fieldId);
+  setTimeout(() => store.setAIHighlightedFieldId(null), 2000);
+}
+
+/** Applies one field's AI updates (UPDATE_FIELDS / UPDATE_FIELDS_BATCH). Returns true when applied. */
+function applyFieldUpdates(store: AIOpStore, fieldId: string, rawUpdates: unknown): boolean {
+  const pageId = findPageForField(store.pages, fieldId);
+  if (!pageId) return false;
+  const updates = normalizeAIFieldUpdates(rawUpdates);
+  // Stars always start at 1, so switching to stars pins the start value
+  if (updates.ratingStyle === 'stars') updates.minValue = 1;
+  // The slider's range arrives under its own names (Rating's min/max would be ambiguous)
+  if (updates.sliderMin !== undefined) updates.minValue = updates.sliderMin;
+  if (updates.sliderMax !== undefined) updates.maxValue = updates.sliderMax;
+  delete updates.sliderMin;
+  delete updates.sliderMax;
+  const existingField = ((store.pages as any[]).find((p: any) => p.id === pageId)?.fields ?? []).find(
+    (f: any) => f.id === fieldId
+  );
+  if (existingField?.type === FieldType.SLIDER_FIELD && (updates.minValue !== undefined || updates.maxValue !== undefined)) {
+    const min = updates.minValue ?? existingField.minValue ?? 0;
+    const max = updates.maxValue ?? existingField.maxValue ?? 100;
+    if (!(max > min) || Math.abs(min) > SLIDER_BOUND_LIMIT || Math.abs(max) > SLIDER_BOUND_LIMIT) {
+      console.warn('[applyAIOp] UPDATE_FIELDS: slider max must be above min, skipping', fieldId, min, max);
+      return false;
+    }
+  }
+  // New option names on an image choice field keep the pictures of the names that stay
+  if (existingField?.type === FieldType.IMAGE_CHOICE_FIELD && Array.isArray(updates.options)) {
+    updates.optionImages = imagesForOptions(existingField, updates.options);
+  }
+  // Going single-pick leaves one correct option
+  if (
+    existingField?.type === FieldType.IMAGE_CHOICE_FIELD &&
+    (updates.multiple ?? existingField.multiple) !== true &&
+    existingField.grading?.acceptedAnswers?.length > 1
+  ) {
+    updates.grading = clampSinglePickGrading(existingField.grading);
+  }
+  // Matrix rows/columns come as labels; keep the ids of the ones that stay
+  if (updates.rows || updates.columns) {
+    if (existingField?.type === FieldType.MATRIX_FIELD) {
+      // A matrix needs rows and at least two scale points: an undersized list keeps the previous items
+      if (updates.rows) {
+        const rows = relabelMatrixItems(existingField.rows, updates.rows, 'r');
+        if (rows.length >= MATRIX_MIN_ROWS) updates.rows = rows;
+        else delete updates.rows;
+      }
+      if (updates.columns) {
+        const columns = relabelMatrixItems(existingField.columns, updates.columns, 'c');
+        if (columns.length >= MATRIX_MIN_COLUMNS) updates.columns = columns;
+        else delete updates.columns;
+      }
+    } else {
+      delete updates.rows;
+      delete updates.columns;
+    }
+  }
+  if (Object.keys(updates).length === 0) return false;
+  store.updateField(pageId, fieldId, updates);
+  return true;
+}
+
 /**
  * Applies a single AI operation to the form builder store.
  *
- * Mutation ops (ADD_FIELD, UPDATE_FIELDS, etc.) are applied immediately.
+ * Mutation ops (ADD_FIELD, UPDATE_FIELDS, UPDATE_FIELDS_BATCH, etc.) are applied immediately.
  * Proposal ops (PROPOSE_*) are enqueued as pending actions/suggestions and
  * require explicit user acceptance — they never mutate the form directly.
  * After any mutation the backend schema cache is invalidated via `invalidateSchema`.
  */
 export function applyAIOp(
   op: any,
-  store: Pick<
-    FormBuilderState,
-    | 'pages' | 'layout' | 'addField' | 'addFieldAtIndex' | 'updateField' | 'removeField'
-    | 'reorderFields' | 'updateLayout' | 'updatePageTitle' | 'reorderPages'
-    | 'addPageAtPosition' | 'removePage' | 'setSelectedPage'
-    | 'setAIHighlightedFieldId' | 'setPendingValidationSuggestions' | 'addPendingConditionSuggestion'
-    | 'moveFieldBetweenPages' | 'addPendingDestructiveAction' | 'addPendingPluginProposal'
-  >,
+  store: AIOpStore,
   formId?: string,
   toolCallId?: string
 ): 'INTRO_RECALL_TOKENS_PRESERVED' | void {
@@ -331,76 +424,27 @@ export function applyAIOp(
     }
 
     case 'UPDATE_FIELDS': {
-      const fieldIds: string[] = op.fieldIds ?? [];
+      const fieldIds: string[] = Array.isArray(op.fieldIds) ? op.fieldIds : [];
       let lastUpdatedId: string | null = null;
       for (const fieldId of fieldIds) {
-        const pageId = findPageForField(store.pages, fieldId);
-        if (pageId) {
-          const updates = { ...op.updates };
-          // Stars always start at 1, so switching to stars pins the start value
-          if (updates.ratingStyle === 'stars') updates.minValue = 1;
-          // The slider's range arrives under its own names (Rating's min/max would be ambiguous)
-          if (updates.sliderMin !== undefined) updates.minValue = updates.sliderMin;
-          if (updates.sliderMax !== undefined) updates.maxValue = updates.sliderMax;
-          delete updates.sliderMin;
-          delete updates.sliderMax;
-          const sliderField = ((store.pages as any[]).find((p: any) => p.id === pageId)?.fields ?? []).find(
-            (f: any) => f.id === fieldId
-          );
-          if (sliderField?.type === FieldType.SLIDER_FIELD && (updates.minValue !== undefined || updates.maxValue !== undefined)) {
-            const min = updates.minValue ?? sliderField.minValue ?? 0;
-            const max = updates.maxValue ?? sliderField.maxValue ?? 100;
-            if (!(max > min) || Math.abs(min) > SLIDER_BOUND_LIMIT || Math.abs(max) > SLIDER_BOUND_LIMIT) {
-              console.warn('[applyAIOp] UPDATE_FIELDS: slider max must be above min, skipping', fieldId, min, max);
-              continue;
-            }
-          }
-          // New option names on an image choice field keep the pictures of the names that stay
-          const existingField = ((store.pages as any[]).find((p: any) => p.id === pageId)?.fields ?? []).find(
-            (f: any) => f.id === fieldId
-          );
-          if (existingField?.type === FieldType.IMAGE_CHOICE_FIELD && Array.isArray(updates.options)) {
-            updates.optionImages = imagesForOptions(existingField, updates.options);
-          }
-          // Going single-pick leaves one correct option
-          if (
-            existingField?.type === FieldType.IMAGE_CHOICE_FIELD &&
-            (updates.multiple ?? existingField.multiple) !== true &&
-            existingField.grading?.acceptedAnswers?.length > 1
-          ) {
-            updates.grading = clampSinglePickGrading(existingField.grading);
-          }
-          // Matrix rows/columns come as labels; keep the ids of the ones that stay
-          if (updates.rows || updates.columns) {
-            const existing = (store.pages as any[])
-              .flatMap((p: any) => p.fields ?? [])
-              .find((f: any) => f.id === fieldId);
-            if (existing?.type === FieldType.MATRIX_FIELD) {
-              // A matrix needs rows and at least two scale points: an undersized list keeps the previous items
-              if (updates.rows) {
-                const rows = relabelMatrixItems(existing.rows, updates.rows, 'r');
-                if (rows.length >= MATRIX_MIN_ROWS) updates.rows = rows;
-                else delete updates.rows;
-              }
-              if (updates.columns) {
-                const columns = relabelMatrixItems(existing.columns, updates.columns, 'c');
-                if (columns.length >= MATRIX_MIN_COLUMNS) updates.columns = columns;
-                else delete updates.columns;
-              }
-            } else {
-              delete updates.rows;
-              delete updates.columns;
-            }
-          }
-          store.updateField(pageId, fieldId, updates);
-          lastUpdatedId = fieldId;
-        }
+        if (applyFieldUpdates(store, fieldId, op.updates)) lastUpdatedId = fieldId;
       }
       // Highlight the last successfully updated field (single edit = 1-elem array)
-      if (lastUpdatedId) {
-        store.setAIHighlightedFieldId(lastUpdatedId);
-        setTimeout(() => store.setAIHighlightedFieldId(null), 2000);
+      highlightField(store, lastUpdatedId);
+      break;
+    }
+
+    case 'UPDATE_FIELDS_BATCH': {
+      // Each item is applied exactly like a one-field UPDATE_FIELDS. The whole AI turn is already
+      // one undo step (useAIChat wraps it in a Y.js undo batch), so no extra transaction here.
+      const items: unknown[] = Array.isArray(op.items) ? op.items : [];
+      let lastUpdatedId: string | null = null;
+      for (const item of items) {
+        const fieldId = (item as { fieldId?: unknown } | null)?.fieldId;
+        if (typeof fieldId !== 'string') continue;
+        if (applyFieldUpdates(store, fieldId, (item as { updates?: unknown }).updates)) lastUpdatedId = fieldId;
       }
+      highlightField(store, lastUpdatedId);
       break;
     }
 

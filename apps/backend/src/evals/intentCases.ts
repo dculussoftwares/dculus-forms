@@ -29,6 +29,7 @@ export const INTENT_CASES: ReadonlyArray<{ message: string; expected: IntentTier
   { message: 'remix this into a customer feedback survey', expected: 'complex' },
   { message: 'send me an email when someone submits', expected: 'complex' },
   { message: 'add a webhook to https://example.com/hook', expected: 'complex' },
+  { message: 'email me when someone answers yes', expected: 'complex' },
   { message: 'suggest validation rules for my fields', expected: 'complex' },
   { message: "what's missing from this form?", expected: 'complex' },
   { message: 'reorganize the form into logical sections', expected: 'complex' },
@@ -44,7 +45,19 @@ export const INTENT_CASES: ReadonlyArray<{ message: string; expected: IntentTier
   { message: 'move the phone field to the Contact page', expected: 'complex' },
   { message: 'move the email field to page 2', expected: 'complex' },
   { message: 'copy this field to the last page', expected: 'complex' },
+  // complex — translation touches every field (updateFieldsBatch is in core and full; full has
+  // the step budget for page titles and the intro as well). Must never be 'question' (no tools).
+  { message: 'translate the form to Tamil', expected: 'complex' },
+  { message: 'Translate all field labels into English', expected: 'complex' },
+  { message: 'can you translate this form to tamil?', expected: 'complex' },
+  // complex — non-Latin (Tamil) messages: the English patterns can't read them
+  { message: 'மின்னஞ்சல் புலத்தைச் சேர்க்கவும்', expected: 'complex' }, // "add an email field"
+  { message: 'படிவத்தை ஆங்கிலத்திற்கு மொழிபெயர்க்கவும்', expected: 'complex' }, // "translate the form to English"
+  { message: 'தொலைபேசி புலத்தை கட்டாயமாக்கு', expected: 'complex' }, // "make the phone field required"
+  // mixed script with a clear English single edit stays simple
+  { message: 'add a text field called பெயர்', expected: 'simple' },
   // question — no edits expected
+  { message: 'how do I translate my form?', expected: 'question' },
   { message: 'what field types do you support?', expected: 'question' },
   { message: 'How do conditions work?', expected: 'question' },
   { message: 'how do I add conditional logic?', expected: 'question' },

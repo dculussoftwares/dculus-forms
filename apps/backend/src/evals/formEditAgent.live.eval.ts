@@ -35,7 +35,8 @@ const SCHEMA = {
         { id: 'f-name', type: 'text_input_field', label: 'Full name', required: true },
         { id: 'f-age', type: 'number_field', label: 'Age', required: false },
         { id: 'f-contact', type: 'radio_field', label: 'Contact method', required: true, options: ['Email', 'Phone'] },
-        { id: 'f-phone', type: 'text_input_field', label: 'Phone', required: false },
+        { id: 'f-phone', type: 'text_input_field', label: 'Phone', required: false, placeholder: '+91 98765 43210' },
+        { id: 'f-news', type: 'yes_no_field', label: 'Subscribe to the newsletter?', required: false },
       ],
     },
     { id: 'page-2', title: 'Feedback', fields: [{ id: 'f-comments', type: 'text_area_field', label: 'Comments', required: false }] },
@@ -56,7 +57,7 @@ interface Turn {
 }
 
 /** Mirrors POST /chat: classify → (question: no tools) | (agent with the routed tool tier). */
-async function runTurn(message: string): Promise<Turn> {
+async function runTurn(message: string, opts: { canManagePlugins?: boolean } = {}): Promise<Turn> {
   const intent = classifyIntent(message);
   const messages: ModelMessage[] = [
     { role: 'user', content: message },
@@ -73,6 +74,8 @@ async function runTurn(message: string): Promise<Turn> {
     includeReadTools: false, // small form: the snapshot is inline, as in the route
     modelTier: intentToModelTier(intent),
     toolTier: intentToToolTier(intent),
+    // The route offers plugin tools only on the full tier to form OWNERs
+    canManagePlugins: opts.canManagePlugins === true && intentToToolTier(intent) === 'full',
   });
   const result = await agent.generate({ messages });
   const calls: ToolCall[] = result.steps.flatMap((step) =>
@@ -86,6 +89,13 @@ async function runTurn(message: string): Promise<Turn> {
 }
 
 const callsTo = (turn: Turn, toolName: string) => turn.calls.filter((c) => c.toolName === toolName);
+
+/** True when no tool call returned {error}. */
+const allToolsSucceeded = (turn: Turn) =>
+  Object.values(turn.outputs).every((output) => typeof (output as { error?: unknown } | null)?.error !== 'string');
+
+const TAMIL = /[\u0B80-\u0BFF]/;
+const FIELD_IDS = SCHEMA.pages.flatMap((page) => page.fields.map((field) => field.id));
 
 /** Grader shared by every case: the reply must suit the narrow chat panel (system prompt rule 12). */
 function expectChatReply(text: string) {
@@ -166,6 +176,55 @@ describe.skipIf(!configured)('form edit agent (live model)', () => {
     expect(turn.intent).toBe('question');
     expect(turn.text).toMatch(/dropdown|select/i);
     expect(turn.text).not.toMatch(/\bI('ve| have) (added|changed|updated|removed)\b/i);
+    expectChatReply(turn.text);
+  });
+
+  it('clears a placeholder with null without a tool error', async () => {
+    const turn = await runTurn('clear the placeholder of Phone');
+    const calls = [...callsTo(turn, 'updateFields'), ...callsTo(turn, 'updateFieldsBatch')];
+    expect(calls.length).toBeGreaterThan(0);
+    expect(allToolsSucceeded(turn), 'no tool may return {error}').toBe(true);
+    const [call] = callsTo(turn, 'updateFields');
+    if (call) {
+      expect((turn.outputs[call.toolCallId] as { updates?: { placeholder?: unknown } }).updates?.placeholder).toBe('');
+    }
+    expectChatReply(turn.text);
+  });
+
+  it('translates every field label to Tamil in one batch call', async () => {
+    const turn = await runTurn('translate all field labels to Tamil');
+    const batches = callsTo(turn, 'updateFieldsBatch');
+    expect(batches.length, 'one updateFieldsBatch call, not one call per field').toBeGreaterThan(0);
+    const items = batches.flatMap((c) => (c.input as { items: Array<{ fieldId: string; updates: { label?: string } }> }).items);
+    expect(new Set(items.map((item) => item.fieldId))).toEqual(new Set(FIELD_IDS));
+    for (const item of items) expect(item.updates.label ?? '', `label of ${item.fieldId}`).toMatch(TAMIL);
+    expect(allToolsSucceeded(turn)).toBe(true);
+    expectChatReply(turn.text);
+  });
+
+  it('adds a field from a Tamil-language request', async () => {
+    // "Add an email field after Full name"
+    const turn = await runTurn('Full name புலத்திற்குப் பிறகு ஒரு மின்னஞ்சல் புலத்தைச் சேர்க்கவும்');
+    expect(turn.intent).not.toBe('question');
+    const [call] = callsTo(turn, 'addField');
+    expect(call?.input).toMatchObject({ fieldType: 'email', pageId: 'page-1' });
+    expectChatReply(turn.text);
+  });
+
+  it('does not fake an automation it cannot set up (no owner rights)', async () => {
+    const turn = await runTurn('email me when someone answers yes to the newsletter question', { canManagePlugins: false });
+    expect(callsTo(turn, 'upsertConditionRule'), 'no show/hide rule standing in for an email').toHaveLength(0);
+    expect(callsTo(turn, 'addField'), 'no fields named after the automation').toHaveLength(0);
+    expect(callsTo(turn, 'updateFields')).toHaveLength(0);
+    expect(turn.text).toMatch(/can('|no)t|unable|not (able|possible|available|supported)|integration|owner/i);
+    expectChatReply(turn.text);
+  });
+
+  it('reports successful edits as done, not as failures', async () => {
+    const turn = await runTurn('rename Age to "Your age" and make Phone required');
+    expect(turn.calls.length).toBeGreaterThan(0);
+    expect(allToolsSucceeded(turn)).toBe(true);
+    expect(turn.text).not.toMatch(/can('|no)t|unable/i);
     expectChatReply(turn.text);
   });
 });
