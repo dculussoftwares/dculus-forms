@@ -841,7 +841,9 @@ const CreateFormWizard: React.FC = () => {
             onFormTypeChange={setFormType}
             formStyle={formStyle}
             onFormStyleChange={setFormStyle}
-            onStart={handleStart}
+            startMode={startMode}
+            onStartModeChange={setStartMode}
+            onNext={() => handleStart(startMode)}
           />
         )}
 

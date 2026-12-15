@@ -303,6 +303,7 @@ export async function startFromWizard(
     await expect(classic).toHaveAttribute('aria-checked', 'true');
   }
   await start.click();
+  await page.getByTestId('wizard-next').click();
 }
 
 /**

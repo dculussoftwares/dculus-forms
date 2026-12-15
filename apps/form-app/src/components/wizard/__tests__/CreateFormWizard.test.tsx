@@ -100,6 +100,7 @@ describe('create screen', () => {
   it('creates a card form from blank and offers to change the style instead of asking again', async () => {
     render(<CreateFormWizard />);
     click('wizard-start-blank');
+    click('wizard-next');
     expect(screen.getByTestId('wizard-form-style-summary')).toHaveTextContent('Card form');
     expect(screen.queryByTestId('wizard-form-style-section')).not.toBeInTheDocument();
     fireEvent.click(button('Create Form'));
@@ -112,6 +113,7 @@ describe('create screen', () => {
   it('lets the style be changed on the appearance step', async () => {
     render(<CreateFormWizard />);
     click('wizard-start-blank');
+    click('wizard-next');
     click('wizard-form-style-change');
     click('wizard-form-style-classic');
     fireEvent.click(button('Create Form'));
@@ -123,6 +125,7 @@ describe('create screen', () => {
     mockFlag = false;
     render(<CreateFormWizard />);
     click('wizard-start-blank');
+    click('wizard-next');
     fireEvent.click(button('Create Form'));
     await waitFor(() => expect(mockCreateForm).toHaveBeenCalled());
     expect('pageMode' in mockCreateForm.mock.calls[0][0].variables.input.formSchema.layout).toBe(false);
@@ -132,6 +135,7 @@ describe('create screen', () => {
     render(<CreateFormWizard />);
     click('wizard-type-quiz');
     click('wizard-start-blank');
+    click('wizard-next');
     fireEvent.change(screen.getByPlaceholderText(/World Capitals Trivia/), { target: { value: 'My quiz' } });
     fireEvent.click(button('Continue'));
     fireEvent.click(button('Create Form'));
@@ -144,6 +148,7 @@ describe('templates', () => {
   it('offers a form no working quiz template', () => {
     render(<CreateFormWizard />);
     click('wizard-start-template');
+    click('wizard-next');
     expect(screen.getAllByTestId('template-card')).toHaveLength(2);
     expect(screen.getByText('Template plain')).toBeInTheDocument();
   });
@@ -151,26 +156,41 @@ describe('templates', () => {
   it('keeps a quiz template without grading reachable from the form list', () => {
     render(<CreateFormWizard />);
     click('wizard-start-template');
+    click('wizard-next');
     expect(screen.getByText('Template ungraded')).toBeInTheDocument();
     expect(screen.queryByText('Template trivia')).not.toBeInTheDocument();
   });
 
-  it('keeps a classic template classic until the owner picks a style', async () => {
+  it('honours the style shown on the first screen over a classic template', async () => {
     mockTemplates = [plainTemplate];
     render(<CreateFormWizard />);
+    click('wizard-form-style-classic');
     click('wizard-start-template');
+    click('wizard-next');
     click('template-card');
     expect(screen.getByTestId('wizard-form-style-summary')).toHaveTextContent('Classic form');
-    expect(screen.getByTestId('wizard-form-style-note')).toBeInTheDocument();
     fireEvent.click(button('Create from Template'));
     await waitFor(() => expect(mockCreateForm).toHaveBeenCalled());
     expect(mockCreateForm.mock.calls[0][0].variables.input.pageMode).toBe('multipage');
+  });
+
+  it('applies the default Card style to a classic template when the owner never changed it', async () => {
+    mockTemplates = [plainTemplate];
+    render(<CreateFormWizard />);
+    click('wizard-start-template');
+    click('wizard-next');
+    click('template-card');
+    expect(screen.getByTestId('wizard-form-style-summary')).toHaveTextContent('Card form');
+    fireEvent.click(button('Create from Template'));
+    await waitFor(() => expect(mockCreateForm).toHaveBeenCalled());
+    expect(mockCreateForm.mock.calls[0][0].variables.input.pageMode).toBe('cards');
   });
 
   it('keeps a card template as a card form, and honours an explicit pick over the template', async () => {
     mockTemplates = [{ ...plainTemplate, formSchema: { layout: { pageMode: 'cards' }, pages: [] } }];
     render(<CreateFormWizard />);
     click('wizard-start-template');
+    click('wizard-next');
     click('template-card');
     expect(screen.getByTestId('wizard-form-style-summary')).toHaveTextContent('Card form');
     click('wizard-form-style-change');
@@ -186,6 +206,7 @@ describe('templates', () => {
     render(<CreateFormWizard />);
     click('wizard-form-style-cards');
     click('wizard-start-template');
+    click('wizard-next');
     click('template-card');
     fireEvent.click(button('Create from Template'));
     await waitFor(() => expect(mockCreateForm).toHaveBeenCalled());
@@ -197,7 +218,9 @@ describe('templates', () => {
   it('offers a quiz only working quiz templates and creates from the confirmed details', async () => {
     render(<CreateFormWizard />);
     click('wizard-type-quiz');
+    click('wizard-form-style-classic');
     click('wizard-start-template');
+    click('wizard-next');
     expect(screen.getAllByTestId('template-card')).toHaveLength(1);
     click('template-card');
     click('wizard-quiz-template-continue');
@@ -218,6 +241,7 @@ describe('templates', () => {
     render(<CreateFormWizard />);
     click('wizard-type-quiz');
     click('wizard-start-template');
+    click('wizard-next');
     expect(screen.getByText('No quiz templates found')).toBeInTheDocument();
   });
 });

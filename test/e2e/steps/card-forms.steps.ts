@@ -326,6 +326,7 @@ When('I create a blank form from the create screen', async function (this: Custo
   await expect(this.page.getByTestId('wizard-start-blank')).toBeVisible({ timeout: 15_000 });
   await expect(this.page.getByTestId('wizard-form-style-section')).toHaveCount(0);
   await this.page.getByTestId('wizard-start-blank').click();
+  await this.page.getByTestId('wizard-next').click();
   await this.page.getByRole('button', { name: /^create form$/i }).click();
   await expect(this.page).toHaveURL(/\/dashboard\/form\/[^/]+/, { timeout: 45_000 });
   this.currentFormId = this.page.url().match(/\/dashboard\/form\/([^/?]+)/)![1];
