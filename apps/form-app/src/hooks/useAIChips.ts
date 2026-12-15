@@ -5,6 +5,15 @@ import { useMemo } from 'react';
 import { useFormBuilderStore } from '../store/useFormBuilderStore';
 import { useTranslation } from './useTranslation';
 
+// Chip prompts must never name agent tools. The backend leaves the read tools out on small forms
+// (the form snapshot is already in each turn's <current_context>), so a prompt that orders the model
+// to call one makes the turn fail. Describe the goal; the model picks whichever tools it has.
+const ANALYSE_FORM_PROMPT =
+  "Please analyse this form. Review the pages and fields already shown in the current form context (only look them up if the structure isn't shown), then give structured feedback on: (1) field order and logical flow, (2) missing fields for this type of form, (3) unclear or confusing labels, (4) fields that should be required but aren't. Be concise and actionable.";
+
+const SUGGEST_VALIDATION_PROMPT =
+  "Review the fields already shown in the current form context (only look them up if the structure isn't shown) and suggest appropriate validation rules for each field based on its label and type, as suggestions for me to review before anything is applied.";
+
 export interface AIChip {
   key: string;
   label: string;
@@ -61,8 +70,7 @@ export function useAIChips(): AIChip[] {
       candidates.push({
         key: 'suggestValidation',
         label: t('chips.suggestValidation'),
-        prompt:
-          'Use listFields to read all fields, then use proposeValidation to suggest appropriate validation rules for each field based on its label and type.',
+        prompt: SUGGEST_VALIDATION_PROMPT,
         category: 'edit',
         icon: 'ShieldCheck',
       });
@@ -73,7 +81,7 @@ export function useAIChips(): AIChip[] {
       candidates.push({
         key: 'analyseForm',
         label: t('chips.analyseForm'),
-        prompt: `Please analyse this form. Use listFields to read all pages and fields first, then give structured feedback on: (1) field order and logical flow, (2) missing fields for this type of form, (3) unclear or confusing labels, (4) fields that should be required but aren't. Be concise and actionable.`,
+        prompt: ANALYSE_FORM_PROMPT,
         category: 'ai',
         icon: 'ScanSearch',
       });
@@ -131,7 +139,7 @@ export function useAIChips(): AIChip[] {
       candidates.push({
         key: 'analyseForm',
         label: t('chips.analyseForm'),
-        prompt: `Please analyse this form. Use listFields to read all pages and fields first, then give structured feedback on: (1) field order and logical flow, (2) missing fields for this type of form, (3) unclear or confusing labels, (4) fields that should be required but aren't. Be concise and actionable.`,
+        prompt: ANALYSE_FORM_PROMPT,
         category: 'ai',
         icon: 'ScanSearch',
       });

@@ -23,6 +23,7 @@ import { cleanupRuleReferences, useLogicHealth } from '../../../hooks/useLogicHe
 import { getRulesForField } from '../../../utils/getRulesForField';
 import { ConfirmationDialog } from '../ConfirmationDialog';
 import { ConditionRuleCard } from './ConditionRuleCard';
+import { trackProposalResolved } from '../../../lib/aiProposalAnalytics';
 import { RuleInspector, type RuleCommitPayload } from './RuleInspector';
 import type { RuleDraftSeed } from './ruleDraft';
 import { planCommit } from './ruleDraft';
@@ -507,6 +508,7 @@ export const ConditionsTab: React.FC<{ onDescribeWithAI: (description: string) =
                       .conditions.some((rule) => rule.id === accepted.rule.id);
                     if (exists) updateCondition(accepted.rule.id, accepted.rule);
                     else addCondition(accepted.rule);
+                    trackProposalResolved('condition_rule', 'accepted', 1);
                   }}
                   title={!isConnected ? t('editor.status.reconnectToEdit') : undefined}
                   data-testid={`condition-suggestion-accept-${suggestion.id}`}
@@ -520,6 +522,7 @@ export const ConditionsTab: React.FC<{ onDescribeWithAI: (description: string) =
                   onClick={() => {
                     if (!canEdit) return;
                     dismissConditionSuggestion(suggestion.id);
+                    trackProposalResolved('condition_rule', 'dismissed', 1);
                   }}
                   data-testid={`condition-suggestion-dismiss-${suggestion.id}`}
                 >

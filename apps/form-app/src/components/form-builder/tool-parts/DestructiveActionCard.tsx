@@ -6,6 +6,7 @@ import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { getApiBaseUrl } from '../../../lib/config';
 import type { DestructiveAction } from '../../../store/types/store.types';
+import { trackProposalResolved, type AIProposalType } from '../../../lib/aiProposalAnalytics';
 
 // AI short field-type tokens → FieldType enum (for conversion).
 const TOKEN_TO_FIELD_TYPE: Record<string, FieldType> = {
@@ -38,6 +39,13 @@ const TOKEN_TO_FIELD_TYPE: Record<string, FieldType> = {
  * ValidationSuggestionCard. After applying, it invalidates the backend schema cache so the AI's
  * next turn sees the updated form.
  */
+/** Analytics shape of a destructive proposal: fixed type enum + how many items it touches. */
+function proposalMetrics(action: DestructiveAction): { type: AIProposalType; count: number } {
+  if (action.kind === 'delete-fields') return { type: 'delete_fields', count: action.fields.length };
+  if (action.kind === 'delete-page') return { type: 'delete_page', count: 1 };
+  return { type: 'field_type_change', count: 1 };
+}
+
 const DestructiveActionCard: React.FC = () => {
   const { t } = useTranslation('aiEditDrawer');
   const store = useFormBuilderStore();
@@ -84,7 +92,16 @@ const DestructiveActionCard: React.FC = () => {
 
   const handleConfirm = (id: string) => {
     const action = acceptDestructiveAction(id);
-    if (action) apply(action);
+    if (!action) return;
+    apply(action);
+    const { type, count } = proposalMetrics(action);
+    trackProposalResolved(type, 'accepted', count);
+  };
+
+  const handleDismiss = (action: DestructiveAction) => {
+    dismissDestructiveAction(action.id);
+    const { type, count } = proposalMetrics(action);
+    trackProposalResolved(type, 'dismissed', count);
   };
 
   const renderBody = (action: DestructiveAction) => {
@@ -149,7 +166,7 @@ const DestructiveActionCard: React.FC = () => {
                 size="sm"
                 variant="outline"
                 className="h-6 px-2 text-xs"
-                onClick={() => dismissDestructiveAction(action.id)}
+                onClick={() => handleDismiss(action)}
               >
                 {t('destructive.cancel')}
               </Button>

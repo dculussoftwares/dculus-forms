@@ -11,6 +11,13 @@ import {
   DELETE_FORM_PLUGIN,
   GET_FORM_PLUGINS,
 } from '../../../graphql/plugins';
+import { trackProposalResolved, type AIProposalType } from '../../../lib/aiProposalAnalytics';
+
+const PLUGIN_PROPOSAL_TYPE: Record<PluginProposal['kind'], AIProposalType> = {
+  create: 'plugin_create',
+  update: 'plugin_update',
+  delete: 'plugin_delete',
+};
 
 /**
  * Confirmation card for AI integration (plugin) proposals. Mirrors DestructiveActionCard,
@@ -55,6 +62,7 @@ const PluginProposalCard: React.FC = () => {
         await deletePlugin({ variables: { id: proposal.pluginId } });
       }
       acceptPluginProposal(proposal.id);
+      trackProposalResolved(PLUGIN_PROPOSAL_TYPE[proposal.kind], 'accepted', 1);
       toastSuccess(t('pluginProposal.appliedTitle'), t(`pluginProposal.applied.${proposal.kind}`, { values: { name: proposal.name } }));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -62,6 +70,11 @@ const PluginProposalCard: React.FC = () => {
     } finally {
       setBusyId(null);
     }
+  };
+
+  const handleDismiss = (proposal: PluginProposal) => {
+    dismissPluginProposal(proposal.id);
+    trackProposalResolved(PLUGIN_PROPOSAL_TYPE[proposal.kind], 'dismissed', 1);
   };
 
   const renderConfig = (proposal: PluginProposal) => {
@@ -133,7 +146,7 @@ const PluginProposalCard: React.FC = () => {
                 variant="outline"
                 className="h-6 px-2 text-xs"
                 disabled={busyId === proposal.id}
-                onClick={() => dismissPluginProposal(proposal.id)}
+                onClick={() => handleDismiss(proposal)}
               >
                 {t('pluginProposal.dismiss')}
               </Button>

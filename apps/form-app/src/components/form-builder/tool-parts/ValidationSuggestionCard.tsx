@@ -4,6 +4,7 @@ import { Button } from '@dculus/ui';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useTranslation } from '../../../hooks/useTranslation';
 import type { ValidationSuggestion } from '../../../store/types/store.types';
+import { trackProposalResolved } from '../../../lib/aiProposalAnalytics';
 
 const ValidationSuggestionCard: React.FC = () => {
   const { t } = useTranslation('aiEditDrawer');
@@ -34,7 +35,14 @@ const ValidationSuggestionCard: React.FC = () => {
 
   const handleAccept = (fieldId: string) => {
     const suggestion = acceptValidationSuggestion(fieldId);
-    if (suggestion) applyUpdates(suggestion);
+    if (!suggestion) return;
+    applyUpdates(suggestion);
+    trackProposalResolved('validation', 'accepted', 1);
+  };
+
+  const handleSkip = (fieldId: string) => {
+    dismissValidationSuggestion(fieldId);
+    trackProposalResolved('validation', 'dismissed', 1);
   };
 
   const handleAcceptAll = () => {
@@ -43,6 +51,7 @@ const ValidationSuggestionCard: React.FC = () => {
       applyUpdates(s);
       dismissValidationSuggestion(s.fieldId);
     });
+    if (all.length > 0) trackProposalResolved('validation', 'accepted', all.length);
   };
 
   return (
@@ -83,7 +92,7 @@ const ValidationSuggestionCard: React.FC = () => {
                 size="sm"
                 variant="outline"
                 className="h-6 px-2 text-xs"
-                onClick={() => dismissValidationSuggestion(s.fieldId)}
+                onClick={() => handleSkip(s.fieldId)}
               >
                 {t('validation.skip')}
               </Button>
