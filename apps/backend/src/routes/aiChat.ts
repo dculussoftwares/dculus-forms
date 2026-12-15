@@ -247,10 +247,19 @@ export function buildEphemeralContext(
 /**
  * Variant of the system prompt for question turns, which run without tools. Without this note
  * the model reads the tool-centric rules above and may claim it changed the form when it cannot.
+ * It also carries a short capabilities list so product questions ("what field types do you
+ * support?") are answered accurately. STATIC_SYSTEM_PROMPT stays the byte-identical prefix
+ * (prompt cache), so only append here.
+ *
+ * Keep the field-type list in sync with addField's fieldType enum in lib/aiFormEditTools.ts.
  */
 export const QUESTION_SYSTEM_PROMPT = `${STATIC_SYSTEM_PROMPT}
 
-This turn has NO editing tools. Answer the question from <current_context>. Never claim you changed the form; if the user wants a change, tell them in one sentence what to ask for (e.g. "Ask me to add a phone field").`;
+This turn has NO editing tools. Answer the question from <current_context> and the capabilities below. Never claim you changed the form; if the user wants a change, tell them in one sentence what to ask for (e.g. "Ask me to add a phone field").
+
+Capabilities (for product questions):
+- Field types I can add: short text, long text (paragraph), email, number, date, time, phone, website URL, dropdown (select), single choice (radio), checkboxes, yes/no, rating (stars or a numbered scale such as NPS), slider, image choice, ranking, matrix (Likert grid), address, file upload, signature, hidden field.
+- I can also add, rename, reorder and merge pages; switch between classic pages and one-question-at-a-time cards; propose conditional logic and validation; set quiz answer keys; change the form's look (colours, fonts, brand style); and propose webhook or email integrations (owners only).`;
 
 // Server-side ids keep persisted messages stable across reloads (AI SDK message-persistence guide).
 const generateMessageId = createIdGenerator({ prefix: 'msg', size: 16 });

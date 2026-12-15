@@ -661,6 +661,21 @@ describe('STATIC_SYSTEM_PROMPT', () => {
   });
 });
 
+describe('QUESTION_SYSTEM_PROMPT', () => {
+  it('keeps STATIC_SYSTEM_PROMPT as its byte-identical prefix (prompt cache)', () => {
+    expect(QUESTION_SYSTEM_PROMPT.startsWith(STATIC_SYSTEM_PROMPT)).toBe(true);
+    expect(QUESTION_SYSTEM_PROMPT.length).toBeGreaterThan(STATIC_SYSTEM_PROMPT.length);
+  });
+
+  it('lists the supported field types so tool-less product questions can be answered', () => {
+    const suffix = QUESTION_SYSTEM_PROMPT.slice(STATIC_SYSTEM_PROMPT.length);
+    expect(suffix).toMatch(/NO editing tools/);
+    for (const name of ['dropdown', 'checkboxes', 'file upload', 'rating', 'signature', 'matrix', 'ranking', 'hidden field']) {
+      expect(suffix).toContain(name);
+    }
+  });
+});
+
 describe('countFields', () => {
   it('sums fields across all pages', () => {
     const schema = {
