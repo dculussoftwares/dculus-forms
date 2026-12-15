@@ -12,23 +12,23 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
     Input,
     Progress,
+    toast,
     toastError,
     toastSuccess
 } from '@dculus/ui';
 import {
     ArrowLeft,
     ChevronDown,
+    Check,
     Code,
     Copy,
     Edit3,
     Eye,
     EyeOff,
     ExternalLink,
-    Link2,
     Inbox,
     MoreVertical,
     Settings,
@@ -61,7 +61,8 @@ interface FormBuilderHeaderProps {
     isConnected: boolean;
     onAddPage: () => void;
     onNavigateBack?: () => void;
-    onPublish?: () => void;
+    /** May return the mutation promise; a truthy result shows the "form is live" toast. */
+    onPublish?: () => void | Promise<unknown>;
     onUnpublish?: () => void;
     updateLoading?: boolean;
     /** Centered tab navigation — pass <TabNavigation /> */
@@ -103,6 +104,7 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
     const [duplicateProgress, setDuplicateProgress] = useState(0);
     const [isJsonDebugOpen, setIsJsonDebugOpen] = useState(false);
     const [showPreflight, setShowPreflight] = useState(false);
+    const [linkCopied, setLinkCopied] = useState(false);
     const permissions = useFormPermissions();
     // The server only lets a form's owner publish or unpublish it.
     const canPublish = permissions.userPermission === 'OWNER';
@@ -192,14 +194,29 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
         try {
             await navigator.clipboard.writeText(getFormViewerUrl(formShortUrl));
             toastSuccess(t('toasts.linkCopied.title'), t('toasts.linkCopied.description'));
+            setLinkCopied(true);
+            setTimeout(() => setLinkCopied(false), 2000);
         } catch {
             toastError(t('toasts.linkCopyError.title'), t('toasts.linkCopyError.description'));
         }
     };
 
     const handleConfirmPublish = () => {
-        onPublish?.();
+        const result = onPublish?.();
         setShowPreflight(false);
+        Promise.resolve(result)
+            .then((res) => {
+                if (!res || !formShortUrl) return;
+                const url = getFormViewerUrl(formShortUrl);
+                toast({
+                    title: t('toasts.published.title'),
+                    description: t('toasts.published.description'),
+                    variant: 'success',
+                    action: { label: t('buttons.viewLive'), onClick: () => window.open(url, '_blank') },
+                    secondaryAction: { label: t('menu.copyLink'), onClick: () => { void navigator.clipboard.writeText(url); } },
+                });
+            })
+            .catch(() => {});
     };
 
     const handleViewLiveForm = () => {
@@ -305,40 +322,53 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
                     {/* Publish (with pre-flight) / Live menu */}
                     {permissions.canEdit && (
                         isPublished ? (
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={updateLoading}
-                                        className="h-8 px-3 text-xs"
-                                        data-testid="header-live-menu-trigger"
-                                    >
-                                        <span className="w-2 h-2 rounded-full mr-1.5" style={{ backgroundColor: 'var(--tf-green)' }} />
-                                        {updateLoading ? t('buttons.unpublishing') : t('buttons.published')}
-                                        <ChevronDown className="w-3 h-3 ml-1" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-48">
-                                    <DropdownMenuItem onClick={handleCopyLink} disabled={!formShortUrl}>
-                                        <Link2 className="w-4 h-4 mr-2" />
-                                        {t('menu.copyLink')}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={handleViewLiveForm} disabled={!formShortUrl}>
-                                        <ExternalLink className="w-4 h-4 mr-2" />
-                                        {t('buttons.viewLiveForm')}
-                                    </DropdownMenuItem>
-                                    {canPublish && (
-                                        <>
-                                            <DropdownMenuSeparator />
+                            <div className="flex items-center gap-1" data-testid="header-live-group">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={handleViewLiveForm}
+                                    disabled={!formShortUrl || updateLoading}
+                                    className="h-8 px-3 text-xs"
+                                    title={t('buttons.viewLiveFormTooltip')}
+                                    data-testid="header-view-live-button"
+                                >
+                                    <span className="w-2 h-2 rounded-full mr-1.5" style={{ backgroundColor: 'var(--tf-green)' }} />
+                                    {updateLoading ? t('buttons.unpublishing') : t('buttons.viewLive')}
+                                    <ExternalLink className="w-3 h-3 ml-1.5" />
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    onClick={handleCopyLink}
+                                    disabled={!formShortUrl}
+                                    className="h-8 w-8 flex items-center justify-center rounded-lg p-0"
+                                    title={t('menu.copyLink')}
+                                    aria-label={t('menu.copyLink')}
+                                    data-testid="header-copy-link-button"
+                                >
+                                    {linkCopied ? <Check className="w-4 h-4 text-[var(--tf-green)]" /> : <Copy className="w-4 h-4" />}
+                                </Button>
+                                {canPublish && (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button
+                                                variant="ghost"
+                                                disabled={updateLoading}
+                                                className="h-8 w-6 flex items-center justify-center rounded-lg p-0"
+                                                aria-label={t('buttons.liveOptions')}
+                                                data-testid="header-live-menu-trigger"
+                                            >
+                                                <ChevronDown className="w-3.5 h-3.5" />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" className="w-48">
                                             <DropdownMenuItem onClick={onUnpublish} data-testid="header-unpublish-item">
                                                 <EyeOff className="w-4 h-4 mr-2" />
                                                 {t('buttons.unpublishForm')}
                                             </DropdownMenuItem>
-                                        </>
-                                    )}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                )}
+                            </div>
                         ) : (
                             <span title={canPublish ? undefined : t('tooltips.ownerOnlyPublish')}>
                                 <Button

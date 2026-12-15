@@ -346,7 +346,7 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
 
   const handlePublish = useCallback(() => {
     if (!formId) return;
-    updateForm({
+    return updateForm({
       variables: {
         id: formId,
         input: { isPublished: true },

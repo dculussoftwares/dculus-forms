@@ -2,7 +2,7 @@
   "defaultTitle": "Untitled Form",
   "status": {
     "connecting": "Connecting...",
-    "live": "Live",
+    "live": "Connected",
     "offline": "Offline"
   },
   "buttons": {
@@ -15,7 +15,9 @@
     "unpublishForm": "Unpublish",
     "publishing": "Publishing...",
     "unpublishing": "Unpublishing...",
-    "published": "Live"
+    "published": "Live",
+    "viewLive": "View live",
+    "liveOptions": "Live options"
   },
   "menu": {
     "formSettings": "Form Settings",
@@ -52,6 +54,10 @@
     "updateTitleError": {
       "title": "Failed to update form name",
       "description": "Something went wrong while updating the form name. Please try again."
+    },
+    "published": {
+      "title": "Your form is live",
+      "description": "Anyone with the link can now respond."
     },
     "linkCopied": {
       "title": "Link copied",
