@@ -1,17 +1,19 @@
 import React, { useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, EyeOff, Plus } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff, Pencil, Plus } from 'lucide-react';
 import { CARD_COLUMN_CLASS, CardStage, buttonTokenClass, useCardStage, useFormTheme } from '@dculus/ui';
 import { type FormLayout, type FormPage, pageHasGrid, resolveCardOptions } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
+import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { getCdnEndpoint } from '../../../lib/config';
 import type { BuilderCard } from '../../../utils/builderCards';
 import { getCardNumbers } from '../../../utils/cardNumbering';
 import { FieldPickerPopover } from '../field-library/FieldPickerPopover';
 import { GridBlock } from '../tabs/PageBuilderGridBlock';
 import { CardFieldBlock } from './CardFieldBlock';
+import { RecallInput } from '../recall/RecallInput';
 
 export interface CardCanvasProps {
   card: BuilderCard;
@@ -55,6 +57,34 @@ const CardQuestion: React.FC<CardCanvasProps> = ({
 }) => {
   const { t } = useTranslation('pageBuilderTab');
   const canEdit = useFormPermissions().canEditFields();
+  const updatePageShowName = useFormBuilderStore((state) => state.updatePageShowName);
+  const updatePageTitle = useFormBuilderStore((state) => state.updatePageTitle);
+  const nameHidden = page.showPageName === false;
+  const [isEditingTitle, setIsEditingTitle] = React.useState(false);
+  const [titleDraft, setTitleDraft] = React.useState('');
+  const startTitleEdit = () => {
+    if (!canEdit) return;
+    setTitleDraft(page.title ?? '');
+    setIsEditingTitle(true);
+  };
+  const saveTitleEdit = () => {
+    if (!isEditingTitle) return;
+    setIsEditingTitle(false);
+    const next = titleDraft.trim();
+    if (next !== (page.title ?? '')) updatePageTitle(page.id, next);
+  };
+  // Moving to another page's card saves the edit rather than dropping it
+  const pendingTitle = React.useRef<{ id: string; draft: string; original: string } | null>(null);
+  pendingTitle.current = isEditingTitle
+    ? { id: page.id, draft: titleDraft.trim(), original: page.title ?? '' }
+    : null;
+  useEffect(
+    () => () => {
+      const pending = pendingTitle.current;
+      if (pending && pending.draft !== pending.original) updatePageTitle(pending.id, pending.draft);
+    },
+    [page.id, updatePageTitle]
+  );
   const stage = useCardStage();
   const theme = useFormTheme();
   const options = resolveCardOptions(layout);
@@ -152,16 +182,70 @@ const CardQuestion: React.FC<CardCanvasProps> = ({
           </button>
         )}
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onSelectPage(page.id)}
-            title={t('cardCanvas.sectionHint')}
-            data-testid="builder-card-section"
-            data-df-muted=""
-            className="rounded text-xs font-semibold uppercase tracking-wide text-gray-500 hover:underline dark:text-gray-400"
-          >
-            {page.title || t('formArea.untitledPage')}
-          </button>
+          {isEditingTitle ? (
+            <div className="min-w-[12rem] flex-1">
+              <RecallInput
+                location={{ kind: 'page', pageId: page.id }}
+                value={titleDraft}
+                onChange={setTitleDraft}
+                onBlur={saveTitleEdit}
+                onEnter={saveTitleEdit}
+                onEscape={() => setIsEditingTitle(false)}
+                placeholder={t('formArea.untitledPage')}
+                ariaLabel={t('formArea.editPageTitle')}
+                className="text-sm font-semibold"
+                autoFocus
+                compactInsert
+                data-testid="builder-card-section-editor"
+              />
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onSelectPage(page.id)}
+              onDoubleClick={startTitleEdit}
+              title={t('cardCanvas.sectionHint')}
+              data-testid="builder-card-section"
+              data-df-muted=""
+              className="rounded text-xs font-semibold uppercase tracking-wide text-gray-500 hover:underline dark:text-gray-400"
+            >
+              {page.title || t('formArea.untitledPage')}
+            </button>
+          )}
+          {canEdit && !isEditingTitle && (
+            <button
+              type="button"
+              onClick={startTitleEdit}
+              aria-label={t('formArea.editPageTitle')}
+              title={t('formArea.editPageTitle')}
+              data-testid="builder-card-section-edit"
+              data-df-muted=""
+              className="rounded p-0.5 text-gray-500 hover:bg-black/5 dark:text-gray-400 dark:hover:bg-white/10"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => updatePageShowName(page.id, nameHidden)}
+              aria-label={t(nameHidden ? 'formArea.showPageName' : 'formArea.hidePageName')}
+              title={t(nameHidden ? 'formArea.showPageName' : 'formArea.hidePageName')}
+              data-testid="builder-card-section-visibility"
+              data-df-muted=""
+              className="rounded p-0.5 text-gray-500 hover:bg-black/5 dark:text-gray-400 dark:hover:bg-white/10"
+            >
+              {nameHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            </button>
+          )}
+          {nameHidden && (
+            <span
+              data-testid="builder-card-section-hidden-tag"
+              className="inline-flex items-center rounded-full border border-gray-300 px-2 py-0.5 text-[10px] font-semibold text-gray-600 dark:border-white/30 dark:text-gray-300"
+            >
+              {t('formArea.pageNameHiddenTag')}
+            </span>
+          )}
           {card.kind === 'hidden' && (
             <span
               data-testid="builder-card-hidden-tag"

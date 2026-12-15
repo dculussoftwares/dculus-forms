@@ -2,7 +2,7 @@ import React, { useMemo, useEffect } from 'react';
 import { ScrollArea, Button, toast, resolveFormTheme, useFormFonts, FormThemeContext, buttonTokenClass, RecallTextPreview } from '@dculus/ui';
 import { FormPage, FormField, FieldType, PageModeType, buildPageTree, countQuestionFields, isLayoutField, pageHasGrid, resolvePageMode } from '@dculus/types';
 import { cn } from '@dculus/utils';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Eye, EyeOff, Pencil, Plus } from 'lucide-react';
 import { RecallInput } from '../recall/RecallInput';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useEffectiveTokens } from '../../../store/useBrandPreviewStore';
@@ -405,16 +405,26 @@ export const PageHeader: React.FC<{
   const recall = useAnswerRecall(selectedPage ? { kind: 'page', pageId: selectedPage.id } : null);
   const permissions = useFormPermissions();
   const updatePageTitle = useFormBuilderStore((state) => state.updatePageTitle);
+  const updatePageShowName = useFormBuilderStore((state) => state.updatePageShowName);
   const layout = useFormBuilderStore((state) => state.layout);
   const canEditTitle = permissions.canEditFields();
   const [isEditing, setIsEditing] = React.useState(false);
   const [draft, setDraft] = React.useState('');
   const pageId = selectedPage?.id;
 
-  // Switching pages abandons any edit in progress
+  // Switching pages (or leaving the canvas) saves an edit in progress instead of dropping it
+  const pendingRef = React.useRef<{ pageId: string; draft: string; original: string } | null>(null);
+  pendingRef.current =
+    isEditing && selectedPage
+      ? { pageId: selectedPage.id, draft: draft.trim(), original: selectedPage.title ?? '' }
+      : null;
   useEffect(() => {
-    setIsEditing(false);
-  }, [pageId]);
+    return () => {
+      const pending = pendingRef.current;
+      if (pending && pending.draft !== pending.original) updatePageTitle(pending.pageId, pending.draft);
+      setIsEditing(false);
+    };
+  }, [pageId, updatePageTitle]);
 
   const startEditing = () => {
     if (!selectedPage || !canEditTitle) return;
@@ -493,6 +503,26 @@ export const PageHeader: React.FC<{
         >
           <Pencil className="h-4 w-4" />
         </button>
+      )}
+      {canEditTitle && !isEditing && (
+        <button
+          type="button"
+          onClick={() => updatePageShowName(selectedPage.id, selectedPage.showPageName === false)}
+          aria-label={t(selectedPage.showPageName === false ? 'formArea.showPageName' : 'formArea.hidePageName')}
+          title={t(selectedPage.showPageName === false ? 'formArea.showPageName' : 'formArea.hidePageName')}
+          data-testid="page-title-visibility-toggle"
+          className="rounded p-1 text-[#655d67] hover:bg-black/5 focus-visible:outline focus-visible:outline-2 dark:text-gray-400 dark:hover:bg-white/10"
+        >
+          {selectedPage.showPageName === false ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+        </button>
+      )}
+      {selectedPage.showPageName === false && (
+        <span
+          data-testid="page-name-hidden-tag"
+          className="rounded-full border border-[var(--tf-border-medium)] px-2 py-0.5 text-[10px] font-semibold text-[#655d67] dark:text-gray-400"
+        >
+          {t('formArea.pageNameHiddenTag')}
+        </span>
       )}
       <span className="text-xs text-[#655d67] dark:text-gray-400">
         {t(questionCount === 1 ? 'formArea.fieldCount' : 'formArea.fieldCount_plural', {

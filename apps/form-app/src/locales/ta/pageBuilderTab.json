@@ -25,6 +25,9 @@
   "formArea": {
     "untitledPage": "தலைப்பிடப்படாத பக்கம்",
     "editPageTitle": "பக்கத் தலைப்பைத் திருத்து",
+    "hidePageName": "பக்கப் பெயரைப் பதிலளிப்பவர்களிடமிருந்து மறை",
+    "showPageName": "பக்கப் பெயரைப் பதிலளிப்பவர்களுக்குக் காட்டு",
+    "pageNameHiddenTag": "பெயர் பதிலளிப்பவர்களுக்குத் தெரியாது",
     "noPageSelected": "பக்கம் எதுவும் தேர்ந்தெடுக்கப்படவில்லை",
     "fieldCount": "{{count}} புலம்",
     "fieldCount_plural": "{{count}} புலங்கள்",

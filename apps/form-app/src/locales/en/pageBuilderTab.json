@@ -25,6 +25,9 @@
   "formArea": {
     "untitledPage": "Untitled Page",
     "editPageTitle": "Edit page title",
+    "hidePageName": "Hide page name from respondents",
+    "showPageName": "Show page name to respondents",
+    "pageNameHiddenTag": "Name hidden from respondents",
     "noPageSelected": "No page selected",
     "fieldCount": "{{count}} field",
     "fieldCount_plural": "{{count}} fields",
