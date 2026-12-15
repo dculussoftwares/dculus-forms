@@ -75,13 +75,12 @@ export function getPrimaryModelId(): string {
 /**
  * Route a request to the appropriate model tier based on classified intent.
  *
- * Two-tier routing strategy (Option A — no new infrastructure required):
- *   'nano' → fast deployment (gpt-6-luna)    — simple CRUD ops + questions
- *   'mini' → primary deployment (gpt-6-luna) — complex analysis, remix, bulk edits
+ * Two-tier routing:
+ *   'nano' → fast deployment (AI_FAST_*)       — simple CRUD ops + questions
+ *   'mini' → primary deployment (AI_PRIMARY_*) — complex analysis, remix, bulk edits
  *
- * Both models are already deployed in ai.tf. This reuses the existing env vars:
- *   AI_FAST_*   → nano (previously only used for auto-title generation)
- *   AI_PRIMARY_* → mini (form edit agent + form generation + field insights)
+ * Today both deployments (gpt-6-luna-fast and gpt-6-luna) serve the same
+ * model, gpt-6-luna; the tiers differ only in step budget and tool set.
  */
 export function getRoutedModel(tier: 'nano' | 'mini'): LanguageModel {
   if (tier === 'nano') return getFastModel();
@@ -119,17 +118,13 @@ export function buildPromptCacheOptions(
 
 export type AIModelTier = 'nano' | 'mini';
 
-// Calibrated against actual Azure OpenAI Global Standard pricing for the deployed
-// models (gpt-5.4-mini / gpt-5.4-nano, see infrastructure/.../ai.tf):
-//   nano: $0.20 / 1M input, $1.25 / 1M output
-//   mini: $0.75 / 1M input, $4.50 / 1M output
-// Ratio is ~3.6-3.75x depending on input/output mix (stable across mixes, since
-// both tiers scale similarly) — not the previously assumed 5x, which matched the
-// prior-generation gpt-5-mini/nano pricing ($0.25/$2.00 vs $0.05/$0.40) rather than
-// the gpt-5.4 models actually in use. See docs/ai/credit-weight-calibration.md.
+// Credit weight per token for each tier. Both tiers currently deploy the same
+// model (gpt-6-luna, same per-token price), so both weigh 1. If the tiers
+// diverge again (e.g. a cheaper fast model), re-tune with AI_CREDIT_WEIGHT_NANO /
+// AI_CREDIT_WEIGHT_MINI. See docs/ai/credit-weight-calibration.md.
 const DEFAULT_CREDIT_WEIGHTS: Record<AIModelTier, number> = {
   nano: 1,
-  mini: 3.75,
+  mini: 1,
 };
 
 // Reads a per-tier credit weight from env, lazily (so tests can override env

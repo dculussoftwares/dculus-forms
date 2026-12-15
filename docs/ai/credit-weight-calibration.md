@@ -1,5 +1,35 @@
 # AI Credit Weight Calibration
 
+## Update 2026-12-15: mini weight lowered from 3.75 to 1
+
+**Current defaults:** `nano: 1`, `mini: 1` (`DEFAULT_CREDIT_WEIGHTS` in
+`apps/backend/src/lib/ai.ts`).
+
+**Why:** the GPT-5.4 nano/mini pair analysed below is no longer deployed. Both
+tiers now point at the same model: `AI_FAST_MODEL` (`gpt-6-luna-fast`) and
+`AI_PRIMARY_MODEL` (`gpt-6-luna`) are two Azure deployment names for
+`gpt-6-luna` (version 2026-09-22) in dev and prod (see
+`dculus-infra/modules/forms-backend/main.tf`). The per-token price is identical, so
+the 3.75x mini weight charged customers 3.75x the credits for complex chat
+turns and form generation with no cost difference behind it. The tiers still
+differ in step budget and tool set, not in price.
+
+**Re-tuning later:** if a cheaper model is deployed behind `AI_FAST_*` (or a
+pricier one behind `AI_PRIMARY_*`), set the ratio of their blended per-token
+prices via env vars, without a code change:
+
+- `AI_CREDIT_WEIGHT_MINI=<primary price / fast price>` (e.g. `3.75` restores the
+  GPT-5.4 calibration below)
+- `AI_CREDIT_WEIGHT_NANO` stays `1` unless the fast tier becomes the pricier one.
+
+Invalid, zero or negative values fall back to the code defaults. If the split
+becomes permanent, update `DEFAULT_CREDIT_WEIGHTS` and add a dated section here.
+
+The rest of this document is the original 2026-07-08 calibration, kept for
+history.
+
+---
+
 **Date:** 2026-07-08
 **Status:** Decided
 **Related:** GitHub issue #80

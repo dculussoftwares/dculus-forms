@@ -68,7 +68,7 @@ describe('aiUsageService', () => {
       expect(call.create.creditsUsedMilli).toBe(2000);
     });
 
-    it('increments creditsUsedMilli by the mini-tier weighted amount (default weight 3.75x) in both branches', async () => {
+    it('increments creditsUsedMilli by the mini-tier weighted amount (default weight 1x, same model as nano) in both branches', async () => {
       vi.mocked(prisma.subscription.findUnique).mockResolvedValue(null);
       vi.mocked(prisma.aIUsage.upsert).mockResolvedValue({} as any);
 
@@ -76,9 +76,27 @@ describe('aiUsageService', () => {
 
       const call = vi.mocked(prisma.aIUsage.upsert).mock.calls[0][0] as any;
       expect(call.update.tokensUsed).toEqual({ increment: 2000 });
-      expect(call.update.creditsUsedMilli).toEqual({ increment: 7500 });
+      expect(call.update.creditsUsedMilli).toEqual({ increment: 2000 });
       expect(call.create.tokensUsed).toBe(2000);
-      expect(call.create.creditsUsedMilli).toBe(7500);
+      expect(call.create.creditsUsedMilli).toBe(2000);
+    });
+
+    it('applies the AI_CREDIT_WEIGHT_MINI override to the mini tier', async () => {
+      const prev = process.env.AI_CREDIT_WEIGHT_MINI;
+      process.env.AI_CREDIT_WEIGHT_MINI = '3.75';
+      try {
+        vi.mocked(prisma.subscription.findUnique).mockResolvedValue(null);
+        vi.mocked(prisma.aIUsage.upsert).mockResolvedValue({} as any);
+
+        await recordAITokenUsage('org-3', 2000, 'mini');
+
+        const call = vi.mocked(prisma.aIUsage.upsert).mock.calls[0][0] as any;
+        expect(call.update.tokensUsed).toEqual({ increment: 2000 });
+        expect(call.update.creditsUsedMilli).toEqual({ increment: 7500 });
+      } finally {
+        if (prev === undefined) delete process.env.AI_CREDIT_WEIGHT_MINI;
+        else process.env.AI_CREDIT_WEIGHT_MINI = prev;
+      }
     });
 
     it('does not emit any usage-limit event while usage stays below the 80% warning threshold', async () => {

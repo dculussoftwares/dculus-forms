@@ -95,7 +95,7 @@ export const billing: DocDiagram = {
         kind: 'store',
         file: 'apps/backend/prisma/schema.prisma',
         line: 726,
-        does: 'One row per organization per billing period, in milli-credits at 1x for nano and 3.75x for mini.',
+        does: 'One row per organization per billing period, in milli-credits at 1x for both nano and mini (same model today; weights are env-overridable).',
         note: 'Never reset. A new period simply gets a new row, which is why AI credits roll over correctly even when a renewal webhook is missed and the other counters go stale.',
       },
     },

@@ -185,9 +185,9 @@ describe('tokensToMilliCredits', () => {
     expect(tokensToMilliCredits(2000, 'nano')).toBe(2000);
   });
 
-  it('converts 2000 mini tokens to 7500 mCr using the default weight (3.75)', async () => {
+  it('converts 2000 mini tokens to 2000 mCr using the default weight (1, same model as nano)', async () => {
     const { tokensToMilliCredits } = await import('../ai.js');
-    expect(tokensToMilliCredits(2000, 'mini')).toBe(7500);
+    expect(tokensToMilliCredits(2000, 'mini')).toBe(2000);
   });
 
   it('honors AI_CREDIT_WEIGHT_MINI env override', async () => {
@@ -196,12 +196,26 @@ describe('tokensToMilliCredits', () => {
     expect(tokensToMilliCredits(2000, 'mini')).toBe(5000);
   });
 
+  it('restores the old 3.75x mini weight when AI_CREDIT_WEIGHT_MINI=3.75', async () => {
+    process.env.AI_CREDIT_WEIGHT_MINI = '3.75';
+    const { tokensToMilliCredits } = await import('../ai.js');
+    expect(tokensToMilliCredits(2000, 'mini')).toBe(7500);
+    expect(tokensToMilliCredits(2000, 'nano')).toBe(2000);
+  });
+
+  it('honors AI_CREDIT_WEIGHT_NANO env override', async () => {
+    process.env.AI_CREDIT_WEIGHT_NANO = '0.5';
+    const { tokensToMilliCredits } = await import('../ai.js');
+    expect(tokensToMilliCredits(2000, 'nano')).toBe(1000);
+    expect(tokensToMilliCredits(2000, 'mini')).toBe(2000);
+  });
+
   it.each(['abc', '0', '-1'])(
     'falls back to the default mini weight when AI_CREDIT_WEIGHT_MINI=%s is invalid',
     async (invalid) => {
       process.env.AI_CREDIT_WEIGHT_MINI = invalid;
       const { tokensToMilliCredits } = await import('../ai.js');
-      expect(tokensToMilliCredits(2000, 'mini')).toBe(7500);
+      expect(tokensToMilliCredits(2000, 'mini')).toBe(2000);
     },
   );
 

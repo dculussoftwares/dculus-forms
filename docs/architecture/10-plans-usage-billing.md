@@ -154,12 +154,12 @@ weight:
 | Tier | Weight |
 |---|---|
 | `nano` | 1 |
-| `mini` | 3.75 |
+| `mini` | 1 |
 
-That ratio is calibrated against actual Azure OpenAI pricing for the deployed
-models, and overridable via `AI_CREDIT_WEIGHT_NANO` / `AI_CREDIT_WEIGHT_MINI`.
-It was previously assumed to be 5×, which matched a prior model generation's
-pricing rather than the models actually deployed.
+Both tiers currently deploy the same model (gpt-6-luna, same per-token price), so
+both weigh 1. The weights are overridable via `AI_CREDIT_WEIGHT_NANO` /
+`AI_CREDIT_WEIGHT_MINI` for when the tiers diverge again. History (5× → 3.75× → 1×)
+is in `docs/ai/credit-weight-calibration.md`.
 
 `checkAITokenBudget` caches per organization, but deliberately **skips the cache
 near the limit** and invalidates on a concurrent write. It's still a soft

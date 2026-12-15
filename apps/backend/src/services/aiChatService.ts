@@ -128,7 +128,7 @@ export function pruneToolCallsFromHistory(messages: UIMessage[]): UIMessage[] {
 
 /**
  * When the conversation is long enough, generate a compact summary of the
- * older half using gpt-5.4-nano. Inject the summary as a synthetic user
+ * older half using the fast ('nano' tier) model. Inject the summary as a synthetic user
  * message at the start of the context so the model retains the overall
  * conversation intent without carrying every old message verbatim.
  *

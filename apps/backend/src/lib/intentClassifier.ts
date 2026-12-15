@@ -5,9 +5,11 @@
  * Determines which model tier and tool tier to use for a given user message.
  *
  * Routing decisions:
- *   'simple'   → gpt-5.4-nano  + 'core' tools  (single ops: add, rename, remove, reorder)
- *   'complex'  → gpt-5.4-mini  + 'full' tools  (analysis, remix, bulk validation)
- *   'question' → gpt-5.4-nano  + 'minimal' tools, skip ToolLoopAgent (no edits expected)
+ *   'simple'   → 'nano' tier (fast deployment)    + 'core' tools  (single ops: add, rename, remove, reorder)
+ *   'complex'  → 'mini' tier (primary deployment) + 'full' tools  (analysis, remix, bulk validation)
+ *   'question' → 'nano' tier (fast deployment)    + 'minimal' tools, skip ToolLoopAgent (no edits expected)
+ *
+ * Both deployments currently serve the same model (gpt-6-luna); see ai.ts.
  */
 
 // Phase 2.1: type lives in @dculus/types. Re-exported for backward compat.

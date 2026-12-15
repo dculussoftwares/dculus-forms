@@ -16,8 +16,9 @@ export interface FormEditAgentOptions {
   formId?: string;
   /**
    * Model tier for two-tier routing:
-   *   'nano' → gpt-5.4-nano, isStepCount(8)   — simple CRUD ops + questions
-   *   'mini' → gpt-5.4-mini, isStepCount(15) — complex analysis, remix, bulk edits
+   *   'nano' → fast deployment, isStepCount(8)     — simple CRUD ops + questions
+   *   'mini' → primary deployment, isStepCount(15) — complex analysis, remix, bulk edits
+   * (Both deployments currently serve the same model, gpt-6-luna.)
    * Defaults to 'mini' (existing behaviour) so callers not yet routing remain unaffected.
    */
   modelTier?: 'nano' | 'mini';
