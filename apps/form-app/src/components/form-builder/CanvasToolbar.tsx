@@ -10,6 +10,91 @@ import { ThemeStrip } from './design/ThemeStrip';
 
 export type CanvasDevice = 'desktop' | 'mobile';
 
+interface PillOption<T extends string> {
+  value: T;
+  label: string;
+  Icon: React.ComponentType<{ className?: string }>;
+  title?: string;
+  testId: string;
+}
+
+/** Sliding pill: a two-option switch whose white thumb glides under the active label. */
+function SlidingPill<T extends string>({
+  options,
+  value,
+  onChange,
+  disabled,
+  ariaLabel,
+  semantics,
+  testId,
+}: {
+  options: [PillOption<T>, PillOption<T>];
+  value: T;
+  onChange: (value: T) => void;
+  disabled?: boolean;
+  ariaLabel: string;
+  /** radio: roving group (style); pressed: independent toggle buttons (device) */
+  semantics: 'radio' | 'pressed';
+  testId?: string;
+}) {
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const activeIndex = options[0].value === value ? 0 : 1;
+  const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step =
+      event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1
+      : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const next = (index + step + options.length) % options.length;
+    refs.current[next]?.focus();
+    onChange(options[next].value);
+  };
+  return (
+    <div
+      className="relative grid shrink-0 grid-cols-2 rounded-full p-[3px]"
+      style={{ background: 'var(--tf-faint)', border: '1px solid var(--tf-border-medium)' }}
+      role={semantics === 'radio' ? 'radiogroup' : 'group'}
+      aria-label={ariaLabel}
+      data-testid={testId}
+    >
+      <span
+        aria-hidden
+        className="absolute bottom-[3px] left-[3px] top-[3px] rounded-full bg-primary shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none"
+        style={{ width: 'calc(50% - 3px)', transform: `translateX(${activeIndex * 100}%)` }}
+      />
+      {options.map(({ value: optionValue, label, Icon, title, testId: optionTestId }, index) => {
+        const active = index === activeIndex;
+        return (
+          <button
+            key={optionValue}
+            type="button"
+            {...(semantics === 'radio'
+              ? { role: 'radio', 'aria-checked': active, tabIndex: active ? 0 : -1 }
+              : { 'aria-pressed': active })}
+            ref={(element) => {
+              refs.current[index] = element;
+            }}
+            disabled={disabled}
+            onClick={() => onChange(optionValue)}
+            onKeyDown={semantics === 'radio' ? (event) => onKeyDown(event, index) : undefined}
+            title={title}
+            data-testid={optionTestId}
+            className={cn(
+              'relative z-10 flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed',
+              active && 'text-primary-foreground'
+            )}
+            style={active ? undefined : { color: 'var(--tf-muted)' }}
+          >
+            <Icon className="h-3.5 w-3.5" />
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 interface CanvasToolbarProps {
   /** Opens the global Design drawer. Stays visible for VIEWER — the drawer's
    * own controls are what get disabled, per docs/form-builder-redesign.md §2.4. */
@@ -58,23 +143,14 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
     onLayoutUpdate({ pageMode: next });
     trackEvent('form_presentation_changed', { form_id: formId, page_mode: next, source: 'toolbar' });
   };
-  // Roving radio group: one Tab stop (the checked option); arrows move between and select options
-  const styleRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const onStyleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const step =
-      event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
-      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1
-      : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    const next = (index + step + styleOptions.length) % styleOptions.length;
-    styleRefs.current[next]?.focus();
-    selectPageMode(styleOptions[next].mode);
-  };
   const styleOptions = [
-    { mode: PageModeType.MULTIPAGE, Icon: Files, label: t('styleSwitch.pages'), hint: t('styleSwitch.pagesTooltip') },
-    { mode: PageModeType.CARDS, Icon: SquareStack, label: t('styleSwitch.cards'), hint: t('styleSwitch.cardsTooltip') },
-  ];
+    { value: PageModeType.MULTIPAGE, Icon: Files, label: t('styleSwitch.pages'), title: canEditLayout ? t('styleSwitch.pagesTooltip') : t('styleSwitch.readOnly'), testId: `canvas-toolbar-style-${PageModeType.MULTIPAGE}` },
+    { value: PageModeType.CARDS, Icon: SquareStack, label: t('styleSwitch.cards'), title: canEditLayout ? t('styleSwitch.cardsTooltip') : t('styleSwitch.readOnly'), testId: `canvas-toolbar-style-${PageModeType.CARDS}` },
+  ] as [PillOption<PageModeType>, PillOption<PageModeType>];
+  const deviceOptions = [
+    { value: 'desktop', Icon: Monitor, label: t('deviceToggle.desktop'), title: t('deviceToggle.desktopTooltip'), testId: 'canvas-toolbar-device-desktop' },
+    { value: 'mobile', Icon: Smartphone, label: t('deviceToggle.mobile'), title: t('deviceToggle.mobileTooltip'), testId: 'canvas-toolbar-device-mobile' },
+  ] as [PillOption<CanvasDevice>, PillOption<CanvasDevice>];
 
   return (
     <div
@@ -111,83 +187,24 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       <span className="flex-1" />
 
       {showStyleSwitch && (
-        <div
-          className="flex shrink-0 items-center overflow-hidden rounded-lg"
-          style={{ border: '1px solid var(--tf-border-strong)' }}
-          role="radiogroup"
-          aria-label={t('styleSwitch.ariaLabel')}
-          data-testid="canvas-toolbar-style-switch"
-        >
-          {styleOptions.map(({ mode, Icon, label, hint }, index) => {
-            const active = pageMode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                ref={(element) => {
-                  styleRefs.current[index] = element;
-                }}
-                tabIndex={active ? 0 : -1}
-                disabled={!canEditLayout}
-                onClick={() => selectPageMode(mode)}
-                onKeyDown={(event) => onStyleKeyDown(event, index)}
-                title={canEditLayout ? hint : t('styleSwitch.readOnly')}
-                data-testid={`canvas-toolbar-style-${mode}`}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed"
-                style={{
-                  background: active ? 'var(--tf-faint)' : 'transparent',
-                  color: active ? 'var(--tf-dark)' : 'var(--tf-muted)',
-                  ...(index === 0 ? { borderRight: '1px solid var(--tf-border-strong)' } : null),
-                }}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {label}
-              </button>
-            );
-          })}
-        </div>
+        <SlidingPill
+          options={styleOptions}
+          value={pageMode}
+          onChange={selectPageMode}
+          disabled={!canEditLayout}
+          ariaLabel={t('styleSwitch.ariaLabel')}
+          semantics="radio"
+          testId="canvas-toolbar-style-switch"
+        />
       )}
 
-      <div
-        className="flex shrink-0 items-center overflow-hidden rounded-lg"
-        style={{ border: '1px solid var(--tf-border-strong)' }}
-        role="group"
-        aria-label={t('deviceToggle.ariaLabel')}
-      >
-        <button
-          onClick={() => onDeviceChange('desktop')}
-          title={t('deviceToggle.desktopTooltip')}
-          data-testid="canvas-toolbar-device-desktop"
-          aria-pressed={device === 'desktop'}
-          className={cn(
-            'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors',
-          )}
-          style={{
-            background: device === 'desktop' ? 'var(--tf-faint)' : 'transparent',
-            color: device === 'desktop' ? 'var(--tf-dark)' : 'var(--tf-muted)',
-            borderRight: '1px solid var(--tf-border-strong)',
-          }}
-        >
-          <Monitor className="h-3.5 w-3.5" />
-          {t('deviceToggle.desktop')}
-        </button>
-        <button
-          onClick={() => onDeviceChange('mobile')}
-          title={t('deviceToggle.mobileTooltip')}
-          data-testid="canvas-toolbar-device-mobile"
-          aria-pressed={device === 'mobile'}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors"
-          style={{
-            background: device === 'mobile' ? 'var(--tf-faint)' : 'transparent',
-            color: device === 'mobile' ? 'var(--tf-dark)' : 'var(--tf-muted)',
-          }}
-        >
-          <Smartphone className="h-3.5 w-3.5" />
-          {t('deviceToggle.mobile')}
-        </button>
-      </div>
+      <SlidingPill
+        options={deviceOptions}
+        value={device}
+        onChange={onDeviceChange}
+        ariaLabel={t('deviceToggle.ariaLabel')}
+        semantics="pressed"
+      />
 
       <span className="flex-1" />
 
