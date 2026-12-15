@@ -5,8 +5,12 @@ name: AI Evals
 # on every PR. Deterministic AI tests (wire protocol, intent routing) already run in the
 # Build Pipeline.
 #
-# Required repository secrets: AI_PRIMARY_BASE_URL, AI_PRIMARY_API_KEY, AI_FAST_BASE_URL,
-# AI_FAST_API_KEY. Optional repository variables: AI_PRIMARY_MODEL, AI_FAST_MODEL.
+# Keyless: the job runs in the `ai-evals` environment and signs in to Entra ID with GitHub OIDC,
+# then calls the DEV AI deployments with a short-lived token. No AI key is stored in GitHub.
+# The environment, its variables (AZURE_CLIENT_ID, AZURE_TENANT_ID, AI_BASE_URL,
+# AI_PRIMARY_MODEL, AI_FAST_MODEL), the federated credential and the inference-only role are
+# all managed by Terraform in dculus-infra (bootstrap/ai-evals.tf). The environment only
+# allows main, so dispatch this workflow from main.
 
 on:
   schedule:
@@ -28,26 +32,59 @@ jobs:
     name: Live model evals
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: ai-evals
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC token, exchanged for an Entra token below
     env:
-      AI_PRIMARY_BASE_URL: ${{ secrets.AI_PRIMARY_BASE_URL }}
-      AI_PRIMARY_API_KEY: ${{ secrets.AI_PRIMARY_API_KEY }}
+      AI_PRIMARY_BASE_URL: ${{ vars.AI_BASE_URL }}
       AI_PRIMARY_MODEL: ${{ vars.AI_PRIMARY_MODEL }}
-      AI_FAST_BASE_URL: ${{ secrets.AI_FAST_BASE_URL }}
-      AI_FAST_API_KEY: ${{ secrets.AI_FAST_API_KEY }}
+      AI_FAST_BASE_URL: ${{ vars.AI_BASE_URL }}
       AI_FAST_MODEL: ${{ vars.AI_FAST_MODEL }}
     steps:
-      # The evals skip themselves without credentials; fail instead so a missing secret
+      # The evals skip themselves without credentials; fail instead so a missing setting
       # can't pass as a green nightly run.
-      - name: Check AI credentials are configured
+      - name: Check AI settings are configured
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
         run: |
           missing=()
-          for name in AI_PRIMARY_BASE_URL AI_PRIMARY_API_KEY AI_FAST_BASE_URL AI_FAST_API_KEY; do
+          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AI_PRIMARY_BASE_URL AI_FAST_BASE_URL; do
             [ -n "${!name}" ] || missing+=("$name")
           done
           if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::Missing repository secrets: ${missing[*]}"
+            echo "::error::Missing ai-evals environment variables: ${missing[*]} (managed in dculus-infra bootstrap/ai-evals.tf)"
             exit 1
           fi
+
+      # GitHub OIDC token -> Entra access token for Azure OpenAI (client-credentials flow with a
+      # federated assertion). The token is masked and lives only for this job (about an hour).
+      - name: Get Azure OpenAI token (OIDC)
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          assertion=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r '.value')
+          echo "::add-mask::$assertion"
+          response=$(curl -sS -X POST "https://login.microsoftonline.com/$AZURE_TENANT_ID/oauth2/v2.0/token" \
+            --data-urlencode "client_id=$AZURE_CLIENT_ID" \
+            --data-urlencode "grant_type=client_credentials" \
+            --data-urlencode "scope=https://cognitiveservices.azure.com/.default" \
+            --data-urlencode "client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer" \
+            --data-urlencode "client_assertion=$assertion")
+          token=$(jq -r '.access_token // empty' <<<"$response")
+          if [ -z "$token" ]; then
+            echo "::error::Entra token exchange failed: $(jq -r '.error_description // .error // "unknown error"' <<<"$response")"
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          {
+            echo "AI_PRIMARY_API_KEY=$token"
+            echo "AI_FAST_API_KEY=$token"
+          } >> "$GITHUB_ENV"
 
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
