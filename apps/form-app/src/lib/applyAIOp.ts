@@ -196,6 +196,7 @@ type AIOpStore = Pick<
   | 'addPageAtPosition' | 'removePage' | 'setSelectedPage'
   | 'setAIHighlightedFieldId' | 'setPendingValidationSuggestions' | 'addPendingConditionSuggestion'
   | 'moveFieldBetweenPages' | 'addPendingDestructiveAction' | 'addPendingPluginProposal'
+  | 'addPendingAutomationProposal'
 >;
 
 // Same null rules as the backend's normalizeFieldUpdates (aiFormEditTools.ts): null placeholder/hint
@@ -734,6 +735,23 @@ export function applyAIOp(
       break;
     }
 
+    // ── Automation proposals: DO NOT mutate. Accept creates a draft (AutomationProposalCard). ──
+    case 'PROPOSE_CREATE_AUTOMATION': {
+      const graph = op.graph;
+      if (!op.name || !op.summary || !graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) break;
+      if (op.triggerType !== 'form.submitted' && op.triggerType !== 'schedule') break;
+      store.addPendingAutomationProposal({
+        id: toolCallId ?? `create-automation-${op.name}`,
+        name: String(op.name),
+        triggerType: op.triggerType,
+        triggerConfig: op.triggerConfig ?? null,
+        graph: { nodes: graph.nodes, edges: graph.edges },
+        summary: op.summary,
+        rationale: typeof op.rationale === 'string' ? op.rationale : '',
+      });
+      break;
+    }
+
     case 'PROPOSE_CONDITION_RULE': {
       // Treat streamed AI output as untrusted even though the backend validates it.
       // Nothing reaches the conditions slice until an explicit user acceptance.
@@ -766,6 +784,7 @@ export function applyAIOp(
     'PROPOSE_CREATE_PLUGIN',
     'PROPOSE_UPDATE_PLUGIN',
     'PROPOSE_DELETE_PLUGIN',
+    'PROPOSE_CREATE_AUTOMATION',
   ]);
   if (formId && !PROPOSAL_OPS.has(op.type)) invalidateSchema(formId);
 }

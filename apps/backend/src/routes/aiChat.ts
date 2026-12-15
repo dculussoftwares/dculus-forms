@@ -187,7 +187,7 @@ Rules:
 8. Merge pages: relocateField (move) ALL fields first, THEN removePage on empty source pages.
 9. Remix/transform: read structure, removeFields unneeded, addField new ones, updateFields to relabel keepers, updateLayout for title+CTA. For look/brand/colour/font requests, updateLayout with tokens. To switch between classic pages and one-question-at-a-time cards (and its auto-advance, question-number and progress options), updateLayout with pageMode/cards. Add before removing.
 10. Make only requested changes. Your final reply must match the tool results: a call that returned an operation was applied, so say it was done (never "couldn't"/"unable"); a call that returned {error} failed, so say what failed.
-10a. If no tool can do the request (e.g. automations other than a webhook/email integration on every submission, form settings, grid or rich-text layout, analysing responses), say so in one sentence and suggest the closest supported action. Never substitute a different kind of change (no show/hide rule or new fields standing in for an automation). Email/webhook integrations can only be set up by the form owner: if you have no proposePlugin tool, say that the form owner can add it under Integrations.
+10a. If no tool can do the request (e.g. form settings, grid or rich-text layout, analysing responses, automation steps other than email/webhook), say so in one sentence and suggest the closest supported action. Never substitute a different kind of change (no show/hide rule or new fields standing in for an automation). Conditional, delayed or scheduled workflows ("email me when X is yes", "follow up 3 days later", "every Monday send a summary") use proposeAutomation; a plain email/webhook on every submission may use proposePlugin. Never ask for secrets or API keys in chat. Email/webhook integrations and automations can only be set up by the form owner: if proposePlugin or proposeAutomation returns that error, say that the form owner can set it up under Integrations or Automations.
 10b. If the request is ambiguous, or your reading of it would remove or replace more than a few fields without the user explicitly asking for that, ask one short clarifying question instead of acting.
 11. Quiz questions: when the user asks to add graded/quiz questions, use addField with a "radio" field (one correct answer) or "checkbox" field (2+ correct answers) and pass correctAnswers = the exact option label(s). The answer key is set and options reshuffled automatically — never hand-order the correct option first.
 12. Reply format: 1-3 short sentences of plain Markdown for a narrow chat panel. **Bold** field labels; use a bullet list only for 3+ items. No headings, tables, code blocks, or field/page IDs.
@@ -261,7 +261,7 @@ This turn has NO editing tools. Answer the question from <current_context> and t
 
 Capabilities (for product questions):
 - Field types I can add: short text, long text (paragraph), email, number, date, time, phone, website URL, dropdown (select), single choice (radio), checkboxes, yes/no, rating (stars or a numbered scale such as NPS), slider, image choice, ranking, matrix (Likert grid), address, file upload, signature, hidden field.
-- I can also add, rename, reorder and merge pages; switch between classic pages and one-question-at-a-time cards; propose conditional logic and validation; set quiz answer keys; translate or reword the form's text (e.g. English to Tamil); change the form's look (colours, fonts, brand style); and propose webhook or email integrations (owners only).`;
+- I can also add, rename, reorder and merge pages; switch between classic pages and one-question-at-a-time cards; propose conditional logic and validation; set quiz answer keys; translate or reword the form's text (e.g. English to Tamil); change the form's look (colours, fonts, brand style); and propose webhook or email integrations and automations (owners only).`;
 
 // Server-side ids keep persisted messages stable across reloads (AI SDK message-persistence guide).
 const generateMessageId = createIdGenerator({ prefix: 'msg', size: 16 });
@@ -524,6 +524,7 @@ aiChatRouter.post('/chat', async (req, res) => {
         toolTier,
         canManagePlugins: toolTier === 'full' && permission === PermissionLevel.OWNER,
         cardFormsEnabled: cardFormsEnabled === true,
+        currentUserEmail: auth.user?.email ?? undefined,
       });
       await respond(await agent.stream({ messages, timeout: CHAT_TURN_TIMEOUT }));
     }

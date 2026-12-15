@@ -62,7 +62,7 @@ describe('createFormEditTools', () => {
     expect(keys).toContain('updateFieldsBatch');
     // Non-owners get a refusing proposePlugin (see the plugin gating tests)
     expect(keys).toContain('proposePlugin');
-    expect(keys).toHaveLength(17);
+    expect(keys).toHaveLength(18);
   });
 
   it('returns full tools when includeReadTools is explicitly true', () => {

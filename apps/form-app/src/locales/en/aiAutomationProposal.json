@@ -1,0 +1,60 @@
+{
+  "title": "Suggested automation",
+  "createTitle": "Create automation \"{{name}}\"?",
+  "rationaleUnverified": "AI explanation (unverified — review the steps above):",
+  "draftNotice": "It is saved as a draft and does not run until you review it and turn it on in the automation editor.",
+  "createdHint": "Created as a draft. Open it to review and turn it on.",
+  "confirm": "Create draft",
+  "dismiss": "Dismiss",
+  "close": "Close",
+  "openEditor": "Open in automation editor",
+  "createdTitle": "Automation created",
+  "createdMessage": "\"{{name}}\" was saved as a draft.",
+  "failedTitle": "Could not create automation",
+  "failedNoId": "The automation was not created.",
+  "conditions": "Only when",
+  "and": "and",
+  "or": "or",
+  "wait": "Then wait {{amount}} {{unit}}",
+  "trigger": {
+    "submission": "When: each new response",
+    "schedule": "When: {{when}} at {{time}} ({{timezone}}), summarising new responses",
+    "daily": "every day",
+    "weekly": "every {{day}}",
+    "monthly": "on day {{day}} of every month"
+  },
+  "days": {
+    "sunday": "Sunday",
+    "monday": "Monday",
+    "tuesday": "Tuesday",
+    "wednesday": "Wednesday",
+    "thursday": "Thursday",
+    "friday": "Friday",
+    "saturday": "Saturday"
+  },
+  "units": {
+    "minutes": "minute(s)",
+    "hours": "hour(s)",
+    "days": "day(s)"
+  },
+  "operators": {
+    "equals": "\"{{field}}\" is \"{{value}}\"",
+    "notEquals": "\"{{field}}\" is not \"{{value}}\"",
+    "contains": "\"{{field}}\" contains \"{{value}}\"",
+    "notContains": "\"{{field}}\" does not contain \"{{value}}\"",
+    "startsWith": "\"{{field}}\" starts with \"{{value}}\"",
+    "endsWith": "\"{{field}}\" ends with \"{{value}}\"",
+    "isEmpty": "\"{{field}}\" is empty",
+    "isFilled": "\"{{field}}\" is answered",
+    "lessThan": "\"{{field}}\" is less than {{value}}",
+    "greaterThan": "\"{{field}}\" is greater than {{value}}",
+    "before": "\"{{field}}\" is before {{value}}",
+    "after": "\"{{field}}\" is after {{value}}"
+  },
+  "actions": {
+    "email": "Send email to {{to}}",
+    "fromField": "the address in \"{{field}}\"",
+    "subject": "subject",
+    "webhook": "Send to webhook"
+  }
+}

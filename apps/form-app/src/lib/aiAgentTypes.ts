@@ -183,6 +183,24 @@ export interface RemovePluginToolPart {
   output?: { type: 'PROPOSE_DELETE_PLUGIN'; pluginId: string; pluginType: string; name: string; rationale: string };
 }
 
+// Read-only automation list (OWNER + full tier only).
+export interface ListAutomationsToolPart {
+  type: 'tool-listAutomations';
+  toolCallId: string;
+  state: ToolState;
+  input?: Record<string, never>;
+  output?: { summary: string; automations: string[] };
+}
+
+// proposeAutomation is a PROPOSAL: Accept creates a draft automation via GraphQL.
+export interface ProposeAutomationToolPart {
+  type: 'tool-proposeAutomation';
+  toolCallId: string;
+  state: ToolState;
+  input?: Record<string, unknown>;
+  output?: { type: 'PROPOSE_CREATE_AUTOMATION'; name: string; triggerType: string; triggerConfig: unknown; graph: unknown; summary: unknown; rationale: string } | { error: string };
+}
+
 export type FormEditToolPart =
   | ListFieldsToolPart
   | GetFieldToolPart
@@ -203,7 +221,9 @@ export type FormEditToolPart =
   | ListPluginsToolPart
   | ProposePluginToolPart
   | UpdatePluginToolPart
-  | RemovePluginToolPart;
+  | RemovePluginToolPart
+  | ListAutomationsToolPart
+  | ProposeAutomationToolPart;
 
 export type FormEditAgentUIMessage = Omit<UIMessage, 'parts'> & {
   parts: Array<
@@ -237,4 +257,5 @@ export const PROPOSAL_TOOL_NAMES = new Set([
   'proposeValidation', 'removeFields', 'removePage', 'proposeFieldTypeChange',
   'upsertConditionRule',
   'proposePlugin', 'updatePlugin', 'removePlugin',
+  'proposeAutomation',
 ]);

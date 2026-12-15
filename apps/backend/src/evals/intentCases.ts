@@ -30,6 +30,12 @@ export const INTENT_CASES: ReadonlyArray<{ message: string; expected: IntentTier
   { message: 'send me an email when someone submits', expected: 'complex' },
   { message: 'add a webhook to https://example.com/hook', expected: 'complex' },
   { message: 'email me when someone answers yes', expected: 'complex' },
+  // complex — automations (proposeAutomation is full-tier only)
+  { message: 'email me when someone answers yes to the newsletter question', expected: 'complex' },
+  { message: 'every Monday send me a summary of new responses', expected: 'complex' },
+  { message: 'send a weekly digest to team@example.com', expected: 'complex' },
+  { message: 'send them a follow-up email 3 days later', expected: 'complex' },
+  { message: 'create an automation that notifies sales when budget is over 5000', expected: 'complex' },
   { message: 'suggest validation rules for my fields', expected: 'complex' },
   { message: "what's missing from this form?", expected: 'complex' },
   { message: 'reorganize the form into logical sections', expected: 'complex' },

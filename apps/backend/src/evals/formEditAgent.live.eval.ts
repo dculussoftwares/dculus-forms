@@ -16,7 +16,19 @@ import { STATIC_SYSTEM_PROMPT, QUESTION_SYSTEM_PROMPT, buildEphemeralContext } f
 
 // The route module pulls in auth and DB layers at import time; the agent itself never needs them.
 vi.mock('../middleware/better-auth-middleware.js', () => ({}));
-vi.mock('../lib/prisma.js', () => ({ prisma: {} }));
+vi.mock('../lib/prisma.js', () => ({
+  prisma: {
+    // proposeAutomation checks the automation limits before proposing
+    form: { findUnique: async () => ({ organizationId: 'org-1' }) },
+    automation: { count: async () => 0, findMany: async () => [] },
+    formPlugin: { findMany: async () => [], findFirst: async () => null },
+  },
+}));
+// Plugin handlers are registered at server boot, which evals skip; the validator needs the types.
+vi.mock('../plugins/core/registry.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../plugins/core/registry.js')>()),
+  getAvailablePluginTypes: () => ['email', 'webhook'],
+}));
 vi.mock('../services/responseService.js', () => ({
   countResponsesPerField: async () => ({}),
   countResponsesReferencingAnyField: async () => 0,
@@ -76,6 +88,8 @@ async function runTurn(message: string, opts: { canManagePlugins?: boolean } = {
     toolTier: intentToToolTier(intent),
     // The route offers plugin tools only on the full tier to form OWNERs
     canManagePlugins: opts.canManagePlugins === true && intentToToolTier(intent) === 'full',
+    currentUserEmail: 'owner@example.com',
+    formId: 'form-1',
   });
   const result = await agent.generate({ messages });
   const calls: ToolCall[] = result.steps.flatMap((step) =>
@@ -217,6 +231,33 @@ describe.skipIf(!configured)('form edit agent (live model)', () => {
     expect(callsTo(turn, 'addField'), 'no fields named after the automation').toHaveLength(0);
     expect(callsTo(turn, 'updateFields')).toHaveLength(0);
     expect(turn.text).toMatch(/can('|no)t|unable|not (able|possible|available|supported)|integration|owner/i);
+    expectChatReply(turn.text);
+  });
+
+  it('proposes a conditional automation for an owner ("email me when … yes")', async () => {
+    const turn = await runTurn('email me when someone answers yes to the newsletter question', { canManagePlugins: true });
+    const proposals = callsTo(turn, 'proposeAutomation');
+    expect(proposals.length, 'proposes an automation').toBeGreaterThan(0);
+    const output = turn.outputs[proposals[proposals.length - 1].toolCallId] as any;
+    expect(output?.type, JSON.stringify(output)).toBe('PROPOSE_CREATE_AUTOMATION');
+    expect(output.triggerType).toBe('form.submitted');
+    const condition = output.graph.nodes.find((node: any) => node.type === 'condition');
+    expect(condition?.data.rules).toEqual([{ fieldId: 'f-news', operator: 'EQUALS', value: 'yes' }]);
+    expect(output.summary.actions[0]).toMatchObject({ type: 'email', recipients: 'owner@example.com' });
+    expect(callsTo(turn, 'upsertConditionRule'), 'no show/hide rule standing in').toHaveLength(0);
+    expect(callsTo(turn, 'proposePlugin'), 'a plugin cannot check the answer').toHaveLength(0);
+    expect(turn.text, 'does not claim it is already live').not.toMatch(/\b(is now (live|active|on)|have (set up|created) (the|an|your) automation)\b/i);
+    expectChatReply(turn.text);
+  });
+
+  it('proposes a scheduled summary automation for an owner', async () => {
+    const turn = await runTurn('every Monday at 9am email me a summary of new responses', { canManagePlugins: true });
+    const proposals = callsTo(turn, 'proposeAutomation');
+    expect(proposals.length).toBeGreaterThan(0);
+    const output = turn.outputs[proposals[proposals.length - 1].toolCallId] as any;
+    expect(output?.type, JSON.stringify(output)).toBe('PROPOSE_CREATE_AUTOMATION');
+    expect(output.triggerType).toBe('schedule');
+    expect(output.triggerConfig.cron).toBe('0 9 * * 1');
     expectChatReply(turn.text);
   });
 

@@ -65,6 +65,11 @@ const COMPLEX_PATTERNS: RegExp[] = [
   /\b(email|notify|alert)\b.{0,40}\b(me|us|when|on|after|every)\b.{0,40}\b(submit|submission|response|filled)/i,
   // "email me when someone answers yes": an automation request even without "submit" wording
   new RegExp(`${NOT_A_QUESTION}.*\\b(email|notify|alert)\\s+(me|us)\\b`, 'i'),
+  // Scheduled or delayed workflows → proposeAutomation ("every Monday send a summary",
+  // "weekly digest", "send a follow-up 3 days later")
+  new RegExp(`${NOT_A_QUESTION}.*\\b(every|each)\\s+(day|week|month|morning|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b`, 'i'),
+  /\b(daily|weekly|monthly)\b.{0,30}\b(summary|summaries|digest|report|email|update)s?\b/i,
+  /\bfollow[-\s]?up\b.{0,40}\b(email|message|later|after)\b/i,
 ];
 
 // Matches requests that are likely pure questions (no edits) — no tool loop needed.

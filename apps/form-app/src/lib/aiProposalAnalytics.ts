@@ -13,7 +13,8 @@ export type AIProposalType =
   | 'condition_rule'
   | 'plugin_create'
   | 'plugin_update'
-  | 'plugin_delete';
+  | 'plugin_delete'
+  | 'automation_create';
 
 export type AIProposalOutcome = 'accepted' | 'dismissed';
 

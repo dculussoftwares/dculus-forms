@@ -283,6 +283,8 @@ import enCreateFormWizard from './en/createFormWizard.json';
 import taCreateFormWizard from './ta/createFormWizard.json';
 import enAIEditDrawer from './en/aiEditDrawer.json';
 import taAIEditDrawer from './ta/aiEditDrawer.json';
+import enAIAutomationProposal from './en/aiAutomationProposal.json';
+import taAIAutomationProposal from './ta/aiAutomationProposal.json';
 import enAskAI from './en/askAI.json';
 import taAskAI from './ta/askAI.json';
 import enAiTaggerPluginConfig from './en/aiTaggerPluginConfig.json';
@@ -452,6 +454,7 @@ const enTranslations = {
   aiFormBar: enAIFormBar,
   createFormWizard: enCreateFormWizard,
   aiEditDrawer: enAIEditDrawer,
+  aiAutomationProposal: enAIAutomationProposal,
   askAI: enAskAI,
   aiTaggerPluginConfig: enAiTaggerPluginConfig,
   pluginGoogleSheets: enPluginGoogleSheets,
@@ -609,6 +612,7 @@ const taTranslations = {
   aiFormBar: taAIFormBar,
   createFormWizard: taCreateFormWizard,
   aiEditDrawer: taAIEditDrawer,
+  aiAutomationProposal: taAIAutomationProposal,
   askAI: taAskAI,
   aiTaggerPluginConfig: taAiTaggerPluginConfig,
   pluginGoogleSheets: taPluginGoogleSheets,

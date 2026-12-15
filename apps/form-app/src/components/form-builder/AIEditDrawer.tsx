@@ -43,6 +43,7 @@ import ChangeSummaryCard from './tool-parts/ChangeSummaryCard';
 import ValidationSuggestionCard from './tool-parts/ValidationSuggestionCard';
 import DestructiveActionCard from './tool-parts/DestructiveActionCard';
 import PluginProposalCard from './tool-parts/PluginProposalCard';
+import AutomationProposalCard from './tool-parts/AutomationProposalCard';
 import AITokenMeter from './AITokenMeter';
 
 interface AIEditDrawerProps {
@@ -243,7 +244,16 @@ function AssistantMessage({
                     </span>
                   );
                 }
+                if (part.type === 'tool-listAutomations') {
+                  if ((part as any).state !== 'output-available') return null;
+                  return (
+                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                      {(part as any).output?.summary}
+                    </span>
+                  );
+                }
                 if (
+                  part.type === 'tool-proposeAutomation' ||
                   part.type === 'tool-proposePlugin' ||
                   part.type === 'tool-updatePlugin' ||
                   part.type === 'tool-removePlugin'
@@ -531,6 +541,7 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
         <ValidationSuggestionCard />
         <DestructiveActionCard />
         <PluginProposalCard />
+        <AutomationProposalCard />
         <div ref={messagesEndRef} />
       </div>
 

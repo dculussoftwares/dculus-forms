@@ -4,7 +4,7 @@
  * Manages AI-driven field highlighting and pending validation suggestions.
  */
 
-import type { AISlice, ConditionSuggestion, DestructiveAction, PluginProposal, SliceCreator, ValidationSuggestion } from '../types/store.types';
+import type { AISlice, AutomationProposal, ConditionSuggestion, DestructiveAction, PluginProposal, SliceCreator, ValidationSuggestion } from '../types/store.types';
 
 export const createAISlice: SliceCreator<AISlice> = (set, get) => ({
   aiHighlightedFieldId: null,
@@ -96,5 +96,19 @@ export const createAISlice: SliceCreator<AISlice> = (set, get) => ({
   dismissPluginProposal: (id: string) => {
     const pending: PluginProposal[] = get().pendingPluginProposals;
     set({ pendingPluginProposals: pending.filter((p: PluginProposal) => p.id !== id) });
+  },
+
+  // ── Automation proposals ──────────────────────────────────────────────────
+  pendingAutomationProposals: [],
+
+  addPendingAutomationProposal: (proposal: AutomationProposal) => {
+    const existing: AutomationProposal[] = get().pendingAutomationProposals;
+    if (existing.some((p: AutomationProposal) => p.id === proposal.id)) return;
+    set({ pendingAutomationProposals: [...existing, proposal] });
+  },
+
+  resolveAutomationProposal: (id: string) => {
+    const pending: AutomationProposal[] = get().pendingAutomationProposals;
+    set({ pendingAutomationProposals: pending.filter((p: AutomationProposal) => p.id !== id) });
   },
 });

@@ -295,6 +295,34 @@ export type PluginProposal =
       rationale: string;
     };
 
+/**
+ * An AI-proposed automation awaiting confirmation. Accept creates it as a DRAFT through the
+ * createAutomation + saveAutomationDraft mutations; it runs only after the owner publishes it
+ * in the automation editor. `summary` is what the card shows; `graph` is what gets saved.
+ */
+export interface AutomationProposalSummary {
+  trigger:
+    | { kind: 'submission' }
+    | { kind: 'schedule'; frequency: 'daily' | 'weekly' | 'monthly'; dayOfWeek: string | null; dayOfMonth: number | null; time: string; timezone: string };
+  combinator: 'all' | 'any';
+  conditions: Array<{ fieldLabel: string; operator: string; value: string | null }>;
+  wait: { amount: number; unit: 'minutes' | 'hours' | 'days' } | null;
+  actions: Array<
+    | { type: 'email'; recipients: string | null; recipientFieldLabel: string | null; subject: string }
+    | { type: 'webhook'; url: string }
+  >;
+}
+
+export interface AutomationProposal {
+  id: string;
+  name: string;
+  triggerType: 'form.submitted' | 'schedule';
+  triggerConfig: { cron: string; timezone: string } | null;
+  graph: { nodes: unknown[]; edges: unknown[] };
+  summary: AutomationProposalSummary;
+  rationale: string;
+}
+
 export interface AISlice {
   aiHighlightedFieldId: string | null;
   setAIHighlightedFieldId: (id: string | null) => void;
@@ -319,6 +347,11 @@ export interface AISlice {
   addPendingPluginProposal: (proposal: PluginProposal) => void;
   acceptPluginProposal: (id: string) => PluginProposal | null;
   dismissPluginProposal: (id: string) => void;
+
+  // Automation proposals — created as drafts via GraphQL mutations on Accept
+  pendingAutomationProposals: AutomationProposal[];
+  addPendingAutomationProposal: (proposal: AutomationProposal) => void;
+  resolveAutomationProposal: (id: string) => void;
 }
 
 /**

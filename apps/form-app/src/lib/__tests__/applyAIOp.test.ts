@@ -52,6 +52,7 @@ function makeStore(overrides = {}) {
     addPendingConditionSuggestion: jest.fn(),
     addPendingDestructiveAction: jest.fn(),
     addPendingPluginProposal: jest.fn(),
+    addPendingAutomationProposal: jest.fn(),
     ...overrides,
   };
 }
@@ -783,5 +784,40 @@ describe('UPDATE_FIELDS on a matrix', () => {
     };
     applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['m1'], updates: { rows: [], columns: ['only'], label: 'New' } } as any, store as any);
     expect(updateField).toHaveBeenCalledWith('p1', 'm1', { label: 'New' });
+  });
+});
+
+describe('PROPOSE_CREATE_AUTOMATION', () => {
+  const op = {
+    type: 'PROPOSE_CREATE_AUTOMATION',
+    name: 'Newsletter alert',
+    triggerType: 'form.submitted',
+    triggerConfig: null,
+    graph: { nodes: [{ id: 't', type: 'trigger' }], edges: [] },
+    summary: { trigger: { kind: 'submission' }, combinator: 'all', conditions: [], wait: null, actions: [] },
+    rationale: 'Asked for it',
+  };
+
+  it('queues the proposal without touching the form or the schema cache', () => {
+    const store = makeStore();
+    ((global as any).fetch as jest.Mock).mockClear();
+    applyAIOp(op, store as any, 'form-1', 'call-auto-1');
+    expect(store.addPendingAutomationProposal).toHaveBeenCalledWith({
+      id: 'call-auto-1',
+      name: 'Newsletter alert',
+      triggerType: 'form.submitted',
+      triggerConfig: null,
+      graph: op.graph,
+      summary: op.summary,
+      rationale: 'Asked for it',
+    });
+    expect((global as any).fetch).not.toHaveBeenCalled();
+  });
+
+  it('drops a malformed proposal', () => {
+    const store = makeStore();
+    applyAIOp({ ...op, graph: { nodes: 'x' } }, store as any, 'form-1', 'c');
+    applyAIOp({ ...op, triggerType: 'response.deleted' }, store as any, 'form-1', 'c');
+    expect(store.addPendingAutomationProposal).not.toHaveBeenCalled();
   });
 });

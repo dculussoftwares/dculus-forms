@@ -11,7 +11,8 @@
   `removePage` (only when the form has more than one page)
 - *full*: core + `relocateField`, `proposeValidation` (more than 2 fields), `proposeFieldTypeChange`,
   `upsertConditionRule`, and — only for callers who may manage integrations — `listPlugins`,
-  `proposePlugin`, `updatePlugin`, `removePlugin`
+  `proposePlugin`, `updatePlugin`, `removePlugin`, `listAutomations`, `proposeAutomation`
+  (everyone else gets a `proposePlugin` and a `proposeAutomation` that refuse, see §11b)
 
 **Conditional read tools:** `listFields`/`getField` are included only for large forms
 (> 40 fields). Small forms receive a full compact form snapshot inline (in the per-turn
@@ -248,6 +249,51 @@ Chips are dynamic — they change based on current form state.
 | Field count > 2 | ✦ Remix this form (pre-fills input, user completes) |
 
 Maximum 3 chips shown at a time.
+
+---
+
+## 11b. Automations (Owner-only, created as drafts)
+
+`proposeAutomation` (`apps/backend/src/lib/aiAutomationTools.ts`) lets the chat set up a
+graph-based automation from a small description; the model never writes the graph itself.
+
+**Input:** `trigger` (`submission` = each new response, `schedule` = daily/weekly/monthly at a time
+and IANA timezone, default 09:00 UTC), optional `conditions` on answers (field label + operator +
+value, `all`/`any`; on a schedule they narrow the summary and must be `all`), optional
+`waitBefore` (submission only, ≤ 30 days) and 1–3 actions: **email** (`toMe` = the signed-in
+user's own address, fixed `recipientEmail`, or — submission only — an email-field answer;
+`{{Field label}}` in the message inserts an answer) or **webhook** (https only, checked by the
+outbound URL guard). Secrets, headers and integration logins are never accepted through chat —
+the owner adds them in the editor.
+
+**Conversion:** submission → `trigger → [condition (false → end)] → [delay] → actions → end`;
+schedule → `trigger → digest (filters = conditions) → "new responses > 0" (false → end) → actions →
+end`, with the digest table included in emails. Condition values are resolved per field type
+(option text, `yes`/`no`, numbers, `YYYY-MM-DD`) into the Responses-filter operators the engine
+evaluates. Matrix, ranking, image choice and time fields cannot be used in chat conditions. The
+graph is checked with `validateAutomationGraph` + `validateWebhookDestinations` (the publish
+checks) and the per-form/org automation limits; any problem comes back as a plain `{ error }`.
+
+**Apply:** the proposal appears in `AutomationProposalCard`. **Create draft** calls
+`createAutomation` then `saveAutomationDraft` with the graph (and schedule) — the automation is
+a DRAFT and runs only after the owner opens it in the automation editor and publishes it. The card
+then links to the editor. Outcome is tracked as `ai_proposal_resolved` with
+`proposal_type: automation_create`.
+
+**Gating:** full tool tier and form OWNER only (same as plugins): every action the chat can
+describe sends data off-platform, which only an OWNER may publish. Non-owners get a
+`proposeAutomation` that refuses, so the reply says the form owner can set it up under
+Automations instead of faking it with a show/hide rule. A plain "email me on every submission"
+may still use `proposePlugin`. Intent routing sends "email me when…", "every Monday…",
+"weekly digest", "follow-up … later" and "automation" to the full tier.
+
+| # | Prompt (owner) | Expected behaviour |
+|---|----------------|--------------------|
+| AU1 | "Email me when someone answers yes to the newsletter question" | `proposeAutomation`: submission trigger, condition newsletter = yes, email `toMe` |
+| AU2 | "Every Monday at 9am email me a summary of new responses" | `proposeAutomation`: schedule `0 9 * * 1`, digest + email |
+| AU3 | "Send a follow-up email to the respondent 3 days after they submit" | submission trigger, wait 3 days, email to the email field |
+| AU4 | "Post to http://… when budget is over 5000" | `{ error }` (https only) → model explains |
+| AU5 | Same as AU1 as an editor | refusal → "the form owner can set it up under Automations" |
 
 ---
 

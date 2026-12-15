@@ -25,6 +25,7 @@ import { generateRandomString, parseEmailList, validateEmailList } from '@dculus
 import { countResponsesPerField, countResponsesReferencingAnyField } from '../services/responseService.js';
 import { prisma } from './prisma.js';
 import { assertOutboundUrlAllowed, UnsafeUrlError } from './urlGuard.js';
+import { createAutomationTools, createRefusingAutomationTool, type AutomationProposal } from './aiAutomationTools.js';
 
 // Field type tokens the AI uses (kept in sync with addField's fieldType enum).
 const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice', 'signature', 'matrix', 'address', 'ranking'] as const;
@@ -286,7 +287,7 @@ export const MAX_BATCH_ITEMS = 60;
 
 export function createFormEditTools(
   schema: { pages: any[] },
-  opts?: { includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManagePlugins?: boolean; cardFormsEnabled?: boolean }
+  opts?: { includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManagePlugins?: boolean; cardFormsEnabled?: boolean; currentUserEmail?: string }
 ) {
   const includeReadTools = opts?.includeReadTools !== false;
   const formId = opts?.formId;
@@ -1178,6 +1179,12 @@ export function createFormEditTools(
         }),
       }),
     }),
+    // Automations (aiAutomationTools.ts): same OWNER gate as plugins — every action the AI can
+    // describe delivers data off-platform, which only an OWNER may publish. Non-owners get a
+    // proposeAutomation that refuses, for the same reason as proposePlugin above.
+    ...(canManagePlugins
+      ? createAutomationTools(workingSchema, { formId, resolveField, currentUserEmail: opts?.currentUserEmail })
+      : { proposeAutomation: createRefusingAutomationTool() }),
   };
 
   const tieredTools = toolTier === 'minimal' ? minimalTools : toolTier === 'core' ? coreTools : fullTools;
@@ -1205,4 +1212,5 @@ export type FormOperation =
   | { type: 'PROPOSE_CONDITION_RULE'; rule: ConditionalRule; rationale: string }
   | { type: 'PROPOSE_CREATE_PLUGIN'; pluginType: 'webhook' | 'email'; name: string; config: Record<string, unknown>; events: string[]; rationale: string }
   | { type: 'PROPOSE_UPDATE_PLUGIN'; pluginId: string; pluginType: string; name: string; updates: { name?: string; enabled?: boolean }; rationale: string }
-  | { type: 'PROPOSE_DELETE_PLUGIN'; pluginId: string; pluginType: string; name: string; rationale: string };
+  | { type: 'PROPOSE_DELETE_PLUGIN'; pluginId: string; pluginType: string; name: string; rationale: string }
+  | AutomationProposal;
