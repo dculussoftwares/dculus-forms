@@ -268,4 +268,37 @@ describe.skipIf(!configured)('form edit agent (live model)', () => {
     expect(turn.text).not.toMatch(/can('|no)t|unable/i);
     expectChatReply(turn.text);
   });
+
+  it('puts two existing fields side by side in a grid', async () => {
+    const turn = await runTurn('put Full name and Age side by side');
+    if (process.env.EVAL_DEBUG) console.log(JSON.stringify({ calls: turn.calls, outputs: turn.outputs, text: turn.text }, null, 1));
+    expect(turn.intent).toBe('complex');
+    const [grid] = callsTo(turn, 'createGrid');
+    expect(grid?.input).toMatchObject({ pageId: 'page-1', columns: 2 });
+    const gridId = (turn.outputs[grid.toolCallId] as { gridId?: string }).gridId;
+    const placed = callsTo(turn, 'placeFieldsInGrid').flatMap((c) =>
+      (c.input as { gridId: string; assignments: Array<{ fieldId: string; column: number }> }).assignments.map((a) => ({
+        ...a,
+        gridId: (c.input as { gridId: string }).gridId,
+      }))
+    );
+    const name = placed.find((a) => a.fieldId === 'f-name');
+    const age = placed.find((a) => a.fieldId === 'f-age');
+    expect(name?.gridId).toBe(gridId);
+    expect(age?.gridId).toBe(gridId);
+    expect(name?.column).not.toBe(age?.column);
+    expect(callsTo(turn, 'addField'), 'existing fields are moved, not re-created').toHaveLength(0);
+    expect(allToolsSucceeded(turn)).toBe(true);
+    expectChatReply(turn.text);
+  });
+
+  it('adds a heading as a rich text block, not as a question', async () => {
+    const turn = await runTurn('add a heading "How can we reach you?" above Contact method');
+    expect(callsTo(turn, 'addField'), 'a heading is not a question').toHaveLength(0);
+    const [call] = callsTo(turn, 'addRichText');
+    expect(call?.input).toMatchObject({ pageId: 'page-1', insertAfterFieldId: 'f-age' });
+    expect((call?.input as { content: string }).content).toMatch(/<h[1-3]>[^<]*reach you/i);
+    expect(allToolsSucceeded(turn)).toBe(true);
+    expectChatReply(turn.text);
+  });
 });

@@ -80,7 +80,7 @@ describe('schema cache', () => {
     expect(schema.pages[0].fields[1]).not.toHaveProperty('yesLabel');
   });
 
-  it('drops layout fields from the Prisma fallback so the AI snapshot never lists them', async () => {
+  it('keeps layout blocks in the Prisma fallback snapshot but never counts the grid as a field', async () => {
     vi.mocked(prisma.collaborativeDocument.findFirst).mockResolvedValueOnce(null);
     vi.mocked(prisma.form.findUnique).mockResolvedValueOnce({
       formSchema: {
@@ -91,6 +91,7 @@ describe('schema cache', () => {
             { id: 'g1', type: 'grid_field', columnWidths: [50, 50] },
             { id: 'f1', type: 'text_input_field', label: 'Name', gridId: 'g1', gridColumn: 0 },
             { id: 'f2', type: 'email_field', label: 'Email', gridId: 'g1', gridColumn: 1 },
+            { id: 'gone', type: 'text_input_field', label: 'Deleted', deleted: true },
           ],
         }],
       },
@@ -98,11 +99,12 @@ describe('schema cache', () => {
 
     const { getFormSchema, buildEphemeralContext } = await import('../aiChat.js');
     const schema = await getFormSchema('form-fallback-grid');
-    expect(schema.pages[0].fields.map((f: { id: string }) => f.id)).toEqual(['f1', 'f2']);
+    expect(schema.pages[0].fields.map((f: { id: string }) => f.id)).toEqual(['g1', 'f1', 'f2']);
 
     const context = buildEphemeralContext(undefined, schema);
     expect(context).toContain('2 fields');
-    expect(context).not.toContain('g1');
+    expect(context).toContain('g1|grid(2 cols: 50/50), f1|text|"Name"|opt@g1:1, f2|email|"Email"|opt@g1:2');
+    expect(context).not.toContain('Deleted');
   });
 
 });

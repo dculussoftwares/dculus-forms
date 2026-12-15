@@ -201,7 +201,56 @@ export interface ProposeAutomationToolPart {
   output?: { type: 'PROPOSE_CREATE_AUTOMATION'; name: string; triggerType: string; triggerConfig: unknown; graph: unknown; summary: unknown; rationale: string } | { error: string };
 }
 
+// Layout tools: rich text blocks and grid layouts (applied by applyAILayoutOp.ts)
+export interface AddRichTextToolPart {
+  type: 'tool-addRichText';
+  toolCallId: string;
+  state: ToolState;
+  input?: { pageId: string; insertAfterFieldId: string | null; content: string; gridId?: string | null; column?: number | null };
+  output?: { type: 'ADD_RICH_TEXT'; pageId: string; insertAfterFieldId: string | null; content: string; gridId?: string; gridColumn?: number };
+}
+
+export interface UpdateRichTextToolPart {
+  type: 'tool-updateRichText';
+  toolCallId: string;
+  state: ToolState;
+  input?: { fieldId: string; content: string };
+  output?: { type: 'UPDATE_RICH_TEXT'; pageId: string; fieldId: string; content: string };
+}
+
+export interface CreateGridToolPart {
+  type: 'tool-createGrid';
+  toolCallId: string;
+  state: ToolState;
+  input?: { pageId: string; insertAfterFieldId: string | null; columns: number; columnWidths?: number[] | null };
+  output?: { type: 'CREATE_GRID'; pageId: string; gridId: string; insertAfterFieldId: string | null; columnWidths: number[] };
+}
+
+export interface PlaceFieldsInGridToolPart {
+  type: 'tool-placeFieldsInGrid';
+  toolCallId: string;
+  state: ToolState;
+  input?: { gridId: string; assignments: Array<{ fieldId: string; column: number }> };
+  output?: { type: 'PLACE_IN_GRID'; pageId: string; gridId: string; assignments: Array<{ fieldId: string; gridColumn: number }> };
+}
+
+export interface RemoveFromGridToolPart {
+  type: 'tool-removeFromGrid';
+  toolCallId: string;
+  state: ToolState;
+  input?: { fieldIds: string[] };
+  output?: { type: 'REMOVE_FROM_GRID'; items: Array<{ pageId: string; fieldId: string; kind: 'field' | 'grid' }> };
+}
+
+export type LayoutToolPart =
+  | AddRichTextToolPart
+  | UpdateRichTextToolPart
+  | CreateGridToolPart
+  | PlaceFieldsInGridToolPart
+  | RemoveFromGridToolPart;
+
 export type FormEditToolPart =
+  | LayoutToolPart
   | ListFieldsToolPart
   | GetFieldToolPart
   | AddFieldToolPart
@@ -236,6 +285,7 @@ export type FormEditAgentUIMessage = Omit<UIMessage, 'parts'> & {
 // Tools whose output mutates the form immediately (applied via applyAIOp as they stream).
 // removeFields/removePage are NO LONGER here — they are proposals requiring confirmation.
 export type MutationToolPart =
+  | LayoutToolPart
   | AddFieldToolPart
   | UpdateFieldsToolPart
   | UpdateFieldsBatchToolPart
@@ -259,3 +309,8 @@ export const PROPOSAL_TOOL_NAMES = new Set([
   'proposePlugin', 'updatePlugin', 'removePlugin',
   'proposeAutomation',
 ]);
+
+// Layout tools mutate immediately too (kept as a separate list so parallel additions merge cleanly)
+for (const name of ['addRichText', 'updateRichText', 'createGrid', 'placeFieldsInGrid', 'removeFromGrid']) {
+  MUTATION_TOOL_NAMES.add(name);
+}

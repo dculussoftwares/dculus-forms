@@ -62,7 +62,11 @@ describe('createFormEditTools', () => {
     expect(keys).toContain('updateFieldsBatch');
     // Non-owners get a refusing proposePlugin (see the plugin gating tests)
     expect(keys).toContain('proposePlugin');
-    expect(keys).toHaveLength(18);
+    // Layout: rich text (core + full) and grid tools (full only)
+    for (const name of ['addRichText', 'updateRichText', 'createGrid', 'placeFieldsInGrid', 'removeFromGrid']) {
+      expect(keys).toContain(name);
+    }
+    expect(keys).toHaveLength(23);
   });
 
   it('returns full tools when includeReadTools is explicitly true', () => {
@@ -166,14 +170,14 @@ describe('listFields', () => {
     expect(result.pages[0]).toContain('unknown_custom_field');
   });
 
-  it('omits a grid layout field from the page listing', async () => {
+  it('lists a grid layout field with its children marked by column', async () => {
     const tools = makeFullTools({ pages: [{ id: 'p1', title: 'T', fields: [
       { id: 'g1', type: FieldType.GRID_FIELD, columnWidths: [50, 50] },
       { id: 'f-1', type: 'TEXT_INPUT_FIELD', label: 'Name', required: true, gridId: 'g1', gridColumn: 0 },
       { id: 'f-2', type: 'EMAIL_FIELD', label: 'Email', required: false, gridId: 'g1', gridColumn: 1 },
     ] }] });
     const result = await tools.listFields!.execute!({ pageId: undefined }, { messages: [], toolCallId: 'test' }) as any;
-    expect(result.pages[0]).toBe('p1 "T" [id:p1]: f-1|text|"Name"|req, f-2|email|"Email"|opt');
+    expect(result.pages[0]).toBe('p1 "T" [id:p1]: g1|grid(2 cols: 50/50), f-1|text|"Name"|req@g1:1, f-2|email|"Email"|opt@g1:2');
   });
 });
 

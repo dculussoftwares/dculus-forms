@@ -62,6 +62,17 @@ export const INTENT_CASES: ReadonlyArray<{ message: string; expected: IntentTier
   { message: 'தொலைபேசி புலத்தை கட்டாயமாக்கு', expected: 'complex' }, // "make the phone field required"
   // mixed script with a clear English single edit stays simple
   { message: 'add a text field called பெயர்', expected: 'simple' },
+  // simple — rich text blocks (addRichText / updateRichText are core-tier tools)
+  { message: 'add a heading "About you" above the name field', expected: 'simple' },
+  { message: 'add a paragraph explaining the refund policy', expected: 'simple' },
+  { message: 'insert a text block with instructions at the top', expected: 'simple' },
+  { message: 'rewrite the welcome paragraph to sound friendlier', expected: 'simple' },
+  // complex — grid layouts (createGrid / placeFieldsInGrid / removeFromGrid are full-tier)
+  { message: 'put first name and last name side by side', expected: 'complex' },
+  { message: 'show email and phone in two columns', expected: 'complex' },
+  { message: 'add a 3-column grid with city, state and zip', expected: 'complex' },
+  { message: 'ungroup the address grid', expected: 'complex' },
+  { message: 'place the date and time fields next to each other', expected: 'complex' },
   // question — no edits expected
   { message: 'how do I translate my form?', expected: 'question' },
   { message: 'what field types do you support?', expected: 'question' },
@@ -72,4 +83,5 @@ export const INTENT_CASES: ReadonlyArray<{ message: string; expected: IntentTier
   { message: 'do you support file uploads?', expected: 'question' },
   { message: "what's the difference between radio and checkbox?", expected: 'question' },
   { message: 'what are the available options for validation?', expected: 'question' },
+  { message: 'how do I put two fields side by side?', expected: 'question' },
 ];

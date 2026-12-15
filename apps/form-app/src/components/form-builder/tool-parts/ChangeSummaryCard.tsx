@@ -13,9 +13,11 @@ type OpColor = 'green' | 'blue' | 'red';
 const MUTATION_OUTPUT_TYPES = new Set([
   'ADD_FIELD', 'UPDATE_FIELDS', 'UPDATE_FIELDS_BATCH', 'RELOCATE_FIELD', 'REORDER',
   'UPDATE_LAYOUT', 'RENAME_PAGE', 'ADD_PAGE',
+  // Rich text and grid layout ops
+  'ADD_RICH_TEXT', 'UPDATE_RICH_TEXT', 'CREATE_GRID', 'PLACE_IN_GRID', 'REMOVE_FROM_GRID',
 ]);
 
-const ADD_OPS = new Set(['ADD_FIELD', 'ADD_PAGE']);
+const ADD_OPS = new Set(['ADD_FIELD', 'ADD_PAGE', 'ADD_RICH_TEXT', 'CREATE_GRID']);
 const REMOVE_OPS = new Set(['REMOVE_FIELDS', 'REMOVE_PAGE']);
 
 function opColor(opType: string): OpColor {

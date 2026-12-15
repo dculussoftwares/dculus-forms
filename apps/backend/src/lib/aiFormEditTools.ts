@@ -26,6 +26,7 @@ import { countResponsesPerField, countResponsesReferencingAnyField } from '../se
 import { prisma } from './prisma.js';
 import { assertOutboundUrlAllowed, UnsafeUrlError } from './urlGuard.js';
 import { createAutomationTools, createRefusingAutomationTool, type AutomationProposal } from './aiAutomationTools.js';
+import { createLayoutTools, expandLayoutDeletions, formatPageEntries, isRichTextField, resolveGridTarget } from './aiLayoutTools.js';
 
 // Field type tokens the AI uses (kept in sync with addField's fieldType enum).
 const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice', 'signature', 'matrix', 'address', 'ranking'] as const;
@@ -287,7 +288,7 @@ export const MAX_BATCH_ITEMS = 60;
 
 export function createFormEditTools(
   schema: { pages: any[] },
-  opts?: { includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManagePlugins?: boolean; cardFormsEnabled?: boolean; currentUserEmail?: string }
+  opts?: { includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManagePlugins?: boolean; cardFormsEnabled?: boolean; currentUserEmail?: string; gridLayoutEnabled?: boolean }
 ) {
   const includeReadTools = opts?.includeReadTools !== false;
   const formId = opts?.formId;
@@ -299,6 +300,8 @@ export function createFormEditTools(
   // it. When off, the builder discards style changes, so the tool must refuse them rather than let
   // the model report a switch that never happens. Defaults to on for callers that don't pass it.
   const cardFormsEnabled = opts?.cardFormsEnabled !== false;
+  // Grid authoring has its own builder flag (VITE_ENABLE_GRID_LAYOUT), sent by the client the same way.
+  const gridLayoutEnabled = opts?.gridLayoutEnabled !== false;
   const totalFields = (schema.pages ?? []).reduce((n: number, p: any) => n + (p.fields?.length ?? 0), 0);
   const totalPages = (schema.pages ?? []).length;
 
@@ -394,10 +397,12 @@ export function createFormEditTools(
           summary: `${pages.length} page${pages.length !== 1 ? 's' : ''} total`,
           pages: filtered.map((p: any) => {
             const pi = pages.indexOf(p) + 1;
-            const fields = (p.fields ?? [])
-              .filter((f: any) => !isLayoutField(f))
-              .map((f: any) => `${f.id}|${TYPE_MAP[f.type] ?? f.type}|"${f.label}"|${(f.required ?? false) ? 'req' : 'opt'}`)
-              .join(', ');
+            // Layout blocks are listed (grids, rich text) with each grid child marked @gridId:column
+            const fields = formatPageEntries(
+              p.fields ?? [],
+              (f: any) => `${f.id}|${TYPE_MAP[f.type] ?? f.type}|"${f.label}"|${(f.required ?? false) ? 'req' : 'opt'}`,
+              (value) => `"${String(value ?? '')}"`
+            ).join(', ');
             return `p${pi} "${p.title ?? `Page ${pi}`}" [id:${p.id}]: ${fields || '(empty)'}`;
           }),
         };
@@ -424,6 +429,9 @@ export function createFormEditTools(
               hint: field.hint ?? null,
               options: field.options ?? null,
               validation: field.validation ?? null,
+              ...(isRichTextField(field) && { content: field.content ?? '' }),
+              ...(isLayoutField(field) && { columnWidths: field.columnWidths ?? null }),
+              ...(field.gridId && { gridId: field.gridId, column: (field.gridColumn ?? 0) + 1 }),
             };
           }
         }
@@ -493,8 +501,17 @@ export function createFormEditTools(
           .describe(
             'QUIZ ONLY: exact label(s) of the correct option(s), verbatim from "options" (one for radio, 2+ for checkbox). Sets the answer key automatically and reshuffles the options so the answer is not always first. Omit / null for non-graded fields.'
           ),
+        gridId: z.string().nullable().optional().describe('Put the new field in this grid (from the context or createGrid); omit for the top level'),
+        column: z.number().int().nullable().optional().describe('With gridId: 1-based grid column'),
       }),
-      execute: async ({ correctAnswers, ...args }) => {
+      execute: async ({ correctAnswers, gridId, column, ...rawArgs }) => {
+        // A grid target becomes the stored 0-based gridColumn on the op
+        let args: typeof rawArgs & { gridId?: string; gridColumn?: number } = rawArgs;
+        if (gridId) {
+          const target = resolveGridTarget(workingSchema, rawArgs.pageId, gridId, column, gridLayoutEnabled);
+          if ('error' in target) return target;
+          args = { ...rawArgs, insertAfterFieldId: null, gridId, gridColumn: target.gridColumn };
+        }
         if (args.fieldType === 'slider') {
           const rangeError = sliderRangeError(args.sliderMin ?? 0, args.sliderMax ?? 100);
           if (rangeError) return rangeError;
@@ -562,13 +579,18 @@ export function createFormEditTools(
         fieldIds: z.array(z.string()).min(1).describe('IDs of all fields to remove (min 1)'),
       }),
       execute: async ({ fieldIds }) => {
-        const counts = formId ? await countResponsesPerField(formId, fieldIds) : {};
-        const fields = fieldIds.map((fieldId) => {
+        // A grid takes its questions with it (the builder's delete), so they are listed too
+        const expanded = expandLayoutDeletions(workingSchema, fieldIds);
+        const allIds = expanded.map((item) => item.fieldId);
+        const counts = formId ? await countResponsesPerField(formId, allIds) : {};
+        const fields = expanded.map(({ fieldId, kind, columns, label }) => {
           const found = findFieldInSchema(workingSchema, fieldId);
           return {
             fieldId,
-            label: found?.field?.label ?? fieldId,
+            label: label ?? found?.field?.label ?? fieldId,
             responseCount: counts[fieldId] ?? 0,
+            ...(kind && { kind }),
+            ...(columns !== undefined && { columns }),
           };
         });
         return { type: 'PROPOSE_DELETE_FIELDS' as const, fields };
@@ -1131,6 +1153,8 @@ export function createFormEditTools(
     }),
   };
 
+  const layoutTools = createLayoutTools(workingSchema, { gridLayoutEnabled });
+
   // Conditional tool inclusion based on tier and form state:
   // - 'minimal': core CRUD only (addField, updateFields, addPage, navigateToPage, updateLayout)
   // - 'core': minimal + updateFieldsBatch, removeFields, renamePage, reorder, removePage
@@ -1150,6 +1174,8 @@ export function createFormEditTools(
     renamePage: mutationTools.renamePage,
     reorder: mutationTools.reorder,
     ...(totalPages > 1 ? { removePage: mutationTools.removePage } : {}),
+    // Rich text blocks (headings, paragraphs, lists): single edits, so core tier
+    ...layoutTools.richTextTools,
   };
 
   const fullTools = {
@@ -1187,7 +1213,10 @@ export function createFormEditTools(
       : { proposeAutomation: createRefusingAutomationTool() }),
   };
 
-  const tieredTools = toolTier === 'minimal' ? minimalTools : toolTier === 'core' ? coreTools : fullTools;
+  // Grid layouts (columns side by side) are multi-step: full tier only
+  const fullWithGridTools = { ...fullTools, ...layoutTools.gridTools };
+
+  const tieredTools = toolTier === 'minimal' ? minimalTools : toolTier === 'core' ? coreTools : fullWithGridTools;
 
   return {
     ...(includeReadTools ? readTools : {}),
@@ -1206,11 +1235,16 @@ export type FormOperation =
   | { type: 'ADD_PAGE'; pageId: string; title: string; insertAfterPageId: string | null }
   | { type: 'NAVIGATE_TO_PAGE'; pageId: string }
   | { type: 'PROPOSE_VALIDATION'; suggestions: Array<{ fieldId: string; fieldLabel: string; fieldType: string; validation?: { minLength?: number | null; maxLength?: number | null; minSelections?: number | null; maxSelections?: number | null }; min?: number | null; max?: number | null; required?: boolean }>; rationale: string }
-  | { type: 'PROPOSE_DELETE_FIELDS'; fields: Array<{ fieldId: string; label: string; responseCount: number }> }
+  | { type: 'PROPOSE_DELETE_FIELDS'; fields: Array<{ fieldId: string; label: string; responseCount: number; kind?: 'grid' | 'richtext'; columns?: number }> }
   | { type: 'PROPOSE_DELETE_PAGE'; pageId: string; pageTitle: string; fieldCount: number; responseCount: number }
   | { type: 'PROPOSE_FIELD_TYPE_CHANGE'; fieldId: string; label: string; currentType: string; newFieldType: string; responseCount: number }
   | { type: 'PROPOSE_CONDITION_RULE'; rule: ConditionalRule; rationale: string }
   | { type: 'PROPOSE_CREATE_PLUGIN'; pluginType: 'webhook' | 'email'; name: string; config: Record<string, unknown>; events: string[]; rationale: string }
   | { type: 'PROPOSE_UPDATE_PLUGIN'; pluginId: string; pluginType: string; name: string; updates: { name?: string; enabled?: boolean }; rationale: string }
   | { type: 'PROPOSE_DELETE_PLUGIN'; pluginId: string; pluginType: string; name: string; rationale: string }
-  | AutomationProposal;
+  | AutomationProposal
+  | { type: 'ADD_RICH_TEXT'; pageId: string; insertAfterFieldId: string | null; content: string; gridId?: string; gridColumn?: number }
+  | { type: 'UPDATE_RICH_TEXT'; pageId: string; fieldId: string; content: string }
+  | { type: 'CREATE_GRID'; pageId: string; gridId: string; insertAfterFieldId: string | null; columnWidths: number[] }
+  | { type: 'PLACE_IN_GRID'; pageId: string; gridId: string; assignments: Array<{ fieldId: string; gridColumn: number }> }
+  | { type: 'REMOVE_FROM_GRID'; items: Array<{ pageId: string; fieldId: string; kind: 'field' | 'grid' }> };

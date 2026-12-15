@@ -112,8 +112,17 @@ const DestructiveActionCard: React.FC = () => {
           <ul className="mt-1 space-y-0.5">
             {action.fields.map((f) => (
               <li key={f.fieldId} className="text-xs text-red-700">
-                • "{resolveLabelForDisplay(f.label, labelSource)}" —{' '}
-                {t('destructive.responsesAffected', { values: { count: f.responseCount } })}
+                {f.kind === 'grid' ? (
+                  // A grid has no label and no answers; the questions inside it are listed below it
+                  <>• {t('destructive.gridBlock', { values: { count: f.columns ?? 2 } })}</>
+                ) : f.kind === 'richtext' ? (
+                  <>• {t('destructive.richTextBlock', { values: { text: resolveLabelForDisplay(f.label, labelSource) } })}</>
+                ) : (
+                  <>
+                    • "{resolveLabelForDisplay(f.label, labelSource)}" —{' '}
+                    {t('destructive.responsesAffected', { values: { count: f.responseCount } })}
+                  </>
+                )}
               </li>
             ))}
           </ul>

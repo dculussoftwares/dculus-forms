@@ -70,6 +70,12 @@ const COMPLEX_PATTERNS: RegExp[] = [
   new RegExp(`${NOT_A_QUESTION}.*\\b(every|each)\\s+(day|week|month|morning|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b`, 'i'),
   /\b(daily|weekly|monthly)\b.{0,30}\b(summary|summaries|digest|report|email|update)s?\b/i,
   /\bfollow[-\s]?up\b.{0,40}\b(email|message|later|after)\b/i,
+  // ── Grid layout (columns side by side) → createGrid / placeFieldsInGrid / removeFromGrid ──
+  // Full-tier tools: a grid is created, then questions are added or moved into its columns.
+  new RegExp(`${NOT_A_QUESTION}.*\\b(side[-\\s]+by[-\\s]+side|next\\s+to\\s+each\\s+other|same\\s+row|in\\s+(one|a)\\s+row)\\b`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(two|three|four|2|3|4|multi(ple)?)[-\\s]+columns?\\b`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(grids?|column\\s+layout|(in|into)\\s+(\\w+\\s+)?columns)\\b`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(ungroup|un-group)\\b`, 'i'),
 ];
 
 // Matches requests that are likely pure questions (no edits) — no tool loop needed.
@@ -97,6 +103,9 @@ const SIMPLE_PATTERNS: RegExp[] = [
   /\b(move|copy)\b.{0,30}\b(field|question)\b.{0,20}\b(to|onto|into)\b/i,
   /\bchange\b.{0,30}\bbutton\b/i,
   /\bupdate\b.{0,30}\b(intro|header|cta)\b/i,
+  // Rich text blocks → addRichText / updateRichText (core tier)
+  /\b(add|create|insert|put|include|write)\b.{0,30}\b(heading|header|paragraph|text\s+block|rich\s+text|instructions?|note|section\s+title|description)\b/i,
+  /\b(update|change|edit|rewrite|reword)\b.{0,30}\b(heading|paragraph|text\s+block|rich\s+text|instructions)\b/i,
 ];
 
 /**

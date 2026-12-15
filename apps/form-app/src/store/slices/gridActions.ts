@@ -431,9 +431,16 @@ export const createGridActions = (get: StoreGetter) => {
       return fields ? canonicalAround([fields], () => mutate(fields)) : undefined;
     });
 
-  const insertGrid = (fields: FieldsArray, widths: number[], beforeNodeId: string | null | undefined): string => {
+  const insertGrid = (
+    fields: FieldsArray,
+    widths: number[],
+    beforeNodeId: string | null | undefined,
+    requestedId?: string
+  ): string => {
     const shadows = shadowsOf(fields);
-    const id = generateUniqueId();
+    // A caller-chosen id (the AI pre-generates one so later steps can target the grid) is used only when free
+    const id =
+      sanitizeGridId(requestedId) && !shadows.some((s) => s.id === requestedId) ? requestedId! : generateUniqueId();
     const anchor = resolveTopLevelAnchor(shadows, buildPageTree(shadows), beforeNodeId);
     insertBefore(fields, anchor, [serializeFieldToYMap(new GridField(id, widths))]);
     return id;
@@ -464,8 +471,8 @@ export const createGridActions = (get: StoreGetter) => {
   };
 
   const actions = {
-    addGrid: (pageId: string, columns: 1 | 2 | 3 | 4, at?: { beforeNodeId?: string | null }) =>
-      onGridPage(pageId, (fields) => insertGrid(fields, setColumnCount([], columns), at?.beforeNodeId), true),
+    addGrid: (pageId: string, columns: 1 | 2 | 3 | 4, at?: { beforeNodeId?: string | null; id?: string }) =>
+      onGridPage(pageId, (fields) => insertGrid(fields, setColumnCount([], columns), at?.beforeNodeId, at?.id), true),
 
     addFieldToGrid: (
       pageId: string,

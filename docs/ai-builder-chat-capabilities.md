@@ -177,6 +177,23 @@ AI sections become separate pages.
 | L3 | `"Change the submit button to 'Apply Now'"` | Sets `customCTAButtonName`. Max 4 words enforced. |
 | L4 | `"Update the intro and CTA button"` | Can do both in a single `updateLayout` call. |
 
+### 5a. Rich Text Blocks and Grid Layouts
+
+Layout blocks are visible to the agent in the per-turn snapshot (the ephemeral tail, so the static prompt stays cacheable): `id|richtext|"first 40 characters"`, `id|grid(2 cols: 50/50)`, and each question inside a grid marked `…@gridId:column` (columns numbered from 1). Deleted fields are left out. Large forms (over 40 fields) show only `(Nf+Mlayout,id:…)` per page; `listFields` lists the blocks the same way and `getField` returns a rich text block's full content and a field's grid membership. Layout blocks are never condition triggers (grids are skipped by field resolution, rich text has no operators). Tools: `lib/aiLayoutTools.ts`; client: `apps/form-app/src/lib/applyAILayoutOp.ts`, which uses the builder store's own grid actions (`addGrid`, `addFieldToGrid`, `placeField`, `setGridColumnWidths`, `ungroupGrid`).
+
+| # | Prompt | Expected behaviour |
+|---|--------|-------------------|
+| RT1 | `"Add a heading 'How can we reach you?' above Contact method"` | `addRichText` (core tier) with `<h2>` content after the previous field. Never `addField`. |
+| RT2 | `"Add a paragraph explaining the refund policy"` | `addRichText`. Allowed HTML: `h1-h3, p, br, ul, ol, li, strong, b, em, i, u, a` (https/http/mailto links only); anything else is refused with an error, and the client sanitizes again with DOMPurify. |
+| RT3 | `"Make the welcome text friendlier"` | `updateRichText` with the complete new content. An edit that drops a `{{fieldId}}` recall token is refused (backend) and skipped (client). |
+| GR1 | `"Put first name and last name side by side"` | Routed `complex` (full tier). `createGrid` (2 columns; returns a pre-generated `gridId`) then `placeFieldsInGrid`. A field on another page is moved to the grid's page first. |
+| GR2 | `"Add city, state and zip in three columns"` | `createGrid` (3 columns, optional `columnWidths` summing to 100), then `addField` with `gridId` + `column` for each new question. |
+| GR3 | `"Take phone out of the grid"` / `"Ungroup the address grid"` | `removeFromGrid`: a field lands right after its grid block; a grid id ungroups the whole grid (its questions stay, top-level, in place). |
+| GR4 | `"Delete the address grid"` | `removeFields` proposal; the card lists the grid and every question inside it (they are deleted with it, as in the builder, so none is orphaned). To keep the questions, ungroup instead. |
+| GR5 | Any grid request while `VITE_ENABLE_GRID_LAYOUT` is off | The client sends `gridLayoutEnabled`; `createGrid`, `placeFieldsInGrid` and `addField` with a grid refuse with an error and the reply says so. Rich text is not behind the flag. |
+
+Card forms (`layout.pageMode: 'cards'`) need nothing special: a grid is shown as one card holding all its questions, and a rich text block joins the next question's card (or becomes its own statement card), exactly as for blocks added in the builder.
+
 ---
 
 ## 6. Validation Suggestions (User-Confirmed)
@@ -306,7 +323,7 @@ may still use `proposePlugin`. Intent routing sends "email me when…", "every M
 | S3 | Edit response data | Responses are read-only. |
 | S4 | Upload or change form background/logo | File uploads are not exposed via chat tools. |
 | S5 | ~~Change field type after creation~~ | **Now supported** via `proposeFieldTypeChange` (confirm-gated; deletes + recreates with a new id). See §2b-2. |
-| S6 | Rich text field content editing | `rich_text_field` is non-fillable; no edit tool exposed. |
+| S6 | ~~Rich text field content editing~~ | **Now supported** via `addRichText` / `updateRichText`, and grid layouts via `createGrid` / `placeFieldsInGrid` / `removeFromGrid`. See §5a. |
 | S7 | Apply validation without user confirmation | `proposeValidation` always shows accept/dismiss — never auto-applies. |
 | S8 | Reference fields by index (e.g. "the 3rd field") | AI uses field labels and IDs, not positional indices. |
 | S9 | Skip multiple pages to create (e.g. jump from p2 to p5) | AI creates only the next sequential page automatically. Gap pages require explicit confirmation. |

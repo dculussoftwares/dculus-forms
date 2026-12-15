@@ -50,6 +50,11 @@
     "proposePlugin": "Preparing integration suggestion…",
     "updatePlugin": "Preparing integration change…",
     "removePlugin": "Preparing integration removal…",
+    "addRichText": "Adding text block…",
+    "updateRichText": "Updating text block…",
+    "createGrid": "Adding grid…",
+    "placeFieldsInGrid": "Placing fields in grid…",
+    "removeFromGrid": "Taking fields out of grid…",
     "default": "Working…"
   },
   "destructive": {
@@ -62,7 +67,9 @@
     "deletePageTitle": "Delete page \"{{title}}\" and all its fields?",
     "deletePageDetail": "{{fields}} field(s) will be deleted · affects {{responses}} response(s)",
     "convertTitle": "Convert \"{{label}}\" from {{from}} to {{to}}?",
-    "convertDetail": "This deletes the field and creates a new one — {{count}} existing response(s) for it will not carry over."
+    "convertDetail": "This deletes the field and creates a new one — {{count}} existing response(s) for it will not carry over.",
+    "gridBlock": "Grid layout ({{count}} columns) and the questions inside it",
+    "richTextBlock": "Text block \"{{text}}\""
   },
   "changeSummary": {
     "title": "Changes made",
@@ -89,7 +96,13 @@
     "addedPage": "Added page \"{{name}}\"",
     "addedPageUnnamed": "Added page",
     "removedPage": "Removed page",
-    "changedForm": "Changed form"
+    "changedForm": "Changed form",
+    "addedTextBlock": "Added text block",
+    "updatedTextBlock": "Updated text block",
+    "addedGrid": "Added {{count}}-column grid",
+    "placedFieldInGrid": "Placed field in grid",
+    "placedFieldsInGrid": "Placed {{count}} fields in grid",
+    "removedFromGrid": "Took fields out of grid"
   },
   "tokenMeter": {
     "label": "AI usage this month",

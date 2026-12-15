@@ -117,3 +117,23 @@ describe('DestructiveActionCard proposal tracking', () => {
     expect(mockTrackEvent).not.toHaveBeenCalled();
   });
 });
+
+describe('DestructiveActionCard layout blocks', () => {
+  it('names a grid and a rich text block instead of quoting a label', () => {
+    setup([
+      {
+        id: 'a4',
+        kind: 'delete-fields',
+        fields: [
+          { fieldId: 'g1', label: 'g1', responseCount: 0, kind: 'grid', columns: 2 },
+          { fieldId: 'f1', label: 'Inside the grid', responseCount: 1 },
+          { fieldId: 'f2', label: 'Welcome', responseCount: 0, kind: 'richtext' },
+        ],
+      } as DestructiveAction,
+    ]);
+    expect(screen.getByText(/destructive\.gridBlock/)).toBeTruthy();
+    expect(screen.getByText(/destructive\.richTextBlock/)).toBeTruthy();
+    expect(screen.getByText(/Inside the grid/)).toBeTruthy();
+    expect(screen.queryByText(/"g1"/)).toBeNull();
+  });
+});

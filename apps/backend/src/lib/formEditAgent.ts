@@ -37,14 +37,16 @@ export interface FormEditAgentOptions {
   cardFormsEnabled?: boolean;
   /** Signed-in user's address, for "email me" automations (aiAutomationTools.ts). */
   currentUserEmail?: string;
+  /** Builder flag for grid layouts, sent by the client (see createFormEditTools). */
+  gridLayoutEnabled?: boolean;
 }
 
 export function createFormEditAgent(
   schema: { pages: any[] },
   options: FormEditAgentOptions = {}
 ) {
-  const { instructions, cacheKey, includeReadTools = true, formId, modelTier = 'mini', toolTier = 'full', canManagePlugins = false, cardFormsEnabled, currentUserEmail } = options;
-  const tools = createFormEditTools(schema, { includeReadTools, formId, toolTier, canManagePlugins, cardFormsEnabled, currentUserEmail });
+  const { instructions, cacheKey, includeReadTools = true, formId, modelTier = 'mini', toolTier = 'full', canManagePlugins = false, cardFormsEnabled, currentUserEmail, gridLayoutEnabled } = options;
+  const tools = createFormEditTools(schema, { includeReadTools, formId, toolTier, canManagePlugins, cardFormsEnabled, currentUserEmail, gridLayoutEnabled });
   const providerOptions = buildPromptCacheOptions(cacheKey);
 
   // nano handles simple single-step ops — cap at 8 steps to fail fast on unexpected loops.

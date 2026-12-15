@@ -17,7 +17,8 @@ import {
 import { buildAnswerKeyGrading, clampSinglePickGrading } from '@dculus/types/quiz.js';
 import { mentionSpansToRecallTokens } from '@dculus/utils';
 import type { FormBuilderState } from '../store/types/store.types';
-import { getApiBaseUrl, isCardFormsEnabled } from './config';
+import { getApiBaseUrl, isCardFormsEnabled, isGridLayoutEnabled } from './config';
+import { applyAILayoutOp, AI_LAYOUT_OP_TYPES, gridFieldTarget } from './applyAILayoutOp';
 
 function invalidateSchema(formId: string): void {
   fetch(`${getApiBaseUrl()}/api/ai/invalidate-schema`, {
@@ -197,6 +198,7 @@ type AIOpStore = Pick<
   | 'setAIHighlightedFieldId' | 'setPendingValidationSuggestions' | 'addPendingConditionSuggestion'
   | 'moveFieldBetweenPages' | 'addPendingDestructiveAction' | 'addPendingPluginProposal'
   | 'addPendingAutomationProposal'
+  | 'addFieldToGrid'
 >;
 
 // Same null rules as the backend's normalizeFieldUpdates (aiFormEditTools.ts): null placeholder/hint
@@ -396,6 +398,17 @@ export function applyAIOp(
         }),
         ...(fieldType === FieldType.RANKING_FIELD && { placeholder: '' }),
       };
+
+      // addField with gridId: the new question goes straight into that grid column (builder's addFieldToGrid)
+      if (op.gridId) {
+        const target = isGridLayoutEnabled() ? gridFieldTarget(store, targetPageId, op.gridId, op.gridColumn) : null;
+        if (!target) {
+          console.warn('[applyAIOp] ADD_FIELD: grid not found or grid layout disabled, skipping', op.gridId);
+          break;
+        }
+        highlightField(store, store.addFieldToGrid(targetPageId, fieldType, fieldData, target) ?? null);
+        break;
+      }
 
       if (op.insertAfterFieldId) {
         const page = (store.pages as any[]).find((p: any) => p.id === targetPageId);
@@ -766,6 +779,12 @@ export function applyAIOp(
     }
 
     default: {
+      // Rich text and grid layout ops (applyAILayoutOp.ts)
+      if (AI_LAYOUT_OP_TYPES.has(op.type)) {
+        applyAILayoutOp(op, store as any);
+        if (formId) invalidateSchema(formId);
+        return;
+      }
       // Defensive no-op: legacy op types from old conversations are never
       // re-applied (applyAIOp only runs on live tool calls), but guard anyway.
       break;

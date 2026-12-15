@@ -110,7 +110,8 @@ export interface FieldsSlice {
   addGrid: (
     pageId: string,
     columns: 1 | 2 | 3 | 4,
-    at?: { beforeNodeId?: string | null }
+    /** `id`: use this grid id when it is free on the page (the AI pre-generates one). */
+    at?: { beforeNodeId?: string | null; id?: string }
   ) => string | undefined;
   addFieldToGrid: (
     pageId: string,
@@ -236,7 +237,8 @@ export type DestructiveAction =
   | {
       id: string;
       kind: 'delete-fields';
-      fields: Array<{ fieldId: string; label: string; responseCount: number }>;
+      /** `kind` marks layout blocks (a grid, with its column count, or rich text) so the card can name them. */
+      fields: Array<{ fieldId: string; label: string; responseCount: number; kind?: 'grid' | 'richtext'; columns?: number }>;
     }
   | {
       id: string;

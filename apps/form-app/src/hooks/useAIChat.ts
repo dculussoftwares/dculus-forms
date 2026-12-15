@@ -18,7 +18,7 @@ import {
   RENAME_AI_CHAT_CONVERSATION,
 } from '../graphql/aiChat';
 import { applyAIOp } from '../lib/applyAIOp';
-import { getApiBaseUrl, isCardFormsEnabled } from '../lib/config';
+import { getApiBaseUrl, isCardFormsEnabled, isGridLayoutEnabled } from '../lib/config';
 import { useYjsUndoManager } from './useYjsUndoManager';
 import { MUTATION_TOOL_NAMES, PROPOSAL_TOOL_NAMES, type FormEditAgentUIMessage } from '../lib/aiAgentTypes';
 import type { AskAIBuilderContext } from '../lib/askAIContext';
@@ -49,6 +49,11 @@ export function buildOpLabel(op: Record<string, unknown>, t: OpLabelTranslate): 
     case 'RENAME_PAGE': return named(textOf(op.newTitle), 'opLabel.renamedPage');
     case 'ADD_PAGE': return named(textOf(op.title), 'opLabel.addedPage');
     case 'REMOVE_PAGE': return t('opLabel.removedPage');
+    case 'ADD_RICH_TEXT': return t('opLabel.addedTextBlock');
+    case 'UPDATE_RICH_TEXT': return t('opLabel.updatedTextBlock');
+    case 'CREATE_GRID': return t('opLabel.addedGrid', { values: { count: Array.isArray(op.columnWidths) ? op.columnWidths.length : 2 } });
+    case 'PLACE_IN_GRID': return counted(countOf(op.assignments), 'opLabel.placedFieldInGrid', 'opLabel.placedFieldsInGrid');
+    case 'REMOVE_FROM_GRID': return t('opLabel.removedFromGrid');
     default: return t('opLabel.changedForm');
   }
 }
@@ -124,6 +129,8 @@ export function useAIChat({
           builderContext: builderContextRef.current,
           // The backend can't read the builder's runtime flag; it refuses style changes when off
           cardFormsEnabled: isCardFormsEnabled(),
+          // Same for grid layouts: the AI's grid tools refuse when the builder flag is off
+          gridLayoutEnabled: isGridLayoutEnabled(),
         },
       }),
     }),
