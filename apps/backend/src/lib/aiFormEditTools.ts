@@ -816,7 +816,8 @@ export function createFormEditTools(
      */
     upsertConditionRule: tool({
       description:
-        'PROPOSAL: turn a described condition into ONE ready-to-review rule. Never apply it directly. Terms may identify trigger fields by their visible label or id; targets may identify fields/pages by label/title or id. Use only operators appropriate for each trigger field type. Rich text/display-only fields cannot be triggers. Terms are ALWAYS written exactly as the description states — never invert an operator (e.g. equals -> notEquals) to compensate for "unless"/"except" phrasing; that phrasing is handled entirely by defaultState below, not by the terms.\n\n' +
+        'PROPOSAL: turn a described condition into ONE ready-to-review rule. Never apply it directly. ONLY for in-form logic (show/hide/require fields or pages, skip ahead). NEVER for emails, notifications, webhooks or other automations: a rule cannot send anything, so do not propose one as a stand-in. '+
+        'Terms may identify trigger fields by their visible label or id; targets may identify fields/pages by label/title or id. Use only operators appropriate for each trigger field type. Rich text/display-only fields cannot be triggers. Terms are ALWAYS written exactly as the description states — never invert an operator (e.g. equals -> notEquals) to compensate for "unless"/"except" phrasing; that phrasing is handled entirely by defaultState below, not by the terms.\n\n' +
         'setFieldVisibility/setPageVisibility take a defaultState instead of a show/hide verb — this is deliberate: do NOT try to translate the description\'s verb into an action name yourself, answer the defaultState question below and the system derives the correct mechanics.\n' +
         'defaultState = the state of X when these terms are NOT matching (its normal/starting state, before any relevant answer is given) — NOT the state while the terms match:\n' +
         '  * "Hide X unless P" / "Hide X except (when) P" / "Only show X if/when P"  -> defaultState "hidden" (the stated verb IS the normal state; "unless/except" carves out the one case where it flips)\n' +
@@ -1158,14 +1159,25 @@ export function createFormEditTools(
     ...(totalFields > 0 ? { proposeFieldTypeChange: mutationTools.proposeFieldTypeChange } : {}),
     ...(totalFields > 0 ? { upsertConditionRule: mutationTools.upsertConditionRule } : {}),
     // Plugin tools are full-tier only AND OWNER-gated: automation has external side effects,
-    // so it never rides the cheap default path, and it is never offered to callers who
-    // couldn't pass createFormPlugin's own OWNER check anyway (no dead-end proposals).
+    // so it never rides the cheap default path, and only owners (who pass createFormPlugin's own
+    // OWNER check) get working plugin tools. Everyone else gets a proposePlugin that always refuses:
+    // without it the model, asked for "email me when…", reached for the closest tool it had and
+    // proposed a show/hide rule instead. The refusal gives it a truthful result to report.
     ...(canManagePlugins ? {
       listPlugins: mutationTools.listPlugins,
       proposePlugin: mutationTools.proposePlugin,
       updatePlugin: mutationTools.updatePlugin,
       removePlugin: mutationTools.removePlugin,
-    } : {}),
+    } : {
+      proposePlugin: tool({
+        description: mutationTools.proposePlugin.description,
+        inputSchema: mutationTools.proposePlugin.inputSchema,
+        execute: async () => ({
+          error:
+            'Only the form owner can add integrations (email notifications, webhooks). Nothing was created. Tell the user the form owner can add it under Integrations; do not propose any other change instead.',
+        }),
+      }),
+    }),
   };
 
   const tieredTools = toolTier === 'minimal' ? minimalTools : toolTier === 'core' ? coreTools : fullTools;

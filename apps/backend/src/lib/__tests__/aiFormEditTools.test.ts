@@ -60,7 +60,9 @@ describe('createFormEditTools', () => {
     expect(keys).toContain('proposeFieldTypeChange');
     expect(keys).toContain('upsertConditionRule');
     expect(keys).toContain('updateFieldsBatch');
-    expect(keys).toHaveLength(16);
+    // Non-owners get a refusing proposePlugin (see the plugin gating tests)
+    expect(keys).toContain('proposePlugin');
+    expect(keys).toHaveLength(17);
   });
 
   it('returns full tools when includeReadTools is explicitly true', () => {
@@ -1202,9 +1204,16 @@ const makePluginTools = (opts: Record<string, unknown> = {}) =>
 describe('plugin tool gating (OWNER + full tier only)', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('excludes plugin tools by default (no canManagePlugins)', () => {
-    const keys = Object.keys(createFormEditTools(mockSchema, { toolTier: 'full' }));
-    for (const name of PLUGIN_TOOL_NAMES) expect(keys).not.toContain(name);
+  it('gives non-owners only a proposePlugin that refuses (no plugin is ever proposed)', async () => {
+    const tools = createFormEditTools(mockSchema, { toolTier: 'full' }) as any;
+    const keys = Object.keys(tools);
+    for (const name of PLUGIN_TOOL_NAMES.filter((n) => n !== 'proposePlugin')) expect(keys).not.toContain(name);
+    const result = await tools.proposePlugin.execute(
+      { pluginType: 'email', name: 'Notify', email: { recipientEmail: 'a@example.com', subject: 's', message: 'm' }, rationale: 'r' },
+      { toolCallId: 't', messages: [] }
+    );
+    expect(result).toEqual({ error: expect.stringMatching(/only the form owner/i) });
+    expect(result).not.toHaveProperty('type');
   });
 
   it('includes plugin tools when canManagePlugins is true and tier is full', () => {
