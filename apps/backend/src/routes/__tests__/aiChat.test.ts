@@ -439,6 +439,26 @@ describe('POST /chat', () => {
     );
   });
 
+  it('passes the organisation, member role and form permission to the brand kit and settings tools', async () => {
+    const { checkFormAccess } = await import('../../graphql/resolvers/formSharing.js');
+    vi.mocked(checkFormAccess).mockResolvedValueOnce({ hasAccess: true, permission: 'EDITOR', form: {} } as any);
+    vi.mocked(requireOrganizationMembership).mockResolvedValueOnce({ role: 'member' });
+    (createFormEditAgent as any).mockReturnValue({ stream: vi.fn().mockResolvedValue(streamResult()) });
+
+    const text = 'close the form after 100 responses';
+    const res = await request(app).post('/chat').send({
+      message: { id: 'm1', role: 'user', content: text, parts: [{ type: 'text', text }] },
+      conversationId: 'conv-1',
+      organizationId: 'org-1',
+    });
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(createFormEditAgent)).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ toolTier: 'full', organizationId: 'org-1', memberRole: 'member', formPermission: 'EDITOR' })
+    );
+  });
+
   it('withholds plugin tools from owners on simple (non-full-tier) turns', async () => {
     const mockAgent = {
       stream: vi.fn().mockResolvedValue(streamResult()),

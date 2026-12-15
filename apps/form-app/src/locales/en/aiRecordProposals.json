@@ -1,0 +1,62 @@
+{
+  "apply": "Apply",
+  "dismiss": "Dismiss",
+  "rationaleUnverified": "AI explanation (unverified, review the change above):",
+  "brandKit": {
+    "cardTitle": "Suggested brand kit change",
+    "linkTitle": "Use the brand kit \"{{name}}\"?",
+    "switchTitle": "Switch from \"{{from}}\" to the brand kit \"{{name}}\"?",
+    "detachTitle": "Stop following the brand kit \"{{name}}\"?",
+    "linkHint": "The form's colours, fonts and logo will follow this kit and update whenever the kit changes.",
+    "detachHint": "The form keeps its current look as its own and stops receiving kit updates.",
+    "appliedTitle": "Brand kit updated",
+    "linked": "The form now follows \"{{name}}\".",
+    "detached": "The form now has its own look.",
+    "failedTitle": "Could not change the brand kit"
+  },
+  "settings": {
+    "cardTitle": "Suggested settings change",
+    "appliedTitle": "Settings updated",
+    "applied": "The form settings were saved.",
+    "failedTitle": "Could not change the settings",
+    "items": {
+      "maxResponses": {
+        "on": "Stop accepting responses after {{count}}",
+        "off": "No response limit"
+      },
+      "openAt": {
+        "on": "Start accepting responses on {{date}}",
+        "off": "No start date"
+      },
+      "closeAt": {
+        "on": "Stop accepting responses after {{date}}",
+        "off": "No close date"
+      },
+      "requireSignIn": {
+        "on": "Respondents must sign in",
+        "off": "Respondents do not need to sign in"
+      },
+      "saveProgress": {
+        "on": "Signed-in respondents can save and resume",
+        "off": "Save and resume is off"
+      },
+      "botProtection": {
+        "on": "Bot check on the form",
+        "off": "No bot check"
+      },
+      "quizEnabled": {
+        "on": "Quiz grading on",
+        "off": "Quiz grading off"
+      },
+      "quizShowScore": {
+        "on": "Show respondents their score",
+        "off": "Hide the score from respondents"
+      },
+      "quizShowCorrectAnswers": {
+        "on": "Show respondents the correct answers",
+        "off": "Hide the correct answers"
+      },
+      "quizPassPercent": "Pass mark: {{percent}}%"
+    }
+  }
+}

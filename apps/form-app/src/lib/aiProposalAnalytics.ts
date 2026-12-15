@@ -14,7 +14,9 @@ export type AIProposalType =
   | 'plugin_create'
   | 'plugin_update'
   | 'plugin_delete'
-  | 'automation_create';
+  | 'automation_create'
+  | 'brand_kit'
+  | 'settings_change';
 
 export type AIProposalOutcome = 'accepted' | 'dismissed';
 

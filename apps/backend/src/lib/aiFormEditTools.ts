@@ -27,6 +27,7 @@ import { prisma } from './prisma.js';
 import { assertOutboundUrlAllowed, UnsafeUrlError } from './urlGuard.js';
 import { createAutomationTools, createRefusingAutomationTool, type AutomationProposal } from './aiAutomationTools.js';
 import { createLayoutTools, expandLayoutDeletions, formatPageEntries, isRichTextField, resolveGridTarget } from './aiLayoutTools.js';
+import { createBrandSettingsTools, type BrandSettingsOperation } from './aiBrandSettingsTools.js';
 
 // Field type tokens the AI uses (kept in sync with addField's fieldType enum).
 const FIELD_TYPE_TOKENS = ['text', 'textarea', 'email', 'number', 'date', 'select', 'radio', 'checkbox', 'file', 'phone', 'rating', 'hidden', 'url', 'time', 'yesNo', 'slider', 'imageChoice', 'signature', 'matrix', 'address', 'ranking'] as const;
@@ -288,7 +289,11 @@ export const MAX_BATCH_ITEMS = 60;
 
 export function createFormEditTools(
   schema: { pages: any[] },
-  opts?: { includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManagePlugins?: boolean; cardFormsEnabled?: boolean; currentUserEmail?: string; gridLayoutEnabled?: boolean }
+  opts?: {
+    includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManagePlugins?: boolean; cardFormsEnabled?: boolean; currentUserEmail?: string; gridLayoutEnabled?: boolean;
+    /** Brand kit + settings tools (aiBrandSettingsTools.ts): the turn's organisation, the caller's member role and form permission. */
+    organizationId?: string; memberRole?: string; formPermission?: string;
+  }
 ) {
   const includeReadTools = opts?.includeReadTools !== false;
   const formId = opts?.formId;
@@ -302,6 +307,13 @@ export function createFormEditTools(
   const cardFormsEnabled = opts?.cardFormsEnabled !== false;
   // Grid authoring has its own builder flag (VITE_ENABLE_GRID_LAYOUT), sent by the client the same way.
   const gridLayoutEnabled = opts?.gridLayoutEnabled !== false;
+  // Brand kits and form settings live in Postgres: their tools propose, the builder applies via GraphQL
+  const brandSettings = createBrandSettingsTools({
+    formId,
+    organizationId: opts?.organizationId,
+    memberRole: opts?.memberRole,
+    formPermission: opts?.formPermission,
+  });
   const totalFields = (schema.pages ?? []).reduce((n: number, p: any) => n + (p.fields?.length ?? 0), 0);
   const totalPages = (schema.pages ?? []).length;
 
@@ -704,6 +716,11 @@ export function createFormEditTools(
             error:
               'Form style (one question at a time) is not available in this workspace. Nothing was changed; tell the user.',
           };
+        }
+        // A form that follows a brand kit takes its style from the kit, as in the builder
+        if (rest.tokens && Object.keys(rest.tokens).length > 0) {
+          const refusal = await brandSettings.tokenEditRefusal();
+          if (refusal) return refusal;
         }
         // Same sanitizer the collaboration server and viewer use; garbage is dropped, not forwarded.
         const cardOptions = cards === undefined ? undefined : sanitizeCardOptions(cards);
@@ -1211,6 +1228,9 @@ export function createFormEditTools(
     ...(canManagePlugins
       ? createAutomationTools(workingSchema, { formId, resolveField, currentUserEmail: opts?.currentUserEmail })
       : { proposeAutomation: createRefusingAutomationTool() }),
+    // Brand kits + form settings: full tier only (routed there by intentClassifier).
+    // proposeSettingsChange refuses for callers without edit access, like proposePlugin above.
+    ...brandSettings.tools,
   };
 
   // Grid layouts (columns side by side) are multi-step: full tier only
@@ -1247,4 +1267,5 @@ export type FormOperation =
   | { type: 'UPDATE_RICH_TEXT'; pageId: string; fieldId: string; content: string }
   | { type: 'CREATE_GRID'; pageId: string; gridId: string; insertAfterFieldId: string | null; columnWidths: number[] }
   | { type: 'PLACE_IN_GRID'; pageId: string; gridId: string; assignments: Array<{ fieldId: string; gridColumn: number }> }
-  | { type: 'REMOVE_FROM_GRID'; items: Array<{ pageId: string; fieldId: string; kind: 'field' | 'grid' }> };
+  | { type: 'REMOVE_FROM_GRID'; items: Array<{ pageId: string; fieldId: string; kind: 'field' | 'grid' }> }
+  | BrandSettingsOperation;

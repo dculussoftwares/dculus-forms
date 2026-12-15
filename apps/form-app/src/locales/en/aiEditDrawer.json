@@ -19,6 +19,7 @@
   "genericErrorTitle": "AI Error",
   "introRecallPreservedTitle": "Intro not updated",
   "introRecallPreservedMessage": "The existing answer references were kept. Ask the AI to preserve them in the replacement content.",
+  "thankYouRecallPreservedTitle": "Thank-you message not updated",
   "messageTooLongError": "Your message is too long. Please keep it under {{max}} characters.",
   "tooManyRequestsError": "The AI is busy with your other requests. Please wait for them to finish and try again.",
   "emptyState": "Ask AI to help you edit, improve, or rewrite any part of your form.",
@@ -55,6 +56,13 @@
     "createGrid": "Adding grid…",
     "placeFieldsInGrid": "Placing fields in grid…",
     "removeFromGrid": "Taking fields out of grid…",
+    "listBrandKits": "Reading brand kits…",
+    "applyBrandKit": "Preparing brand kit suggestion…",
+    "getFormSettings": "Reading form settings…",
+    "proposeSettingsChange": "Preparing settings suggestion…",
+    "setThankYouMessage": "Updating thank-you message…",
+    "listBrandKitsDone": "Read brand kits",
+    "getFormSettingsDone": "Read form settings",
     "default": "Working…"
   },
   "destructive": {
@@ -102,7 +110,8 @@
     "addedGrid": "Added {{count}}-column grid",
     "placedFieldInGrid": "Placed field in grid",
     "placedFieldsInGrid": "Placed {{count}} fields in grid",
-    "removedFromGrid": "Took fields out of grid"
+    "removedFromGrid": "Took fields out of grid",
+    "updatedThankYou": "Updated thank-you message"
   },
   "tokenMeter": {
     "label": "AI usage this month",

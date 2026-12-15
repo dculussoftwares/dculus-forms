@@ -130,10 +130,14 @@ describe('classifyIntent', () => {
     // Settings → Quiz) and the AI no longer proposes it, so quiz phrasing must no longer
     // route to the plugin-creation (complex) path — it falls through to the default tier.
     it.each([
-      ['set up quiz grading with a 60% pass mark', 'simple'],
       ['grade this quiz automatically', 'simple'],
     ])('"%s" no longer routes to plugin creation — now %s', (message, expected) => {
       expect(classifyIntent(message)).toBe(expected);
+    });
+
+    // A pass mark is a native quiz setting now (proposeSettingsChange, full tier only)
+    it('routes a quiz pass mark to the settings tools', () => {
+      expect(classifyIntent('set up quiz grading with a 60% pass mark')).toBe('complex');
     });
   });
 });

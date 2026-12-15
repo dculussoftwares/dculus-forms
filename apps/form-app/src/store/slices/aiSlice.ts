@@ -4,7 +4,7 @@
  * Manages AI-driven field highlighting and pending validation suggestions.
  */
 
-import type { AISlice, AutomationProposal, ConditionSuggestion, DestructiveAction, PluginProposal, SliceCreator, ValidationSuggestion } from '../types/store.types';
+import type { AISlice, AutomationProposal, ConditionSuggestion, DestructiveAction, PluginProposal, RecordProposal, SliceCreator, ValidationSuggestion } from '../types/store.types';
 
 export const createAISlice: SliceCreator<AISlice> = (set, get) => ({
   aiHighlightedFieldId: null,
@@ -110,5 +110,21 @@ export const createAISlice: SliceCreator<AISlice> = (set, get) => ({
   resolveAutomationProposal: (id: string) => {
     const pending: AutomationProposal[] = get().pendingAutomationProposals;
     set({ pendingAutomationProposals: pending.filter((p: AutomationProposal) => p.id !== id) });
+  },
+
+  // ── Brand kit + form settings proposals ───────────────────────────────────
+  pendingRecordProposals: [],
+
+  addPendingRecordProposal: (proposal: RecordProposal) => {
+    const existing: RecordProposal[] = get().pendingRecordProposals;
+    if (existing.some((p: RecordProposal) => p.id === proposal.id)) return;
+    set({ pendingRecordProposals: [...existing, proposal] });
+  },
+
+  resolveRecordProposal: (id: string): RecordProposal | null => {
+    const pending: RecordProposal[] = get().pendingRecordProposals;
+    const proposal = pending.find((p: RecordProposal) => p.id === id) ?? null;
+    set({ pendingRecordProposals: pending.filter((p: RecordProposal) => p.id !== id) });
+    return proposal;
   },
 });

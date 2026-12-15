@@ -54,6 +54,7 @@ export function buildOpLabel(op: Record<string, unknown>, t: OpLabelTranslate): 
     case 'CREATE_GRID': return t('opLabel.addedGrid', { values: { count: Array.isArray(op.columnWidths) ? op.columnWidths.length : 2 } });
     case 'PLACE_IN_GRID': return counted(countOf(op.assignments), 'opLabel.placedFieldInGrid', 'opLabel.placedFieldsInGrid');
     case 'REMOVE_FROM_GRID': return t('opLabel.removedFromGrid');
+    case 'SET_THANK_YOU_MESSAGE': return t('opLabel.updatedThankYou');
     default: return t('opLabel.changedForm');
   }
 }
@@ -200,6 +201,9 @@ export function useAIChat({
         const result = applyAIOp((part as any).output, store, formId, (part as any).toolCallId);
         if (result === 'INTRO_RECALL_TOKENS_PRESERVED') {
           toastError(t('introRecallPreservedTitle'), t('introRecallPreservedMessage'));
+        }
+        if (result === 'THANK_YOU_RECALL_TOKENS_PRESERVED') {
+          toastError(t('thankYouRecallPreservedTitle'), t('introRecallPreservedMessage'));
         }
         mutationApplied = true;
       }

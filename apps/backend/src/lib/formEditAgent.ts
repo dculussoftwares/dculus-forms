@@ -39,14 +39,20 @@ export interface FormEditAgentOptions {
   currentUserEmail?: string;
   /** Builder flag for grid layouts, sent by the client (see createFormEditTools). */
   gridLayoutEnabled?: boolean;
+  /** Brand kit + settings tools: the turn's organisation (must own the form). */
+  organizationId?: string;
+  /** The caller's organisation member role ('owner' | 'member'); the brand lock binds non-owners. */
+  memberRole?: string;
+  /** The caller's resolved form permission; settings changes need EDITOR, sign-in changes OWNER. */
+  formPermission?: string;
 }
 
 export function createFormEditAgent(
   schema: { pages: any[] },
   options: FormEditAgentOptions = {}
 ) {
-  const { instructions, cacheKey, includeReadTools = true, formId, modelTier = 'mini', toolTier = 'full', canManagePlugins = false, cardFormsEnabled, currentUserEmail, gridLayoutEnabled } = options;
-  const tools = createFormEditTools(schema, { includeReadTools, formId, toolTier, canManagePlugins, cardFormsEnabled, currentUserEmail, gridLayoutEnabled });
+  const { instructions, cacheKey, includeReadTools = true, formId, modelTier = 'mini', toolTier = 'full', canManagePlugins = false, cardFormsEnabled, currentUserEmail, gridLayoutEnabled, organizationId, memberRole, formPermission } = options;
+  const tools = createFormEditTools(schema, { includeReadTools, formId, toolTier, canManagePlugins, cardFormsEnabled, currentUserEmail, gridLayoutEnabled, organizationId, memberRole, formPermission });
   const providerOptions = buildPromptCacheOptions(cacheKey);
 
   // nano handles simple single-step ops — cap at 8 steps to fail fast on unexpected loops.

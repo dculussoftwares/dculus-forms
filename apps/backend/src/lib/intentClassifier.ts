@@ -76,6 +76,19 @@ const COMPLEX_PATTERNS: RegExp[] = [
   new RegExp(`${NOT_A_QUESTION}.*\\b(two|three|four|2|3|4|multi(ple)?)[-\\s]+columns?\\b`, 'i'),
   new RegExp(`${NOT_A_QUESTION}.*\\b(grids?|column\\s+layout|(in|into)\\s+(\\w+\\s+)?columns)\\b`, 'i'),
   new RegExp(`${NOT_A_QUESTION}.*\\b(ungroup|un-group)\\b`, 'i'),
+  // ── Brand kits and form settings ────────────────────────────────────────────
+  // listBrandKits/applyBrandKit, getFormSettings/proposeSettingsChange and setThankYouMessage
+  // are full-tier only, so these requests must not land on 'simple' (core) or 'question'.
+  new RegExp(`${NOT_A_QUESTION}.*\\bbrand(ing)?\\s*kits?\\b`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(use|apply|switch\\s+to|follow|match)\\b.{0,30}\\b(our|my|the|company|org(ani[sz]ation)?'?s?)\\s+brand(ing)?\\b`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(thank[-\\s]?you|thanks|confirmation|ending|end)\\s+(message|screen|page|text|note)\\b`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(close|stop|end|limit|cap|disable)\\b.{0,40}\\b(after|at)\\s+\\d+\\s*(responses?|submissions?|entries|replies)\\b`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(response|submission)\\s+(limit|cap|deadline)\\b`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(close|open|stop\\s+accepting|start\\s+accepting|deadline)\\b.{0,30}\\b(the\\s+form|responses|submissions|on|at|by|after|from)\\b.{0,30}(\\d|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|next|end\\s+of)`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(require|need|must|force|turn\\s+(on|off)|enable|disable)\\b.{0,30}\\b(sign[-\\s]?in|log[-\\s]?in)\\b`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(save[-\\s](and[-\\s])?resume|save\\s+progress|bot\\s+(protection|check)|captcha|turnstile)\\b`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(form|quiz)\\s+settings?\\b`, 'i'),
+  new RegExp(`${NOT_A_QUESTION}.*\\b(pass(ing)?\\s+(mark|score|threshold|percent(age)?)|show\\b.{0,20}\\b(score|correct\\s+answers|results))\\b`, 'i'),
 ];
 
 // Matches requests that are likely pure questions (no edits) — no tool loop needed.

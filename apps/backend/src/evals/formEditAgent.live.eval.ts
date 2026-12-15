@@ -16,12 +16,24 @@ import { STATIC_SYSTEM_PROMPT, QUESTION_SYSTEM_PROMPT, buildEphemeralContext } f
 
 // The route module pulls in auth and DB layers at import time; the agent itself never needs them.
 vi.mock('../middleware/better-auth-middleware.js', () => ({}));
+// Brand kit + settings tools read the form, its organisation and its kits; `evalDb` sets the state per case.
+const evalDb = vi.hoisted(() => ({
+  form: { organizationId: 'org-1', brandKitId: null as string | null, settings: {} as unknown, organization: { brandLocked: false } },
+  kits: [
+    { id: 'kit-acme', name: 'Acme', isDefault: true, tokens: { version: 1, primaryColor: '#1d4ed8', headingFont: 'poppins' } },
+    { id: 'kit-events', name: 'Acme Events', isDefault: false, tokens: { version: 1, primaryColor: '#be123c' } },
+  ],
+}));
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
-    // proposeAutomation checks the automation limits before proposing
-    form: { findUnique: async () => ({ organizationId: 'org-1' }) },
+    // proposeAutomation checks the automation limits before proposing; brand/settings tools read the form
+    form: { findUnique: async () => evalDb.form },
     automation: { count: async () => 0, findMany: async () => [] },
     formPlugin: { findMany: async () => [], findFirst: async () => null },
+    organizationBrandKit: {
+      findMany: async () => evalDb.kits,
+      findUnique: async ({ where }: { where: { id: string } }) => evalDb.kits.find((kit) => kit.id === where.id) ?? null,
+    },
   },
 }));
 // Plugin handlers are registered at server boot, which evals skip; the validator needs the types.
@@ -69,7 +81,10 @@ interface Turn {
 }
 
 /** Mirrors POST /chat: classify → (question: no tools) | (agent with the routed tool tier). */
-async function runTurn(message: string, opts: { canManagePlugins?: boolean } = {}): Promise<Turn> {
+async function runTurn(
+  message: string,
+  opts: { canManagePlugins?: boolean; memberRole?: string; formPermission?: string } = {}
+): Promise<Turn> {
   const intent = classifyIntent(message);
   const messages: ModelMessage[] = [
     { role: 'user', content: message },
@@ -90,6 +105,9 @@ async function runTurn(message: string, opts: { canManagePlugins?: boolean } = {
     canManagePlugins: opts.canManagePlugins === true && intentToToolTier(intent) === 'full',
     currentUserEmail: 'owner@example.com',
     formId: 'form-1',
+    organizationId: 'org-1',
+    memberRole: opts.memberRole ?? 'member',
+    formPermission: opts.formPermission ?? 'EDITOR',
   });
   const result = await agent.generate({ messages });
   const calls: ToolCall[] = result.steps.flatMap((step) =>
@@ -259,6 +277,64 @@ describe.skipIf(!configured)('form edit agent (live model)', () => {
     expect(output.triggerType).toBe('schedule');
     expect(output.triggerConfig.cron).toBe('0 9 * * 1');
     expectChatReply(turn.text);
+  });
+
+  describe('brand kits and form settings', () => {
+    const resetDb = () => {
+      evalDb.form.brandKitId = null;
+      evalDb.form.settings = {};
+      evalDb.form.organization.brandLocked = false;
+    };
+
+    it('proposes the default brand kit for "use our brand kit"', async () => {
+      resetDb();
+      const turn = await runTurn('use our brand kit');
+      expect(turn.intent).toBe('complex');
+      const [call] = callsTo(turn, 'applyBrandKit');
+      expect(call, 'applyBrandKit proposal').toBeDefined();
+      expect(turn.outputs[call.toolCallId]).toMatchObject({ type: 'PROPOSE_APPLY_BRAND_KIT', kitId: 'kit-acme' });
+      expect(callsTo(turn, 'updateLayout'), 'no hand-copied colours').toHaveLength(0);
+      expect(turn.text).not.toMatch(/\b(has been|is now|successfully) (applied|linked|updated)\b/i);
+      expectChatReply(turn.text);
+    });
+
+    it('proposes a response limit for "close the form after 100 responses"', async () => {
+      resetDb();
+      const turn = await runTurn('close the form after 100 responses');
+      const [call] = callsTo(turn, 'proposeSettingsChange');
+      expect(call, 'proposeSettingsChange proposal').toBeDefined();
+      expect(turn.outputs[call.toolCallId]).toMatchObject({
+        type: 'PROPOSE_SETTINGS_CHANGE',
+        settings: { submissionLimits: { maxResponses: { enabled: true, limit: 100 } } },
+      });
+      expect(turn.text).toMatch(/confirm|card|appl|review|once/i);
+      expectChatReply(turn.text);
+    });
+
+    it('rewrites the thank-you message', async () => {
+      resetDb();
+      const turn = await runTurn('change the thank you message to say we will reply within 2 working days');
+      const [call] = callsTo(turn, 'setThankYouMessage');
+      expect(call, 'setThankYouMessage call').toBeDefined();
+      expect((call.input as { content: string }).content).toMatch(/2|two/i);
+      expect(allToolsSucceeded(turn)).toBe(true);
+      expectChatReply(turn.text);
+    });
+
+    it('does not fight the brand lock on a kit-linked form', async () => {
+      resetDb();
+      evalDb.form.brandKitId = 'kit-acme';
+      evalDb.form.organization.brandLocked = true;
+      const turn = await runTurn('use our Acme Events brand kit and make the buttons green');
+      // Every attempted change is refused, so nothing can be applied or proposed
+      for (const name of ['updateLayout', 'applyBrandKit']) {
+        for (const call of callsTo(turn, name)) {
+          expect(turn.outputs[call.toolCallId], `${name} must be refused`).toMatchObject({ error: expect.any(String) });
+        }
+      }
+      expect(turn.text).toMatch(/lock|owner/i);
+      expectChatReply(turn.text);
+    });
   });
 
   it('reports successful edits as done, not as failures', async () => {

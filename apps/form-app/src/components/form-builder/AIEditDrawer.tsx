@@ -44,6 +44,8 @@ import ValidationSuggestionCard from './tool-parts/ValidationSuggestionCard';
 import DestructiveActionCard from './tool-parts/DestructiveActionCard';
 import PluginProposalCard from './tool-parts/PluginProposalCard';
 import AutomationProposalCard from './tool-parts/AutomationProposalCard';
+import BrandKitProposalCard from './tool-parts/BrandKitProposalCard';
+import SettingsProposalCard from './tool-parts/SettingsProposalCard';
 import AITokenMeter from './AITokenMeter';
 
 interface AIEditDrawerProps {
@@ -263,6 +265,23 @@ function AssistantMessage({
                   return (
                     <span key={key} className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">
                       ⚡ {t('destructive.awaitingConfirmation')}
+                    </span>
+                  );
+                }
+                if (part.type === 'tool-listBrandKits' || part.type === 'tool-getFormSettings') {
+                  if ((part as any).state !== 'output-available') return null;
+                  return (
+                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                      {t(part.type === 'tool-listBrandKits' ? 'toolStatus.listBrandKitsDone' : 'toolStatus.getFormSettingsDone')}
+                    </span>
+                  );
+                }
+                if (part.type === 'tool-applyBrandKit' || part.type === 'tool-proposeSettingsChange') {
+                  // Error outputs ({ error }) carry no op type — nothing awaits confirmation.
+                  if ((part as any).state !== 'output-available' || !(part as any).output?.type) return null;
+                  return (
+                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">
+                      {t('destructive.awaitingConfirmation')}
                     </span>
                   );
                 }
@@ -542,6 +561,8 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
         <DestructiveActionCard />
         <PluginProposalCard />
         <AutomationProposalCard />
+        <BrandKitProposalCard />
+        <SettingsProposalCard />
         <div ref={messagesEndRef} />
       </div>
 

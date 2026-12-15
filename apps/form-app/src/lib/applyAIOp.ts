@@ -199,6 +199,7 @@ type AIOpStore = Pick<
   | 'moveFieldBetweenPages' | 'addPendingDestructiveAction' | 'addPendingPluginProposal'
   | 'addPendingAutomationProposal'
   | 'addFieldToGrid'
+  | 'addPendingRecordProposal'
 >;
 
 // Same null rules as the backend's normalizeFieldUpdates (aiFormEditTools.ts): null placeholder/hint
@@ -305,7 +306,7 @@ export function applyAIOp(
   store: AIOpStore,
   formId?: string,
   toolCallId?: string
-): 'INTRO_RECALL_TOKENS_PRESERVED' | void {
+): 'INTRO_RECALL_TOKENS_PRESERVED' | 'THANK_YOU_RECALL_TOKENS_PRESERVED' | void {
   if (!op?.type) return;
 
   switch (op.type) {
@@ -550,7 +551,9 @@ export function applyAIOp(
         }
       }
       if (op.customCTAButtonName !== undefined) updates.customCTAButtonName = op.customCTAButtonName;
-      if (op.tokens !== undefined) {
+      // A form that follows a brand kit takes its style from the kit (the builder disables its
+      // style controls too); the backend refuses these, so this only guards against a stale turn
+      if (op.tokens !== undefined && !store.layout?.tokens?.kitId) {
         // AI sends only changed tokens; merge over the current look and re-validate.
         const merged = sanitizeDesignTokens({ ...(store.layout?.tokens ?? {}), ...op.tokens });
         if (merged) updates.tokens = merged;
@@ -765,6 +768,49 @@ export function applyAIOp(
       break;
     }
 
+    // ── Brand kit + form settings proposals: DO NOT mutate. Enqueue for confirmation. ──
+    // Accept applies them via setFormBrandKit / updateForm (BrandKitProposalCard,
+    // SettingsProposalCard), the same mutations the kit picker and the settings page use.
+    case 'PROPOSE_APPLY_BRAND_KIT': {
+      if (op.kitId !== null && typeof op.kitId !== 'string') break;
+      store.addPendingRecordProposal({
+        id: toolCallId ?? `brand-kit-${op.kitId ?? 'detach'}`,
+        kind: 'brandKit',
+        kitId: op.kitId,
+        kitName: typeof op.kitName === 'string' ? op.kitName : null,
+        previousKitName: typeof op.previousKitName === 'string' ? op.previousKitName : null,
+        rationale: typeof op.rationale === 'string' ? op.rationale : '',
+      });
+      break;
+    }
+
+    case 'PROPOSE_SETTINGS_CHANGE': {
+      if (!op.settings || typeof op.settings !== 'object' || Array.isArray(op.settings)) break;
+      const changes = Array.isArray(op.changes)
+        ? op.changes.filter((c: any) => c && typeof c.setting === 'string')
+        : [];
+      if (changes.length === 0) break;
+      store.addPendingRecordProposal({
+        id: toolCallId ?? `settings-${changes.map((c: any) => c.setting).join('-')}`,
+        kind: 'settings',
+        settings: op.settings,
+        changes,
+        rationale: typeof op.rationale === 'string' ? op.rationale : '',
+      });
+      break;
+    }
+
+    case 'SET_THANK_YOU_MESSAGE': {
+      if (typeof op.content !== 'string' || op.content.trim() === '') break;
+      // Same recall-token guard as the intro: a rewrite may not drop a quoted answer
+      const existing = store.layout?.thankYouContent;
+      if (typeof existing === 'string' && omitsExistingRecallTokens(existing, op.content)) {
+        return 'THANK_YOU_RECALL_TOKENS_PRESERVED';
+      }
+      store.updateLayout({ thankYouContent: op.content });
+      break;
+    }
+
     case 'PROPOSE_CONDITION_RULE': {
       // Treat streamed AI output as untrusted even though the backend validates it.
       // Nothing reaches the conditions slice until an explicit user acceptance.
@@ -804,6 +850,8 @@ export function applyAIOp(
     'PROPOSE_UPDATE_PLUGIN',
     'PROPOSE_DELETE_PLUGIN',
     'PROPOSE_CREATE_AUTOMATION',
+    'PROPOSE_APPLY_BRAND_KIT',
+    'PROPOSE_SETTINGS_CHANGE',
   ]);
   if (formId && !PROPOSAL_OPS.has(op.type)) invalidateSchema(formId);
 }

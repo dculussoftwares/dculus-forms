@@ -249,6 +249,52 @@ export type LayoutToolPart =
   | PlaceFieldsInGridToolPart
   | RemoveFromGridToolPart;
 
+// Brand kits + form settings (full tier). Proposals are applied via GraphQL on Accept.
+export interface ListBrandKitsToolPart {
+  type: 'tool-listBrandKits';
+  toolCallId: string;
+  state: ToolState;
+  input?: Record<string, never>;
+  output?: { summary: string; followsKit: string | null; locked: boolean; canChooseAnyKit: boolean; kits: string[] };
+}
+
+export interface ApplyBrandKitToolPart {
+  type: 'tool-applyBrandKit';
+  toolCallId: string;
+  state: ToolState;
+  input?: { kitId: string | null; rationale: string };
+  output?: { type: 'PROPOSE_APPLY_BRAND_KIT'; kitId: string | null; kitName: string | null; previousKitName: string | null; rationale: string };
+}
+
+export interface GetFormSettingsToolPart {
+  type: 'tool-getFormSettings';
+  toolCallId: string;
+  state: ToolState;
+  input?: Record<string, never>;
+  output?: Record<string, unknown>;
+}
+
+export interface ProposeSettingsChangeToolPart {
+  type: 'tool-proposeSettingsChange';
+  toolCallId: string;
+  state: ToolState;
+  input?: Record<string, unknown>;
+  output?: {
+    type: 'PROPOSE_SETTINGS_CHANGE';
+    settings: Record<string, unknown>;
+    changes: Array<{ setting: string; value: string | number | boolean | null }>;
+    rationale: string;
+  };
+}
+
+export interface SetThankYouMessageToolPart {
+  type: 'tool-setThankYouMessage';
+  toolCallId: string;
+  state: ToolState;
+  input?: { content: string };
+  output?: { type: 'SET_THANK_YOU_MESSAGE'; content: string };
+}
+
 export type FormEditToolPart =
   | LayoutToolPart
   | ListFieldsToolPart
@@ -272,7 +318,12 @@ export type FormEditToolPart =
   | UpdatePluginToolPart
   | RemovePluginToolPart
   | ListAutomationsToolPart
-  | ProposeAutomationToolPart;
+  | ProposeAutomationToolPart
+  | ListBrandKitsToolPart
+  | ApplyBrandKitToolPart
+  | GetFormSettingsToolPart
+  | ProposeSettingsChangeToolPart
+  | SetThankYouMessageToolPart;
 
 export type FormEditAgentUIMessage = Omit<UIMessage, 'parts'> & {
   parts: Array<
@@ -294,11 +345,13 @@ export type MutationToolPart =
   | UpdateLayoutToolPart
   | RenamePageToolPart
   | AddPageToolPart
-  | NavigateToPageToolPart;
+  | NavigateToPageToolPart
+  | SetThankYouMessageToolPart;
 
 export const MUTATION_TOOL_NAMES = new Set([
   'addField', 'updateFields', 'updateFieldsBatch', 'relocateField', 'reorder',
   'updateLayout', 'renamePage', 'addPage', 'navigateToPage',
+  'setThankYouMessage',
 ]);
 
 // Tools that propose a change requiring explicit user confirmation (no immediate mutation):
@@ -308,6 +361,7 @@ export const PROPOSAL_TOOL_NAMES = new Set([
   'upsertConditionRule',
   'proposePlugin', 'updatePlugin', 'removePlugin',
   'proposeAutomation',
+  'applyBrandKit', 'proposeSettingsChange',
 ]);
 
 // Layout tools mutate immediately too (kept as a separate list so parallel additions merge cleanly)

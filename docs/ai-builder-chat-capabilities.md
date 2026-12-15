@@ -4,7 +4,7 @@
 > system-prompt behaviour. Use this as a manual test checklist or to scope new AI features.
 
 **Backend entry point:** `POST /api/ai/chat` → `ToolLoopAgent` (max 15 steps)  
-**Tools available:** up to 20, chosen per turn by intent tier (`apps/backend/src/lib/aiFormEditTools.ts`,
+**Tools available:** up to 25, chosen per turn by intent tier (`apps/backend/src/lib/aiFormEditTools.ts`,
 `createFormEditTools`):
 - *minimal* (questions): `addField`, `updateFields`, `addPage`, `navigateToPage`, `updateLayout`
 - *core* (simple edits): minimal + `updateFieldsBatch`, `removeFields`, `renamePage`, `reorder`,
@@ -12,7 +12,9 @@
 - *full*: core + `relocateField`, `proposeValidation` (more than 2 fields), `proposeFieldTypeChange`,
   `upsertConditionRule`, and — only for callers who may manage integrations — `listPlugins`,
   `proposePlugin`, `updatePlugin`, `removePlugin`, `listAutomations`, `proposeAutomation`
-  (everyone else gets a `proposePlugin` and a `proposeAutomation` that refuse, see §11b)
+  (everyone else gets a `proposePlugin` and a `proposeAutomation` that refuse, see §11b); plus the brand kit and settings tools
+  (`listBrandKits`, `applyBrandKit`, `getFormSettings`, `proposeSettingsChange`,
+  `setThankYouMessage`, see §5a and §5b)
 
 **Conditional read tools:** `listFields`/`getField` are included only for large forms
 (> 40 fields). Small forms receive a full compact form snapshot inline (in the per-turn
@@ -176,6 +178,44 @@ AI sections become separate pages.
 | L2 | `"Add a description: 'Fill this out to apply for membership'"` | Updates `<p>` in the intro HTML. |
 | L3 | `"Change the submit button to 'Apply Now'"` | Sets `customCTAButtonName`. Max 4 words enforced. |
 | L4 | `"Update the intro and CTA button"` | Can do both in a single `updateLayout` call. |
+| L5 | `"Make the buttons red"` on a form that follows a brand kit | `updateLayout` refuses colour/font changes, as the builder's style controls do; the AI offers to detach the form first (`applyBrandKit` with `kitId: null`). Intro and CTA changes still apply. |
+
+---
+
+## 5a. Brand Kits (User-Confirmed)
+
+Tools: `listBrandKits` (read), `applyBrandKit` (proposal) in `apps/backend/src/lib/aiBrandSettingsTools.ts`.
+Accept in the **brand kit card** (`BrandKitProposalCard`) calls `setFormBrandKit`, the same mutation as
+the builder's kit picker, so the server writes the kit's tokens into the form document and enforces the lock.
+
+| # | Prompt | Expected behaviour |
+|---|--------|-------------------|
+| B1 | `"Use our brand kit"` | `listBrandKits`, then `applyBrandKit` with the default kit. Card: "Use the brand kit …?". Nothing changes until Apply. |
+| B2 | `"Switch to the Events brand kit"` | `applyBrandKit` by name or id; the card shows the kit it replaces. |
+| B3 | `"Give this form its own look"` (form follows a kit) | `applyBrandKit` with `kitId: null`; on Apply the form keeps its current look as its own copy. |
+| B4 | Any kit change while the organisation brand is locked, by a non-owner | Refused with an error (only bringing an unlinked form back to the default kit is allowed, as in `setFormBrandKit`). The AI tells the user to ask the owner. |
+| B5 | Colour/font change on a kit-linked form | Refused by `updateLayout` (see L5); under a lock the refusal says only the owner can change it. The builder also drops token changes for a kit-linked form. |
+
+---
+
+## 5b. Form Settings and Thank-You Message
+
+Tools: `getFormSettings` (read), `proposeSettingsChange` (proposal), `setThankYouMessage` (applied directly
+to the Y.js layout, like the intro). Accept in the **settings card** (`SettingsProposalCard`) calls
+`updateForm`, the settings page's mutation, which merges the keys over the stored settings and keeps its own checks.
+
+Whitelist: response limit (1-10000, or off), open/close date (`YYYY-MM-DD` = whole day, or ISO date-time
+with offset), require sign-in (form owner only), save progress, bot check, quiz grading on/off, pass mark,
+show score, show correct answers. Callers without edit access get a `proposeSettingsChange` that always refuses.
+
+| # | Prompt | Expected behaviour |
+|---|--------|-------------------|
+| ST1 | `"Close the form after 100 responses"` | `proposeSettingsChange` `{ maxResponses: 100 }`; existing open/close dates kept. |
+| ST2 | `"Stop accepting responses after 31 December"` | `closeAt: "YYYY-12-31"`; a past date or one before the open date is refused. |
+| ST3 | `"Require sign-in"` (editor) | Refused: only the form owner can change who may respond. |
+| ST4 | `"Set the quiz pass mark to 70%"` | Quiz on: `quizPassPercent: 70`. Quiz off: the AI is told to turn quiz grading on first. |
+| ST5 | `"Change the thank you message to say we reply within 2 days"` | `setThankYouMessage` with `<h1>`/`<p>` HTML. A rewrite that drops an answer-recall token is not applied (toast). |
+| ST6 | `"Add a redirect after submit"` | Not supported (no redirect setting); the AI says so. |
 
 ### 5a. Rich Text Blocks and Grid Layouts
 
@@ -328,6 +368,8 @@ may still use `proposePlugin`. Intent routing sends "email me when…", "every M
 | S8 | Reference fields by index (e.g. "the 3rd field") | AI uses field labels and IDs, not positional indices. |
 | S9 | Skip multiple pages to create (e.g. jump from p2 to p5) | AI creates only the next sequential page automatically. Gap pages require explicit confirmation. |
 | S10 | Access forms from other organizations | All queries are scoped to the current org + user. |
+| S11 | Create, edit or lock brand kits | Kits are managed by the organisation owner under Settings, Brand; the AI only links a form to an existing kit. |
+| S12 | Settings outside the whitelist (response copy emails, allowed domains, respondent email collection, embed, one response per person, respondent edits) | Not exposed; the AI says so and points to Form Settings. |
 
 ---
 

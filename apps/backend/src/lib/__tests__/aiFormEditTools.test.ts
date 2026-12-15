@@ -66,7 +66,9 @@ describe('createFormEditTools', () => {
     for (const name of ['addRichText', 'updateRichText', 'createGrid', 'placeFieldsInGrid', 'removeFromGrid']) {
       expect(keys).toContain(name);
     }
-    expect(keys).toHaveLength(23);
+    expect(keys).toContain('applyBrandKit');
+    expect(keys).toContain('proposeSettingsChange');
+    expect(keys).toHaveLength(28);
   });
 
   it('returns full tools when includeReadTools is explicitly true', () => {

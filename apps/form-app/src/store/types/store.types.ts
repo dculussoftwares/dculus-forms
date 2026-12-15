@@ -325,6 +325,37 @@ export interface AutomationProposal {
   rationale: string;
 }
 
+/** A setting the AI proposed to change (mirrors AI_SETTING_KEYS in the backend's aiBrandSettingsTools.ts). */
+export interface AISettingChange {
+  setting: string;
+  /** New value; null switches the setting off (no limit, no date). */
+  value: string | number | boolean | null;
+}
+
+/**
+ * An AI proposal for a change stored in Postgres rather than the Y.js doc, applied on Accept via
+ * the same GraphQL mutation the builder uses: the brand kit picker's setFormBrandKit, or the
+ * settings page's updateForm.
+ */
+export type RecordProposal =
+  | {
+      id: string;
+      kind: 'brandKit';
+      /** null = stop following the kit and keep the current look as the form's own. */
+      kitId: string | null;
+      kitName: string | null;
+      previousKitName: string | null;
+      rationale: string;
+    }
+  | {
+      id: string;
+      kind: 'settings';
+      /** updateForm `input.settings`: whole top-level keys, merged over the stored settings by the server. */
+      settings: Record<string, unknown>;
+      changes: AISettingChange[];
+      rationale: string;
+    };
+
 export interface AISlice {
   aiHighlightedFieldId: string | null;
   setAIHighlightedFieldId: (id: string | null) => void;
@@ -354,6 +385,11 @@ export interface AISlice {
   pendingAutomationProposals: AutomationProposal[];
   addPendingAutomationProposal: (proposal: AutomationProposal) => void;
   resolveAutomationProposal: (id: string) => void;
+  // Brand kit + form settings proposals — applied via GraphQL mutations on Accept
+  pendingRecordProposals: RecordProposal[];
+  addPendingRecordProposal: (proposal: RecordProposal) => void;
+  /** Removes the proposal (accepted or dismissed) and returns it. */
+  resolveRecordProposal: (id: string) => RecordProposal | null;
 }
 
 /**
