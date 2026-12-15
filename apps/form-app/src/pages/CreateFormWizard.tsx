@@ -646,6 +646,9 @@ const CreateFormWizard: React.FC = () => {
     setStartMode(mode);
 
     if (mode === 'template') {
+      // The first screen already showed a style (Cards by default); starting counts as choosing it,
+      // otherwise the template's own classic look silently overrides what the owner saw selected.
+      setFormStyleChosen(true);
       setSelectedTemplate(null);
       setCategoryFilter('all');
       setTemplateSearch('');
