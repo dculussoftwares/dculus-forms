@@ -63,6 +63,8 @@
     "setThankYouMessage": "Updating thank-you message…",
     "listBrandKitsDone": "Read brand kits",
     "getFormSettingsDone": "Read form settings",
+    "listConditionRules": "Reading logic rules…",
+    "proposeConditionChange": "Preparing logic change…",
     "default": "Working…"
   },
   "destructive": {
@@ -173,5 +175,27 @@
       "quizFields": "{{count}} graded question(s)",
       "passThreshold": "Pass threshold"
     }
+  },
+  "conditionChange": {
+    "title": "Suggested logic change",
+    "listed": "Read logic rules",
+    "disableTitle": "Turn off this rule?",
+    "enableTitle": "Turn this rule back on?",
+    "deleteTitle": "Delete this rule?",
+    "replaceTitle": "Change this rule?",
+    "rule": "Rule:",
+    "before": "Now:",
+    "after": "After:",
+    "rationale": "AI explanation (unverified):",
+    "ruleGone": "This rule no longer exists, so there is nothing to change.",
+    "dismiss": "Dismiss",
+    "confirm": {
+      "disable": "Turn off",
+      "enable": "Turn on",
+      "delete": "Delete rule",
+      "replace": "Apply change"
+    },
+    "failedTitle": "Couldn't change the rule",
+    "failedOffline": "Reconnect to edit, then try again."
   }
 }

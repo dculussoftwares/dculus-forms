@@ -51,6 +51,17 @@ export const INTENT_CASES: ReadonlyArray<{ message: string; expected: IntentTier
   { message: 'move the phone field to the Contact page', expected: 'complex' },
   { message: 'move the email field to page 2', expected: 'complex' },
   { message: 'copy this field to the last page', expected: 'complex' },
+  // complex — existing logic: list, explain, fix, disable (listConditionRules/proposeConditionChange)
+  { message: 'fix my broken logic', expected: 'complex' },
+  { message: "why doesn't my rule work?", expected: 'complex' },
+  { message: 'Why is the Phone field never showing?', expected: 'complex' },
+  { message: 'my conditions are not working', expected: 'complex' },
+  { message: 'turn off the rule for the phone field', expected: 'complex' },
+  { message: 'delete the condition that hides page 2', expected: 'complex' },
+  { message: 'disable all my logic rules', expected: 'complex' },
+  { message: 'list my rules', expected: 'complex' },
+  { message: 'what conditions does this form have?', expected: 'complex' },
+  { message: 'check my logic for problems', expected: 'complex' },
   // complex — translation touches every field (updateFieldsBatch is in core and full; full has
   // the step budget for page titles and the intro as well). Must never be 'question' (no tools).
   { message: 'translate the form to Tamil', expected: 'complex' },

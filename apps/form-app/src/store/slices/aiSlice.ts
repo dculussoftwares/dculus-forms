@@ -4,7 +4,7 @@
  * Manages AI-driven field highlighting and pending validation suggestions.
  */
 
-import type { AISlice, AutomationProposal, ConditionSuggestion, DestructiveAction, PluginProposal, RecordProposal, SliceCreator, ValidationSuggestion } from '../types/store.types';
+import type { AISlice, AutomationProposal, ConditionChangeProposal, ConditionSuggestion, DestructiveAction, PluginProposal, RecordProposal, SliceCreator, ValidationSuggestion } from '../types/store.types';
 
 export const createAISlice: SliceCreator<AISlice> = (set, get) => ({
   aiHighlightedFieldId: null,
@@ -126,5 +126,27 @@ export const createAISlice: SliceCreator<AISlice> = (set, get) => ({
     const proposal = pending.find((p: RecordProposal) => p.id === id) ?? null;
     set({ pendingRecordProposals: pending.filter((p: RecordProposal) => p.id !== id) });
     return proposal;
+  },
+
+  // ── Changes to existing condition rules ───────────────────────────────────
+  pendingConditionChanges: [],
+
+  addPendingConditionChange: (proposal: ConditionChangeProposal) => {
+    const existing: ConditionChangeProposal[] = get().pendingConditionChanges;
+    // De-dupe by id so a re-streamed tool part can't enqueue the same proposal twice.
+    if (existing.some((p: ConditionChangeProposal) => p.id === proposal.id)) return;
+    set({ pendingConditionChanges: [...existing, proposal] });
+  },
+
+  acceptConditionChange: (id: string): ConditionChangeProposal | null => {
+    const pending: ConditionChangeProposal[] = get().pendingConditionChanges;
+    const proposal = pending.find((p: ConditionChangeProposal) => p.id === id) ?? null;
+    set({ pendingConditionChanges: pending.filter((p: ConditionChangeProposal) => p.id !== id) });
+    return proposal;
+  },
+
+  dismissConditionChange: (id: string) => {
+    const pending: ConditionChangeProposal[] = get().pendingConditionChanges;
+    set({ pendingConditionChanges: pending.filter((p: ConditionChangeProposal) => p.id !== id) });
   },
 });

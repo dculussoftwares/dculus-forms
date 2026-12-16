@@ -789,6 +789,8 @@ jest.mock('@dculus/types', () => {
   // Real card-flow helpers (buildFlowSteps, makeStepKey, ...): pure; formFlow.ts only imports
   // `FieldType`/`FormPage` types plus grid helpers, so requiring it here avoids the barrel cycle.
   const actualFormFlow = jest.requireActual('../../../packages/types/src/formFlow');
+  // Real logic-health checks (shared with the backend AI chat): pure, same reasoning as conditions.
+  const actualLogicHealth = jest.requireActual('../../../packages/types/src/logicHealth');
   const PageModeType = { MULTIPAGE: 'multipage', CARDS: 'cards' };
   const resolvePageMode = (layout: { pageMode?: unknown } | null | undefined) =>
     layout?.pageMode === PageModeType.CARDS ? PageModeType.CARDS : PageModeType.MULTIPAGE;
@@ -797,6 +799,7 @@ jest.mock('@dculus/types', () => {
     ...actualConditions,
     ...actualGrid,
     ...actualFormFlow,
+    ...actualLogicHealth,
     PageModeType,
     resolvePageMode,
     // Real card-option helpers, required lazily: validation.ts sits in the barrel's import cycle

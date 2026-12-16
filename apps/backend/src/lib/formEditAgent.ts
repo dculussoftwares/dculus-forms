@@ -48,7 +48,7 @@ export interface FormEditAgentOptions {
 }
 
 export function createFormEditAgent(
-  schema: { pages: any[] },
+  schema: Parameters<typeof createFormEditTools>[0],
   options: FormEditAgentOptions = {}
 ) {
   const { instructions, cacheKey, includeReadTools = true, formId, modelTier = 'mini', toolTier = 'full', canManagePlugins = false, cardFormsEnabled, currentUserEmail, gridLayoutEnabled, organizationId, memberRole, formPermission } = options;

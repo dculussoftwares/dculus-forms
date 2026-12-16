@@ -149,6 +149,24 @@ export interface UpsertConditionRuleToolPart {
   output?: { type: 'PROPOSE_CONDITION_RULE'; rule: import('@dculus/types').ConditionalRule; rationale: string };
 }
 
+// Read-only list of the form's existing condition rules (full tier).
+export interface ListConditionRulesToolPart {
+  type: 'tool-listConditionRules';
+  toolCallId: string;
+  state: ToolState;
+  input?: Record<string, never>;
+  output?: { summary: string; rules: Array<{ id: string; enabled: boolean; rule: string; problems: string[]; suggestedFix?: string }> };
+}
+
+// proposeConditionChange is a PROPOSAL: Accept applies it in ConditionChangeCard.
+export interface ProposeConditionChangeToolPart {
+  type: 'tool-proposeConditionChange';
+  toolCallId: string;
+  state: ToolState;
+  input?: Record<string, unknown>;
+  output?: { type: 'PROPOSE_CONDITION_CHANGE'; action: 'disable' | 'enable' | 'delete' | 'replace'; ruleId: string; ruleSummary: string; rule?: import('@dculus/types').ConditionalRule; newRuleSummary?: string; rationale: string };
+}
+
 // Read-only integration list (OWNER + full tier only).
 export interface ListPluginsToolPart {
   type: 'tool-listPlugins';
@@ -323,7 +341,9 @@ export type FormEditToolPart =
   | ApplyBrandKitToolPart
   | GetFormSettingsToolPart
   | ProposeSettingsChangeToolPart
-  | SetThankYouMessageToolPart;
+  | SetThankYouMessageToolPart
+  | ListConditionRulesToolPart
+  | ProposeConditionChangeToolPart;
 
 export type FormEditAgentUIMessage = Omit<UIMessage, 'parts'> & {
   parts: Array<
@@ -362,6 +382,7 @@ export const PROPOSAL_TOOL_NAMES = new Set([
   'proposePlugin', 'updatePlugin', 'removePlugin',
   'proposeAutomation',
   'applyBrandKit', 'proposeSettingsChange',
+  'proposeConditionChange',
 ]);
 
 // Layout tools mutate immediately too (kept as a separate list so parallel additions merge cleanly)

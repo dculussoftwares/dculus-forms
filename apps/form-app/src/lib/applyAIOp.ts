@@ -200,6 +200,7 @@ type AIOpStore = Pick<
   | 'addPendingAutomationProposal'
   | 'addFieldToGrid'
   | 'addPendingRecordProposal'
+  | 'addPendingConditionChange'
 >;
 
 // Same null rules as the backend's normalizeFieldUpdates (aiFormEditTools.ts): null placeholder/hint
@@ -824,6 +825,26 @@ export function applyAIOp(
       break;
     }
 
+    case 'PROPOSE_CONDITION_CHANGE': {
+      // A change to an EXISTING rule; applied only when the user confirms in ConditionChangeCard.
+      const actions = ['disable', 'enable', 'delete', 'replace'];
+      if (typeof op.ruleId !== 'string' || !op.ruleId || !actions.includes(op.action)) break;
+      let rule;
+      if (op.action === 'replace') {
+        // Untrusted stream output: sanitize, and never let a replacement retarget another rule
+        rule = sanitizeConditions([op.rule])?.[0];
+        if (!rule || rule.id !== op.ruleId) break;
+      }
+      store.addPendingConditionChange({
+        id: toolCallId ?? `condition-change-${op.action}-${op.ruleId}`,
+        action: op.action,
+        ruleId: op.ruleId,
+        ...(rule ? { rule } : {}),
+        rationale: typeof op.rationale === 'string' ? op.rationale : '',
+      });
+      break;
+    }
+
     default: {
       // Rich text and grid layout ops (applyAILayoutOp.ts)
       if (AI_LAYOUT_OP_TYPES.has(op.type)) {
@@ -846,6 +867,7 @@ export function applyAIOp(
     'PROPOSE_DELETE_PAGE',
     'PROPOSE_FIELD_TYPE_CHANGE',
     'PROPOSE_CONDITION_RULE',
+    'PROPOSE_CONDITION_CHANGE',
     'PROPOSE_CREATE_PLUGIN',
     'PROPOSE_UPDATE_PLUGIN',
     'PROPOSE_DELETE_PLUGIN',

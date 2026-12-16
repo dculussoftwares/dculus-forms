@@ -107,6 +107,38 @@ describe('schema cache', () => {
     expect(context).not.toContain('Deleted');
   });
 
+  it('keeps conditional logic rules and grid ids for logic health, and mentions the rules in the context', async () => {
+    vi.mocked(prisma.collaborativeDocument.findFirst).mockResolvedValueOnce(null);
+    vi.mocked(prisma.form.findUnique).mockResolvedValueOnce({
+      formSchema: {
+        pages: [{
+          id: 'p1',
+          title: 'P1',
+          fields: [
+            { id: 'g1', type: 'grid_field', columnWidths: [50, 50] },
+            { id: 'f1', type: 'text_input_field', label: 'Name', gridId: 'g1', gridColumn: 0 },
+          ],
+        }],
+        conditions: [
+          { id: 'r1', enabled: true, combinator: 'all', terms: [{ fieldId: 'f1', operator: 'isFilled' }], actions: [{ type: 'showField', fieldIds: ['g1'] }] },
+          { id: 'junk', enabled: 'yes' },
+        ],
+      },
+    } as any);
+
+    const { getFormSchema, buildEphemeralContext } = await import('../aiChat.js');
+    const schema = await getFormSchema('form-fallback-conditions');
+    expect(schema.conditions?.map((rule) => rule.id)).toEqual(['r1']); // invalid rule sanitised away
+    expect(schema.pages[0].layoutFields).toEqual([{ id: 'g1', type: 'grid_field' }]);
+    expect(schema.pages[0].fields.map((f: { id: string }) => f.id)).toEqual(['g1', 'f1']); // grids are AI-visible layout blocks
+
+    const context = buildEphemeralContext(undefined, schema);
+    expect(context).toContain('1 conditional logic rule (call listConditionRules');
+    // The grid is listed as a layout block, never counted as a question
+    expect(context).toContain('g1|grid(2 cols: 50/50)');
+    expect(context).toContain('Form has 1 page and 1 field.');
+  });
+
 });
 
 vi.mock('../../services/aiChatService.js', () => ({

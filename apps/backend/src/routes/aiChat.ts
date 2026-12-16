@@ -14,7 +14,7 @@ import {
   type UIMessage,
 } from 'ai';
 import * as Y from 'yjs';
-import { hasRecallTokens, isLayoutField } from '@dculus/types';
+import { hasRecallTokens, isLayoutField, sanitizeConditions, type ConditionalRule } from '@dculus/types';
 import {
   requireAuth,
   requireOrganizationMembership,
@@ -45,7 +45,7 @@ import { logger } from '../lib/logger.js';
 
 export const aiChatRouter: ExpressRouter = Router();
 
-async function getFormSchemaFromYjs(formId: string): Promise<{ pages: any[] } | null> {
+async function getFormSchemaFromYjs(formId: string): Promise<{ pages: any[]; conditions?: ConditionalRule[] } | null> {
   const docName = formId.replace(/[^a-zA-Z0-9_-]/g, '');
   const collabDoc = await prisma.collaborativeDocument.findFirst({
     where: { documentName: docName },
@@ -91,9 +91,19 @@ async function getFormSchemaFromYjs(formId: string): Promise<{ pages: any[] } | 
             ...layoutKeys,
           };
         }) : [];
-        return { id: pageMap.get('id'), title: pageMap.get('title'), fields };
+        // Layout fields are never AI targets, but rules may target a grid group; keep their ids
+        // so logic health does not report those rules as broken.
+        const layoutFields = layoutFieldsOf(fieldsArray ? fieldsArray.toArray().map((fieldMap) => ({
+          id: fieldMap.get('id'),
+          type: fieldMap.get('type'),
+          deleted: fieldMap.get('deleted') === true,
+        })) : []);
+        return { id: pageMap.get('id'), title: pageMap.get('title'), fields, ...(layoutFields.length > 0 && { layoutFields }) };
       });
-      return { pages };
+      // Existing conditional logic, so the AI can explain, disable or fix rules (listConditionRules)
+      const conditionsArray = formSchemaMap.get('conditions');
+      const conditions = sanitizeConditions(conditionsArray instanceof Y.Array ? conditionsArray.toJSON() : undefined);
+      return { pages, ...(conditions && { conditions }) };
     } catch {
       // fall through to Prisma fallback
     }
@@ -106,16 +116,29 @@ async function getFormSchemaFromYjs(formId: string): Promise<{ pages: any[] } | 
   return form ? withoutDeletedFields(form.formSchema as any) : null;
 }
 
+/** The live layout (grid) fields of a page as {id, type}, kept apart from the AI-visible fields. */
+function layoutFieldsOf(fields: unknown[]): Array<{ id: string; type: string }> {
+  return fields
+    .filter((field: any) => isLayoutField(field) && field?.deleted !== true && typeof field?.id === 'string')
+    .map((field: any) => ({ id: field.id, type: field.type }));
+}
+
 // The stored JSON snapshot can hold soft-deleted fields; the AI context must never list them.
-function withoutDeletedFields(schema: { pages?: any[] } | null): { pages: any[] } | null {
+function withoutDeletedFields(schema: { pages?: any[]; conditions?: unknown } | null): { pages: any[]; conditions?: ConditionalRule[] } | null {
   if (!schema || !Array.isArray(schema.pages)) return schema as { pages: any[] } | null;
+  // Raw stored rules are replaced by the sanitised list (or dropped when none survive)
+  const conditions = sanitizeConditions(schema.conditions);
+  const rest: Record<string, unknown> = { ...schema };
+  delete rest.conditions;
   return {
-    ...schema,
-    pages: schema.pages.map((page: any) =>
-      Array.isArray(page?.fields)
-        ? { ...page, fields: page.fields.filter((field: any) => field?.deleted !== true) }
-        : page
-    ),
+    ...rest,
+    pages: schema.pages.map((page: any) => {
+      if (!Array.isArray(page?.fields)) return page;
+      const fields = page.fields.filter((field: any) => field?.deleted !== true);
+      const layoutFields = layoutFieldsOf(fields);
+      return { ...page, fields, ...(layoutFields.length > 0 && { layoutFields }) };
+    }),
+    ...(conditions && { conditions }),
   };
 }
 
@@ -123,7 +146,7 @@ function withoutDeletedFields(schema: { pages?: any[] } | null): { pages: any[] 
 // Phase 2.2: cache logic extracted to lib/formSchemaCache.ts.
 // schemaCache, SCHEMA_CACHE_TTL_MS removed — use getCachedSchema / setCachedSchema.
 
-export async function getFormSchema(formId: string): Promise<{ pages: any[] }> {
+export async function getFormSchema(formId: string): Promise<{ pages: any[]; conditions?: ConditionalRule[] }> {
   const cached = getCachedSchema(formId);
   if (cached) return cached;
   const schema = (await getFormSchemaFromYjs(formId)) ?? { pages: [] };
@@ -211,7 +234,8 @@ Rules:
 15. Layout: for a heading, paragraph, instructions or a list of text (not a question) use addRichText (updateRichText to edit one). For questions side by side / in columns, createGrid then addField with gridId+column for new questions, or placeFieldsInGrid for existing ones; removeFromGrid takes fields out (a grid id ungroups it, keeping its questions). Deleting a grid with removeFields deletes the questions inside it too. Layout blocks are never condition triggers.
 
 16. Brand kits: "use our brand kit/brand" = listBrandKits, then applyBrandKit (a proposal). While a form follows a kit, its colours and fonts come from the kit: do not change tokens; to give it its own look, propose applyBrandKit with kitId null first.
-17. Form settings (response limit, open/close date, require sign-in, save progress, bot check, quiz grading options) = proposeSettingsChange (a proposal; read getFormSettings first when unsure). The thank-you screen text = setThankYouMessage. Dates: YYYY-MM-DD for a whole day.`;
+17. Form settings (response limit, open/close date, require sign-in, save progress, bot check, quiz grading options) = proposeSettingsChange (a proposal; read getFormSettings first when unsure). The thank-you screen text = setThankYouMessage. Dates: YYYY-MM-DD for a whole day.
+18. Existing logic: to explain, fix, disable, enable, delete or change rules that already exist (e.g. "fix my broken logic", "why doesn't my rule work?", "turn off the rule for Phone"), call listConditionRules first. Explain each problem in plain words using field labels, then propose one proposeConditionChange per rule to fix it (replace keeps the rule; delete only when nothing usable is left). These are proposals: say they apply once confirmed. If there are no rules or no problems, say so; never invent a problem.`;
 
 /**
  * The per-turn dynamic context, delivered as a trailing user message placed AFTER conversation
@@ -229,7 +253,7 @@ function quoteUntrusted(value: unknown, fallback = ''): string {
 
 export function buildEphemeralContext(
   currentPageId: string | undefined,
-  schema: { pages: any[] }
+  schema: { pages: any[]; conditions?: ConditionalRule[] }
 ): string {
   const pages = schema.pages ?? [];
   const totalPages = pages.length;
@@ -240,6 +264,11 @@ export function buildEphemeralContext(
     : 'The user is on the first page.';
 
   const totalsLine = `Form has ${totalPages} page${totalPages !== 1 ? 's' : ''} and ${fieldCount} field${fieldCount !== 1 ? 's' : ''}.`;
+  // Rules are not in the snapshot (they would bloat every turn); the model reads them on demand
+  const ruleCount = (schema.conditions ?? []).length;
+  const logicLine = ruleCount > 0
+    ? `\nForm has ${ruleCount} conditional logic rule${ruleCount !== 1 ? 's' : ''} (call listConditionRules to see or fix them).`
+    : '';
 
   let structure: string;
   if (totalPages === 0) {
@@ -269,7 +298,7 @@ export function buildEphemeralContext(
         .join(' | ') + '\n(Large form — call listFields/getField for field details.)';
   }
 
-  return `<current_context>\n${pageLine}\n${totalsLine}\n${structure}\n</current_context>`;
+  return `<current_context>\n${pageLine}\n${totalsLine}${logicLine}\n${structure}\n</current_context>`;
 }
 
 /**

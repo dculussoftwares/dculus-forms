@@ -11,6 +11,7 @@ export type AIProposalType =
   | 'field_type_change'
   | 'validation'
   | 'condition_rule'
+  | 'condition_change'
   | 'plugin_create'
   | 'plugin_update'
   | 'plugin_delete'

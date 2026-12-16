@@ -4,7 +4,7 @@
 > system-prompt behaviour. Use this as a manual test checklist or to scope new AI features.
 
 **Backend entry point:** `POST /api/ai/chat` → `ToolLoopAgent` (max 15 steps)  
-**Tools available:** up to 25, chosen per turn by intent tier (`apps/backend/src/lib/aiFormEditTools.ts`,
+**Tools available:** up to 30, chosen per turn by intent tier (`apps/backend/src/lib/aiFormEditTools.ts`,
 `createFormEditTools`):
 - *minimal* (questions): `addField`, `updateFields`, `addPage`, `navigateToPage`, `updateLayout`
 - *core* (simple edits): minimal + `updateFieldsBatch`, `removeFields`, `renamePage`, `reorder`,
@@ -14,7 +14,8 @@
   `proposePlugin`, `updatePlugin`, `removePlugin`, `listAutomations`, `proposeAutomation`
   (everyone else gets a `proposePlugin` and a `proposeAutomation` that refuse, see §11b); plus the brand kit and settings tools
   (`listBrandKits`, `applyBrandKit`, `getFormSettings`, `proposeSettingsChange`,
-  `setThankYouMessage`, see §5a and §5b)
+  `setThankYouMessage`, see §5a and §5b); `listConditionRules` (any form with fields) and
+  `proposeConditionChange` (only when the form already has logic rules)
 
 **Conditional read tools:** `listFields`/`getField` are included only for large forms
 (> 40 fields). Small forms receive a full compact form snapshot inline (in the per-turn
@@ -245,6 +246,40 @@ Card forms (`layout.pageMode: 'cards'`) need nothing special: a grid is shown as
 | V3 | `"Set max length 200 on Bio"` (direct update request) | Uses `updateFields` directly — does not go through `proposeValidation` since user explicitly requested the value. |
 
 > **Key distinction:** `proposeValidation` is used when the AI is *suggesting* rules. If the user states an explicit value, `updateFields` is used directly.
+
+---
+
+## 6b. Conditional Logic — New and Existing Rules (User-Confirmed)
+
+New rules come from `upsertConditionRule` (a suggestion card in the Logic tab). Existing rules are
+not in the per-turn snapshot; the context only says how many there are, and the model reads them
+with `listConditionRules`. Each rule is listed with its id, on/off state, a sentence built from
+field labels and page titles (show/hide targets also say whether they are hidden or shown until
+the rule matches), and its problems. The problems come from the same checks the Logic tab's health
+panel uses (`computeLogicHealth` in `packages/types/src/logicHealth.ts`, shared by
+`apps/form-app/src/hooks/useLogicHealth.ts`): deleted questions or pages, options that no longer
+exist, loops between rules, rules that change an earlier page than the question they check, and
+questions that can never be shown. Grid groups targeted by a rule count as live.
+
+`proposeConditionChange` proposes ONE change to an existing rule: `disable`, `enable`, `delete`, or
+`replace` (the complete corrected rule, same input and validation as `upsertConditionRule`; keeps
+the rule id and its on/off state). Nothing changes until the user confirms in the
+**Suggested logic change** card in the chat drawer (`ConditionChangeCard`), which shows the rule as
+the Logic tab would read it, before and after. A no-op (disabling an off rule, an identical
+replacement) and unknown rule ids are refused with an error the model reports. Accept/dismiss is
+tracked as `ai_proposal_resolved` with `proposal_type: condition_change`.
+
+These requests route to the full tool tier (`intentClassifier.ts`), including "why" questions,
+which would otherwise run without tools and without the rules.
+
+| # | Prompt | Expected behaviour |
+|---|--------|-------------------|
+| C1 | `"Show the Phone field only if Contact method is Phone"` | `upsertConditionRule` → suggestion card in the Logic tab. |
+| C2 | `"Fix my broken logic"` | `listConditionRules`, explains each problem with field labels, then one `proposeConditionChange` per broken rule (`replace`, or `delete` when nothing usable is left). Never adds a second rule with `upsertConditionRule`. When the fix needs a choice only the user can make (e.g. a removed option "SMS" when Email and Phone remain), it explains the problem and asks which option to use. |
+| C3 | `"Why doesn't my rule work?"` / `"Why is the Phone field never showing?"` | Same as C2: reads the rules, names the problem (e.g. "SMS" is no longer an option), proposes a fix. If there are no problems, says so. |
+| C4 | `"Turn off the rule that shows the Phone field"` | `proposeConditionChange` with `action: disable`; the rule is turned off on Confirm. |
+| C5 | `"Delete the condition that hides page 2"` | `proposeConditionChange` with `action: delete`. |
+| C6 | `"List my rules"` / `"What conditions does this form have?"` | `listConditionRules`; answers in plain sentences, no rule ids. |
 
 ---
 

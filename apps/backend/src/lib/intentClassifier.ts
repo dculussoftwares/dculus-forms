@@ -43,6 +43,16 @@ const COMPLEX_PATTERNS: RegExp[] = [
   // Conditional logic → upsertConditionRule
   new RegExp(`${NOT_A_QUESTION}.*\\b(show|hide|skip|jump)\\b.{0,80}\\b(if|when|unless|only\\s+(if|when|for))\\b`, 'i'),
   new RegExp(`${NOT_A_QUESTION}.*\\b(add|create|set\\s*up|make|use)\\b.{0,30}\\b(conditions?|conditional|logic|rules?|branching)\\b`, 'i'),
+  // Existing logic → listConditionRules + proposeConditionChange (full tier only). Deliberately
+  // NOT gated by NOT_A_QUESTION: "why doesn't my rule work?" needs the rules, which a no-tool
+  // question turn cannot see. Each pattern needs a fix/disable verb or a "broken" signal, so
+  // "How do conditions work?" stays a question.
+  /\b(fix|repair|debug|troubleshoot|check|clean\s*up)\b.{0,40}\b(logic|conditions?|conditional|rules?|branching)\b/i,
+  /\b(logic|conditions?|rules?|branching)\b.{0,40}\b(broken|not\s+working|(does|is|do|are)\s*n[o']t\s+work(ing)?|wrong|failing|never\s+(fires?|works?|shows?))\b/i,
+  /\bwhy\b.{0,40}\b(isn'?t|aren'?t|doesn'?t|don'?t|won'?t|not|never)\b.{0,40}\b(show(s|ing|n)?|appear(s|ing)?|hid(e|es|ing|den)|skip(s|ping)?|work(s|ing)?|fir(e|es|ing)|trigger(s|ing)?)\b/i,
+  /\b(disable|enable|turn\s+(off|on)|switch\s+(off|on)|pause|delete|remove|edit|change|update|replace)\b.{0,40}\b(rules?|conditions?|logic|branching)\b/i,
+  /\b(list|show\s+me)\b.{0,20}\b(my|the|all|existing|current)\b.{0,15}\b(rules|conditions|logic)\b/i,
+  /\bwhat\b.{0,20}\b(rules|conditions|logic)\b.{0,20}\b(does|do|are|is)\b.{0,20}\b(this|my|the)\s+form\b/i,
   // Field type change → proposeFieldTypeChange
   new RegExp(
     `${NOT_A_QUESTION}.*\\b(change|convert|turn|switch|make)\\b.{0,40}\\b(field|question|input|it)\\b.{0,15}\\b(to|into)\\s+(an?\\s+)?(dropdown|select|radio|checkbox(es)?|multiple[-\\s]choice|text\\s*area|paragraph|number|date|email|phone|file|hidden\\s+field|url|website|link|time|yes[-/\\s]?no|slider|image\\s+choice|picture\\s+choice|signature|matrix|likert|address|ranking|rank(ed)?\\s+list)\\b`,

@@ -68,7 +68,7 @@ describe('createFormEditTools', () => {
     }
     expect(keys).toContain('applyBrandKit');
     expect(keys).toContain('proposeSettingsChange');
-    expect(keys).toHaveLength(28);
+    expect(keys).toHaveLength(29); // + listConditionRules (fields exist)
   });
 
   it('returns full tools when includeReadTools is explicitly true', () => {

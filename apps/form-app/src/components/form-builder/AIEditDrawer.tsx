@@ -46,6 +46,7 @@ import PluginProposalCard from './tool-parts/PluginProposalCard';
 import AutomationProposalCard from './tool-parts/AutomationProposalCard';
 import BrandKitProposalCard from './tool-parts/BrandKitProposalCard';
 import SettingsProposalCard from './tool-parts/SettingsProposalCard';
+import ConditionChangeCard from './tool-parts/ConditionChangeCard';
 import AITokenMeter from './AITokenMeter';
 
 interface AIEditDrawerProps {
@@ -281,6 +282,23 @@ function AssistantMessage({
                   if ((part as any).state !== 'output-available' || !(part as any).output?.type) return null;
                   return (
                     <span key={key} className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">
+                      {t('destructive.awaitingConfirmation')}
+                    </span>
+                  );
+                }
+                if (part.type === 'tool-listConditionRules') {
+                  if ((part as any).state !== 'output-available') return null;
+                  return (
+                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                      {t('conditionChange.listed')}
+                    </span>
+                  );
+                }
+                if (part.type === 'tool-proposeConditionChange') {
+                  // Error outputs ({ error }) carry no op type — nothing awaits confirmation.
+                  if ((part as any).state !== 'output-available' || !(part as any).output?.type) return null;
+                  return (
+                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-xs text-violet-700">
                       {t('destructive.awaitingConfirmation')}
                     </span>
                   );
@@ -563,6 +581,7 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
         <AutomationProposalCard />
         <BrandKitProposalCard />
         <SettingsProposalCard />
+        <ConditionChangeCard />
         <div ref={messagesEndRef} />
       </div>
 

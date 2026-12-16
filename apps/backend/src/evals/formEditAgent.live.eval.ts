@@ -67,6 +67,29 @@ const SCHEMA = {
   ],
 };
 
+// The same form with existing conditional logic: one working rule and one broken one whose trigger
+// question was deleted, so it can never fire and Comments can never be shown. (A stale option such
+// as "SMS" is deliberately not used: Email or Phone would be a guess, and the model rightly asks.)
+const SCHEMA_WITH_LOGIC = {
+  ...SCHEMA,
+  conditions: [
+    {
+      id: 'rule-phone',
+      enabled: true,
+      combinator: 'all' as const,
+      terms: [{ fieldId: 'f-contact', operator: 'equals' as const, value: 'Phone' }],
+      actions: [{ type: 'showField' as const, fieldIds: ['f-phone'] }],
+    },
+    {
+      id: 'rule-old',
+      enabled: true,
+      combinator: 'all' as const,
+      terms: [{ fieldId: 'f-deleted-referral', operator: 'isFilled' as const }],
+      actions: [{ type: 'showField' as const, fieldIds: ['f-comments'] }],
+    },
+  ],
+};
+
 interface ToolCall {
   toolCallId: string;
   toolName: string;
@@ -83,12 +106,13 @@ interface Turn {
 /** Mirrors POST /chat: classify → (question: no tools) | (agent with the routed tool tier). */
 async function runTurn(
   message: string,
-  opts: { canManagePlugins?: boolean; memberRole?: string; formPermission?: string } = {}
+  opts: { canManagePlugins?: boolean; memberRole?: string; formPermission?: string; schema?: typeof SCHEMA_WITH_LOGIC | typeof SCHEMA } = {}
 ): Promise<Turn> {
   const intent = classifyIntent(message);
+  const schema = opts.schema ?? SCHEMA;
   const messages: ModelMessage[] = [
     { role: 'user', content: message },
-    { role: 'user', content: buildEphemeralContext('page-1', SCHEMA) },
+    { role: 'user', content: buildEphemeralContext('page-1', schema) },
   ];
 
   if (intent === 'question') {
@@ -96,7 +120,7 @@ async function runTurn(
     return { intent, calls: [], outputs: {}, text };
   }
 
-  const agent = createFormEditAgent(SCHEMA, {
+  const agent = createFormEditAgent(schema, {
     instructions: STATIC_SYSTEM_PROMPT,
     includeReadTools: false, // small form: the snapshot is inline, as in the route
     modelTier: intentToModelTier(intent),
@@ -335,6 +359,33 @@ describe.skipIf(!configured)('form edit agent (live model)', () => {
       expect(turn.text).toMatch(/lock|owner/i);
       expectChatReply(turn.text);
     });
+  });
+
+  it('fixes broken logic by reading the rules and proposing a change to the broken one', async () => {
+    const turn = await runTurn('fix my broken logic', { schema: SCHEMA_WITH_LOGIC });
+    expect(turn.intent).toBe('complex');
+    expect(callsTo(turn, 'listConditionRules').length, 'reads the existing rules first').toBeGreaterThan(0);
+    expect(callsTo(turn, 'upsertConditionRule'), 'no duplicate rule patched on top').toHaveLength(0);
+    const changes = callsTo(turn, 'proposeConditionChange');
+    expect(changes.length).toBeGreaterThan(0);
+    for (const change of changes) {
+      expect((change.input as { ruleId: string }).ruleId, 'only the broken rule is touched').toBe('rule-old');
+    }
+    expect(changes.some((c) => turn.outputs[c.toolCallId] && (turn.outputs[c.toolCallId] as { type?: string }).type === 'PROPOSE_CONDITION_CHANGE')).toBe(true);
+    expect(turn.text, 'names the problem').toMatch(/delet|remov|no longer|never/i);
+    expect(turn.text).toMatch(/Comments/);
+    expect(turn.text).not.toMatch(/\b(has been|was|is now|successfully) (fixed|deleted|removed|changed|updated)\b/i);
+    expectChatReply(turn.text);
+  });
+
+  it('proposes turning off an existing rule instead of deleting or re-creating it', async () => {
+    const turn = await runTurn('turn off the rule that shows the Phone field', { schema: SCHEMA_WITH_LOGIC });
+    expect(turn.intent).toBe('complex');
+    const [change] = callsTo(turn, 'proposeConditionChange');
+    expect(change?.input).toMatchObject({ ruleId: 'rule-phone', action: 'disable' });
+    expect(turn.outputs[change.toolCallId]).toMatchObject({ type: 'PROPOSE_CONDITION_CHANGE' });
+    expect(callsTo(turn, 'upsertConditionRule')).toHaveLength(0);
+    expectChatReply(turn.text);
   });
 
   it('reports successful edits as done, not as failures', async () => {

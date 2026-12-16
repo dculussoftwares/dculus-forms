@@ -265,6 +265,18 @@ export interface ConditionSuggestion {
 }
 
 /**
+ * An AI-proposed change to an EXISTING conditional logic rule, awaiting confirmation in the
+ * chat's ConditionChangeCard. 'replace' carries the full corrected rule (same id).
+ */
+export interface ConditionChangeProposal {
+  id: string;
+  action: 'disable' | 'enable' | 'delete' | 'replace';
+  ruleId: string;
+  rule?: ConditionalRule;
+  rationale: string;
+}
+
+/**
  * An AI-proposed integration (plugin) change awaiting explicit user confirmation.
  * Unlike other proposals, Accept applies it via the createFormPlugin/updateFormPlugin/
  * deleteFormPlugin GraphQL mutations (plugins live in Postgres, not the Y.js doc).
@@ -390,6 +402,11 @@ export interface AISlice {
   addPendingRecordProposal: (proposal: RecordProposal) => void;
   /** Removes the proposal (accepted or dismissed) and returns it. */
   resolveRecordProposal: (id: string) => RecordProposal | null;
+  // Changes to existing condition rules (disable/enable/delete/replace)
+  pendingConditionChanges: ConditionChangeProposal[];
+  addPendingConditionChange: (proposal: ConditionChangeProposal) => void;
+  acceptConditionChange: (id: string) => ConditionChangeProposal | null;
+  dismissConditionChange: (id: string) => void;
 }
 
 /**

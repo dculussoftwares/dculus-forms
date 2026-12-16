@@ -2046,6 +2046,8 @@ export interface PaginatedResponse<T> {
 
 // Re-export conditional logic types and evaluator
 export * from './conditions.js';
+// Whole-form logic health (shared by the Logic tab and the AI chat)
+export * from './logicHealth.js';
 
 // Grid layout helpers
 export * from './grid.js';

@@ -8,8 +8,13 @@
  * TTL: 10 s — balances freshness vs. Y.js parse overhead on every turn.
  */
 
+import type { ConditionalRule } from '@dculus/types';
+
+/** The AI chat's form snapshot: pages plus the form's conditional logic rules. */
+export type CachedFormSchema = { pages: any[]; conditions?: ConditionalRule[] };
+
 export interface CachedSchema {
-  schema: { pages: any[] };
+  schema: CachedFormSchema;
   cachedAt: number;
 }
 
@@ -18,7 +23,7 @@ const SCHEMA_CACHE_TTL_MS = 10_000;
 const cache = new Map<string, CachedSchema>();
 
 /** Retrieve a cached schema, or null if it is missing / stale. */
-export function getCachedSchema(formId: string): { pages: any[] } | null {
+export function getCachedSchema(formId: string): CachedFormSchema | null {
   const hit = cache.get(formId);
   if (!hit) return null;
   if (Date.now() - hit.cachedAt >= SCHEMA_CACHE_TTL_MS) {
@@ -29,7 +34,7 @@ export function getCachedSchema(formId: string): { pages: any[] } | null {
 }
 
 /** Store a freshly-fetched schema in the cache. */
-export function setCachedSchema(formId: string, schema: { pages: any[] }): void {
+export function setCachedSchema(formId: string, schema: CachedFormSchema): void {
   cache.set(formId, { schema, cachedAt: Date.now() });
 }
 
