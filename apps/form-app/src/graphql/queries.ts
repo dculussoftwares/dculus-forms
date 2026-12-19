@@ -577,3 +577,14 @@ export const GET_CARD_DROPOFF : TypedDocumentNode<any, any> = gql`
     }
   }
 `;
+
+export const GET_QUIZ_STATS : TypedDocumentNode<any, any> = gql`
+  query GetQuizStats($formId: ID!) {
+    quizStats(formId: $formId) {
+      responseCount
+      gradedCount
+      averagePercentage
+      passRate
+    }
+  }
+`;

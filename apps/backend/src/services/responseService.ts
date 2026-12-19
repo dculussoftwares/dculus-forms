@@ -750,6 +750,18 @@ export const submitResponseWithLimitChecks = async (
   };
 };
 
+// An edit changes the answers a quiz grade was computed from, so the grade is recomputed. Loaded
+// lazily: forms without a quiz never pay for the grading modules, and a grading failure is logged
+// inside regradeAfterEdit rather than failing the edit.
+const regradeQuizAfterEdit = async (responseId: string): Promise<void> => {
+  try {
+    const { regradeAfterEdit } = await import('./quiz/regradeService.js');
+    await regradeAfterEdit(responseId);
+  } catch (error) {
+    logger.error('Error loading quiz regrade after response edit:', error);
+  }
+};
+
 export const updateResponse = async (
   responseId: string,
   data: Prisma.JsonObject,
@@ -849,6 +861,8 @@ export const updateResponse = async (
         }
       }
 
+      await regradeQuizAfterEdit(responseId);
+
       return {
         id: updatedResponse.updated.id,
         formId: updatedResponse.updated.formId,
@@ -862,6 +876,8 @@ export const updateResponse = async (
         where: { id: responseId },
         data: { data: data as Prisma.InputJsonValue },
       });
+
+      await regradeQuizAfterEdit(responseId);
 
       return {
         id: updatedResponse.id,

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { useMutation, useQuery } from '@apollo/client/react';
 import {
   Button,
   Label,
@@ -8,11 +9,14 @@ import {
   RadioGroup,
   RadioGroupItem,
   toastError,
+  toastSuccess,
 } from '@dculus/ui';
-import { GraduationCap, Save, Info } from 'lucide-react';
+import { GraduationCap, Save, Info, RefreshCw } from 'lucide-react';
 import type { QuizSettings as QuizSettingsType, GradeRelease } from '@dculus/types';
 import { DEFAULT_QUIZ_SETTINGS } from '@dculus/types';
 import { useTranslation } from '../../hooks/useTranslation';
+import { GET_QUIZ_STATS } from '../../graphql/queries';
+import { REGRADE_RESPONSES } from '../../graphql/mutations';
 
 interface QuizSettingsProps {
   settings: QuizSettingsType | undefined;
@@ -26,7 +30,18 @@ interface QuizSettingsProps {
   // disabled — not hidden, so the feature stays discoverable — until the
   // owner turns on sign-in or email collection in Access Control.
   requiresIdentity: boolean;
+  // Quiz stats and "Regrade all responses" need the form; both are hidden without it.
+  formId?: string;
+  // False when nothing differs from what is saved, which disables the save button.
+  isDirty?: boolean;
 }
+
+/** The pass threshold is a percentage: a number from 0 to 100, or empty/invalid (null). */
+const parseThreshold = (raw: string): number | null => {
+  if (raw.trim() === '') return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+};
 
 // Quiz mode is off by default for a form that has never opened this panel —
 // distinct from DEFAULT_QUIZ_SETTINGS (which defaults `enabled: true` for the
@@ -56,9 +71,48 @@ const QuizSettings: React.FC<QuizSettingsProps> = ({
   onUpdate,
   onSave,
   requiresIdentity,
+  formId,
+  isDirty = true,
 }) => {
   const { t } = useTranslation('quizSettings');
   const quiz = settings ?? DISABLED_DISPLAY_DEFAULT;
+
+  // The threshold input keeps its own text so an out-of-range value can be shown and flagged
+  // without ever reaching the saved settings.
+  const [thresholdText, setThresholdText] = useState(String(quiz.passThresholdPercent ?? 60));
+  useEffect(() => {
+    setThresholdText((current) =>
+      parseThreshold(current) === (quiz.passThresholdPercent ?? 60) ? current : String(quiz.passThresholdPercent ?? 60)
+    );
+  }, [quiz.passThresholdPercent]);
+  const thresholdInvalid = quiz.enabled && parseThreshold(thresholdText) === null;
+
+  const showStats = !!formId && quiz.enabled;
+  const { data: statsData, refetch: refetchStats } = useQuery(GET_QUIZ_STATS, {
+    variables: { formId },
+    skip: !showStats,
+    fetchPolicy: 'cache-and-network',
+  });
+  const stats = statsData?.quizStats as
+    | { responseCount: number; gradedCount: number; averagePercentage: number | null; passRate: number | null }
+    | undefined;
+  const [regrade, { loading: isRegrading }] = useMutation(REGRADE_RESPONSES);
+
+  const handleRegrade = async () => {
+    if (!formId) return;
+    try {
+      const { data, error } = await regrade({ variables: { formId } });
+      const result = data?.regradeResponses;
+      if (error || !result) {
+        toastError(t('regrade.failedTitle'), t('regrade.failedDescription'));
+        return;
+      }
+      toastSuccess(t('regrade.successTitle'), t('regrade.successDescription', { values: { count: result.regradedCount } }));
+      await refetchStats();
+    } catch {
+      toastError(t('regrade.failedTitle'), t('regrade.failedDescription'));
+    }
+  };
 
   const handleEnableToggle = (enabled: boolean) => {
     if (!enabled) {
@@ -147,13 +201,73 @@ const QuizSettings: React.FC<QuizSettingsProps> = ({
                 type="number"
                 min={0}
                 max={100}
-                value={quiz.passThresholdPercent ?? 60}
-                onChange={(e) => onUpdate({ ...quiz, passThresholdPercent: Number(e.target.value) })}
+                value={thresholdText}
+                aria-invalid={thresholdInvalid}
+                aria-describedby={thresholdInvalid ? 'quiz-pass-threshold-error' : undefined}
+                onChange={(e) => {
+                  setThresholdText(e.target.value);
+                  const parsed = parseThreshold(e.target.value);
+                  if (parsed !== null) onUpdate({ ...quiz, passThresholdPercent: parsed });
+                }}
               />
               <span className="text-sm text-muted-foreground">{t('passThreshold.suffix')}</span>
             </div>
-            <p className="text-xs text-muted-foreground">{t('passThreshold.help')}</p>
+            {thresholdInvalid ? (
+              <p id="quiz-pass-threshold-error" role="alert" className="text-xs" style={{ color: 'var(--tf-error)' }} data-testid="quiz-pass-threshold-error">
+                {t('passThreshold.error')}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t('passThreshold.help')}</p>
+            )}
           </div>
+
+          {/* Results so far + regrade */}
+          {showStats && stats && (
+            <div className="rounded-xl bg-white dark:bg-card p-4 space-y-3" style={{ border: '1px solid var(--tf-border-medium)', boxShadow: '0 1px 4px var(--tf-overlay)' }} data-testid="quiz-results-card">
+              <Label className="text-sm font-medium">{t('results.title')}</Label>
+              {stats.gradedCount > 0 ? (
+                <dl className="grid grid-cols-3 gap-3 text-sm" data-testid="quiz-stats">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">{t('results.graded')}</dt>
+                    <dd className="font-semibold">{stats.gradedCount}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">{t('results.averageScore')}</dt>
+                    <dd className="font-semibold">{stats.averagePercentage === null ? '-' : `${stats.averagePercentage}%`}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">{t('results.passRate')}</dt>
+                    <dd className="font-semibold">{stats.passRate === null ? '-' : `${stats.passRate}%`}</dd>
+                  </div>
+                </dl>
+              ) : (
+                <p className="text-xs text-muted-foreground">{t('results.none')}</p>
+              )}
+              {stats.responseCount > 0 && (
+                <div className="space-y-2">
+                  <div
+                    className="flex items-start gap-2 px-3 py-2 rounded-lg text-xs"
+                    style={{ backgroundColor: 'var(--tf-tab-bg)', color: 'var(--tf-muted)' }}
+                    data-testid="quiz-regrade-warning"
+                  >
+                    <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                    {t('regrade.warning', { values: { count: stats.responseCount } })}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleRegrade}
+                    disabled={isRegrading || isDirty}
+                    data-testid="quiz-regrade-button"
+                  >
+                    <RefreshCw className={`mr-2 h-4 w-4 ${isRegrading ? 'animate-spin' : ''}`} />
+                    {isRegrading ? t('regrade.regrading') : t('regrade.button')}
+                  </Button>
+                  {isDirty && <p className="text-xs text-muted-foreground">{t('regrade.saveFirst')}</p>}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Grade release */}
           <div className="rounded-xl bg-white dark:bg-card p-4 space-y-3" style={{ border: '1px solid var(--tf-border-medium)', boxShadow: '0 1px 4px var(--tf-overlay)' }}>
@@ -296,7 +410,7 @@ const QuizSettings: React.FC<QuizSettingsProps> = ({
       )}
 
       <div>
-        <Button onClick={handleSave} disabled={isSaving} data-testid="save-quiz-settings-button">
+        <Button onClick={handleSave} disabled={isSaving || !isDirty || thresholdInvalid} data-testid="save-quiz-settings-button">
           <Save className="mr-2 h-4 w-4" />
           {isSaving ? t('saving') : t('save')}
         </Button>

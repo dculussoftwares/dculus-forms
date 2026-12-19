@@ -22,6 +22,7 @@ import * as subscriptionEvents from '../../../subscriptions/events.js';
 import * as editTrackingService from '../../../services/responseEditTrackingService.js';
 import * as tagService from '../../../services/tagService.js';
 import * as responseCopyService from '../../../services/responseCopyService.js';
+import { regradeFormResponses } from '../../../services/quiz/regradeService.js';
 import * as hocuspocusService from '../../../services/hocuspocus.js';
 import * as auditLib from '../../../lib/audit.js';
 import { issueBotPass } from '../../../lib/botPass.js';
@@ -30,6 +31,7 @@ import { responseRepository, responseGradeRepository, formRepository, responseDr
 
 // Mock all dependencies
 vi.mock('../../../services/responseService.js');
+vi.mock('../../../services/quiz/regradeService.js', () => ({ regradeFormResponses: vi.fn() }));
 vi.mock('../../../services/formService.js');
 vi.mock('../../../middleware/better-auth-middleware.js');
 vi.mock('../formSharing.js');
@@ -3157,6 +3159,67 @@ describe('Responses Resolvers', () => {
           'user-123',
           { releasedCount: 1, skippedCount: 1 }
         );
+      });
+    });
+
+    describe('regradeResponses', () => {
+      const allowEditor = (settings: unknown) => {
+        vi.mocked(betterAuthMiddleware.requireAuth).mockReturnValue(mockContext.auth);
+        vi.mocked(formService.getFormById).mockResolvedValue({ ...mockForm, settings } as any);
+        vi.mocked(formSharingResolvers.checkFormAccess).mockResolvedValue({
+          hasAccess: true,
+          permission: 'EDITOR' as any,
+          form: mockForm as any,
+        });
+      };
+
+      it('regrades every response and audits the counts', async () => {
+        allowEditor({ quiz: { enabled: true } });
+        vi.mocked(regradeFormResponses).mockResolvedValue({ regradedCount: 4, failedCount: 1 });
+
+        const result = await responsesResolvers.Mutation.regradeResponses({}, { formId: 'form-123' }, mockContext as any);
+
+        expect(result).toEqual({ regradedCount: 4, failedCount: 1 });
+        expect(regradeFormResponses).toHaveBeenCalledWith('form-123');
+        expect(auditLib.audit).toHaveBeenCalledWith('response.grades_regraded', 'Form', 'form-123', 'user-123', {
+          regradedCount: 4,
+          failedCount: 1,
+        });
+      });
+
+      it('rejects a form that is not a quiz', async () => {
+        allowEditor({});
+        await expect(
+          responsesResolvers.Mutation.regradeResponses({}, { formId: 'form-123' }, mockContext as any)
+        ).rejects.toThrow(/Quiz mode is not enabled/);
+      });
+
+      it('requires EDITOR access', async () => {
+        allowEditor({ quiz: { enabled: true } });
+        vi.mocked(formSharingResolvers.checkFormAccess).mockResolvedValue({ hasAccess: false } as any);
+        await expect(
+          responsesResolvers.Mutation.regradeResponses({}, { formId: 'form-123' }, mockContext as any)
+        ).rejects.toThrow(/EDITOR access/);
+      });
+    });
+
+    describe('quizStats', () => {
+      it('reports the response count, average score and pass rate', async () => {
+        vi.mocked(betterAuthMiddleware.requireAuth).mockReturnValue(mockContext.auth);
+        vi.mocked(formService.getFormById).mockResolvedValue(mockForm as any);
+        vi.mocked(formSharingResolvers.checkFormAccess).mockResolvedValue({ hasAccess: true, permission: 'VIEWER' as any, form: mockForm as any });
+        vi.mocked(responseRepository.count).mockResolvedValue(5);
+        vi.mocked(responseGradeRepository.aggregateByForm).mockResolvedValue({
+          avgPercentage: 71.456,
+          minPercentage: 10,
+          maxPercentage: 100,
+          passedCount: 2,
+          total: 3,
+        });
+
+        const result = await (extendedResponsesResolvers.Query as any).quizStats({}, { formId: 'form-123' }, mockContext as any);
+
+        expect(result).toEqual({ responseCount: 5, gradedCount: 3, averagePercentage: 71.46, passRate: 66.67 });
       });
     });
   });

@@ -817,6 +817,19 @@ export const typeDefs = gql`
     skippedResponseIds: [ID!]!
   }
 
+  # Builder-facing quiz summary. averagePercentage and passRate (both 0-100) are null until a response is graded.
+  type QuizStats {
+    responseCount: Int!
+    gradedCount: Int!
+    averagePercentage: Float
+    passRate: Float
+  }
+
+  type RegradeResponsesResult {
+    regradedCount: Int!
+    failedCount: Int!
+  }
+
   # Response Edit Tracking Input Types
 
   # Template Input Types
@@ -2034,6 +2047,9 @@ export const typeDefs = gql`
     # deliberately no form-permission check; see resolver for why.
     myQuizResult(formId: ID!): ResponseGradeView
 
+    # Response count plus average score and pass rate of a quiz form's graded responses.
+    quizStats(formId: ID!): QuizStats!
+
     # Response Edit Tracking Queries
     responseEditHistory(responseId: ID!): [ResponseEditHistory!]!
 
@@ -2347,6 +2363,8 @@ export const typeDefs = gql`
     overrideResponseGradeQuestion(input: OverrideResponseGradeQuestionInput!): ResponseGradeRecord!
     releaseResponseGrade(responseId: ID!): ResponseGradeRecord!
     releaseResponseGrades(formId: ID!, ids: [ID!]!): ReleaseResponseGradesResult!
+    # Recompute every response's grade from the form's current answer keys, points and pass threshold
+    regradeResponses(formId: ID!): RegradeResponsesResult!
     generateFakeResponses(formId: ID!, count: Int!): Int!
     deleteAiGeneratedResponses(formId: ID!): Int!
 
