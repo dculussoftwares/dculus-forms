@@ -1,6 +1,6 @@
 {
   "header": {
-    "titleCreate": "Webhook ஐ உள்ளமைக்கவும்",
+    "titleCreate": "வெப்ஹூக் ஐ உள்ளமைக்கவும்",
     "titleEdit": "வெப்ஹூக்கைத் திருத்தவும்",
     "description": "படிவ நிகழ்வுகள் நிகழும்போது HTTP POST கோரிக்கைகளை வெளிப்புற சேவைகளுக்கு அனுப்பவும்"
   },
@@ -11,9 +11,9 @@
       "required": "செருகுநிரல் பெயர் தேவை"
     },
     "url": {
-      "label": "Webhook URL",
+      "label": "வெப்ஹூக் URL",
       "placeholder": "https://example.com/webhook",
-      "required": "Webhook URL தேவை",
+      "required": "வெப்ஹூக் URL தேவை",
       "invalid": "சரியான URL ஐ உள்ளிடவும்",
       "hint": "POST கோரிக்கைகளைப் பெறும் இறுதிப்புள்ளி"
     },
@@ -50,12 +50,12 @@
   },
   "toasts": {
     "validationErrorTitle": "சரிபார்ப்பு பிழை",
-    "createSuccessTitle": "Webhook உருவாக்கப்பட்டது",
+    "createSuccessTitle": "வெப்ஹூக் உருவாக்கப்பட்டது",
     "createSuccessMessage": "\"{{name}}\" வெற்றிகரமாக உருவாக்கப்பட்டது",
-    "updateSuccessTitle": "Webhook புதுப்பிக்கப்பட்டது",
+    "updateSuccessTitle": "வெப்ஹூக் புதுப்பிக்கப்பட்டது",
     "updateSuccessMessage": "\"{{name}}\" வெற்றிகரமாக புதுப்பிக்கப்பட்டது",
-    "createErrorTitle": "Webhook ஐ உருவாக்க முடியவில்லை",
-    "updateErrorTitle": "Webhook ஐப் புதுப்பிக்க முடியவில்லை",
+    "createErrorTitle": "வெப்ஹூக் ஐ உருவாக்க முடியவில்லை",
+    "updateErrorTitle": "வெப்ஹூக் ஐப் புதுப்பிக்க முடியவில்லை",
     "unexpectedError": "எதிர்பாராத பிழை ஏற்பட்டது"
   },
   "required": "*"

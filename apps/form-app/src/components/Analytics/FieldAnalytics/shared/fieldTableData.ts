@@ -1,3 +1,4 @@
+import { localizeMonthName } from '../../../../lib/analyticsLabels';
 import type { FieldAnalyticsData } from '../../../../hooks/useFieldAnalytics';
 
 type T = (key: string, options?: { values?: Record<string, string | number>; defaultValue?: string }) => string;
@@ -36,7 +37,7 @@ export const getFieldTableData = (field: FieldAnalyticsData, t: T): FieldTableDa
     case 'email_field':
       return build([c('domain'), c('count'), c('percentage')], (field.emailAnalytics?.domains ?? []).map((d) => [d.domain, d.count, pct(d.percentage)]));
     case 'date_field':
-      return build([c('month'), c('count'), c('percentage')], (field.dateAnalytics?.monthlyDistribution ?? []).map((d) => [d.month, d.count, pct(d.percentage)]));
+      return build([c('month'), c('count'), c('percentage')], (field.dateAnalytics?.monthlyDistribution ?? []).map((d) => [localizeMonthName(d.month), d.count, pct(d.percentage)]));
     case 'select_field':
     case 'radio_field':
     case 'yes_no_field':

@@ -47,6 +47,7 @@ import { FileUploadInput } from './FileUploadInput';
 import { FormResponseContext } from './FormResponseContext';
 import { LexicalRichTextEditor } from '../rich-text-editor/LexicalRichTextEditor';
 import { hasRecallInHtml, useRecallHtml, useRecallText } from '../hooks/useRecall';
+import { uiString } from '../lib/ui-strings';
 import {
   AffixedInput,
   AffixedTextarea,
@@ -467,7 +468,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     prefixText={fillableField?.prefix}
                     suffixText={fillableField?.suffix}
                     invalid={hasError}
-                    placeholder={fillableField?.placeholder || 'Type your answer here…'}
+                    placeholder={fillableField?.placeholder || uiString('typeAnswer')}
                     maxLength={v?.maxLength}
                     disabled={!isInteractive}
                     className={inputCls}
@@ -492,7 +493,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     prefixText={fillableField?.prefix}
                     suffixText={fillableField?.suffix}
                     invalid={hasError}
-                    placeholder={fillableField?.placeholder || 'Type your answer here…'}
+                    placeholder={fillableField?.placeholder || uiString('typeAnswer')}
                     maxLength={v?.maxLength}
                     disabled={!isInteractive}
                     className={textareaCls}
@@ -988,7 +989,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     }}
                     minDate={df.minDate ? parse(df.minDate) : undefined}
                     maxDate={df.maxDate ? parse(df.maxDate) : undefined}
-                    placeholder={fillableField?.placeholder || 'Pick a date'}
+                    placeholder={fillableField?.placeholder || uiString('pickDate')}
                     disabled={!isInteractive}
                     error={hasError}
                     className={cn(card && 'h-14 text-xl', inputTokenClass(theme, 'input'))}

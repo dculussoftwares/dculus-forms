@@ -67,7 +67,8 @@ export const BrandPreviewCard: React.FC<BrandPreviewCardProps> = ({
     () =>
       new CheckboxField(
         'brand-preview-option',
-        '',
+        // A non-empty label stops FieldPreview falling back to its English "Checkbox" type name
+        optionLabel,
         [optionLabel],
         '',
         '',

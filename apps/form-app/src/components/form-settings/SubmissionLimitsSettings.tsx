@@ -45,7 +45,7 @@ const SubmissionLimitsSettings: React.FC<SubmissionLimitsSettingsProps> = ({
   onUpdateTimeWindow,
   onSave,
 }) => {
-  const { t } = useTranslation('submissionLimitsSettings');
+  const { t, locale } = useTranslation('submissionLimitsSettings');
 
   const handleMaxResponsesToggle = (enabled: boolean) => {
     if (enabled) {
@@ -330,7 +330,7 @@ const SubmissionLimitsSettings: React.FC<SubmissionLimitsSettingsProps> = ({
                 </StatusBadge>
                 {startInstant && endInstant && (
                   <span className="text-muted-foreground">
-                    {startInstant.toLocaleString()} — {endInstant.toLocaleString()}
+                    {startInstant.toLocaleString(locale)} — {endInstant.toLocaleString(locale)}
                   </span>
                 )}
               </div>

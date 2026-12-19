@@ -21,7 +21,7 @@ import {
   toastError,
 } from '@dculus/ui';
 import { Lock, SlidersHorizontal, PlayCircle, StopCircle, Loader2, FolderOpen, Trash2 } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { formatRelativeFromNow } from '../../lib/relativeTime';
 import { FillableFormField, resolveLabelForDisplay } from '@dculus/types';
 import type { RecallLabelSource } from '@dculus/types';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -48,12 +48,12 @@ const toGraphqlFilters = (filters: Record<string, FilterState>) =>
       numberRange: f.numberRange,
     }));
 
-const safeFormatDistance = (dateVal: string | null | undefined): string => {
+const safeFormatDistance = (dateVal: string | null | undefined, locale: string): string => {
   if (!dateVal) return '';
   try {
     const d = new Date(dateVal);
     if (isNaN(d.getTime())) return '';
-    return formatDistanceToNow(d, { addSuffix: false });
+    return formatRelativeFromNow(d, locale);
   } catch {
     return '';
   }
@@ -80,7 +80,7 @@ export const AutomationBlock: React.FC<AutomationBlockProps> = ({
   quizEnabled,
   refetch,
 }) => {
-  const { t } = useTranslation('pdfGenerators');
+  const { t, locale } = useTranslation('pdfGenerators');
   // This generator's own PDF-generation status isn't offered here (filtering "has a PDF
   // from generator X" while configuring generator X's own match criteria is circular) —
   // every other meta-filter section applies, same as the Responses page.
@@ -194,7 +194,7 @@ export const AutomationBlock: React.FC<AutomationBlockProps> = ({
       return t('inline.lastRun.running', { values: { processed: run.processedCount, total: run.totalCount } });
     }
     if (run.status === 'cancelling') return t('inline.lastRun.cancelling');
-    const time = safeFormatDistance(run.completedAt ?? run.startedAt);
+    const time = safeFormatDistance(run.completedAt ?? run.startedAt, locale);
     if (run.status === 'completed') {
       return t('inline.lastRun.completed', {
         values: { time, succeeded: run.succeededCount, failed: run.failedCount },

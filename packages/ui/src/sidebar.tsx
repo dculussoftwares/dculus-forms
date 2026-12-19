@@ -5,6 +5,7 @@ import { PanelLeft } from "lucide-react"
 
 // Following Dculus design principles: import utilities only from @dculus/utils
 import { cn } from "@dculus/utils"
+import { uiString } from "./lib/ui-strings"
 
 // Import new components
 import { Button } from "./button"
@@ -290,7 +291,7 @@ const SidebarTrigger = React.forwardRef<
       {...props}
     >
       <PanelLeft className="h-4 w-4" />
-      <span className="sr-only">Toggle Sidebar</span>
+      <span className="sr-only">{uiString("toggleSidebar")}</span>
     </Button>
   )
 })
@@ -306,10 +307,10 @@ const SidebarRail = React.forwardRef<
     <button
       ref={ref}
       data-sidebar="rail"
-      aria-label="Toggle Sidebar"
+      aria-label={uiString("toggleSidebar")}
       tabIndex={-1}
       onClick={toggleSidebar}
-      title="Toggle Sidebar"
+      title={uiString("toggleSidebar")}
       className={cn(
         "absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex",
         "[[data-side=left]_&]:cursor-w-resize [[data-side=right]_&]:cursor-e-resize",

@@ -10,7 +10,6 @@
 import React, { useState } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
 import type { Column, Row } from '@tanstack/react-table';
-import { formatDistanceToNow } from 'date-fns';
 import { useNavigate } from 'react-router';
 import {
   AlertDialog,
@@ -80,6 +79,7 @@ import { formatFieldValue as formatFieldValueUtil } from '@dculus/utils';
 import { getPluginColumns, PluginInstance } from '../plugins/core/registry';
 import { planResponseFieldColumns } from './responseFieldColumns';
 import { formatLocalizedYesNo } from '../lib/yesNoLabels';
+import { formatRelativeFromNow } from '../lib/relativeTime';
 import { TagsCell } from '../components/Responses/TagsCell';
 import { PdfGeneratorResultCell } from '../components/Responses/PdfGeneratorResultCell';
 import { ResponseFileLink } from '../components/Responses/files/ResponseFileLink';
@@ -394,9 +394,7 @@ const createBaseColumns = (
               {lastEditedAt && (
                 <div className="flex items-center space-x-1 mt-1">
                   <span className="text-xs text-muted-foreground">
-                    {formatDistanceToNow(new Date(lastEditedAt), {
-                      addSuffix: true,
-                    })}
+                    {formatRelativeFromNow(lastEditedAt, locale)}
                   </span>
                   {lastEditedBy && (
                     <>
@@ -430,7 +428,8 @@ const createFieldColumns = (
   formSchema: FormSchema,
   responses: FormResponse[],
   answeredDeletedFieldIds: ReadonlySet<string> | undefined,
-  t: CreateResponsesColumnsOptions['t']
+  t: CreateResponsesColumnsOptions['t'],
+  locale: string
 ): ColumnDef<FormResponse>[] => {
   const { fields, orphanIds } = planResponseFieldColumns(
     formSchema,
@@ -481,7 +480,15 @@ const createFieldColumns = (
           );
         }
 
-        let formattedValue = formatFieldValueUtil(value, field.type);
+        let formattedValue = formatFieldValueUtil(
+          value,
+          field.type,
+          // Date answers follow the UI language (same style as the Submitted column);
+          // other types keep their existing plain formatting.
+          field.type === FieldType.DATE_FIELD
+            ? { locale, dateOptions: { year: 'numeric', month: 'short', day: 'numeric' } }
+            : undefined,
+        );
         // These two read the field's own settings (custom Yes/No labels, 12/24-hour display)
         if (field.type === FieldType.MATRIX_FIELD) {
           // "Row: Column; Row: Column" using the field's own labels
@@ -859,7 +866,7 @@ export const createResponsesColumns = ({
         <Checkbox
           checked={table.getIsAllPageRowsSelected()}
           onCheckedChange={(v) => table.toggleAllPageRowsSelected(!!v)}
-          aria-label="Select all"
+          aria-label={t('table.selectAll')}
         />
       </div>
     ),
@@ -868,7 +875,7 @@ export const createResponsesColumns = ({
         <Checkbox
           checked={row.getIsSelected()}
           onCheckedChange={(v) => row.toggleSelected(!!v)}
-          aria-label="Select row"
+          aria-label={t('table.selectRow')}
         />
       </div>
     ),
@@ -935,7 +942,7 @@ export const createResponsesColumns = ({
   };
 
   // Field columns
-  const fieldColumns = createFieldColumns(deserializedSchema, responses, answeredDeletedFieldIds, t);
+  const fieldColumns = createFieldColumns(deserializedSchema, responses, answeredDeletedFieldIds, t, locale);
 
   // Native Quiz (epic #289, Story 11): Score/Status columns — built ONLY
   // when quizEnabled. Additive guarantee: a non-quiz form gets an empty

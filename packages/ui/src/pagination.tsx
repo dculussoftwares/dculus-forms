@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { cn } from '@dculus/utils';
+import { uiString } from './lib/ui-strings';
 import { Button, buttonVariants } from './button';
 
 // Base Pagination components following shadcn/ui design
@@ -48,17 +49,17 @@ const PaginationLink = ({ className, isActive, size = 'icon', ...props }: Pagina
 PaginationLink.displayName = 'PaginationLink';
 
 const PaginationPrevious = ({ className, ...props }: React.ComponentProps<typeof PaginationLink>) => (
-  <PaginationLink aria-label="Go to previous page" className={cn('gap-1', className)} {...props}>
+  <PaginationLink aria-label={uiString("previousPage")} className={cn('gap-1', className)} {...props}>
     <ChevronLeft className="h-4 w-4" />
-    <span className="sr-only">Previous</span>
+    <span className="sr-only">{uiString("previous")}</span>
   </PaginationLink>
 );
 PaginationPrevious.displayName = 'PaginationPrevious';
 
 const PaginationNext = ({ className, ...props }: React.ComponentProps<typeof PaginationLink>) => (
-  <PaginationLink aria-label="Go to next page" className={cn('gap-1', className)} {...props}>
+  <PaginationLink aria-label={uiString("nextPage")} className={cn('gap-1', className)} {...props}>
     <ChevronRight className="h-4 w-4" />
-    <span className="sr-only">Next</span>
+    <span className="sr-only">{uiString("next")}</span>
   </PaginationLink>
 );
 PaginationNext.displayName = 'PaginationNext';

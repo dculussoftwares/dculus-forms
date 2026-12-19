@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { format, formatDistanceToNow } from 'date-fns';
 import { ResponseEditHistory, EditType } from '@dculus/types';
 import {
   Card,
@@ -20,6 +19,7 @@ import {
 } from 'lucide-react';
 import { FieldChangeCard } from './FieldChangeCard';
 import { useTranslation } from '../../hooks/useTranslation';
+import { formatRelativeFromNow } from '../../lib/relativeTime';
 
 interface EditHistoryTimelineProps {
   editHistory: ResponseEditHistory[];
@@ -30,7 +30,7 @@ export const EditHistoryTimeline: React.FC<EditHistoryTimelineProps> = ({
   editHistory,
   isLoading = false
 }) => {
-  const { t } = useTranslation('responseHistory');
+  const { t, locale } = useTranslation('responseHistory');
   const [expandedEdits, setExpandedEdits] = useState<Set<string>>(new Set());
   const [snapshotEdits, setSnapshotEdits] = useState<Set<string>>(new Set());
 
@@ -197,14 +197,20 @@ export const EditHistoryTimeline: React.FC<EditHistoryTimelineProps> = ({
                     <Clock className="h-4 w-4" />
                     <span>
                       {edit.editedAt
-                        ? formatDistanceToNow(new Date(edit.editedAt), { addSuffix: true })
+                        ? formatRelativeFromNow(edit.editedAt, locale)
                         : t('editHistoryTimeline.labels.unknownTime')
                       }
                     </span>
                     <span>•</span>
                     <span>
                       {edit.editedAt
-                        ? format(new Date(edit.editedAt), 'MMM dd, yyyy \'at\' h:mm a')
+                        ? new Date(edit.editedAt).toLocaleString(locale, {
+                            year: 'numeric',
+                            month: 'short',
+                            day: '2-digit',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })
                         : t('editHistoryTimeline.labels.unknownDate')
                       }
                     </span>

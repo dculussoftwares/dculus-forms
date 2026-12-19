@@ -18,7 +18,8 @@
     "slack": "மந்தமான",
     "quiz-grading": "வினாடி வினா மதிப்பீடு",
     "google-sheets": "Google தாள்கள்",
-    "ai-tagger": "AI தானியங்கி குறிச்சொல்"
+    "ai-tagger": "AI தானியங்கி குறிச்சொல்",
+    "microsoft-sheets": "Microsoft Excel"
   },
   "deprecated": {
     "badge": "நிறுத்தப்பட்டது",

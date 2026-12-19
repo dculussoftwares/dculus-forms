@@ -540,8 +540,11 @@ const Responses: React.FC = () => {
         return field instanceof FillableFormField ? resolveLabelForDisplay(field.label, deserializedSchema) : columnId;
       }
     } else if (columnId.startsWith('orphan-')) {
-      return 'Unknown field (deleted)';
-    } else if (columnId === 'submittedAt') return t('table.columns.submittedAt');
+      return `${t('table.fieldResponses.unknownField')} (${t('table.fieldResponses.deletedBadge')})`;
+    } else if (columnId === 'tags') return t('table.columns.tags');
+    else if (columnId === 'score') return t('table.columns.score');
+    else if (columnId === 'gradeStatus') return t('table.columns.status');
+    else if (columnId === 'submittedAt') return t('table.columns.submittedAt');
     else if (columnId === 'hasBeenEdited') return t('table.columns.editStatus');
     else if (columnId === 'respondentEmail') return t('table.columns.respondentEmail');
     return columnId;

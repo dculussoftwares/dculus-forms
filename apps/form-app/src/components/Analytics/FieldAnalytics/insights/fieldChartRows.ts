@@ -1,5 +1,6 @@
 import type { FieldAnalyticsData } from '../../../../hooks/useFieldAnalytics';
 import { REMOVED_OPTIONS_LABEL, isFilterableFieldType } from './insightsScope';
+import { localizeMonthName } from '../../../../lib/analyticsLabels';
 
 export interface ChartRow {
   name: string;
@@ -37,7 +38,7 @@ export const getFieldChartRows = (field: FieldAnalyticsData): ChartRow[] | null 
       case 'rating_field':
         return (field.ratingAnalytics?.distribution ?? []).map((d) => ({ name: String(d.value), value: d.count, percentage: d.percentage, filterValue: String(d.value) }));
       case 'date_field':
-        return (field.dateAnalytics?.monthlyDistribution ?? []).map((d) => ({ name: d.month, value: d.count }));
+        return (field.dateAnalytics?.monthlyDistribution ?? []).map((d) => ({ name: localizeMonthName(d.month), value: d.count }));
       case 'email_field':
         return (field.emailAnalytics?.domains ?? []).map((d) => ({ name: d.domain, value: d.count, percentage: d.percentage }));
       case 'ranking_field':

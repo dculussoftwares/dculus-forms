@@ -31,6 +31,7 @@ function UsageCard({
   unlimited,
   percentage,
   resetDate,
+  unlimitedLabel,
 }: {
   icon: React.ReactNode;
   label: string;
@@ -39,6 +40,7 @@ function UsageCard({
   unlimited: boolean;
   percentage: number | null;
   resetDate?: string;
+  unlimitedLabel: string;
 }) {
   const pct = Math.min(percentage ?? 0, 100);
   const barColor =
@@ -59,7 +61,7 @@ function UsageCard({
         )}
       </div>
       {unlimited ? (
-        <p className="mb-2 text-xs text-[#177767]">Unlimited</p>
+        <p className="mb-2 text-xs text-[#177767]">{unlimitedLabel}</p>
       ) : (
         <>
           <div className="mb-1 h-1 w-full overflow-hidden rounded-full bg-[#e5e7eb]">
@@ -76,7 +78,7 @@ function UsageCard({
 }
 
 export function BillingSettings() {
-  const { t } = useTranslation('settings');
+  const { t, locale } = useTranslation('settings');
   const { canUpgrade } = usePlanTiers();
   const { activeOrganization, user } = useAuthContext();
   // The backend only lets organization owners start checkout or open the billing portal
@@ -178,7 +180,7 @@ export function BillingSettings() {
   const { planId, status, usage, currentPeriodStart, currentPeriodEnd, enterprisePendingActivation } = subscription;
   const planName = planId.charAt(0).toUpperCase() + planId.slice(1);
 
-  const resetDateFormatted = new Date(Number(currentPeriodEnd)).toLocaleDateString('en-US', {
+  const resetDateFormatted = new Date(Number(currentPeriodEnd)).toLocaleDateString(locale, {
     month: 'long', day: 'numeric', year: 'numeric',
   });
 
@@ -193,7 +195,7 @@ export function BillingSettings() {
           ? ''
           : t('billing.aiCreditsResetOn', {
               values: {
-                date: d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+                date: d.toLocaleDateString(locale, { month: 'long', day: 'numeric', year: 'numeric' }),
               },
             });
       })()
@@ -222,11 +224,11 @@ export function BillingSettings() {
           <PaywallImpression gate="usage_limit" surface="billing_settings" />
           <AlertTriangle className="h-4 w-4 text-[#ce5d55] mt-0.5 shrink-0" />
           <div className="flex-1 text-sm text-[#ce5d55]">
-            Usage limit exceeded. Upgrade to restore access.
+            {t('billing.usageLimitExceeded')}
           </div>
           <Button size="sm" onClick={() => openUpgradeModal('limit_banner')} disabled={!canManageBilling}
             className="shrink-0 bg-[#ce5d55] hover:bg-[#b94f47] text-white">
-            Upgrade
+            {t('billing.upgrade')}
           </Button>
         </div>
       )}
@@ -257,7 +259,7 @@ export function BillingSettings() {
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 flex items-start gap-3">
           <AlertTriangle className="h-4 w-4 text-red-500 mt-0.5 shrink-0" />
           <p className="flex-1 text-sm text-red-700">
-            Payment failed — please update your payment method.
+            {t('billing.paymentFailed')}
           </p>
         </div>
       )}
@@ -269,28 +271,30 @@ export function BillingSettings() {
         </div>
         <p className="mb-5 text-sm text-[#655d67]">
           {planId === 'free'
-            ? 'Build and share forms with your audience.'
-            : `All the power of the ${planName} plan.`}
+            ? t('billing.freePlanTagline')
+            : t('billing.paidPlanTagline', { values: { plan: planName } })}
         </p>
 
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <UsageCard
             icon={<Eye className="h-4 w-4" />}
-            label="Form views"
+            label={t('billing.formViewsLabel')}
             used={usage.views.used}
             limit={usage.views.limit}
             unlimited={usage.views.unlimited}
             percentage={usage.views.percentage}
-            resetDate={`Resets ${resetDateFormatted}`}
+            unlimitedLabel={t('billing.unlimited')}
+            resetDate={t('billing.resetsOn', { values: { date: resetDateFormatted } })}
           />
           <UsageCard
             icon={<FileText className="h-4 w-4" />}
-            label="Submissions"
+            label={t('billing.submissionsLabel')}
             used={usage.submissions.used}
             limit={usage.submissions.limit}
             unlimited={usage.submissions.unlimited}
             percentage={usage.submissions.percentage}
-            resetDate={`Resets ${resetDateFormatted}`}
+            unlimitedLabel={t('billing.unlimited')}
+            resetDate={t('billing.resetsOn', { values: { date: resetDateFormatted } })}
           />
           <UsageCard
             icon={<Mail className="h-4 w-4" />}
@@ -299,7 +303,8 @@ export function BillingSettings() {
             limit={usage.emails.limit}
             unlimited={usage.emails.unlimited}
             percentage={usage.emails.percentage}
-            resetDate={`Resets ${resetDateFormatted}`}
+            unlimitedLabel={t('billing.unlimited')}
+            resetDate={t('billing.resetsOn', { values: { date: resetDateFormatted } })}
           />
           <UsageCard
             icon={<Sparkles className="h-4 w-4" />}
@@ -308,6 +313,7 @@ export function BillingSettings() {
             limit={tokenUsage?.creditsLimit ?? null}
             unlimited={false}
             percentage={tokenPct}
+            unlimitedLabel={t('billing.unlimited')}
             resetDate={tokenResetDate}
           />
         </div>
@@ -342,7 +348,7 @@ export function BillingSettings() {
               disabled={!canManageBilling}
               className="bg-[#3c323e] hover:bg-[#2e2530] text-white"
             >
-              Upgrade
+              {t('billing.upgrade')}
             </Button>
           )}
         </div>
@@ -352,9 +358,9 @@ export function BillingSettings() {
 
       {/* Billing details card */}
       <Card className="p-6">
-        <div className="mb-1 text-base font-semibold text-[#262627]">Billing details</div>
+        <div className="mb-1 text-base font-semibold text-[#262627]">{t('billing.detailsTitle')}</div>
         <p className="mb-4 text-sm text-[#655d67]">
-          Manage your billing information and download invoices.
+          {t('billing.detailsDescription')}
         </p>
         <Button
           variant="outline"
@@ -363,7 +369,7 @@ export function BillingSettings() {
           disabled={portalLoading || !canManageBilling}
           className="text-[#3c323e] border-[rgba(81,76,84,0.2)]"
         >
-          {portalLoading ? 'Opening…' : 'Edit billing details'}
+          {portalLoading ? t('billing.opening') : t('billing.editDetails')}
         </Button>
       </Card>
 

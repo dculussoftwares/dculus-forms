@@ -59,5 +59,8 @@
     "droppedColumn": "{{label}} was dropped into column {{column}} of {{total}}.",
     "dropped": "{{label}} was dropped.",
     "cancelled": "Dragging was cancelled. {{label}} was not moved."
+  },
+  "formArea": {
+    "dropHere": "Drop here"
   }
 }

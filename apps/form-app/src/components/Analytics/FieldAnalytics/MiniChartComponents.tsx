@@ -8,6 +8,7 @@
 import React from 'react';
 import { PieChart, Pie, Cell } from 'recharts';
 import { useTranslation } from '../../../hooks/useTranslation';
+import { localizeMonthName } from '../../../lib/analyticsLabels';
 import { FieldAnalyticsData } from '../../../hooks/useFieldAnalytics';
 import { categoricalColor, SERIES_PRIMARY, SIGNATURE, NEUTRAL, YES_NO } from './analyticsColors';
 import { HorizontalBars, EmptyState } from './shared';
@@ -222,7 +223,7 @@ export const MiniPreviewChart: React.FC<{ field: FieldAnalyticsData; /** Present
     }
     case 'date_field': {
       const d = field.dateAnalytics?.monthlyDistribution;
-      if (d?.length) return columns(d.map((x) => ({ name: x.month, value: x.count })));
+      if (d?.length) return columns(d.map((x) => ({ name: localizeMonthName(x.month), value: x.count })));
       break;
     }
     case 'time_field': {

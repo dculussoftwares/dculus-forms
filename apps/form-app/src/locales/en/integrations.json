@@ -62,5 +62,40 @@
     "noResults": {
       "message": "No integrations found matching \"{{searchQuery}}\""
     }
+  },
+  "categoryNames": {
+    "Integration": "Integration",
+    "Notification": "Notification",
+    "Workflow": "Workflow"
+  },
+  "catalog": {
+    "email": {
+      "name": "Email Notification",
+      "description": "Send custom email notifications with rich text and @ mentions when form events occur."
+    },
+    "webhook": {
+      "name": "Webhook",
+      "description": "Send HTTP POST requests to external URLs when events occur. Perfect for custom integrations and automation."
+    },
+    "quiz-grading": {
+      "name": "Quiz Auto-Grading",
+      "description": "Automatically grade quiz responses with correct answers and scoring."
+    },
+    "slack": {
+      "name": "Slack",
+      "description": "Post messages to Slack channels when form submissions or other events occur."
+    },
+    "ai-tagger": {
+      "name": "AI Auto-Tagger",
+      "description": "Automatically tag responses using AI based on definitions you provide for each tag."
+    },
+    "google-sheets": {
+      "name": "Google Sheets",
+      "description": "Automatically append form responses to a Google Sheet. Each submission creates a new row with all field values."
+    },
+    "microsoft-sheets": {
+      "name": "Microsoft Excel",
+      "description": "Automatically append form responses to a Microsoft Excel workbook in OneDrive. Each submission creates a new row with all field values."
+    }
   }
 }

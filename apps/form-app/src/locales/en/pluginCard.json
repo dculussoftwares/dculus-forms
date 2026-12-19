@@ -18,7 +18,8 @@
     "slack": "Slack",
     "quiz-grading": "Quiz Grading",
     "google-sheets": "Google Sheets",
-    "ai-tagger": "AI Auto-Tagger"
+    "ai-tagger": "AI Auto-Tagger",
+    "microsoft-sheets": "Microsoft Excel"
   },
   "deprecated": {
     "badge": "Deprecated",

@@ -72,5 +72,11 @@
   },
   "pagination": {
     "goto": "Go to:"
+  },
+  "templatesStrip": {
+    "title": "Start from a template",
+    "browseAll": "Browse all",
+    "useTemplate": "Use template",
+    "seeAll": "See all"
   }
 }

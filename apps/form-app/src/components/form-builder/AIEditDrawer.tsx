@@ -128,7 +128,7 @@ function StreamingTimeline({ parts }: { parts: FormEditToolPart[] }) {
     <div className="mt-2 overflow-hidden rounded-xl border border-border/80 bg-background/40 backdrop-blur-sm shadow-sm">
       <div className="flex items-center gap-1.5 border-b border-border/60 bg-muted/20 px-3 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
         <Loader2 className="h-3 w-3 animate-spin text-primary" />
-        {t('timeline.executingPlan') ?? 'Executing operations'}
+        {t('timeline.executingPlan')}
       </div>
       <div className="divide-y divide-border/30 px-3 py-1">
         {parts.map((part, i) => {

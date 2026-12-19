@@ -37,7 +37,7 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
   onAllTime,
   isAllTime = false
 }) => {
-  const { t } = useTranslation('timeRangeSelector');
+  const { t, locale } = useTranslation('timeRangeSelector');
   const [showCustomPicker, setShowCustomPicker] = useState(false);
   const [startDate, setStartDate] = useState<Date | undefined>();
   const [endDate, setEndDate] = useState<Date | undefined>();
@@ -154,8 +154,8 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
   const getDisplayText = () => {
     if (isAllTime) return t('presets.allTime');
     if (value === 'custom' && customRange) {
-      const start = new Date(customRange.start).toLocaleDateString();
-      const end = new Date(customRange.end).toLocaleDateString();
+      const start = new Date(customRange.start).toLocaleDateString(locale);
+      const end = new Date(customRange.end).toLocaleDateString(locale);
       return `${start} - ${end}`;
     }
     

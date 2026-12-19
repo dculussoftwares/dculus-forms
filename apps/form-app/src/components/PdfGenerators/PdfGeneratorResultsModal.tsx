@@ -13,7 +13,7 @@ import {
   toastError,
 } from '@dculus/ui';
 import { Download, Loader2, PackageOpen, CheckCircle2, XCircle } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { formatRelativeFromNow } from '../../lib/relativeTime';
 import { useTranslation } from '../../hooks/useTranslation';
 import {
   GET_PDF_GENERATION_RESULTS,
@@ -27,12 +27,12 @@ interface PdfGeneratorResultsModalProps {
   onClose: () => void;
 }
 
-const safeFormatDistance = (dateVal: string | null | undefined): string => {
+const safeFormatDistance = (dateVal: string | null | undefined, locale: string): string => {
   if (!dateVal) return '';
   try {
     const d = new Date(dateVal);
     if (isNaN(d.getTime())) return '';
-    return formatDistanceToNow(d, { addSuffix: true });
+    return formatRelativeFromNow(d, locale);
   } catch {
     return '';
   }
@@ -55,7 +55,7 @@ export const PdfGeneratorResultsModal: React.FC<PdfGeneratorResultsModalProps> =
   open,
   onClose,
 }) => {
-  const { t } = useTranslation('pdfGenerators');
+  const { t, locale } = useTranslation('pdfGenerators');
   const [downloadingZip, setDownloadingZip] = useState(false);
 
   const { data, loading } = useQuery(GET_PDF_GENERATION_RESULTS, {
@@ -129,7 +129,7 @@ export const PdfGeneratorResultsModal: React.FC<PdfGeneratorResultsModalProps> =
                   <p className="text-[10px] text-muted-foreground">
                     {result.status === 'success' ? t('results.statusSuccess') : t('results.statusFailed')}
                     {' · '}
-                    {safeFormatDistance(result.generatedAt)}
+                    {safeFormatDistance(result.generatedAt, locale)}
                   </p>
                 </div>
                 {result.status === 'success' && result.downloadUrl && (

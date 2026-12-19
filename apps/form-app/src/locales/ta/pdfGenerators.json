@@ -44,9 +44,9 @@
       "never": "இதுவரை இயக்கப்படவில்லை",
       "running": "இயங்குகிறது... {{processed}}/{{total}}",
       "cancelling": "ரத்து செய்யப்படுகிறது...",
-      "completed": "{{time}} முன் முடிந்தது — {{succeeded}} வெற்றி, {{failed}} தோல்வி",
-      "cancelled": "{{time}} முன் ரத்து செய்யப்பட்டது",
-      "failed": "{{time}} முன் தோல்வியடைந்தது"
+      "completed": "{{time}} முடிந்தது — {{succeeded}} வெற்றி, {{failed}} தோல்வி",
+      "cancelled": "{{time}} ரத்து செய்யப்பட்டது",
+      "failed": "{{time}} தோல்வியடைந்தது"
     }
   },
   "results": {
