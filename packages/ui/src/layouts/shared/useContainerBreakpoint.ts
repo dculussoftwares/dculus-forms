@@ -24,20 +24,43 @@ export function useContainerBreakpoint(
 ): boolean {
   const [narrow, setNarrow] = React.useState(false);
 
-  React.useLayoutEffect(() => {
+  // React attaches a parent's ref *after* its children's layout effects run. A
+  // child that observes its parent's root (IntroHero inside StandardIntroLayout)
+  // therefore sees `ref.current === null` on the very first mount, so the
+  // measurement must be retried once refs are attached, or a phone-width viewer
+  // keeps the desktop composition until the screen is remounted.
+  const observe = React.useCallback((): (() => void) | undefined => {
     const el = ref.current;
-    if (!el) return;
+    if (!el) return undefined;
 
     const measure = (width: number) => setNarrow(width > 0 && width < breakpoint);
     measure(el.getBoundingClientRect().width);
 
-    if (typeof ResizeObserver === 'undefined') return;
+    if (typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) measure(entry.contentRect.width);
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, [ref, breakpoint]);
+
+  const observing = React.useRef(false);
+
+  React.useLayoutEffect(() => {
+    if (!ref.current) return undefined;
+    observing.current = true;
+    const stop = observe();
+    return () => {
+      observing.current = false;
+      stop?.();
+    };
+  }, [ref, observe]);
+
+  // Passive effects run after every ref in the commit is attached.
+  React.useEffect(() => {
+    if (observing.current) return undefined;
+    return observe();
+  }, [ref, observe]);
 
   return narrow;
 }
