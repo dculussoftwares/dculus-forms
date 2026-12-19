@@ -221,6 +221,7 @@
     },
     "addStep": {
       "buttonLabel": "Add a step",
+      "buttonLabelAfter": "Add a step after {{step}}",
       "digestHeading": "Filter",
       "digest": "Filter Responses",
       "rulesHeading": "Rules",

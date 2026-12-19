@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { FormNotFoundState } from '../../FormNotFoundState';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
   LoadingSpinner,
@@ -158,12 +159,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ formId }) => {
   if (formError || !formData?.form) {
     return (
       <div className="flex justify-center items-center h-full p-6">
-        <EmptyState
-          variant="error"
-          icon={<AlertCircle className="h-6 w-6 text-destructive" />}
-          title={t('errors.formNotFound')}
-          description={t('errors.formNotFoundMessage')}
-        />
+        <FormNotFoundState />
       </div>
     );
   }

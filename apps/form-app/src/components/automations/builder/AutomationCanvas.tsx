@@ -21,6 +21,8 @@ import { DigestNode } from './nodes/DigestNode';
 import { EndNode } from './nodes/EndNode';
 import { AddStepEdge } from './edges/AddStepEdge';
 import { NodeConfigPanel } from './NodeConfigPanel';
+import { getNodeLabel } from './nodeLabel';
+import { useTranslation } from '../../../hooks/useTranslation';
 
 const nodeTypes = {
   trigger: TriggerNode,
@@ -46,7 +48,13 @@ const AutomationCanvasInner: React.FC<AutomationCanvasProps> = ({ form }) => {
   const selectedNodeId = useAutomationBuilderStore((s) => s.selectedNodeId);
   const setSelectedNodeId = useAutomationBuilderStore((s) => s.setSelectedNodeId);
   const applyMeasuredLayout = useAutomationBuilderStore((s) => s.applyMeasuredLayout);
+  const triggerType = useAutomationBuilderStore((s) => s.triggerType);
+  const { t } = useTranslation('automations');
   const { fitView } = useReactFlow();
+  const labelledNodes = useMemo(
+    () => nodes.map((node) => ({ ...node, ariaLabel: getNodeLabel(node, triggerType, t) })),
+    [nodes, triggerType, t]
+  );
 
   // dagre lays nodes out using DEFAULT_DIMENSIONS (layout.ts) before React Flow has ever
   // rendered them, since real widths depend on label text (condition summaries, i18n) and
@@ -116,7 +124,7 @@ const AutomationCanvasInner: React.FC<AutomationCanvasProps> = ({ form }) => {
     <div className="flex h-full w-full overflow-hidden">
       <div className="flex-1 min-w-0" data-testid="automation-canvas">
         <ReactFlow
-          nodes={nodes}
+          nodes={labelledNodes}
           edges={edgesWithMarkers}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}

@@ -221,6 +221,7 @@
     },
     "addStep": {
       "buttonLabel": "ஒரு படியைச் சேர்",
+      "buttonLabelAfter": "{{step}} படிக்குப் பிறகு ஒரு படியைச் சேர்",
       "digestHeading": "வடிகட்டி",
       "digest": "பதில்களை வடிகட்டு",
       "rulesHeading": "விதிகள்",

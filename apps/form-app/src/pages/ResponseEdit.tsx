@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { FormNotFoundState } from '../components/FormNotFoundState';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { useTranslation } from '../hooks/useTranslation';
@@ -268,11 +269,14 @@ const ResponseEdit: React.FC = () => {
           },
         ]}
       >
+        {!formData?.form ? (
+          <FormNotFoundState />
+        ) : (
         <EmptyState
           variant="error"
           icon={<AlertCircle className="h-6 w-6 text-destructive" />}
-          title={!formData?.form ? t('errors.formNotFound.title') : t('errors.responseNotFound.title')}
-          description={!formData?.form ? t('errors.formNotFound.description') : t('errors.responseNotFound.description')}
+          title={t('errors.responseNotFound.title')}
+          description={t('errors.responseNotFound.description')}
           action={
             <Button onClick={() => navigate(`/dashboard/form/${formId}/responses`)} variant="outline">
               <ArrowLeft className="h-4 w-4 mr-2" />
@@ -280,7 +284,8 @@ const ResponseEdit: React.FC = () => {
             </Button>
           }
         />
-      </MainLayout>
+
+        )}      </MainLayout>
     );
   }
 

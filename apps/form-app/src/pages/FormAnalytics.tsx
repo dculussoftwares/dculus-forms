@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
+import { FormNotFoundState } from '../components/FormNotFoundState';
 import { useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@apollo/client/react';
-import { Button, LoadingSpinner, EmptyState } from '@dculus/ui';
+import { Button, LoadingSpinner } from '@dculus/ui';
 import { MainLayout } from '../components/MainLayout';
 import { useTranslation } from '../hooks/useTranslation';
 import { GET_FORM_BY_ID } from '../graphql/queries';
@@ -74,12 +75,7 @@ const FormAnalytics: React.FC = () => {
           { label: t('layout.breadcrumbAnalytics') },
         ]}
       >
-        <EmptyState
-          variant="error"
-          icon={<AlertCircle className="h-6 w-6 text-destructive" />}
-          title={t('errors.formNotFound')}
-          description={t('errors.formNotFoundMessage')}
-        />
+        <FormNotFoundState />
       </MainLayout>
     );
   }

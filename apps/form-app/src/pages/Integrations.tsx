@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
+import { FormNotFoundState } from '../components/FormNotFoundState';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery } from '@apollo/client/react';
 import { useTranslation } from '../hooks/useTranslation';
-import { Button, LoadingSpinner, EmptyState, Input } from '@dculus/ui';
+import { Button, LoadingSpinner, Input } from '@dculus/ui';
 import { MainLayout } from '../components/MainLayout';
 import { GET_FORM_BY_ID } from '../graphql/queries';
 import { GET_FORM_PLUGINS } from '../graphql/plugins';
-import { AlertCircle, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { PluginCard } from '../components/plugins/shared/PluginCard';
 import { AVAILABLE_PLUGIN_TYPES, PLUGIN_ICON_MAP } from '../components/plugins/shared/PluginGallery';
 
@@ -86,12 +87,7 @@ const Integrations: React.FC = () => {
           { label: t('layout.breadcrumbs.plugins') },
         ]}
       >
-        <EmptyState
-          variant="error"
-          icon={<AlertCircle className="h-6 w-6 text-destructive" />}
-          title={t('errors.formNotFound.title')}
-          description={t('errors.formNotFound.description')}
-        />
+        <FormNotFoundState />
       </MainLayout>
     );
   }
@@ -180,7 +176,7 @@ const Integrations: React.FC = () => {
                     <span>{cat.name}</span>
                     <span
                       className="text-[10px]"
-                      style={{ color: selectedCategory === cat.id ? '#3c323e' : '#a09aa2' }}
+                      style={{ color: selectedCategory === cat.id ? '#3c323e' : '#655d67' }}
                     >
                       {cat.count}
                     </span>

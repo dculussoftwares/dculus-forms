@@ -91,7 +91,7 @@ export const NodeCard: React.FC<NodeCardProps> = ({
             e.stopPropagation();
             onDelete();
           }}
-          aria-label={deleteLabel}
+          aria-label={deleteLabel ? `${deleteLabel}: ${title}` : undefined}
           className="absolute -top-2.5 -right-2.5 hidden group-hover:flex h-5 w-5 items-center justify-center rounded-full bg-white text-muted-foreground shadow hover:text-destructive"
           style={{ border: '1px solid var(--tf-border-medium)' }}
         >

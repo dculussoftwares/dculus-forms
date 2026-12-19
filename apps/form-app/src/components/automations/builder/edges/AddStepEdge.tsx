@@ -8,6 +8,7 @@ import {
 } from '@xyflow/react';
 import { Popover, PopoverContent, PopoverTrigger, Badge } from '@dculus/ui';
 import { Plus, Clock, GitBranch, Webhook, Filter, type LucideIcon } from 'lucide-react';
+import { getNodeLabel } from '../nodeLabel';
 import { useTranslation } from '../../../../hooks/useTranslation';
 import { useAutomationBuilderStore } from '../../../../store/useAutomationBuilderStore';
 import { automationActionManifests, ACTION_ICON_MAP } from '../actionCatalog';
@@ -102,6 +103,8 @@ export const AddStepEdge: React.FC<EdgeProps> = ({
   const insertStepOnEdge = useAutomationBuilderStore((s) => s.insertStepOnEdge);
   const nodes = useAutomationBuilderStore((s) => s.nodes);
   const triggerType = useAutomationBuilderStore((s) => s.triggerType);
+  const sourceNode = nodes.find((n) => n.id === source);
+  const sourceLabel = sourceNode ? getNodeLabel(sourceNode, triggerType, t) : '';
 
   // A digest step only makes sense as the trigger's own immediate successor on a schedule
   // automation (graphValidator enforces this server-side too — DIGEST_MUST_FOLLOW_TRIGGER /
@@ -182,7 +185,11 @@ export const AddStepEdge: React.FC<EdgeProps> = ({
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  aria-label={t('builder.addStep.buttonLabel')}
+                  aria-label={
+                    sourceLabel
+                      ? t('builder.addStep.buttonLabelAfter', { values: { step: sourceLabel } })
+                      : t('builder.addStep.buttonLabel')
+                  }
                   className="h-6 w-6 rounded-full flex items-center justify-center transition-colors bg-[var(--tf-dark)] hover:bg-[var(--tf-darkest)]"
                   style={{ boxShadow: 'var(--shadow-sm)' }}
                 >

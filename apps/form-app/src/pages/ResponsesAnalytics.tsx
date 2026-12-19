@@ -1,12 +1,13 @@
 import React from 'react';
+import { FormNotFoundState } from '../components/FormNotFoundState';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery } from '@apollo/client/react';
 import { useTranslation } from '../hooks/useTranslation';
-import { Button, LoadingSpinner, EmptyState } from '@dculus/ui';
+import { Button, LoadingSpinner } from '@dculus/ui';
 import { MainLayout } from '../components/MainLayout';
 import { GET_FORM_BY_ID } from '../graphql/queries';
 import { useFormAnalytics } from '../hooks/useFormAnalytics';
-import { AlertCircle, ArrowLeft, BarChart3, PieChart } from 'lucide-react';
+import { ArrowLeft, BarChart3, PieChart } from 'lucide-react';
 
 const formatTime = (seconds: number | null): string => {
   if (!seconds || seconds <= 0) return '—';
@@ -44,12 +45,7 @@ const ResponsesAnalytics: React.FC = () => {
   if (formError || !formData?.form) {
     return (
       <MainLayout title={t('layout.title')} breadcrumbs={breadcrumbs}>
-        <EmptyState
-          variant="error"
-          icon={<AlertCircle className="h-6 w-6 text-destructive" />}
-          title={t('errors.formNotFound.title')}
-          description={t('errors.formNotFound.description')}
-        />
+        <FormNotFoundState />
       </MainLayout>
     );
   }
