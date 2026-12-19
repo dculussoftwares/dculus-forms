@@ -7,6 +7,7 @@
 
 import { CollaborationSlice, SliceCreator } from '../types/store.types';
 import { CollaborationManager } from '../collaboration/CollaborationManager';
+import { BuilderUndoHistory } from '../collaboration/builderUndoHistory';
 import { FormPage, FormLayout, ConditionalRule } from '@dculus/types';
 
 /**
@@ -29,6 +30,31 @@ export const createCollaborationSlice: SliceCreator<CollaborationSlice> = (set, 
   // reconnecting" banner if a disconnect drags on, purely for user feedback.
   let disconnectWatchdog: ReturnType<typeof setTimeout> | null = null;
   const PROLONGED_DISCONNECT_MS = 45_000;
+
+  // Local undo/redo history for the current YDoc (created with the doc, destroyed with it).
+  let undoHistory: BuilderUndoHistory | null = null;
+
+  const destroyUndoHistory = () => {
+    undoHistory?.destroy();
+    undoHistory = null;
+    set({ canUndo: false, canRedo: false });
+  };
+
+  /**
+   * After an undo/redo the selected field/page may no longer exist (e.g. undoing an "add").
+   * Runs on a microtask so it sees the pages the CollaborationManager rebuilds from YJS.
+   */
+  const reconcileSelection = () => {
+    queueMicrotask(() => {
+      const { pages, selectedFieldId, selectedPageId, setSelectedPage } = get() as any;
+      const pageList = (pages ?? []) as FormPage[];
+      if (selectedFieldId && !pageList.some((p) => p.fields?.some((f) => f.id === selectedFieldId))) {
+        setSelectedPage(pageList.some((p) => p.id === selectedPageId) ? selectedPageId : (pageList[0]?.id ?? null));
+      } else if (!selectedFieldId && selectedPageId && !pageList.some((p) => p.id === selectedPageId)) {
+        setSelectedPage(pageList[0]?.id ?? null);
+      }
+    });
+  };
 
   // P2-17: Dirty flag — set to true whenever the YJS doc receives an update
   // so disconnectCollaboration can attempt a final sync before teardown.
@@ -107,6 +133,8 @@ export const createCollaborationSlice: SliceCreator<CollaborationSlice> = (set, 
     ydoc: null,
     provider: null,
     observerCleanups: [],
+    canUndo: false,
+    canRedo: false,
 
     /**
      * Initialize collaboration for a form
@@ -125,9 +153,15 @@ export const createCollaborationSlice: SliceCreator<CollaborationSlice> = (set, 
 
       await collaborationManager.initialize(formId);
 
+      destroyUndoHistory();
+      const ydoc = collaborationManager.getYDoc();
+      if (ydoc) {
+        undoHistory = new BuilderUndoHistory(ydoc, (state) => set(state));
+      }
+
       set({
         formId,
-        ydoc: collaborationManager.getYDoc(),
+        ydoc,
         provider: null, // Provider is managed internally by CollaborationManager
       });
     },
@@ -154,6 +188,7 @@ export const createCollaborationSlice: SliceCreator<CollaborationSlice> = (set, 
       isDirty = false; // reset flag regardless
 
       const teardown = () => {
+        destroyUndoHistory();
         if (collaborationManager) {
           collaborationManager.disconnect();
           collaborationManager = null;
@@ -181,6 +216,24 @@ export const createCollaborationSlice: SliceCreator<CollaborationSlice> = (set, 
       } else {
         teardown();
       }
+    },
+
+    /**
+     * Undo the latest local edit (field/page add, delete, move, duplicate, settings, layout, logic).
+     * Returns false when there is nothing to undo or the connection is not ready.
+     */
+    undo: () => {
+      if (!undoHistory || !get()._isYJSReady()) return false;
+      const done = undoHistory.undo();
+      if (done) reconcileSelection();
+      return done;
+    },
+
+    redo: () => {
+      if (!undoHistory || !get()._isYJSReady()) return false;
+      const done = undoHistory.redo();
+      if (done) reconcileSelection();
+      return done;
     },
 
     /**

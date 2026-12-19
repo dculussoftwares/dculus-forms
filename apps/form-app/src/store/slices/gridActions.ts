@@ -746,6 +746,8 @@ export const createGridActions = (get: StoreGetter) => {
           }
           const existing = rawIndexOf(fields, field.id);
           if (existing !== -1) {
+            // Already live (restored by Cmd+Z): nothing to write, no bogus undo step
+            if (!isDeletedMap(fields.get(existing))) return true;
             fields.get(existing).set('deleted', false);
             return true;
           }

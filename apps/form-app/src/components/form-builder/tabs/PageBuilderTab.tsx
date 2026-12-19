@@ -152,6 +152,10 @@ export const PageBuilderTab: React.FC<PageBuilderTabProps> = ({
     formId,
     updateLayout,
     clearLayoutKey,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
   } = useFormBuilderStore();
 
   const cdnEndpoint = getCdnEndpoint();
@@ -594,6 +598,10 @@ export const PageBuilderTab: React.FC<PageBuilderTabProps> = ({
               onDeviceChange={setDevice}
               onOpenPreview={() => onOpenPreview?.()}
               formId={formId ?? undefined}
+              onUndo={canEdit ? undo : undefined}
+              onRedo={redo}
+              canUndo={canUndo}
+              canRedo={canRedo}
             />
 
             {quizSummary && <QuizSummaryStrip summary={quizSummary} />}
