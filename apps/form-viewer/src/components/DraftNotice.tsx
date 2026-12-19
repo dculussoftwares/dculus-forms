@@ -171,7 +171,7 @@ export default function DraftNotice({
           <button
             type="button"
             onClick={() => setConfirming(true)}
-            className="font-medium underline underline-offset-2"
+            className="inline-flex min-h-11 items-center font-medium underline underline-offset-2"
             data-testid="draft-start-over"
           >
             {labels.startOver}
@@ -179,7 +179,7 @@ export default function DraftNotice({
           <button
             type="button"
             onClick={onDismiss}
-            className="text-xs opacity-70 hover:opacity-100"
+            className="inline-flex h-11 w-11 items-center justify-center text-xs opacity-70 hover:opacity-100"
             aria-label={labels.dismiss}
           >
             ✕

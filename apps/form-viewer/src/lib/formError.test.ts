@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { getFormErrorMessage, isSubmissionLimitError } from './formError';
+import { getFormErrorMessage, isSubmissionLimitError, isUnavailableError } from './formError';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 
 describe('getFormErrorMessage', () => {
   it('maps FORM_NOT_PUBLISHED code to the correct message', () => {
     expect(getFormErrorMessage(GRAPHQL_ERROR_CODES.FORM_NOT_PUBLISHED)).toBe(
-      'This form is not yet published.'
+      'This form is not yet published. Please check back later, or ask the form owner to publish it.'
     );
   });
 
@@ -56,5 +56,13 @@ describe('isSubmissionLimitError', () => {
 
   it('returns false for undefined', () => {
     expect(isSubmissionLimitError(undefined)).toBe(false);
+  });
+});
+
+describe('isUnavailableError', () => {
+  it('treats an unpublished form like a limit error: the form exists but cannot be filled in', () => {
+    expect(isUnavailableError(GRAPHQL_ERROR_CODES.FORM_NOT_PUBLISHED)).toBe(true);
+    expect(isUnavailableError(GRAPHQL_ERROR_CODES.FORM_CLOSED)).toBe(true);
+    expect(isUnavailableError(undefined)).toBe(false);
   });
 });

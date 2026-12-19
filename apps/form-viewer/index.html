@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Dculus Forms</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,7 +12,22 @@
     <script src="/config.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <a
+      href="#main-content"
+      style="position:absolute;left:-9999px;top:0;z-index:100;padding:8px 12px;background:#fff;color:#1f2937;font:500 14px Inter,sans-serif"
+      onfocus="this.style.left='8px'"
+      onblur="this.style.left='-9999px'"
+      >Skip to form</a
+    >
+    <div id="root">
+      <!-- Shown until the app mounts, so a slow connection never sees a blank page -->
+      <div role="status" aria-live="polite" style="min-height:100vh;display:flex;align-items:center;justify-content:center;font:14px Inter,sans-serif;color:#655d67">
+        Loading form…
+      </div>
+    </div>
+    <noscript>
+      <p style="padding:24px;font:16px Inter,sans-serif">This form needs JavaScript to work. Please turn JavaScript on in your browser and reload the page.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

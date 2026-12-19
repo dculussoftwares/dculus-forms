@@ -1,4 +1,5 @@
 import React from 'react';
+import { cn } from '@dculus/utils';
 import { ValidationErrorSummary } from './ValidationErrorSummary';
 
 interface ValidationError {
@@ -33,9 +34,14 @@ export const FormControls: React.FC<FormControlsProps> = ({
     return null;
   }
 
-  const buttonClassName = `${buttonStyles} ${isSubmitting ? 'opacity-50 cursor-not-allowed' : ''} ${
-    !isValid ? '!bg-red-500 hover:!bg-red-600' : ''
-  }`;
+  // Text colour comes from the theme's `primary-foreground` (paired with `bg-primary` for contrast);
+  // later classes, a form's own button tokens included, still win.
+  const buttonClassName = cn(
+    'text-primary-foreground',
+    buttonStyles,
+    isSubmitting && 'opacity-50 cursor-not-allowed',
+    !isValid && '!bg-red-500 hover:!bg-red-600'
+  );
 
   return (
     <div className={`space-y-3 ${className}`}>
@@ -60,7 +66,7 @@ export const FormControls: React.FC<FormControlsProps> = ({
             </span>
           )}
         </button>
-        <span className="text-xs text-gray-400 ml-1">press Enter ↵</span>
+        <span className="text-xs text-gray-600 dark:text-gray-300 ml-1" aria-hidden="true">press Enter ↵</span>
       </div>
     </div>
   );
