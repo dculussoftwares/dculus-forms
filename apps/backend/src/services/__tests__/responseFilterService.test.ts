@@ -1296,3 +1296,28 @@ describe('address and ranking filters (in memory)', () => {
     expect(ids([{ fieldId: 'rank', operator: 'IS_EMPTY' }])).toEqual(['blankparts', 'missing']);
   });
 });
+
+describe('__search scope filter (in memory)', () => {
+  const rows = [
+    { id: 'r1', data: { a: 'Alice Smith', b: 10 } },
+    { id: 'r2', data: { a: 'Bob', b: ['Red', 'Blue'] } },
+    { id: 'r3', data: { a: 'Carol' } },
+  ];
+  const search = (value: string): ResponseFilter => ({ fieldId: '__search', operator: 'CONTAINS', value });
+
+  it('matches answer text case-insensitively, including array answers', () => {
+    expect(applyResponseFilters(rows, [search('alice')]).map((r) => r.id)).toEqual(['r1']);
+    expect(applyResponseFilters(rows, [search('blue')]).map((r) => r.id)).toEqual(['r2']);
+  });
+
+  it('matches the response id and ignores a blank term', () => {
+    expect(applyResponseFilters(rows, [search('r3')]).map((r) => r.id)).toEqual(['r3']);
+    expect(applyResponseFilters(rows, [search('  ')])).toHaveLength(3);
+  });
+
+  it('always ANDs with other filters, even when the logic is OR', () => {
+    // Plain OR would return r1 (matches `other`) plus r2/r3 (match the search); the scope filter gates all of them
+    const other: ResponseFilter = { fieldId: 'a', operator: 'EQUALS', value: 'Alice Smith' };
+    expect(applyResponseFilters(rows, [search('o'), other], 'OR')).toEqual([]);
+  });
+});

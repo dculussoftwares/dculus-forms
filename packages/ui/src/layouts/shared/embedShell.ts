@@ -66,13 +66,23 @@ export interface LayoutShellClasses {
   minHFull: string;
 }
 
+/**
+ * A landscape phone (about 390px tall) cannot spare a window-height shell: the question card
+ * shrinks to a small inner scroller and Submit ends up below the fold. There the shell takes
+ * its content's height and the page itself scrolls. Intro heroes keep a definite height (see
+ * above). Literal strings so Tailwind's scanner sees them; the viewer's own wrapper
+ * (`VIEWPORT_HEIGHT` in form-viewer) switches at the same condition.
+ */
+// Written out in full (no interpolation): Tailwind's scanner reads source text.
+// Variant: [@media(max-height:500px)_and_(orientation:landscape)]
 const VIEWPORT_SHELL: LayoutShellClasses = {
-  root: 'h-full',
-  scroll: 'flex-1 overflow-y-auto',
-  screen: 'h-full',
-  screenPane: 'h-full overflow-y-auto',
-  introScreen: 'h-full',
-  introScreenGrow: 'min-h-full',
+  root: 'h-full [@media(max-height:500px)_and_(orientation:landscape)]:h-auto',
+  scroll: 'flex-1 overflow-y-auto [@media(max-height:500px)_and_(orientation:landscape)]:overflow-visible',
+  screen: 'h-full [@media(max-height:500px)_and_(orientation:landscape)]:h-auto',
+  screenPane:
+    'h-full overflow-y-auto [@media(max-height:500px)_and_(orientation:landscape)]:h-auto [@media(max-height:500px)_and_(orientation:landscape)]:overflow-visible',
+  introScreen: 'h-full [@media(max-height:500px)_and_(orientation:landscape)]:h-[560px]',
+  introScreenGrow: 'min-h-full [@media(max-height:500px)_and_(orientation:landscape)]:min-h-[560px]',
   minHFull: 'min-h-full',
 };
 

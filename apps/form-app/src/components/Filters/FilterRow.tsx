@@ -902,7 +902,7 @@ export const FilterRow: React.FC<FilterRowProps> = ({
       <div className="flex items-center justify-between">
         {!isFirst ? (
           <div className="text-sm font-medium text-foreground">
-            {filterLogic === 'AND' ? 'and' : 'or'}
+            {filterLogic === 'AND' ? t('conjunctions.and') : t('conjunctions.or')}
           </div>
         ) : (
           <div></div>

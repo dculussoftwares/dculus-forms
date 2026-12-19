@@ -169,6 +169,7 @@
     "headline": {
       "average": "Avg {{value}}",
       "top": "Top: {{value}}",
+      "topTied": "Top (tied): {{value}} +{{others}}",
       "topValue": "Top: {{value}}",
       "nps": "NPS {{value}}",
       "files": "{{count}} files",

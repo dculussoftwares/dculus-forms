@@ -34,6 +34,7 @@ import { useResponseFileExport } from '../hooks/useResponseFileExport';
 import { ResponseFilesView } from '../components/Responses/files/ResponseFilesView';
 import { ResponseFileExportProgress } from '../components/Responses/files/ResponseFileExportProgress';
 import { createResponsesColumns } from '../utils/createResponsesColumns';
+import { buildFieldDisplayLabels } from '../utils/responseFieldLabels';
 import { GET_ANSWERED_FIELD_IDS, GET_FORM_BY_ID, GET_FORM_RESPONSES, GET_FORM_TAGS, GET_RESPONSE_BY_ID } from '../graphql/queries';
 import { GET_FORM_PLUGINS } from '../graphql/plugins';
 import { GET_PDF_GENERATORS } from '../graphql/pdfGenerators';
@@ -43,7 +44,7 @@ import {
   GENERATE_FAKE_RESPONSES,
   DELETE_AI_GENERATED_RESPONSES,
 } from '../graphql/mutations';
-import { deserializeFormSchema, FieldType, FillableFormField, FormResponse, FormSchema, resolveLabelForDisplay } from '@dculus/types';
+import { deserializeFormSchema, FieldType, FillableFormField, FormResponse, FormSchema } from '@dculus/types';
 import { AlertCircle, FileDown, FileSpreadsheet, FileText, FolderOpen, RotateCcw, Send, Table2, Trash2, X } from 'lucide-react';
 
 // Mirrors MAX_FAKE_RESPONSES_PER_REQUEST in the backend's fakeResponseService.ts.
@@ -162,6 +163,18 @@ const Responses: React.FC = () => {
   const actualFormId = formId || id;
   const responsesState = useResponsesState({ formId: actualFormId });
 
+  // Clicking several sort headers in quick succession should issue one request for the final
+  // sort, not one per click (each server-side field sort scans every response). Page, page
+  // size and filter changes still go through immediately.
+  const [querySort, setQuerySort] = useState({ sortBy: responsesState.sortBy, sortOrder: responsesState.sortOrder });
+  useEffect(() => {
+    const handle = setTimeout(
+      () => setQuerySort({ sortBy: responsesState.sortBy, sortOrder: responsesState.sortOrder }),
+      150
+    );
+    return () => clearTimeout(handle);
+  }, [responsesState.sortBy, responsesState.sortOrder]);
+
   // cache-and-network: the builder edits the form schema over Y.js and never writes it
   // back to this Apollo cache entry, so a cache-first read would show the schema as it
   // was when the builder first loaded (stale column headers after navigating here).
@@ -252,7 +265,11 @@ const Responses: React.FC = () => {
   const handleBulkDelete = async () => {
     if (!actualFormId) return;
     try {
+      const deletedIds = new Set(responsesState.selectedResponseIds);
       await responsesState.handleBulkDelete(actualFormId);
+      if (responsesState.detailPanelResponse && deletedIds.has(responsesState.detailPanelResponse.id)) {
+        responsesState.closeDetailPanel();
+      }
       if (deletedFieldIds.length > 0) void refetchAnsweredFieldIds();
       toastSuccess(t('toolbar.bulkActions.deleteSuccess'));
     } catch {
@@ -287,8 +304,8 @@ const Responses: React.FC = () => {
         formId: actualFormId,
         page: responsesState.currentPage,
         limit: responsesState.pageSize,
-        sortBy: responsesState.sortBy,
-        sortOrder: responsesState.sortOrder,
+        sortBy: querySort.sortBy,
+        sortOrder: querySort.sortOrder,
         filters: responsesState.graphqlFilters,
         filterLogic:
           responsesState.graphqlFilters &&
@@ -324,6 +341,8 @@ const Responses: React.FC = () => {
   const handleDeleteResponse = async (responseId: string) => {
     try {
       await deleteResponseMutation({ variables: { id: responseId } });
+      // The drawer must never keep showing a response that no longer exists
+      if (responsesState.detailPanelResponse?.id === responseId) responsesState.closeDetailPanel();
       toastSuccess(t('table.actions.deleteSuccess'));
     } catch {
       toastError(t('table.actions.deleteError'));
@@ -401,8 +420,8 @@ const Responses: React.FC = () => {
       formId: actualFormId,
       page: responsesState.currentPage,
       limit: responsesState.pageSize,
-      sortBy: responsesState.sortBy,
-      sortOrder: responsesState.sortOrder,
+      sortBy: querySort.sortBy,
+      sortOrder: querySort.sortOrder,
       filters: responsesState.graphqlFilters,
       filterLogic: responsesState.graphqlFilters && responsesState.graphqlFilters.length > 1 ? responsesState.filterLogic : undefined,
       quizEnabled,
@@ -443,6 +462,7 @@ const Responses: React.FC = () => {
       quizEnabled,
       quizGradeRelease,
       onViewGrade: responsesState.openGradeDrawer,
+      onViewResponse: responsesState.openDetailPanel,
       onPluginClick: (pluginType, metadata, responseId) => {
         responsesState.setPluginDialogState({ pluginType, metadata, responseId });
       },
@@ -481,6 +501,15 @@ const Responses: React.FC = () => {
     (answeredFieldIdsLoading && !answeredFieldIdsData);
   const error = formError || responsesError;
   const responsePagination = responsesData?.responsesByForm ?? previousResponsesData?.responsesByForm;
+
+  // A page past the end (deleted rows, an old ?page= link, a narrowed search) falls back to the last page
+  const knownTotalPages = responsesData?.responsesByForm?.totalPages;
+  const { currentPage: statePage, handlePageChange: changePage } = responsesState;
+  useEffect(() => {
+    if (responsesLoading || knownTotalPages === undefined) return;
+    const lastPage = Math.max(1, knownTotalPages);
+    if (statePage > lastPage) changePage(lastPage);
+  }, [knownTotalPages, statePage, responsesLoading]);
 
   // Bulk-deleting responses is OWNER-only on the backend.
   const isFormOwner = formData?.form?.userPermission === 'OWNER';
@@ -533,21 +562,28 @@ const Responses: React.FC = () => {
     }
   };
 
+  const fieldDisplayLabels = useMemo(
+    () => (deserializedSchema ? buildFieldDisplayLabels(deserializedSchema, t) : new Map<string, string>()),
+    [deserializedSchema, t]
+  );
+
   const getColumnLabel = (columnId: string): string => {
     if (columnId.startsWith('field-')) {
-      if (deserializedSchema) {
-        const field = deserializedSchema.pages.flatMap((p) => p.fields).find((f) => `field-${f.id}` === columnId);
-        return field instanceof FillableFormField ? resolveLabelForDisplay(field.label, deserializedSchema) : columnId;
-      }
+      return fieldDisplayLabels.get(columnId.slice('field-'.length)) ?? columnId;
     } else if (columnId.startsWith('orphan-')) {
       return `${t('table.fieldResponses.unknownField')} (${t('table.fieldResponses.deletedBadge')})`;
-    } else if (columnId === 'tags') return t('table.columns.tags');
-    else if (columnId === 'score') return t('table.columns.score');
-    else if (columnId === 'gradeStatus') return t('table.columns.status');
-    else if (columnId === 'submittedAt') return t('table.columns.submittedAt');
+    } else if (columnId === 'submittedAt') return t('table.columns.submittedAt');
     else if (columnId === 'hasBeenEdited') return t('table.columns.editStatus');
     else if (columnId === 'respondentEmail') return t('table.columns.respondentEmail');
-    return columnId;
+    else if (columnId === 'tags') return t('table.columns.tags');
+    else if (columnId === 'score') return t('table.columns.score');
+    else if (columnId === 'gradeStatus') return t('table.columns.status');
+    else if (columnId.startsWith('pdf-generator-')) {
+      const generator = enabledPdfGenerators.find((g: any) => `pdf-generator-${g.id}` === columnId);
+      return generator ? generator.columnName || generator.name : columnId;
+    }
+    const plugin = (pluginsData?.formPlugins ?? []).find((p: any) => p.id === columnId);
+    return plugin?.name ?? columnId;
   };
 
   // The first visible data column is frozen next to the checkbox; its header is a
@@ -604,7 +640,7 @@ const Responses: React.FC = () => {
         title={t('layout.breadcrumbResponses')}
         breadcrumbs={[
           { label: t('layout.breadcrumbDashboard'), href: '/dashboard' },
-          { label: t('breadcrumbs.formDashboard'), href: `/dashboard/form/${actualFormId}` },
+          { label: formData?.form?.title || t('breadcrumbs.formDashboard'), href: `/dashboard/form/${actualFormId}` },
           { label: t('layout.breadcrumbResponses'), href: `/dashboard/form/${actualFormId}/responses` },
         ]}
       >
@@ -749,6 +785,7 @@ const Responses: React.FC = () => {
                 onClearTagFilters={responsesState.clearTagFilters}
                 getColumnLabel={getColumnLabel}
                 isExporting={responsesState.isExporting}
+                hasResponses={(responsePagination?.total ?? 0) > 0}
                 onExportExcel={responsesState.exportToExcel}
                 onExportCsv={responsesState.exportToCsv}
                 onSyncTo={handleSyncTo}
@@ -826,7 +863,6 @@ const Responses: React.FC = () => {
                 totalItems={responsePagination?.total || 0}
                 onPageChange={responsesState.handlePageChange}
                 onPageSizeChange={responsesState.handlePageSizeChange}
-                globalFilter={responsesState.globalFilter}
                 columnVisibility={responsesState.columnVisibility}
                 sortBy={responsesState.sortColumnId}
                 sortOrder={responsesState.sortOrder}
@@ -866,7 +902,7 @@ const Responses: React.FC = () => {
         open={!!responsesState.detailPanelResponse}
         onClose={responsesState.closeDetailPanel}
         onDelete={(id) => {
-          handleDeleteResponse(id);
+          void handleDeleteResponse(id);
           responsesState.closeDetailPanel();
         }}
         quizEnabled={quizEnabled}

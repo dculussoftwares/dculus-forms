@@ -29,7 +29,8 @@
     "rankedFirst": "முதலிடத்தில் உள்ளது"
   },
   "conjunctions": {
-    "and": "மற்றும்"
+    "and": "மற்றும்",
+    "or": "அல்லது"
   },
   "placeholders": {
     "enterValue": "மதிப்பை உள்ளிடவும்",

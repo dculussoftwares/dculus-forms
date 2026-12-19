@@ -85,7 +85,7 @@ export function DateTimeRangePicker({
   const triggerLabel = React.useMemo(() => {
     if (!value) return labels.allTime
     if (value.preset === "custom") {
-      return `${format(value.from, "MMM d, h:mm a")} - ${format(value.to, "MMM d, h:mm a")}`
+      return `${format(value.from, "MMM d, yyyy, h:mm a")} - ${format(value.to, "MMM d, yyyy, h:mm a")}`
     }
     return presetLabel[value.preset]
   }, [value, labels])
@@ -192,7 +192,9 @@ export function DateTimeRangePicker({
             <Calendar
               mode="range"
               selected={draftRange}
-              onSelect={(range) => setDraftRange({ from: range?.from, to: range?.to })}
+              // A lone first click is already a complete one-day range, so Apply enables right away;
+              // a second click then extends it.
+              onSelect={(range) => setDraftRange({ from: range?.from, to: range?.to ?? range?.from })}
               numberOfMonths={2}
               initialFocus
             />

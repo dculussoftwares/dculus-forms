@@ -64,6 +64,7 @@ export const useFieldSettingsConstants = () => {
       DEFAULT_DATE_BELOW_MIN: t('errorMessages.defaultDateBelowMin'),
       DEFAULT_DATE_ABOVE_MAX: t('errorMessages.defaultDateAboveMax'),
       OPTION_EMPTY: t('errorMessages.optionEmpty'),
+      TOO_MANY_OPTIONS: t('errorMessages.tooManyOptions'),
       DUPLICATE_OPTIONS: t('errorMessages.duplicateOptions'),
       MIN_OPTIONS_REQUIRED: t('errorMessages.minOptionsRequired'),
       MIN_RADIO_OPTIONS_REQUIRED: t('errorMessages.minRadioOptionsRequired'),

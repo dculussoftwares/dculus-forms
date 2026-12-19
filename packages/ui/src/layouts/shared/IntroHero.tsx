@@ -90,7 +90,7 @@ const MobileSheet: React.FC<IntroHeroProps> = (p) => {
     <div className={`relative z-[1] -mt-8 flex-1 flex flex-col rounded-t-[28px] ${themedSurfaceClass('bg-white dark:bg-gray-900', theme)} px-6 pt-8 pb-10 shadow-[0_-12px_40px_-12px_rgba(0,0,0,0.22)]`}>
       <IntroEditToolbar editing={p.editing} mode={p.mode} />
       <div className="flex flex-col py-2" style={p.textStyle}>
-        <div className="w-full max-w-xl">
+        <div className="w-full max-w-xl min-w-0 [&_.editor-input]:px-0">
           <IntroEditor editing={p.editing} mode={p.mode} />
         </div>
         <div className="pt-8">
@@ -118,13 +118,15 @@ const ContentBody: React.FC<{
     {/* Headline + CTA are one block, vertically centered together — so a short
         intro doesn't leave the button stranded at the bottom of a tall card. */}
     <div
-      className={`${fill ? 'flex-1' : ''} flex flex-col justify-center ${
+      // Auto margins centre the block while there is room and let it scroll from the top when
+      // there is not (`justify-center` would clip the top and hide the button on short screens)
+      className={`${fill ? 'flex-1' : ''} flex flex-col [&>:first-child]:mt-auto [&>:last-child]:mb-auto ${
         align === 'center' ? 'items-center text-center' : 'items-start'
       } ${scrim ? 'text-white [&_h1]:text-white [&_h2]:text-white [&_p]:text-white/90' : ''}`}
       style={scrim ? undefined : p.textStyle}
     >
-      <div className={`w-full ${maxW}`}>
-        <IntroEditor editing={p.editing} mode={p.mode} />
+      <div className={`w-full min-w-0 ${maxW} [&_.editor-input]:px-0`}>
+        <IntroEditor editing={p.editing} mode={p.mode} centered={align === 'center'} onDark={scrim} />
       </div>
       <div className="pt-8">
         <IntroCta label={p.ctaLabel} onClick={p.onCta} />

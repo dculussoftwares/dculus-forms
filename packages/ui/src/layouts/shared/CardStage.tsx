@@ -210,8 +210,12 @@ export const CardStage: React.FC<CardStageProps> = ({
     </div>
   );
 
+  // Without a picture or video there is nothing to show beside (or above) the questions:
+  // L2 gives its picture side to the questions and the phone drops its empty gradient band.
+  const hasMedia = hasVideoBackground || !!(layout?.backgroundImageKey && cdnEndpoint);
+  const showsImageRight = composition === 'imageRight' && hasMedia;
   const behind = composition === 'panel' || tinted;
-  const sideBySide = !narrow && (composition === 'imageRight' || composition === 'half' || composition === 'rail');
+  const sideBySide = !narrow && (showsImageRight || composition === 'half' || composition === 'rail');
   const stacked = composition === 'banner' || (narrow && composition !== 'panel');
   const column = 'relative z-10 flex flex-col min-w-0 min-h-0';
   let columnClass = cn(column, 'flex-1');
@@ -222,7 +226,7 @@ export const CardStage: React.FC<CardStageProps> = ({
   } else if (composition === 'overlap' && !narrow) {
     columnClass = cn(column, 'flex-1 my-8 mr-8 ml-[40%] overflow-hidden rounded-2xl shadow-2xl ring-1 ring-black/5');
     columnHasSide = true;
-  } else if (composition === 'imageRight' && !narrow) {
+  } else if (showsImageRight && !narrow) {
     columnClass = cn(column, 'w-[45%] shrink-0');
     columnHasSide = true;
   } else if (composition === 'half' && !narrow) {
@@ -232,7 +236,7 @@ export const CardStage: React.FC<CardStageProps> = ({
     columnHasSide = true;
   }
 
-  const band = narrow && !behind && composition !== 'plain' && composition !== 'fullBleed';
+  const band = narrow && hasMedia && !behind && composition !== 'plain' && composition !== 'fullBleed';
 
   return (
     <FormThemeContext.Provider value={theme}>
@@ -245,7 +249,9 @@ export const CardStage: React.FC<CardStageProps> = ({
           data-narrow={narrow ? '' : undefined}
           className={cn(
             'relative w-full flex overflow-hidden',
-            embedded ? 'min-h-[560px]' : 'h-full min-h-0',
+            embedded
+              ? 'min-h-[560px]'
+              : 'h-full min-h-0 [@media(max-height:500px)_and_(orientation:landscape)]:h-auto [@media(max-height:500px)_and_(orientation:landscape)]:min-h-[560px]',
             sideBySide || !stacked ? 'flex-row' : 'flex-col',
             composition === 'panel' && 'justify-center',
             dark && 'dark',
@@ -271,7 +277,7 @@ export const CardStage: React.FC<CardStageProps> = ({
           {scrim && <div aria-hidden="true" data-testid="card-scrim" className={`absolute inset-0 ${scrim}`} />}
           {!narrow && composition === 'overlap' && media('absolute inset-y-0 left-0 w-[46%]')}
           {!narrow && composition === 'rail' && media('relative w-[28%] shrink-0')}
-          {!narrow && composition === 'banner' && media('relative w-full h-[clamp(120px,24vh,220px)] shrink-0')}
+          {!narrow && hasMedia && composition === 'banner' && media('relative w-full h-[clamp(120px,24vh,220px)] shrink-0')}
 
           <div
             className={cn(
@@ -286,14 +292,19 @@ export const CardStage: React.FC<CardStageProps> = ({
             <div
               ref={setPane}
               data-testid="card-pane"
-              className={cn('flex flex-col', embedded ? 'flex-1' : 'h-full min-h-0 overflow-y-auto')}
+              className={cn(
+                'flex flex-col',
+                embedded
+                  ? 'flex-1'
+                  : 'h-full min-h-0 overflow-y-auto [@media(max-height:500px)_and_(orientation:landscape)]:h-auto [@media(max-height:500px)_and_(orientation:landscape)]:overflow-visible'
+              )}
             >
               {band && media('relative w-full h-36 shrink-0')}
               <div className="flex flex-col grow shrink-0">{children}</div>
             </div>
           </div>
 
-          {!narrow && composition === 'imageRight' && media('relative flex-1')}
+          {!narrow && showsImageRight && media('relative flex-1')}
           {!narrow && composition === 'half' && media('relative flex-1 border-l-2 border-black/10 dark:border-white/15')}
 
           <div ref={setChromeHost} className="absolute inset-0 z-30 pointer-events-none" />

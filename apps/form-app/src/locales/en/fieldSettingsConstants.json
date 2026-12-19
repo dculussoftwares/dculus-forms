@@ -66,7 +66,10 @@
     "addressRequiredPartHidden": "A required part must also be shown",
     "defaultCountryTooLong": "The default country must be 100 characters or fewer",
     "maxRankingOptionsExceeded": "A ranking can have at most 20 options",
-    "minRankingOptionsRequired": "A ranking needs at least 2 options"
+    "minRankingOptionsRequired": "A ranking needs at least 2 options",
+    "invalidEmailDefault": "Enter a valid email address or leave this blank",
+    "tooManyOptions": "A question can have at most 200 options",
+    "minSelectionsExceedsOptions": "Minimum selections cannot exceed the number of available options"
   },
   "placeholders": {
     "fieldLabel": "Field label",

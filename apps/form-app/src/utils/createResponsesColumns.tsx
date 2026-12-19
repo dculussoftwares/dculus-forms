@@ -78,6 +78,7 @@ import {
 import { formatFieldValue as formatFieldValueUtil } from '@dculus/utils';
 import { getPluginColumns, PluginInstance } from '../plugins/core/registry';
 import { planResponseFieldColumns } from './responseFieldColumns';
+import { buildFieldDisplayLabels } from './responseFieldLabels';
 import { formatLocalizedYesNo } from '../lib/yesNoLabels';
 import { formatRelativeFromNow } from '../lib/relativeTime';
 import { TagsCell } from '../components/Responses/TagsCell';
@@ -117,6 +118,8 @@ interface CreateResponsesColumnsOptions {
   // Released/Not released indicator alongside pass/fail.
   quizGradeRelease?: string;
   onViewGrade?: (responseId: string) => void;
+  // Opens the read-only response drawer (the eye icon); Edit is a separate action.
+  onViewResponse?: (response: FormResponse) => void;
   onPluginClick: (
     pluginType: string,
     metadata: any,
@@ -246,47 +249,9 @@ const TFColumnHeader: React.FC<{
   </button>
 );
 
-const getFieldIcon = (fieldType: FieldType) => {
-  switch (fieldType) {
-    case FieldType.TEXT_INPUT_FIELD:
-      return <Type className="h-4 w-4" />;
-    case FieldType.CHECKBOX_FIELD:
-      return <CheckSquare className="h-4 w-4" />;
-    case FieldType.DATE_FIELD:
-      return <Calendar className="h-4 w-4" />;
-    case FieldType.SELECT_FIELD:
-    case FieldType.RADIO_FIELD:
-      return <List className="h-4 w-4" />;
-    case FieldType.FILE_UPLOAD_FIELD:
-      return <Upload className="h-4 w-4" />;
-    case FieldType.PHONE_NUMBER_FIELD:
-      return <Phone className="h-4 w-4" />;
-    case FieldType.RATING_FIELD:
-      return <Star className="h-4 w-4" />;
-    case FieldType.SLIDER_FIELD:
-      return <SlidersHorizontal className="h-4 w-4" />;
-    case FieldType.IMAGE_CHOICE_FIELD:
-      return <Images className="h-4 w-4" />;
-    case FieldType.URL_FIELD:
-      return <Link className="h-4 w-4" />;
-    case FieldType.TIME_FIELD:
-      return <Clock className="h-4 w-4" />;
-    case FieldType.YES_NO_FIELD:
-      return <ToggleLeft className="h-4 w-4" />;
-    case FieldType.SIGNATURE_FIELD:
-      return <PenTool className="h-4 w-4" />;
-    case FieldType.MATRIX_FIELD:
-      return <Table className="h-4 w-4" />;
-    case FieldType.ADDRESS_FIELD:
-      return <MapPin className="h-4 w-4" />;
-    case FieldType.RANKING_FIELD:
-      return <ListOrdered className="h-4 w-4" />;
-    case FieldType.HIDDEN_FIELD:
-      return <EyeOff className="h-4 w-4" />;
-    default:
-      return <Type className="h-4 w-4" />;
-  }
-};
+// Cell icons use the same map as the column header chips, so a Number or Email column
+// shows the same icon in the header and in every cell.
+const getFieldIcon = fieldIconNode;
 
 /**
  * Create base columns (Submitted At, Edit Status)
@@ -436,11 +401,12 @@ const createFieldColumns = (
     responses,
     answeredDeletedFieldIds
   );
+  const displayLabels = buildFieldDisplayLabels(formSchema, t);
 
   // --- Groups 1 & 2: active fields, then answered soft-deleted fields ---
   const schemaColumns = fields.map((field): ColumnDef<FormResponse> => {
     const isDeleted = field.deleted === true;
-    const displayLabel = resolveLabelForDisplay(field.label, formSchema);
+    const displayLabel = displayLabels.get(field.id) ?? resolveLabelForDisplay(field.label, formSchema);
 
     // TFColumnHeader only accepts title: string, so deleted columns use a custom header
     return {
@@ -569,8 +535,9 @@ const ResponsesActionsCell: React.FC<{
   // Status columns above).
   quizEnabled: boolean;
   onViewGrade: ((responseId: string) => void) | undefined;
+  onViewResponse: ((response: FormResponse) => void) | undefined;
   t: CreateResponsesColumnsOptions['t'];
-}> = ({ row, formId, onDeleteResponse, quizEnabled, onViewGrade, t }) => {
+}> = ({ row, formId, onDeleteResponse, quizEnabled, onViewGrade, onViewResponse, t }) => {
   const navigate = useNavigate();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
@@ -583,7 +550,7 @@ const ResponsesActionsCell: React.FC<{
           className="h-8 w-8 p-0 hover:bg-blue-50 hover:text-blue-600"
           onClick={(e) => {
             e.stopPropagation();
-            navigate(`/dashboard/form/${formId}/responses/${row.original.id}/edit`);
+            onViewResponse?.(row.original);
           }}
         >
           <Eye className="h-4 w-4" />
@@ -810,6 +777,7 @@ const createActionsColumn = (
   onDeleteResponse: (responseId: string) => void,
   quizEnabled: boolean,
   onViewGrade: ((responseId: string) => void) | undefined,
+  onViewResponse: ((response: FormResponse) => void) | undefined,
   t: CreateResponsesColumnsOptions['t']
 ): ColumnDef<FormResponse> => {
   return {
@@ -824,6 +792,7 @@ const createActionsColumn = (
         onDeleteResponse={onDeleteResponse}
         quizEnabled={quizEnabled}
         onViewGrade={onViewGrade}
+        onViewResponse={onViewResponse}
         t={t}
       />
     ),
@@ -851,6 +820,7 @@ export const createResponsesColumns = ({
   quizEnabled = false,
   quizGradeRelease,
   onViewGrade,
+  onViewResponse,
   t,
 }: CreateResponsesColumnsOptions): ColumnDef<FormResponse>[] => {
   if (!formSchema) return [];
@@ -990,7 +960,7 @@ export const createResponsesColumns = ({
   }));
 
   // Actions column
-  const actionsColumn = createActionsColumn(formId, onDeleteResponse, quizEnabled, onViewGrade, t);
+  const actionsColumn = createActionsColumn(formId, onDeleteResponse, quizEnabled, onViewGrade, onViewResponse, t);
 
   // Checkbox first, then respondent email, field/plugin/generator columns, Submitted At + Edit Status, tags, actions
   return [

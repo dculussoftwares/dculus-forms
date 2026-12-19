@@ -35,6 +35,8 @@ export interface OptionsSettingsProps extends BaseFieldSettingsProps {
   updateOption: (index: number, value: string) => void;
   /** Function to remove an option at a specific index */
   removeOption: (index: number) => void;
+  /** Replaces the option at `index` with several (a multi-line paste becomes one option per line). */
+  insertOptions?: (index: number, values: string[]) => void;
 }
 
 /**

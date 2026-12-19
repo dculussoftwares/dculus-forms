@@ -1055,7 +1055,7 @@ describe('Responses Resolvers', () => {
       ).rejects.toThrow('Form has an invalid end date configured');
     });
 
-    it('should handle missing analytics data gracefully', async () => {
+    it('records a submission even without client analytics data (synthetic session)', async () => {
       const inputWithoutAnalytics = {
         formId: 'form-123',
         data: { field1: 'answer1' },
@@ -1068,7 +1068,10 @@ describe('Responses Resolvers', () => {
       );
 
       expect(result).toBeDefined();
-      expect(analyticsService.analyticsService.trackFormSubmission).not.toHaveBeenCalled();
+      expect(analyticsService.analyticsService.trackFormSubmission).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: expect.stringMatching(/^response:/), userAgent: '' }),
+        expect.anything()
+      );
     });
 
     it('should continue submission even if analytics tracking fails', async () => {

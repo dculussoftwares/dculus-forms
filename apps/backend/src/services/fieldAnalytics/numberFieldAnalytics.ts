@@ -98,14 +98,18 @@ export const processNumberFieldAnalytics = (
   const standardDeviation = Math.sqrt(variance);
 
   // Percentiles
+  // Linear interpolation between closest ranks (same method as PostgreSQL
+  // PERCENTILE_CONT, which the completion-time percentiles use). `values` is sorted.
   const getPercentile = (p: number) => {
-    const index = Math.ceil((p / 100) * totalResponses) - 1;
-    return values[Math.max(0, Math.min(index, totalResponses - 1))];
+    const rank = (p / 100) * (totalResponses - 1);
+    const lo = Math.floor(rank);
+    const hi = Math.ceil(rank);
+    return values[lo] + (values[hi] - values[lo]) * (rank - lo);
   };
 
   const percentiles = {
     p25: getPercentile(25),
-    p50: median, // same as the median, including for an even count
+    p50: getPercentile(50), // equals the median
     p75: getPercentile(75),
     p90: getPercentile(90),
     p95: getPercentile(95),

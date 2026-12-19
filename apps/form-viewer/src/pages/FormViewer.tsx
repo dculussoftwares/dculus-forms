@@ -29,7 +29,9 @@ import { withoutNulls } from '../lib/withoutNulls';
 import { botErrorFromGraphQL, graphQLErrorCode, isBotChallengeError } from '../lib/turnstile';
 import { getCdnEndpoint, getUploadUrl } from '../lib/config';
 import { buildCompletionTimeInput } from '../lib/completionTime';
-import { getFormErrorMessage, isSubmissionLimitError, isAccessControlError } from '../lib/formError';
+import { getFormErrorMessage, isUnavailableError, isAccessControlError } from '../lib/formError';
+import { usePageMeta } from '../hooks/usePageMeta';
+import { viewerShellLabels, truncateTitle } from '../locales/viewerShell';
 import {
   quizResultLabels,
   quizResultLinkLabel,
@@ -135,6 +137,14 @@ const FormViewer: React.FC<FormViewerProps> = ({
   const { loading, error, data, refetch } = useQuery(GET_FORM_BY_SHORT_URL, {
     variables: { shortUrl: shortUrl || '' },
     skip: !shortUrl,
+  });
+
+  // Tab title and share tags follow the form (capped like the share image's); the `/f/*` link-preview
+  // worker covers crawlers, this covers the legacy `/:shortUrl` route and the browser tab.
+  const loadedTitle = data?.formByShortUrl?.title;
+  usePageMeta({
+    title: loadedTitle ? truncateTitle(loadedTitle) : undefined,
+    share: !!loadedTitle && !embedded,
   });
 
   const [submitResponse] = useMutation(SUBMIT_RESPONSE);
@@ -697,13 +707,13 @@ const FormViewer: React.FC<FormViewerProps> = ({
 
   if (error) {
     const errorCode = (CombinedGraphQLErrors.is(error) ? error.errors[0]?.extensions?.code : undefined) as string | undefined;
-    const limitError = isSubmissionLimitError(errorCode);
+    const limitError = isUnavailableError(errorCode);
 
     return (
       <FormStatusScreen
         kind="message"
         tone="error"
-        title={limitError ? 'Form Unavailable' : 'Form Not Found'}
+        title={limitError ? viewerShellLabels.unavailableTitle : viewerShellLabels.notFoundTitle}
         message={getFormErrorMessage(errorCode)}
         messageTestId="form-viewer-error-message"
         embedded={embedded}
@@ -715,7 +725,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
     return (
       <FormStatusScreen
         kind="message"
-        title="Form Not Found"
+        title={viewerShellLabels.notFoundTitle}
         message="The form you're looking for doesn't exist."
         embedded={embedded}
       />
@@ -959,8 +969,11 @@ const FormViewer: React.FC<FormViewerProps> = ({
     // The page's main landmark, so screen-reader users can jump straight to the form.
     <main
       className={embedded ? 'w-full relative' : `${VIEWPORT_HEIGHT} w-full flex flex-col`}
+      id="main-content"
       data-testid="form-viewer-renderer"
     >
+      {/* The page's only h1: the layouts' headlines are rich text, so name the page for screen readers */}
+      <h1 className="sr-only">{form.title}</h1>
       {/* A full-width banner (its own row above the form, not a floating chip)
           naming the signed-in account and offering a switch — so a shared or
           returning browser can't submit silently under a previous respondent.
@@ -1049,7 +1062,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
               <Button
                 onClick={submit.reset}
                 variant="ghost"
-                className="text-destructive hover:text-destructive/80 h-auto p-0"
+                className="text-destructive hover:text-destructive/80 h-11 w-11 p-0"
                 aria-label="Dismiss"
               >
                 <svg

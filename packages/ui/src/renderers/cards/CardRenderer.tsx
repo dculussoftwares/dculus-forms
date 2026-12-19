@@ -64,7 +64,7 @@ const isAnswerableField = (field: FormField): boolean =>
 
 // Square corner buttons (up, down, question list), readable over a picture too
 const CHROME_BUTTON_CLASS =
-  'inline-flex h-10 w-10 items-center justify-center rounded-md bg-white text-gray-700 shadow-md ring-1 ring-black/10 transition-colors hover:bg-gray-100 disabled:opacity-40 disabled:pointer-events-none dark:bg-gray-800 dark:text-gray-100 dark:ring-white/20 dark:hover:bg-gray-700';
+  'inline-flex h-11 w-11 items-center justify-center rounded-md bg-white text-gray-700 shadow-md ring-1 ring-black/10 transition-colors hover:bg-gray-100 disabled:opacity-40 disabled:pointer-events-none dark:bg-gray-800 dark:text-gray-100 dark:ring-white/20 dark:hover:bg-gray-700';
 const HEADING_FONT_LABEL = 'font-[family-name:var(--df-font-heading)]';
 const CARD_CTA_CLASS = cn(CTA_BUTTON_CLASS, 'rounded-lg px-6 py-3 text-base text-primary-foreground');
 
@@ -462,6 +462,20 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
     );
   }
 
+  // A dropdown that already has a value: Enter moves on (like a radio's auto-advance) instead of
+  // reopening the list. Runs in the capture phase because the select opens itself on Enter.
+  const handleKeyDownCapture = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target;
+    if (!(target instanceof HTMLButtonElement) || target.getAttribute('role') !== 'combobox') return;
+    if (target.getAttribute('aria-expanded') === 'true' || target.hasAttribute('data-placeholder')) return;
+    if (!target.closest('[data-field-id]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void goNext();
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return;
     if (event.shiftKey || event.altKey) return;
@@ -481,7 +495,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
   const isStatement = step?.kind === 'statement';
   const showsQuestionNumber = cardOptions.showQuestionNumbers && !!step && (step.kind === 'question' || step.kind === 'grid');
   const showsEyebrow = !!page && page.showPageName !== false && !!page.title;
-  const actionLabel = isStatement ? 'Continue' : hasAnswer || !allOptional ? 'OK' : 'Skip';
+  const actionLabel = isStatement ? 'Continue' : hasAnswer || !allOptional ? 'Next' : 'Skip';
   const mutedClass = mutedTextTokenClass(theme);
   const animation =
     direction.current === 'none'
@@ -583,6 +597,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
       ref={rootRef}
       role="group"
       tabIndex={-1}
+      onKeyDownCapture={handleKeyDownCapture}
       onKeyDown={handleKeyDown}
       aria-label={announcement || 'Form'}
       style={stageMinHeight ? { minHeight: stageMinHeight } : undefined}
@@ -598,7 +613,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
       <div
         ref={contentRef}
         // Bottom room keeps the last row clear of the corner buttons
-        className={cn('flex-1 flex flex-col justify-center pt-10 pb-24', CARD_COLUMN_CLASS)}
+        className={cn('flex-1 flex flex-col justify-center pt-10 pb-28', CARD_COLUMN_CLASS)}
       >
         <div key={step?.key ?? 'empty'} className={animation}>
           {step && showsEyebrow && page && (
