@@ -91,6 +91,15 @@ const ClassicPageRenderer: React.FC<PageRendererProps> = ({
 
   const [pageValidationStates, setPageValidationStates] = useState<Record<string, boolean>>({});
   const [validationErrors, setValidationErrors] = useState<PageErrorItem[]>([]);
+  // A field that logic hides can no longer be fixed, so its error leaves the banner too
+  useEffect(() => {
+    if (hiddenFieldIds.size === 0) return;
+    setValidationErrors((prev) =>
+      prev.some((error) => hiddenFieldIds.has(error.fieldId))
+        ? prev.filter((error) => !hiddenFieldIds.has(error.fieldId))
+        : prev
+    );
+  }, [hiddenFieldIds]);
   const [pageAttemptCounts, setPageAttemptCounts] = useState<Record<string, number>>({});
   const [isNavigating, setIsNavigating] = useState(false);
   const navigationInFlight = useRef(false);
@@ -404,7 +413,7 @@ const ClassicPageRenderer: React.FC<PageRendererProps> = ({
       {/* Typeform-style navigation footer */}
       {showPageNavigation && (
         <div className={themedSurfaceClass(NAV_FOOTER_CLASS, theme)}>
-          <div className="max-w-4xl mx-auto px-4 py-4">
+          <div className="max-w-4xl mx-auto px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between">
               {/* Ghost previous button */}
               <button
@@ -412,7 +421,7 @@ const ClassicPageRenderer: React.FC<PageRendererProps> = ({
                 onClick={goToPrevPage}
                 disabled={isNavigating || !navigationState.canGoPrevious}
                 data-df-muted=""
-                className="flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-0 disabled:pointer-events-none"
+                className="flex min-h-11 min-w-11 items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors disabled:opacity-0 disabled:pointer-events-none"
               >
                 <svg className="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -446,7 +455,7 @@ const ClassicPageRenderer: React.FC<PageRendererProps> = ({
                     disabled={isNavigating}
                     className={themedButtonClass(CTA_BUTTON_CLASS, theme)}
                   >
-                    OK
+                    Next
                     <svg className="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
                     </svg>

@@ -197,6 +197,9 @@ export const MentionMenu = forwardRef<HTMLUListElement, BeautifulMentionsMenuPro
     const menuRef = useRef<HTMLUListElement>(null);
     useImperativeHandle(ref, () => menuRef.current as HTMLUListElement, []);
 
+    // The menu is portaled to document.body, outside any Radix modal: a dialog sets
+    // `pointer-events: none` on the body, so without `pointer-events-auto` (class below)
+    // mouse clicks never reach the items (keyboard Enter still worked).
     // Lexical lines the menu up with the editor's right edge, which puts it off screen
     // when the editor is narrower than the menu (the page rail) or at the window's edge
     useLayoutEffect(() => {
@@ -221,7 +224,7 @@ export const MentionMenu = forwardRef<HTMLUListElement, BeautifulMentionsMenuPro
       <ul
         {...props}
         ref={menuRef}
-        className="absolute z-[9999] min-w-56 max-w-72 max-h-48 overflow-y-auto rounded-lg border border-[rgba(81,76,84,0.15)] bg-white dark:bg-neutral-900 dark:border-white/10 shadow-lg py-1 m-0 list-none"
+        className="pointer-events-auto absolute z-[9999] min-w-56 max-w-72 max-h-48 overflow-y-auto rounded-lg border border-[rgba(81,76,84,0.15)] bg-white dark:bg-neutral-900 dark:border-white/10 shadow-lg py-1 m-0 list-none"
       />
     );
   }

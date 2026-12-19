@@ -119,6 +119,8 @@ interface ResponsesToolbarProps {
   onClearTagFilters: () => void;
   getColumnLabel: (columnId: string) => string;
   isExporting: boolean;
+  /** False when nothing matches (or exists): export and Sheets/Excel sync are disabled. */
+  hasResponses: boolean;
   onExportExcel: () => void;
   onExportCsv: () => void;
   /** Opens the matching integration (existing one, or its setup page). */
@@ -155,6 +157,7 @@ export const ResponsesToolbar: React.FC<ResponsesToolbarProps> = ({
   onClearTagFilters,
   getColumnLabel,
   isExporting,
+  hasResponses,
   onExportExcel,
   onExportCsv,
   onSyncTo,
@@ -467,7 +470,7 @@ export const ResponsesToolbar: React.FC<ResponsesToolbarProps> = ({
           {/* Export */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" disabled={isExporting} className="gap-1.5 shrink-0">
+              <Button variant="outline" size="sm" disabled={isExporting || !hasResponses} className="gap-1.5 shrink-0">
                 {isExporting ? (
                   <>
                     <div
@@ -511,6 +514,7 @@ export const ResponsesToolbar: React.FC<ResponsesToolbarProps> = ({
                     variant="outline"
                     className="h-9 w-9 p-0 shrink-0"
                     aria-label={t(`toolbar.sync.${key}.title`)}
+                    disabled={!hasResponses}
                     onClick={() => onSyncTo(type)}
                   >
                     <Icon className="h-6 w-6" />

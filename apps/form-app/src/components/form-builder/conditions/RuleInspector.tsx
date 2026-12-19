@@ -395,6 +395,18 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
           }),
     [targetOptions, fieldPositions, skipTriggerPosition]
   );
+  // "Skip to page" may only jump past the page holding the rule's latest trigger (the engine ignores
+  // backward skips); with no trigger picked yet every page is offered.
+  const skipTriggerPageIndex = useMemo(() => {
+    if (skipTriggerPosition === undefined) return -1;
+    return pages.findIndex((page) =>
+      page.fields.some((field) => fieldPositions.get(field.id) === skipTriggerPosition)
+    );
+  }, [pages, fieldPositions, skipTriggerPosition]);
+  const skipPageOptions = useMemo(
+    () => pages.map((page, pageIndex) => ({ page, pageIndex })).filter(({ pageIndex }) => pageIndex > skipTriggerPageIndex),
+    [pages, skipTriggerPageIndex]
+  );
   const skipTargetGroups = useMemo(() => {
     const groups: { page: FormPage; pageIndex: number; options: typeof skipTargetOptions }[] = [];
     for (const option of skipTargetOptions) {
@@ -1021,7 +1033,10 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
                         <SelectValue placeholder={t('editor.selectPage')} />
                       </SelectTrigger>
                       <SelectContent>
-                        {pages.map((page, pageIndex) => (
+                        {(action.type === 'skipToPage'
+                          ? skipPageOptions
+                          : pages.map((page, pageIndex) => ({ page, pageIndex }))
+                        ).map(({ page, pageIndex }) => (
                           <SelectItem key={page.id} value={page.id}>
                             {pageLabel(page, pageIndex)}
                           </SelectItem>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Copy, Trash2 } from 'lucide-react';
 import { FormPage } from '@dculus/types';
 import { Button, Label, ScrollArea, Switch } from '@dculus/ui';
@@ -6,6 +6,7 @@ import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { ConfirmationDialog } from '../ConfirmationDialog';
+import { getPageDeleteImpact, pageDeleteMessage } from '../../../lib/pageDeleteImpact';
 import { RecallInput } from '../recall/RecallInput';
 
 interface PageSettingsPanelProps {
@@ -28,6 +29,9 @@ export const PageSettingsPanel: React.FC<PageSettingsPanelProps> = ({ page, isCo
   const updatePageShowName = useFormBuilderStore((state) => state.updatePageShowName);
   const duplicatePage = useFormBuilderStore((state) => state.duplicatePage);
   const removePage = useFormBuilderStore((state) => state.removePage);
+  const conditions = useFormBuilderStore((state) => state.conditions);
+  const isLastPage = useFormBuilderStore((state) => state.pages.length <= 1);
+  const deleteImpact = useMemo(() => getPageDeleteImpact(page, conditions), [page, conditions]);
 
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
@@ -92,13 +96,19 @@ export const PageSettingsPanel: React.FC<PageSettingsPanelProps> = ({ page, isCo
               <Button
                 variant="outline"
                 onClick={() => setShowDeleteDialog(true)}
-                disabled={!isConnected}
+                disabled={!isConnected || isLastPage}
+                title={isLastPage ? tPage('deleteDialog.lastPage') : undefined}
                 data-testid="page-settings-delete"
                 className="w-full justify-center gap-2 text-destructive hover:text-destructive"
               >
                 <Trash2 className="w-4 h-4" />
                 {t('pagePane.deleteButton')}
               </Button>
+            )}
+            {permissions.canDeletePages() && isLastPage && (
+              <p className="text-xs text-muted-foreground" data-testid="page-settings-last-page-note">
+                {tPage('deleteDialog.lastPage')}
+              </p>
             )}
           </div>
         )}
@@ -107,7 +117,7 @@ export const PageSettingsPanel: React.FC<PageSettingsPanelProps> = ({ page, isCo
       <ConfirmationDialog
         isOpen={showDeleteDialog}
         title={tPage('deleteDialog.title')}
-        message={tPage('deleteDialog.message', { values: { pageTitle: page.title } })}
+        message={pageDeleteMessage(tPage, page.title, deleteImpact)}
         confirmLabel={tPage('deleteDialog.confirmLabel')}
         cancelLabel={tPage('deleteDialog.cancelLabel')}
         variant="destructive"

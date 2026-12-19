@@ -83,6 +83,7 @@ import {
   type TextElementDraft,
 } from '../components/pdf-designer/TextElementEditorDialog';
 import { PreviewDialog } from '../components/pdf-designer/PreviewDialog';
+import { UnsavedChangesGuard } from '../components/Analytics/FieldAnalytics/insights/UnsavedChangesGuard';
 
 /**
  * PDF template designer — embeds the pdfme Designer (its own bundled
@@ -362,13 +363,20 @@ const PdfTemplateDesigner: React.FC = () => {
             break;
           }
         }
+        // Width-fit, but never above 1 (pdfme's height-fit): on a wide canvas
+        // width-fit alone opened at ~168% with the page's top scrolled off
         const zoom = Math.min(
-          2,
+          1,
           Math.max(0.25, (scroller.clientWidth - 70) / paperEl.offsetWidth / paper.scale)
         );
         try {
           designer.updateOptions({ zoomLevel: zoom });
           applied = true;
+          // Start at the top of the page so placed elements are visible
+          setTimeout(() => {
+            scroller.scrollTop = 0;
+            scroller.scrollLeft = 0;
+          }, 150);
         } catch {
           // keep the default zoom on failure
         }
@@ -928,6 +936,7 @@ const PdfTemplateDesigner: React.FC = () => {
           </div>
         </div>
       </div>
+      <UnsavedChangesGuard when={dirty && canEdit && !saving} namespace="pdfTemplates" />
       <TextElementEditorDialog
         open={textEditor !== null}
         onOpenChange={(open) => !open && setTextEditor(null)}

@@ -151,8 +151,8 @@ describe('ineffective skips', () => {
     });
 
   it('flags a skip to the trigger page or an earlier one', () => {
-    expect(computeLogicHealth([skipRule('p1')], FORM).issues.map((i) => i.kind)).toContain('ineffectiveSkip');
-    expect(computeLogicHealth([skipRule('p2')], FORM).issues.map((i) => i.kind)).toContain('ineffectiveSkip');
+    expect(computeLogicHealth([skipRule('p1')], FORM).issues.map((i) => i.kind)).toContain('backwardSkip');
+    expect(computeLogicHealth([skipRule('p2')], FORM).issues.map((i) => i.kind)).toContain('backwardSkip');
   });
 
   it('accepts a forward skip', () => {

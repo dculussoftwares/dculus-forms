@@ -116,6 +116,32 @@ export const CardFormLayout: React.FC<LayoutProps & { layoutCode: LayoutCode }> 
     setStarted(false);
   }, [screenOverride, initialPageId, hasWelcome]);
 
+  const start = React.useCallback(() => {
+    setStarted(true);
+    setScreen('pages');
+  }, []);
+
+  // The welcome screen says "press Enter": it starts the form from anywhere that is not a control
+  // with its own Enter behaviour (the button itself, links, text boxes)
+  React.useEffect(() => {
+    if (screen !== 'intro' || mode === RendererMode.BUILDER) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing) return;
+      if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || target.closest('button, a, input, textarea, select, [role="button"], [role="dialog"]'))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      start();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [screen, mode, start]);
+
   const paneRef = useScrollReset<HTMLDivElement>(screen);
   const editing = useIntroContentEditing(layout, onLayoutChange, defaults.content, pages);
   const composition = cardComposition(layoutCode);
@@ -136,16 +162,13 @@ export const CardFormLayout: React.FC<LayoutProps & { layoutCode: LayoutCode }> 
             className={cn(CARD_COLUMN_CLASS, 'my-auto py-10 flex flex-col', centred ? 'items-center text-center' : 'items-start')}
           >
             <IntroEditToolbar editing={editing} mode={mode} />
-            <div className="w-full [&_.editor-input]:px-0">
-              <IntroEditor editing={editing} mode={mode} />
+            <div className="w-full min-w-0 [&_.editor-input]:px-0">
+              <IntroEditor editing={editing} mode={mode} centered={centred} onDark={composition === 'fullBleed'} />
             </div>
             <div className="pt-8">
               <IntroCta
                 label={layout?.customCTAButtonName || defaults.cta}
-                onClick={() => {
-                  setStarted(true);
-                  setScreen('pages');
-                }}
+                onClick={start}
               />
             </div>
             <WelcomeInfo pages={pages} />

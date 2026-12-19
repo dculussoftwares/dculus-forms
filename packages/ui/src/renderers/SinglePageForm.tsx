@@ -1,9 +1,9 @@
 import React, { useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { useForm, FormProvider, Resolver, FieldValues } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { FormPage, buildPageTree, countQuestionFields, pageHasGrid } from '@dculus/types';
+import { FieldType, FormPage, buildPageTree, countQuestionFields, pageHasGrid } from '@dculus/types';
 import { RendererMode } from '@dculus/utils';
-import { FormFieldRenderer } from './FormFieldRenderer';
+import { FormFieldRenderer, LastFieldContext } from './FormFieldRenderer';
 import { GridRenderer } from './GridRenderer';
 import { createPageSchema } from '../utils/zodSchemaBuilder';
 import { FormValidationState } from '../types/validation';
@@ -175,6 +175,14 @@ export const SinglePageForm: React.FC<SinglePageFormProps> = ({
     () => (hasGrid ? buildPageTree(visibleFields) : null),
     [hasGrid, visibleFields]
   );
+  // The last answerable field: its keyboard Enter key reads "done" (see FormFieldRenderer)
+  const lastFieldId = useMemo(() => {
+    for (let i = visibleFields.length - 1; i >= 0; i--) {
+      const f = visibleFields[i] as { id: string; label?: unknown; type: string };
+      if (typeof f.label === 'string' && f.type !== FieldType.RICH_TEXT_FIELD && f.type !== FieldType.HIDDEN_FIELD) return f.id;
+    }
+    return undefined;
+  }, [visibleFields]);
 
   // Early return for empty pages
   if (
@@ -193,6 +201,7 @@ export const SinglePageForm: React.FC<SinglePageFormProps> = ({
 
   return (
     <FormProvider {...methods}>
+      <LastFieldContext.Provider value={lastFieldId}>
       {/* Both submit paths (this <form> and the imperative formRef.submit()
           used by page navigation) go through submitCurrentValues so they
           persist the identical raw-values payload — see useFormSubmission */}
@@ -247,6 +256,7 @@ export const SinglePageForm: React.FC<SinglePageFormProps> = ({
           buttonStyles={styles.submitButton}
         />
       </form>
+      </LastFieldContext.Provider>
     </FormProvider>
   );
 };

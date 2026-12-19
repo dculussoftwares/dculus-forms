@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery } from '@apollo/client/react';
 import { format } from 'date-fns';
+import { deserializeFormSchema } from '@dculus/types';
 import { useTranslation } from '../hooks/useTranslation';
 import { GET_FORM_BY_ID, GET_RESPONSE_BY_ID } from '../graphql/queries';
 import { useResponseEditHistory } from '../hooks/useResponseEditHistory';
@@ -56,6 +57,15 @@ export const ResponseEditHistory: React.FC = () => {
   });
 
   const form = formData?.form;
+  // Field ids in form order, so a change list reads like the form rather than by id
+  const fieldOrder = useMemo(() => {
+    if (!form?.formSchema) return [];
+    try {
+      return deserializeFormSchema(form.formSchema).pages.flatMap((page) => page.fields.map((f) => f.id));
+    } catch {
+      return [];
+    }
+  }, [form?.formSchema]);
   const response = responseData?.response;
   const isLoading = formLoading || responseLoading || isLoadingHistory;
 
@@ -197,6 +207,7 @@ export const ResponseEditHistory: React.FC = () => {
             </div>
 
             <EditHistoryTimeline
+              fieldOrder={fieldOrder}
               editHistory={editHistory}
               isLoading={isLoadingHistory}
             />

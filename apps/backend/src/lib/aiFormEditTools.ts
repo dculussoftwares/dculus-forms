@@ -284,7 +284,7 @@ const conditionRuleInputSchema = z.object({
   combinator: z.enum(['any', 'all']),
   terms: z.array(z.object({
     field: z.string().min(1).describe('Trigger field label or id'),
-    operator: z.enum(['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled', 'lessThan', 'greaterThan', 'before', 'after']),
+    operator: z.enum(['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled', 'lessThan', 'greaterThan', 'lessThanOrEqual', 'greaterThanOrEqual', 'before', 'after']),
     value: z.union([z.string(), z.number(), z.array(z.string())]).optional().describe('Single comparison value — never a list. For a select/radio/checkbox field, use the exact option text. For a date field, use YYYY-MM-DD.'),
   })).min(1),
   actions: z.array(z.union([
@@ -488,7 +488,8 @@ type LogicSchema = { pages: any[]; conditions?: ConditionalRule[] };
 const OPERATOR_WORDS: Record<ConditionOperator, string> = {
   equals: 'is', notEquals: 'is not', contains: 'contains', notContains: 'does not contain',
   startsWith: 'starts with', endsWith: 'ends with', isEmpty: 'is empty', isFilled: 'is filled',
-  lessThan: 'is less than', greaterThan: 'is greater than', before: 'is before', after: 'is after',
+  lessThan: 'is less than', greaterThan: 'is greater than',
+  lessThanOrEqual: 'is at most', greaterThanOrEqual: 'is at least', before: 'is before', after: 'is after',
 };
 
 // The verb, plus the target's resting state for show/hide (the model needs it to write a replace
@@ -582,8 +583,12 @@ export function describeConditionProblems(schema: LogicSchema): Map<string, stri
       }
     } else if (issue.kind === 'backwardReference') {
       add(issue.ruleIds[0], 'changes a question or page that comes before the question it checks, so respondents may already be past it');
-    } else if (issue.kind === 'ineffectiveSkip') {
-      add(issue.ruleIds[0], 'skips to its own page or an earlier one; skips only go forward, so it never fires');
+    } else if (issue.kind === 'backwardSkip') {
+      add(issue.ruleIds[0], 'skips to its own page or an earlier one, so the skip never happens (skips only go forward)');
+    } else if (issue.kind === 'duplicateRule') {
+      for (const ruleId of issue.ruleIds) {
+        add(ruleId, `is identical to ${issue.ruleIds.filter((id) => id !== ruleId).join(', ')}: the same trigger and the same effect`);
+      }
     } else if (issue.kind === 'unreachableField' && issue.detail.fieldId) {
       for (const ruleId of issue.ruleIds) {
         add(ruleId, `${names.field(issue.detail.fieldId)} can never be shown: it is hidden until a rule shows it, and no rule that shows it can ever match`);

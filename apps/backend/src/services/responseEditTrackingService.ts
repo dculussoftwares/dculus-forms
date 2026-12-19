@@ -399,6 +399,29 @@ export class ResponseEditTrackingService {
   }
 
   /**
+   * Edit history for many responses in ONE query (the responses table needs it for every row;
+   * per-row getEditHistory calls made a 60-row page fire hundreds of queries).
+   */
+  static async getEditHistoryForResponses(responseIds: string[]) {
+    const grouped = new Map<string, Awaited<ReturnType<typeof ResponseEditTrackingService.getEditHistory>>>();
+    if (responseIds.length === 0) return grouped;
+    const rows = await responseRepository.findEditHistory({
+      where: { responseId: { in: responseIds } },
+      include: {
+        editedBy: { select: { id: true, name: true, email: true, image: true } },
+        fieldChanges: { orderBy: { fieldId: 'asc' } },
+      },
+      orderBy: { editedAt: 'desc' },
+    });
+    for (const row of rows) {
+      const list = grouped.get(row.responseId);
+      if (list) list.push(row);
+      else grouped.set(row.responseId, [row]);
+    }
+    return grouped;
+  }
+
+  /**
    * Gets response with form schema for change detection
    */
   static async getResponseWithFormSchema(responseId: string) {

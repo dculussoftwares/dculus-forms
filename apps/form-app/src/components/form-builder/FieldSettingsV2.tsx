@@ -213,14 +213,12 @@ const FileUploadFieldSettingsInner: React.FC<
                 output: (v: string) => (v === '' ? undefined : parseInt(v)),
               }}
             />
-            <p
-              role={isOverUploadLimit ? 'alert' : undefined}
-              className={`text-xs ${isOverUploadLimit ? 'text-amber-700' : 'text-muted-foreground'}`}
-            >
-              {isOverUploadLimit
-                ? constants.INFO_MESSAGES.MAX_FILE_SIZE_OVER_LIMIT(FILE_UPLOAD_MAX_FILE_SIZE_MB)
-                : constants.INFO_MESSAGES.MAX_FILE_SIZE_HINT(FILE_UPLOAD_MAX_FILE_SIZE_MB)}
-            </p>
+            {/* Over the limit the red validation error already says so: one message, not two */}
+            {!isOverUploadLimit && (
+              <p className="text-xs text-muted-foreground">
+                {constants.INFO_MESSAGES.MAX_FILE_SIZE_HINT(FILE_UPLOAD_MAX_FILE_SIZE_MB)}
+              </p>
+            )}
 
             <FormInputField
               name="maxFiles"

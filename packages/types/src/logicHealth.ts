@@ -153,50 +153,75 @@ export const checkBackwardReference = (
   };
 };
 
+export type LogicIssueKind =
+  | 'brokenReference'
+  | 'circular'
+  | 'backwardReference'
+  | 'backwardSkip'
+  | 'unreachableField'
+  | 'duplicateRule';
+
 /**
- * A skip action only ever moves a respondent forward: the evaluator ignores one whose target is
- * not after the page (or question) of the answer it reacts to. Such a rule is accepted but does
- * nothing, so health must say so instead of reporting a clean form.
+ * Flags a skip action that does not jump forward (to its own page or an earlier one).
+ * The evaluator ignores such skips, so the rule silently does nothing.
  */
-export const checkIneffectiveSkip = (rule: ConditionalRule, pages: readonly FormPage[]): boolean => {
-  const pageIndexByFieldId = new Map<string, number>();
+export const checkBackwardSkip = (
+  rule: ConditionalRule,
+  pages: readonly FormPage[]
+): boolean => {
   const pageIndexByPageId = new Map<string, number>();
+  // Flat question order, so a skipToField inside one page compares by position
   const positionByFieldId = new Map<string, number>();
   let position = 0;
   pages.forEach((page, index) => {
     pageIndexByPageId.set(page.id, index);
-    (page.fields ?? []).forEach((field) => {
-      pageIndexByFieldId.set(field.id, index);
-      positionByFieldId.set(field.id, position++);
-    });
+    (page.fields ?? []).forEach((field) => positionByFieldId.set(field.id, position++));
   });
 
-  const triggerPages = rule.terms
-    .map((term) => pageIndexByFieldId.get(term.fieldId))
-    .filter((index): index is number => index !== undefined);
-  const triggerPositions = rule.terms
-    .map((term) => positionByFieldId.get(term.fieldId))
-    .filter((index): index is number => index !== undefined);
+  const triggerPageIndexes: number[] = [];
+  const triggerPositions: number[] = [];
+  pages.forEach((page, index) =>
+    (page.fields ?? []).forEach((field) => {
+      if (!rule.terms.some((term) => term.fieldId === field.id)) return;
+      triggerPageIndexes.push(index);
+      triggerPositions.push(positionByFieldId.get(field.id) ?? 0);
+    })
+  );
+  if (triggerPageIndexes.length === 0) return false;
+  const triggerPage = Math.max(...triggerPageIndexes);
+  const triggerPosition = Math.max(...triggerPositions);
 
   return rule.actions.some((action) => {
     if (action.type === 'skipToPage') {
       const target = pageIndexByPageId.get(action.pageId);
-      return target !== undefined && triggerPages.length > 0 && target <= Math.max(...triggerPages);
+      return target !== undefined && target <= triggerPage;
     }
     if (action.type === 'skipToField') {
       const target = positionByFieldId.get(action.fieldId);
-      return target !== undefined && triggerPositions.length > 0 && target <= Math.max(...triggerPositions);
+      return target !== undefined && target <= triggerPosition;
     }
     return false;
   });
 };
 
-export type LogicIssueKind =
-  | 'brokenReference'
-  | 'circular'
-  | 'backwardReference'
-  | 'unreachableField'
-  | 'ineffectiveSkip';
+/** Canonical text of a rule's meaning, ignoring its id, enabled flag and the order of terms/actions. */
+const ruleSignature = (rule: ConditionalRule): string => {
+  const term = (t: ConditionalRule['terms'][number]) =>
+    JSON.stringify([t.fieldId, t.operator, Array.isArray(t.value) ? [...t.value].sort() : (t.value ?? null)]);
+  const action = (a: ConditionalRule['actions'][number]) =>
+    JSON.stringify(
+      'fieldIds' in a
+        ? [a.type, [...a.fieldIds].sort()]
+        : a.type === 'skipToField'
+          ? [a.type, a.fieldId]
+          : [a.type, (a as { pageId?: string }).pageId ?? null]
+    );
+  return JSON.stringify([
+    rule.combinator,
+    rule.terms.map(term).sort(),
+    rule.actions.map(action).sort(),
+  ]);
+};
 
 export interface LogicIssue {
   kind: LogicIssueKind;
@@ -320,11 +345,22 @@ export const computeLogicHealth = (
     }
   }
 
-  // 3b. Skip that points at the rule's own page/question or an earlier one: ignored at runtime.
+  // 3b. Skip actions that do not jump forward are ignored by the evaluator
   for (const rule of conditions) {
-    if (checkIneffectiveSkip(rule, pages)) {
-      issues.push({ kind: 'ineffectiveSkip', ruleIds: [rule.id], detail: {} });
+    if (checkBackwardSkip(rule, pages)) {
+      issues.push({ kind: 'backwardSkip', ruleIds: [rule.id], detail: {} });
     }
+  }
+
+  // 3c. Identical rules (same trigger and effect) are redundant and usually a copy-paste slip
+  const idsBySignature = new Map<string, string[]>();
+  for (const rule of conditions) {
+    if (rule.terms.length === 0 || rule.actions.length === 0) continue;
+    const signature = ruleSignature(rule);
+    idsBySignature.set(signature, [...(idsBySignature.get(signature) ?? []), rule.id]);
+  }
+  for (const ruleIds of idsBySignature.values()) {
+    if (ruleIds.length > 1) issues.push({ kind: 'duplicateRule', ruleIds, detail: {} });
   }
 
   // 4. Permanently invisible fields: a `showField` target is hidden by default,

@@ -17,6 +17,7 @@ import { logger } from '../lib/logger.js';
 import { prisma } from '../lib/prisma.js';
 import { emitResponseEdited } from '../plugins/core/events.js';
 import { stripReservedKeys } from '../lib/reservedKeys.js';
+import { compareAnswerValues } from '../lib/answerSort.js';
 import { Prisma } from '#prisma-client';
 
 
@@ -219,12 +220,11 @@ export const getResponseCount = async (formId: string): Promise<number> =>
   responseRepository.count({ where: { formId, deletedAt: null } });
 
 /**
- * Total response count for a form, including soft-deleted rows. Used for the
- * maximum-responses submission-limit check, which is intentionally based on
- * every response ever recorded (not just currently-visible ones).
+ * Live (non-deleted) response count for a form. Used for the maximum-responses
+ * submission-limit check, so deleting a response reopens a form at its limit.
  */
 export const countAllResponses = async (formId: string): Promise<number> =>
-  responseRepository.count({ where: { formId } });
+  responseRepository.count({ where: { formId, deletedAt: null } });
 
 /**
  * Bucketed non-deleted response counts for the `Form.dashboardStats` field
@@ -327,7 +327,7 @@ export async function getResponsesByFormId(
     try {
       // Separate __submittedAt (scope/toolbar filter) from user field filters so the
       // date range always acts as an AND gate regardless of the user's filterLogic.
-      const SCOPE_FIELD_IDS = new Set(['__submittedAt', '__tags']);
+      const SCOPE_FIELD_IDS = new Set(['__submittedAt', '__tags', '__search']);
       const scopeFilters  = (filters ?? []).filter(f => SCOPE_FIELD_IDS.has(f.fieldId));
       const userFiltersDb = (filters ?? []).filter(f => !SCOPE_FIELD_IDS.has(f.fieldId));
 
@@ -420,23 +420,16 @@ export async function getResponsesByFormId(
       const fieldId = validSortBy.replace('data.', '');
 
       filteredResponses.sort((a, b) => {
-        const aValue = (a.data as Record<string, unknown>)[fieldId];
-        const bValue = (b.data as Record<string, unknown>)[fieldId];
-
-        // Handle null/undefined values
-        if (aValue == null && bValue == null) return 0;
-        if (aValue == null) return validSortOrder === 'asc' ? -1 : 1;
-        if (bValue == null) return validSortOrder === 'asc' ? 1 : -1;
-
-        // Convert to strings for comparison
-        const aStr = String(aValue).toLowerCase();
-        const bStr = String(bValue).toLowerCase();
-
-        let comparison = 0;
-        if (aStr < bStr) comparison = -1;
-        if (aStr > bStr) comparison = 1;
-
-        return validSortOrder === 'asc' ? comparison : -comparison;
+        const byAnswer = compareAnswerValues(
+          (a.data as Record<string, unknown>)?.[fieldId],
+          (b.data as Record<string, unknown>)?.[fieldId],
+          validSortOrder as 'asc' | 'desc'
+        );
+        if (byAnswer !== 0) return byAnswer;
+        // Stable, deterministic tie-break so equal answers keep a fixed order across pages
+        const byDate = new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime();
+        if (byDate !== 0) return byDate;
+        return String(a.id).localeCompare(String(b.id));
       });
     } else {
       // Sort by regular fields
@@ -705,7 +698,7 @@ export const submitResponseWithLimitChecks = async (
 
         if (checks.maxResponses !== undefined) {
           const currentCount = await txRepo.count({
-            where: { formId: responseData.formId },
+            where: { formId: responseData.formId, deletedAt: null },
           });
           if (currentCount >= checks.maxResponses) {
             throw createGraphQLError('Form has reached its maximum response limit', GRAPHQL_ERROR_CODES.MAX_RESPONSES_REACHED);

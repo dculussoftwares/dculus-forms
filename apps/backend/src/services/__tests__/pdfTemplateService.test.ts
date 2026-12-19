@@ -7,6 +7,7 @@ import {
   buildSampleResponseData,
   buildSubstitutionValues,
   buildTemplateInputs,
+  layerSchemasForRender,
   coerceAiSampleData,
   formatResponseValueForPdf,
   generatePdfForResponse,
@@ -1111,4 +1112,25 @@ describe('brand logo elements', () => {
     expect(withLogo.toString('latin1')).toContain('/Subtype /Image');
     expect(withoutLogo.toString('latin1')).not.toContain('/Subtype /Image');
   }, 30000);
+});
+
+describe('layerSchemasForRender', () => {
+  it('draws images and shapes first so text placed under them stays visible', () => {
+    const template: any = {
+      basePdf: { width: 210, height: 297, padding: [0, 0, 0, 0] },
+      schemas: [
+        [
+          { name: 'email', type: 'text' },
+          { name: 'photo', type: 'image' },
+          { name: 'box', type: 'rectangle' },
+          { name: 'title', type: 'text' },
+        ],
+        [],
+      ],
+    };
+    const layered = layerSchemasForRender(template);
+    expect(layered.schemas[0].map((s: any) => s.name)).toEqual(['photo', 'box', 'email', 'title']);
+    expect(layered.schemas[1]).toEqual([]);
+    expect(template.schemas[0][0].name).toBe('email'); // input untouched
+  });
 });

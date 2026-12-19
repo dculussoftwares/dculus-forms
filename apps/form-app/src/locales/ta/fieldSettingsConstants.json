@@ -66,7 +66,10 @@
     "addressRequiredPartHidden": "தேவையான பகுதியும் காட்டப்பட வேண்டும்",
     "defaultCountryTooLong": "இயல்புநிலை நாடு 100 எழுத்துகளுக்குள் இருக்க வேண்டும்",
     "maxRankingOptionsExceeded": "ஒரு தரவரிசையில் அதிகபட்சம் 20 தேர்வுகள் இருக்கலாம்",
-    "minRankingOptionsRequired": "ஒரு தரவரிசைக்கு குறைந்தது 2 தேர்வுகள் தேவை"
+    "minRankingOptionsRequired": "ஒரு தரவரிசைக்கு குறைந்தது 2 தேர்வுகள் தேவை",
+    "invalidEmailDefault": "சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும் அல்லது காலியாக விடவும்",
+    "tooManyOptions": "ஒரு கேள்வியில் அதிகபட்சம் 200 விருப்பங்கள் இருக்கலாம்",
+    "minSelectionsExceedsOptions": "குறைந்தபட்ச தேர்வுகள் கிடைக்கும் விருப்பங்களின் எண்ணிக்கையை மீறக்கூடாது"
   },
   "placeholders": {
     "fieldLabel": "புல முத்திரை",

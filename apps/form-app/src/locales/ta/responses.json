@@ -125,7 +125,7 @@
       "responseId": "பதில் ஐடி",
       "primaryColumn": "முதல் நெடுவரிசை",
       "submittedAt": "சமர்ப்பிக்கப்பட்டது",
-      "editStatus": "நிலையை திருத்தவும்",
+      "editStatus": "திருத்த நிலை",
       "tags": "குறிச்சொற்கள்",
       "respondentEmail": "பதிலளிப்பவர்",
       "actions": "செயல்கள்",
@@ -179,7 +179,9 @@
       "deletedBadge": "நீக்கப்பட்டது",
       "unknownField": "அறியப்படாத புலம்",
       "yes": "ஆம்",
-      "no": "இல்லை"
+      "no": "இல்லை",
+      "duplicateSuffixPage": "பக்கம் {{page}}",
+      "duplicateSuffixPageField": "பக்கம் {{page}}, #{{position}}"
     },
     "empty": {
       "noFields": "புலங்கள் எதுவும் இல்லை"

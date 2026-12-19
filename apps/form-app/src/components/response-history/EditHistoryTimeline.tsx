@@ -24,15 +24,26 @@ import { useTranslation } from '../../hooks/useTranslation';
 interface EditHistoryTimelineProps {
   editHistory: ResponseEditHistory[];
   isLoading?: boolean;
+  /** Field ids in form order; field changes are listed in this order (unknown ids last). */
+  fieldOrder?: string[];
 }
 
 export const EditHistoryTimeline: React.FC<EditHistoryTimelineProps> = ({
   editHistory,
-  isLoading = false
+  isLoading = false,
+  fieldOrder = []
 }) => {
   const { t } = useTranslation('responseHistory');
   const [expandedEdits, setExpandedEdits] = useState<Set<string>>(new Set());
   const [snapshotEdits, setSnapshotEdits] = useState<Set<string>>(new Set());
+
+  const orderIndex = new Map(fieldOrder.map((id, index) => [id, index]));
+  const inFormOrder = <T extends { fieldId?: string }>(changes: T[]): T[] =>
+    [...changes].sort(
+      (a, b) =>
+        (orderIndex.get(a.fieldId ?? '') ?? Number.MAX_SAFE_INTEGER) -
+        (orderIndex.get(b.fieldId ?? '') ?? Number.MAX_SAFE_INTEGER)
+    );
 
   const toggleExpanded = (editId: string) => {
     const newExpanded = new Set(expandedEdits);
@@ -242,7 +253,7 @@ export const EditHistoryTimeline: React.FC<EditHistoryTimelineProps> = ({
                       {isExpanded && (
                         <div className="mt-4 space-y-3">
                           <Separator />
-                          {edit.fieldChanges.map((fieldChange: any) => (
+                          {inFormOrder(edit.fieldChanges as any[]).map((fieldChange: any) => (
                             <FieldChangeCard
                               key={fieldChange.id}
                               fieldChange={fieldChange}
@@ -259,7 +270,7 @@ export const EditHistoryTimeline: React.FC<EditHistoryTimelineProps> = ({
                       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                         {t('editHistoryTimeline.snapshot.title')}
                       </p>
-                      {edit.fieldChanges.map((fc: any) => (
+                      {inFormOrder(edit.fieldChanges as any[]).map((fc: any) => (
                         <div key={fc.id} className="grid grid-cols-[auto_1fr_1fr] items-start gap-3 text-sm">
                           <Badge
                             variant="outline"
@@ -274,6 +285,9 @@ export const EditHistoryTimeline: React.FC<EditHistoryTimelineProps> = ({
                             {fc.changeType}
                           </Badge>
                           <div className="min-w-0">
+                            {fc.fieldLabel && (
+                              <p className="text-xs font-medium text-foreground mb-1 truncate" title={fc.fieldLabel}>{fc.fieldLabel}</p>
+                            )}
                             <p className="text-xs text-muted-foreground mb-0.5">{t('editHistoryTimeline.snapshot.before')}</p>
                             <p className="font-mono text-xs bg-background rounded px-2 py-1 break-all">
                               {fc.previousValue ?? <span className="italic text-muted-foreground">—</span>}

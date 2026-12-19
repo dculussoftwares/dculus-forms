@@ -8,13 +8,15 @@
  * - Export functionality
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router';
 import { useMutation } from '@apollo/client/react';
 import { ColumnSizingState, OnChangeFn, RowSelectionState, VisibilityState } from '@tanstack/react-table';
 import { FormResponse } from '@dculus/types';
 import type { DateTimeRangeValue } from '@dculus/ui';
 import { FilterState } from '../components/Filters';
 import { buildSubmittedAtGraphqlFilter } from '../lib/submittedAtFilter';
+import { columnIdToSortBy, sortByToColumnId } from '../lib/responseSort';
 import { GENERATE_FORM_RESPONSE_REPORT } from '../graphql/queries';
 import { DELETE_RESPONSES, RELEASE_RESPONSE_GRADES } from '../graphql/mutations';
 
@@ -31,17 +33,15 @@ const SINGLE_VALUE_DATE_TIME_OPERATORS = new Set<string>([
   'RANKED_FIRST',
 ]);
 
-// Maps a ServerDataTable column id to the `sortBy` value getResponsesByFormId
-// actually understands (apps/backend/src/services/responseService.ts's
-// `allowedSortFields`/`isFormFieldSort`/`isGradeSort`). Native Quiz (epic
-// #289, Story 11): the Score column's id is 'score' (createResponsesColumns.tsx),
-// but the backend sorts it via the joined ResponseGrade row's `percentage`.
-const COLUMN_ID_TO_SORT_BY: Record<string, string> = {
-  score: 'grade.percentage',
-};
-const SORT_BY_TO_COLUMN_ID: Record<string, string> = Object.fromEntries(
-  Object.entries(COLUMN_ID_TO_SORT_BY).map(([columnId, sortByValue]) => [sortByValue, columnId])
-);
+export const PAGE_SIZE_OPTIONS = [10, 20, 30, 50, 100] as const;
+const DEFAULT_PAGE_SIZE = 20;
+const SEARCH_DEBOUNCE_MS = 300;
+
+function parsePositiveInt(raw: string | null): number | null {
+  if (!raw) return null;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
 
 function loadPersistedColState(formId: string | undefined): { order: string[]; visibility: VisibilityState } {
   if (!formId) return { order: [], visibility: {} };
@@ -160,14 +160,44 @@ export interface UseResponsesStateReturn {
 }
 
 export const useResponsesState = ({ formId }: UseResponsesStateProps): UseResponsesStateReturn => {
-  // Pagination and sorting state
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  // Page and page size live in the URL (?page=&pageSize=) so a reload or shared link keeps them
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [currentPage, setCurrentPage] = useState(() => parsePositiveInt(searchParams.get('page')) ?? 1);
+  const [pageSize, setPageSize] = useState(() => {
+    const fromUrl = parsePositiveInt(searchParams.get('pageSize'));
+    return fromUrl && (PAGE_SIZE_OPTIONS as readonly number[]).includes(fromUrl) ? fromUrl : DEFAULT_PAGE_SIZE;
+  });
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    if (currentPage > 1) next.set('page', String(currentPage));
+    else next.delete('page');
+    if (pageSize !== DEFAULT_PAGE_SIZE) next.set('pageSize', String(pageSize));
+    else next.delete('pageSize');
+    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
+    // searchParams is read only to preserve unrelated params (view, ...); re-running on its
+    // changes would just rewrite the same URL.
+  }, [currentPage, pageSize]);
+
   const [sortBy, setSortBy] = useState('submittedAt');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
   // Enhanced UI state
+  // The search box value updates instantly; the server query follows after a short pause
+  // (searchTerm), and the page resets to 1 whenever the effective search changes.
   const [globalFilter, setGlobalFilter] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const lastSearchRef = useRef('');
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      const next = globalFilter.trim();
+      setSearchTerm(next);
+      if (next !== lastSearchRef.current) {
+        lastSearchRef.current = next;
+        setCurrentPage(1);
+      }
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(handle);
+  }, [globalFilter]);
 
   const [columnVisibility, setColumnVisibilityRaw] = useState<VisibilityState>(
     () => loadPersistedColState(formId).visibility
@@ -290,7 +320,7 @@ export const useResponsesState = ({ formId }: UseResponsesStateProps): UseRespon
   // 'grade.percentage') straight through as the display value would never
   // match any actual column id ('score'), leaving that header's sort arrow
   // permanently neutral even while a sort is genuinely active.
-  const sortColumnId = SORT_BY_TO_COLUMN_ID[sortBy] ?? sortBy;
+  const sortColumnId = sortByToColumnId(sortBy);
 
   // Toggles sort direction when the same column is clicked again, otherwise
   // starts a new sort ascending — mirrors DataTableColumnHeader's own
@@ -299,7 +329,7 @@ export const useResponsesState = ({ formId }: UseResponsesStateProps): UseRespon
   // `sorting` display state is derived from `sortBy`/`sortOrder` alone, so
   // this handler is the only place those actually change.
   const handleSortingChange = (columnId: string) => {
-    const nextSortBy = COLUMN_ID_TO_SORT_BY[columnId] ?? columnId;
+    const nextSortBy = columnIdToSortBy(columnId);
     const nextSortOrder = sortBy === nextSortBy && sortOrder === 'asc' ? 'desc' : 'asc';
     setSortBy(nextSortBy);
     setSortOrder(nextSortOrder);
@@ -336,6 +366,17 @@ export const useResponsesState = ({ formId }: UseResponsesStateProps): UseRespon
       mapped.push(submittedAtGraphqlFilter);
     }
 
+    if (searchTerm) {
+      mapped.push({
+        fieldId: '__search',
+        operator: 'CONTAINS',
+        value: searchTerm,
+        values: undefined,
+        dateRange: undefined,
+        numberRange: undefined,
+      });
+    }
+
     if (selectedTagIds.length > 0) {
       mapped.push({
         fieldId: '__tags',
@@ -348,7 +389,7 @@ export const useResponsesState = ({ formId }: UseResponsesStateProps): UseRespon
     }
 
     return mapped.length > 0 ? mapped : null;
-  }, [filters, submittedAtFilter, selectedTagIds]);
+  }, [filters, submittedAtFilter, selectedTagIds, searchTerm]);
 
   // Common download function
   const handleDownload = (downloadUrl: string, filename: string) => {
