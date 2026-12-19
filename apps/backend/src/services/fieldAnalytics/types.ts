@@ -309,7 +309,9 @@ export interface FieldAnalyticsBase {
   fieldType: FieldType;
   fieldLabel: string;
   totalResponses: number;
-  responseRate: number; // percentage of total form submissions
+  responseRate: number; // percentage of the submissions that could see this question
+  /** Submissions whose conditional logic hid this question; they are not "unanswered". */
+  hiddenByLogic?: number;
   lastUpdated: Date;
 }
 

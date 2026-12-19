@@ -8,6 +8,14 @@ import {
   Textarea,
   RadioGroup,
   RadioGroupItem,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   toastError,
   toastSuccess,
 } from '@dculus/ui';
@@ -114,10 +122,11 @@ const QuizSettings: React.FC<QuizSettingsProps> = ({
     }
   };
 
+  const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
+
   const handleEnableToggle = (enabled: boolean) => {
     if (!enabled) {
-      if (!window.confirm(t('disableConfirm'))) return;
-      onUpdate({ ...quiz, enabled: false });
+      setConfirmDisableOpen(true);
       return;
     }
     // First-ever enable (settings.quiz was absent): seed from the shared
@@ -415,6 +424,24 @@ const QuizSettings: React.FC<QuizSettingsProps> = ({
           {isSaving ? t('saving') : t('save')}
         </Button>
       </div>
+
+      <AlertDialog open={confirmDisableOpen} onOpenChange={setConfirmDisableOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('disableDialog.title')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('disableConfirm')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('disableDialog.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="confirm-disable-quiz-button"
+              onClick={() => onUpdate({ ...quiz, enabled: false })}
+            >
+              {t('disableDialog.confirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

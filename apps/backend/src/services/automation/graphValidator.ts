@@ -49,6 +49,7 @@ export const GRAPH_ERROR_CODES = {
   DIGEST_REQUIRES_SCHEDULE_TRIGGER: 'DIGEST_REQUIRES_SCHEDULE_TRIGGER',
   DIGEST_MUST_FOLLOW_TRIGGER: 'DIGEST_MUST_FOLLOW_TRIGGER',
   RESPONSE_FIELD_NOT_AVAILABLE_IN_DIGEST: 'RESPONSE_FIELD_NOT_AVAILABLE_IN_DIGEST',
+  FIELD_NOT_FOUND: 'FIELD_NOT_FOUND',
 } as const;
 
 // Mirrors the 24-operator FilterOperator enum in graphql/schema.ts / responseFilterService.ts.
@@ -759,6 +760,68 @@ export async function validateWebhookDestinations(graph: unknown): Promise<Graph
         message: `Webhook URL: ${error.message}`,
         nodeId: node.id,
       });
+    }
+  }
+  return errors;
+}
+
+
+/** Trigger-payload keys that are not form fields: digest scalars, response meta fields (`__…`) and quiz results. */
+const NON_FORM_FIELD_KEYS = new Set(['quizScore', 'quizMaxScore', 'quizPercentage', 'quizPassed']);
+
+const isNonFormFieldKey = (key: string): boolean => key.startsWith('__') || NON_FORM_FIELD_KEYS.has(key);
+
+const MENTION_SPAN_VALUE_REGEX = /data-(?:lexical-beautiful-mention-)?value="([^"]{1,200})"/g;
+
+/** Every field id a string mentions, as `{{id}}` placeholders or editor mention spans. */
+function collectMentionedFieldIds(value: unknown, into: Set<string>): void {
+  if (typeof value === 'string') {
+    extractMentionKeys(value).forEach((key) => into.add(key));
+    for (const match of value.matchAll(MENTION_SPAN_VALUE_REGEX)) into.add(match[1]);
+  } else if (Array.isArray(value)) {
+    value.forEach((entry) => collectMentionedFieldIds(entry, into));
+  } else if (value && typeof value === 'object') {
+    Object.values(value).forEach((entry) => collectMentionedFieldIds(entry, into));
+  }
+}
+
+/**
+ * Condition rules, `@` mentions and the recipient field all name form fields by id. A field deleted
+ * from the form leaves those ids dangling: the condition silently never matches and the mention
+ * prints a bare id, so neither is allowed to be published. `liveFieldIds` is the form's current
+ * (non-deleted) field ids.
+ */
+export function findMissingFieldReferences(
+  graph: unknown,
+  liveFieldIds: ReadonlySet<string>
+): GraphValidationError[] {
+  const parsed = RawGraphSchema.safeParse(graph);
+  if (!parsed.success) return [];
+  const errors: GraphValidationError[] = [];
+  const missing = (key: string) => !isNonFormFieldKey(key) && !liveFieldIds.has(key);
+
+  for (const node of parsed.data.nodes) {
+    if (node.type === 'condition') {
+      const rules = Array.isArray(node.data?.rules) ? (node.data.rules as Array<{ fieldId?: unknown }>) : [];
+      if (rules.some((rule) => typeof rule?.fieldId === 'string' && missing(rule.fieldId))) {
+        errors.push({
+          nodeId: node.id,
+          code: GRAPH_ERROR_CODES.FIELD_NOT_FOUND,
+          message: 'This condition checks a question that was deleted from the form. Pick another question or remove the rule.',
+        });
+      }
+    } else if (node.type === 'action') {
+      const config = (node.data?.config ?? {}) as Record<string, unknown>;
+      const ids = new Set<string>();
+      if (typeof config.recipientFieldId === 'string' && config.recipientFieldId) ids.add(config.recipientFieldId);
+      collectMentionedFieldIds(config, ids);
+      if ([...ids].some(missing)) {
+        errors.push({
+          nodeId: node.id,
+          code: GRAPH_ERROR_CODES.FIELD_NOT_FOUND,
+          message: 'This step uses a question that was deleted from the form (as the recipient or an @ mention). Update or remove it.',
+        });
+      }
     }
   }
   return errors;

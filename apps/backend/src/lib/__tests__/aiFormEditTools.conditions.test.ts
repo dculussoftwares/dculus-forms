@@ -210,3 +210,41 @@ describe('proposeConditionChange', () => {
     expect(same.error).toMatch(/identical/);
   });
 });
+
+describe('upsertConditionRule skipToPage targets', () => {
+  const skip = (page: string) => ({
+    combinator: 'all',
+    terms: [{ field: 'Contact method', operator: 'equals', value: 'Email' }],
+    actions: [{ type: 'skipToPage', page }],
+    rationale: 'test',
+  });
+
+  it('resolves "last page" to the final existing page', async () => {
+    const result = await run(tools().upsertConditionRule, skip('Last Page'));
+    expect(result.type).toBe('PROPOSE_CONDITION_RULE');
+    expect(result.rule.actions).toEqual([{ type: 'skipToPage', pageId: 'page-2' }]);
+  });
+
+  it('rejects a skip to the trigger page instead of accepting a rule that never fires', async () => {
+    const result = await run(tools().upsertConditionRule, skip('Contact'));
+    expect(result.error).toMatch(/only go forward/);
+  });
+
+  it('tells the model not to add a page when the target does not exist', async () => {
+    const result = await run(tools().upsertConditionRule, skip('Thank you'));
+    expect(result.error).toMatch(/Do not add a page/);
+  });
+});
+
+describe('edits that claim a change', () => {
+  it('fails updateFields for ids that are not in the form', async () => {
+    const result = await run(tools().updateFields, { fieldIds: ['nope'], updates: { label: 'Renamed' } });
+    expect(result.error).toMatch(/Unknown field ids: nope/);
+    expect(result.type).toBeUndefined();
+  });
+
+  it('fails renamePage for a page that does not exist', async () => {
+    const result = await run(tools().renamePage, { pageId: 'nope', newTitle: 'X' });
+    expect(result.error).toMatch(/not found/);
+  });
+});
