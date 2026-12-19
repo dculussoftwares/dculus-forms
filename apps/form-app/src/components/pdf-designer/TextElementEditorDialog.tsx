@@ -65,7 +65,17 @@ export const TextElementEditorDialog: React.FC<TextElementEditorDialogProps> = (
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent
+        className="max-w-2xl"
+        // The @-mention menu is portaled to <body>, outside this dialog: don't treat
+        // pressing a suggestion as an outside interaction that dismisses the dialog
+        onInteractOutside={(event) => {
+          const target = event.target;
+          if (target instanceof Element && target.closest('[role="menu"][aria-label="Choose a mention"]')) {
+            event.preventDefault();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('textEditor.title')}</DialogTitle>
           <DialogDescription>{t('textEditor.description')}</DialogDescription>

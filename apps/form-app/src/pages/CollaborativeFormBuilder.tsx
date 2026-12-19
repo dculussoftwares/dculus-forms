@@ -27,6 +27,8 @@ import {
 import { FormField, countQuestionFields, isBotProtectionEnabled, resolveLabelForDisplay } from '@dculus/types';
 import { FormBuilderHeader, CompactFieldCard } from '@/components/form-builder';
 import { LoadingState } from '../components/form-builder/LoadingState';
+import { extractGraphQLErrorCode } from '../utils/graphqlErrors';
+import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql';
 import { ErrorState } from '../components/form-builder/ErrorState';
 import {
   TabNavigation,
@@ -83,6 +85,9 @@ const pendingBackgroundStateSchema = z
     message: 'pendingBackgroundKey and pendingBackgroundVideoKey are mutually exclusive',
   });
 
+// How often an open builder re-checks that its form still exists and is accessible
+const FORM_AVAILABILITY_POLL_MS = 30_000;
+
 const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
   className,
 }) => {
@@ -132,7 +137,14 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
     variables: { id: formId },
     skip: !formId,
     errorPolicy: 'all',
+    // The collaboration socket keeps working after the form is deleted (or access
+    // is revoked), so poll to notice it and show a closed state instead of "Live"
+    pollInterval: FORM_AVAILABILITY_POLL_MS,
   });
+  const formErrorCode = extractGraphQLErrorCode(formError);
+  const isFormClosed =
+    formErrorCode === GRAPHQL_ERROR_CODES.FORM_NOT_FOUND ||
+    formErrorCode === GRAPHQL_ERROR_CODES.NO_ACCESS;
 
   const [updateForm, { loading: updateLoading }] = useMutation(UPDATE_FORM);
 
@@ -409,6 +421,11 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
     };
   }, [formId, initializeCollaboration, disconnectCollaboration]);
 
+  // Stop syncing a document whose form is gone: further edits would be lost
+  useEffect(() => {
+    if (isFormClosed) disconnectCollaboration();
+  }, [isFormClosed, disconnectCollaboration]);
+
   useEffect(() => {
     autoSelectFirstPage();
   }, [autoSelectFirstPage]);
@@ -568,6 +585,15 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
       <ErrorState
         title={t('errors.formIdRequired')}
         description={t('errors.formIdRequiredDescription')}
+      />
+    );
+  }
+
+  if (isFormClosed) {
+    return (
+      <ErrorState
+        title={t('errors.formClosed')}
+        description={t('errors.formClosedDescription')}
       />
     );
   }
