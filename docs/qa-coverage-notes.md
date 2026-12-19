@@ -1,5 +1,48 @@
 # QA coverage notes: dev app exploratory pass
 
+## Fix status (issue #548)
+
+Recorded 2026-12-19 from the PR descriptions. Everything below is code-level: none of it has been browser-tested on dev or on a real device, so each item still needs a manual re-check. Only merged PRs count as fixed.
+
+### Merged
+- #549: deleted responses no longer count toward Maximum Responses (form reopens); warning when the limit is below the current count; sessionless submissions recorded in analytics; response and conversion rates capped at 100%; percentile interpolation, tie wording, completion-time insights hidden for small samples; Avg/day decimals and exact N-day presets.
+- #550: security hardening: OG form image cache lifetime, `formByShortUrl` org/sharing fields guarded, GraphQL validation errors hide schema details, Permissions-Policy and frame-ancestors headers, `/subscription/success` and signed-in `/signin` redirects, `/upload` auth before file check.
+- #551: viewer and shared renderer: 390 px welcome screens (wrapping, logo alignment, L5/L6/L8), 44 px tap targets, focus ring, autocomplete and enterkeyhint, card-form Enter handling, "Next" copy, not-found/unavailable pages, tab titles, preview opens on the welcome screen.
+- #552: native quiz: regrade after response edit, answer key follows option rename, "Regrade all responses" and `quizStats`, max score counts skipped keyed questions, settings polish.
+- #553: responses table: field-column sort, server-side search, pager and filtered totals, filter operator labels, date range, page/pageSize in URL, read-only response drawer from the eye icon, edit-history order, faster load.
+- #554: vite bump to 7.3.8 (CI advisory, not a QA item).
+- #555: builder: publish readiness warnings, field/option validation, delete-with-undo and page-delete warnings, hidden-field answers cleared in viewer, logic skip targets and new >= / <= operators, small settings polish.
+- #556: PDF designer: unsaved-changes guard, initial zoom, @-mention click, image layering; builder shows a closed state when the form is deleted.
+- #558: create-form defaults (Classic, no preselected mode or kit), form name step, brand kit naming/validation/delete feedback, templates junk guard, dashboard "No results" and `?page=`, 404 page, long-title wrapping, word-cloud tokenization.
+- #560: automation field-reference validation, live schema for the email picker, logic health vs "Try it", AI skip-rule and update tools, hidden-by-logic in Field Insights, Max Responses typing, quiz-off dialog, stale billing reset dates, Pricing page vs catalog.
+- #561: eager bundle cut from about 11.2 MB to about 3.4 MB; accessible names, one h1, landmarks and skip link, dialog focus return, reduced motion, contrast, AI chat live region.
+
+### Merged late
+- #559: Tamil terminology, untranslated strings, localized dates, leaked i18n keys. Merged.
+- #562: automation node names, contrast leftovers, shared "Form Not Found" with back link. Merged.
+
+### Skipped, or needs a product decision
+- "Submit another response" view not recorded: server dedupes views per session for 30 minutes (anti-inflation); the 100% cap handles the symptom (#549). Historic sessionless responses are not backfilled.
+- Needs a real 390 px device: L1/L2/L4 desktop composition on mobile, card narrow/off-centre (#551, root cause not reproducible from code). Also Finish check circle, teal theme text contrast (#551).
+- Sticky nav overlapping lower fields is by design (#551).
+- Stuck "Updating..." overlay on Responses: cause unconfirmed, re-check on dev (#553).
+- First "New kit" 500: not reproducible; transaction timeouts raised, check on dev. Logo not updating on a re-linked form: no defect found, re-check manually (#558).
+- Create-flow defaults changed on purpose; if Card form should stay recommended, that is a small change (#558).
+- "Between" operator and "End of form" skip target unsupported by the engine; Cmd+Z undo (no Y.UndoManager); automation step removal undo (#555).
+- Simulator vs viewer for self-referencing rules: same evaluator, divergence not reproducible (#555).
+- Clearing hidden-field answers is a product decision, implemented as requested (#555).
+- Quiz: regrade-all also grades responses submitted before quiz mode was on; rename migration is positional (#552).
+- Dev Chargebee leftover plans and stale billing period are catalog/data issues (#560). AI "merging" fix is prompt-only (#560).
+- PDF preview title is a UUID (PDF /Title metadata; needs a direct pdf-lib dependency); disabled-control contrast left as is (exempt under WCAG 1.4.3) (#556, #562).
+- Response edit-history field-change dates still use the browser locale; Tamil wording needs native-speaker review (#559).
+- Non-prod `X-Robots-Tag` not added; full CSP is report-only (#550).
+- Not addressed in any PR: items from "Not covered" below (sign-in-gated flows, admin app, third-party connections, billing checkout, collaboration, exports, permission matrix).
+
+### Scenario checklist
+`docs/qa-test-scenarios.md` ticks mean "exercised", not "fixed". No scenario was ticked because no fix has been verified in a browser; re-run the scenarios against dev (all fix PRs are now merged).
+
+---
+
 ## Status summary (updated after round 9f)
 
 **Rounds run:** 9 (about 60 agent passes) on the dev app, "Rent Payment" form plus throwaway "QA ..." forms (all deleted). Round-by-round detail is in the comments below.
