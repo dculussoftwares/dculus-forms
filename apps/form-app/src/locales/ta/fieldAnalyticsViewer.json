@@ -169,6 +169,7 @@
     "headline": {
       "average": "சராசரி {{value}}",
       "top": "முதன்மை: {{value}}",
+      "topTied": "முதல் (சமம்): {{value}} +{{others}}",
       "topValue": "முதன்மை: {{value}}",
       "nps": "NPS {{value}}",
       "files": "{{count}} கோப்புகள்",

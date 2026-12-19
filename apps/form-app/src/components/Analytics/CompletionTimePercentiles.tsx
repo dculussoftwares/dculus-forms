@@ -6,6 +6,8 @@ import { useTranslation } from '../../hooks/useTranslation';
 interface CompletionTimePercentilesProps {
   data: PercentilesData | null;
   averageTime: number | null;
+  /** Number of timed submissions; comparative insights need enough of them to mean anything. */
+  sampleSize?: number;
   loading?: boolean;
 }
 
@@ -48,6 +50,7 @@ const PercentileCard: React.FC<PercentileCardProps> = ({ label, value, descripti
 export const CompletionTimePercentiles: React.FC<CompletionTimePercentilesProps> = ({
   data,
   averageTime,
+  sampleSize,
   loading = false
 }) => {
   const { t } = useTranslation('completionTimePercentiles');
@@ -81,6 +84,15 @@ export const CompletionTimePercentiles: React.FC<CompletionTimePercentilesProps>
     );
   }
 
+  // Comparative insights are noise on tiny samples and meaningless when the values
+  // display the same, so they are suppressed below 10 timed submissions or when equal.
+  const enoughData = sampleSize === undefined || sampleSize >= 10;
+  const sameAsAverage =
+    averageTime != null && data?.p50 != null && formatCompletionTime(averageTime) === formatCompletionTime(data.p50);
+  const showMedianInsight = enoughData && !sameAsAverage;
+  const showTailInsights = enoughData && !!data?.p50 && !!data?.p90 && !!data?.p95 &&
+    formatCompletionTime(data.p90) !== formatCompletionTime(data.p50);
+
   /* Typeform field-icon palette for percentile cards */
   const percentiles = [
     { label: t('average.label'), value: averageTime, description: t('average.description'), color: 'var(--tf-green)', bgColor: 'var(--tf-icon-teal)' },
@@ -102,17 +114,17 @@ export const CompletionTimePercentiles: React.FC<CompletionTimePercentilesProps>
       </div>
 
       {/* Insights */}
-      {(averageTime || data) && (
+      {(averageTime || data) && (showMedianInsight || showTailInsights) && (
         <div className="mt-4 p-4 rounded-xl" style={{ backgroundColor: 'var(--tf-faint)' }}>
           <h4 className="text-xs font-medium mb-2 text-primary">{t('insights.title')}</h4>
           <div className="text-xs space-y-1 text-muted-foreground">
-            {averageTime && data?.p50 && (
+            {showMedianInsight && averageTime && data?.p50 && (
               <p>• {t('insights.medianVsAverage', { values: { median: formatCompletionTime(data.p50), comparison: averageTime > data.p50 ? t('insights.shorter') : t('insights.longer'), average: formatCompletionTime(averageTime) } })}</p>
             )}
-            {data?.p90 && data?.p50 && (
+            {showTailInsights && data?.p90 && data?.p50 && (
               <p>• {t('insights.p90Insight', { values: { time: formatCompletionTime(data.p90) } })}</p>
             )}
-            {data?.p95 && data?.p90 && (
+            {showTailInsights && data?.p95 && data?.p90 && formatCompletionTime(data.p95) !== formatCompletionTime(data.p90) && (
               <p>• {t('insights.p95Insight', { values: { time: formatCompletionTime(data.p95) } })}</p>
             )}
           </div>

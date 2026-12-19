@@ -67,9 +67,9 @@ describe('fieldAnalytics/numberFieldAnalytics', () => {
 
       const result = processNumberFieldAnalytics(fieldResponses, 'field-1', 'Score', 150);
 
-      expect(result.percentiles.p25).toBeCloseTo(25, 0);
+      expect(result.percentiles.p25).toBeCloseTo(25.75, 2); // linear interpolation (PERCENTILE_CONT)
       expect(result.percentiles.p50).toBe(50.5); // equals the median
-      expect(result.percentiles.p75).toBeCloseTo(75, 0);
+      expect(result.percentiles.p75).toBeCloseTo(75.25, 2);
       expect(result.percentiles.p90).toBeCloseTo(90, 0);
       expect(result.percentiles.p95).toBeCloseTo(95, 0);
     });
