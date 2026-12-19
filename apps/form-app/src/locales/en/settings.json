@@ -256,6 +256,7 @@
     "portalError": "Failed to open portal",
     "emailsLabel": "Emails sent",
     "aiCreditsLabel": "AI credits",
+    "resetsOn": "Resets {{date}}",
     "aiCreditsResetOn": "Your credits reset on {{date}}",
     "enterprisePendingTitle": "Enterprise plan awaiting payment",
     "enterprisePendingDescription": "Your Enterprise plan is set up but access is on hold until payment is completed.",

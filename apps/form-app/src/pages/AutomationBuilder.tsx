@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useApolloClient, useQuery, useMutation } from '@apollo/client/react';
-import { deserializeFormSchema, FillableFormField, type FormSchema } from '@dculus/types';
+import { FillableFormField } from '@dculus/types';
+import { useLiveFormSchema } from '../hooks/useLiveFormSchema';
 import { useTranslation } from '../hooks/useTranslation';
 import { Button, Input, Badge, LoadingSpinner, EmptyState, Tooltip, TooltipContent, TooltipTrigger, toastSuccess, toastError } from '@dculus/ui';
 import { GET_FORM_BY_ID } from '../graphql/queries';
@@ -51,10 +52,7 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
   const structuralErrors = useAutomationBuilderStore((s) => s.structuralErrors);
   const discardDraft = useAutomationBuilderStore((s) => s.discardDraft);
 
-  const formSchema = useMemo<FormSchema | null>(
-    () => (form.formSchema ? deserializeFormSchema(form.formSchema) : null),
-    [form.formSchema]
-  );
+  const formSchema = useLiveFormSchema(form);
 
   // Fillable fields for the condition rule editor's field picker (#200) — same extraction
   // pattern Responses.tsx uses for its filter panel.

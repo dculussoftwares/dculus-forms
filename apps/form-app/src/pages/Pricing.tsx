@@ -55,7 +55,8 @@ export const Pricing = () => {
     { icon: TrendingUp, iconBg: 'var(--tf-icon-teal)', iconColor: 'var(--tf-green)' },
     { icon: Sparkles, iconBg: 'var(--tf-icon-lavender)', iconColor: '#5c2e6b' },
   ];
-  const tiers = sortPlansByTier(plans as CatalogPlan[]);
+  // `enterprise` is admin-assigned and has its own card below, so it is never a self-serve tier
+  const tiers = sortPlansByTier((plans as CatalogPlan[]).filter((plan) => plan.id !== 'enterprise'));
   const recommendedPlanId = getRecommendedPlanId(tiers);
   const planConfig: Record<string, { icon: any; iconBg: string; iconColor: string; tagline: string; features: string[]; recommended?: boolean }> =
     Object.fromEntries(
@@ -67,7 +68,8 @@ export const Pricing = () => {
           plan.id,
           {
             ...style,
-            tagline: plan.description || (isFree ? t('plans.taglineFree') : t('plans.taglinePaid')),
+            // No generic fallback for paid plans: the same line under every tier says nothing
+            tagline: plan.description || (isFree ? t('plans.taglineFree') : ''),
             // Limits come straight from the Chargebee entitlements so the page can't drift from billing.
             features: [
               ...limitLines(plan.features),
@@ -230,7 +232,7 @@ export const Pricing = () => {
                       <Icon className="h-6 w-6" style={{ color: config.iconColor }} />
                     </div>
                     <h2 className="text-lg font-semibold text-primary">{plan.name}</h2>
-                    <p className="text-xs mt-0.5 text-muted-foreground">{config.tagline}</p>
+                    {config.tagline && <p className="text-xs mt-0.5 text-muted-foreground">{config.tagline}</p>}
                   </div>
 
                   {/* Price — Typeform light weight */}
@@ -266,13 +268,25 @@ export const Pricing = () => {
                   </div>
 
                   {/* CTA button — Typeform dark aubergine */}
+                  {/* A paid plan with no price for this currency/cycle cannot be checked out, so it is
+                      shown as "Contact sales" rather than an Upgrade button that would only fail */}
                   <Button
-                    onClick={() => handleGetStarted(plan.id)}
-                    disabled={checkoutLoading || (plan.id !== 'free' && !!user && !canManageBilling)}
-                    title={plan.id !== 'free' && !!user && !canManageBilling ? t('buttons.ownerOnly') : undefined}
+                    onClick={() =>
+                      plan.id !== 'free' && !price
+                        ? (window.location.href = 'mailto:support@dculus.com?subject=Plan%20inquiry')
+                        : handleGetStarted(plan.id)
+                    }
+                    disabled={checkoutLoading || (plan.id !== 'free' && !!price && !!user && !canManageBilling)}
+                    title={plan.id !== 'free' && !!price && !!user && !canManageBilling ? t('buttons.ownerOnly') : undefined}
                     className="w-full h-9 flex items-center justify-center gap-1.5"
                   >
-                    {checkoutLoading ? t('buttons.processing') : plan.id === 'free' ? t('buttons.getStarted') : t('buttons.upgradeTo', { values: { planName: plan.name } })}
+                    {checkoutLoading
+                      ? t('buttons.processing')
+                      : plan.id === 'free'
+                        ? t('buttons.getStarted')
+                        : price
+                          ? t('buttons.upgradeTo', { values: { planName: plan.name } })
+                          : t('buttons.contactSales')}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Button>
                 </div>

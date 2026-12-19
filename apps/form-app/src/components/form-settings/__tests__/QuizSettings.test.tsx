@@ -46,6 +46,14 @@ jest.mock('@dculus/ui', () => {
         onChange: (e: any) => onCheckedChange?.(e.target.checked),
         ...props,
       }),
+    AlertDialog: ({ open, children }: any) => (open ? React.createElement('div', { role: 'alertdialog' }, children) : null),
+    AlertDialogContent: passthrough('div'),
+    AlertDialogHeader: passthrough('div'),
+    AlertDialogFooter: passthrough('div'),
+    AlertDialogTitle: passthrough('h2'),
+    AlertDialogDescription: passthrough('p'),
+    AlertDialogCancel: passthrough('button'),
+    AlertDialogAction: passthrough('button'),
     toastError: jest.fn(),
     toastSuccess: jest.fn(),
   };
@@ -116,5 +124,17 @@ describe('QuizSettings', () => {
   it('asks to save before regrading when there are unsaved edits', () => {
     renderPanel({ isDirty: true });
     expect((screen.getByTestId('quiz-regrade-button') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('confirms turning quiz mode off in the app dialog, not a native confirm', () => {
+    const nativeConfirm = jest.spyOn(window, 'confirm');
+    const { onUpdate } = renderPanel();
+    fireEvent.click(screen.getByTestId('quiz-enabled-checkbox'));
+
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    expect(onUpdate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('confirm-disable-quiz-button'));
+    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+    nativeConfirm.mockRestore();
   });
 });

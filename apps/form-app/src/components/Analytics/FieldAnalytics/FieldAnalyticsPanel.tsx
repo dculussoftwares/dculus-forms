@@ -104,7 +104,8 @@ export const FieldAnalyticsPanel: React.FC<FieldAnalyticsPanelProps> = ({
               <p className="text-sm text-foreground">
                 {getFieldTypeDisplayName(field.fieldType, (key: string) => t(key))}
                 {' • '}
-                {t('detail.answeredStat', { values: { answered: field.totalResponses, total: totalFormResponses } })}
+                {t('detail.answeredStat', { values: { answered: field.totalResponses, total: Math.max(totalFormResponses - (field.hiddenByLogic ?? 0), field.totalResponses) } })}
+                {field.hiddenByLogic ? ` • ${t('detail.hiddenByLogic', { values: { count: field.hiddenByLogic } })}` : ''}
                 {' • '}
                 {t('detail.answeredRate', { values: { rate: Number.isFinite(field.responseRate) ? field.responseRate.toFixed(1) : '0' } })}
               </p>
