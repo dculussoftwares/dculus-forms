@@ -3,7 +3,11 @@ import { renderHook, act } from '@testing-library/react';
 
 const mutate = vi.fn(() => Promise.resolve({}));
 vi.mock('@apollo/client/react', () => ({ useMutation: () => [mutate, {}] }));
-vi.mock('../lib/sessionId', () => ({ getOrCreateSessionId: () => 'session-12345' }));
+let currentSession = 'session-12345';
+vi.mock('../lib/sessionId', () => ({
+  getOrCreateSessionId: () => currentSession,
+  rotateSessionId: () => (currentSession = `session-rotated-${Math.random().toString(36).slice(2, 10)}`),
+}));
 vi.mock('@dculus/utils', () => ({ trackEvent: vi.fn() }));
 
 import { useFormAnalytics } from './useFormAnalytics';
@@ -48,5 +52,34 @@ describe('useFormAnalytics.trackStepProgress', () => {
     const { result } = renderHook(() => useFormAnalytics({ formId: 'f1', enabled: false }));
     act(() => result.current.trackStepProgress('p1::a', 0, 3));
     expect(stepCalls()).toHaveLength(0);
+  });
+});
+
+describe('useFormAnalytics.startNewView', () => {
+  beforeEach(() => {
+    mutate.mockClear();
+    currentSession = 'session-12345';
+  });
+
+  const viewSessions = () =>
+    mutate.mock.calls
+      .map((c) => (c as unknown[])[0] as { variables?: { input?: { sessionId?: string; userAgent?: string } } })
+      .filter((c) => c?.variables?.input?.userAgent !== undefined)
+      .map((c) => c.variables!.input!.sessionId);
+
+  it('records a second view under a rotated session id', async () => {
+    const { result } = renderHook(() => useFormAnalytics({ formId: 'f1' }));
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await result.current.startNewView(); });
+    const sessions = viewSessions();
+    expect(sessions).toHaveLength(2);
+    expect(sessions[0]).toBe('session-12345');
+    expect(sessions[1]).not.toBe(sessions[0]);
+  });
+
+  it('does nothing when analytics are disabled', async () => {
+    const { result } = renderHook(() => useFormAnalytics({ formId: 'f1', enabled: false }));
+    await act(async () => { await result.current.startNewView(); });
+    expect(viewSessions()).toHaveLength(0);
   });
 });
