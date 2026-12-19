@@ -317,6 +317,14 @@ export const useFormSettings = ({
 
   // Save quiz settings. This panel only ever writes settings.quiz — it never
   // touches formSchema (answer keys live on the fields, not here).
+  // Whether the quiz panel holds edits that are not saved yet: compared with the settings the
+  // server last returned, ignoring `__typename` and empty values (a cleared message is no edit).
+  const normalizeQuiz = (quiz: unknown) =>
+    JSON.stringify(quiz ?? null, (key, value) =>
+      key === '__typename' || value === null || value === '' ? undefined : value
+    );
+  const isQuizDirty = normalizeQuiz(settings.quiz) !== normalizeQuiz(initialSettings?.quiz);
+
   const saveQuizSettings = async () => {
     try {
       await saveSettings({
@@ -358,5 +366,6 @@ export const useFormSettings = ({
     saveBotProtectionSettings,
     updateQuizSettings,
     saveQuizSettings,
+    isQuizDirty,
   };
 };

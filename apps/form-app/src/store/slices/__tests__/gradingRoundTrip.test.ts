@@ -239,3 +239,40 @@ describe('convertFieldType and grading compatibility', () => {
     expect(getPageFields('page-1')[0].grading).toBeUndefined();
   });
 });
+
+describe('updateField follows option renames in the answer key', () => {
+  test('renaming the correct option moves the key to the new text', () => {
+    const { store, getPageFields } = seedDoc([
+      { id: 'page-1', fields: [radioField('f1', EXACT_GRADING)] },
+    ]);
+
+    store.getState().updateField('page-1', 'f1', { options: ['Renamed A', 'Option B'] });
+
+    const [field] = getPageFields('page-1');
+    expect(field.options).toEqual(['Renamed A', 'Option B']);
+    expect(field.grading?.acceptedAnswers).toEqual(['Renamed A']);
+  });
+
+  test('the key in the same save is migrated too', () => {
+    const { store, getPageFields } = seedDoc([
+      { id: 'page-1', fields: [radioField('f1', EXACT_GRADING)] },
+    ]);
+
+    store.getState().updateField('page-1', 'f1', {
+      options: ['Renamed A', 'Option B'],
+      grading: EXACT_GRADING,
+    });
+
+    expect(getPageFields('page-1')[0].grading?.acceptedAnswers).toEqual(['Renamed A']);
+  });
+
+  test('reordering options does not remap the key', () => {
+    const { store, getPageFields } = seedDoc([
+      { id: 'page-1', fields: [radioField('f1', EXACT_GRADING)] },
+    ]);
+
+    store.getState().updateField('page-1', 'f1', { options: ['Option B', 'Option A'] });
+
+    expect(getPageFields('page-1')[0].grading?.acceptedAnswers).toEqual(['Option A']);
+  });
+});

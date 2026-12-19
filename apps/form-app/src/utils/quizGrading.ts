@@ -3,7 +3,9 @@ import {
   FieldType,
   FillableFormField,
   FormField,
+  FIELD_TYPE_DEFAULT_GRADING_MODE,
   FormPage,
+  GradingMode,
   isGradableFieldType,
 } from '@dculus/types';
 
@@ -59,7 +61,12 @@ export const computeQuizSummary = (pages: FormPage[]): QuizSummary => {
       if (!isGradableFieldType(field.type as FieldType)) continue;
 
       const fillable = field as FillableFormField;
-      const keyed = hasAnswerKey(fillable.grading);
+      // A manually graded question (Long Text and file uploads by default) has no automatic
+      // key to set, so it never counts as "needs an answer key", even before it is touched.
+      const defaultMode = (FIELD_TYPE_DEFAULT_GRADING_MODE as Partial<Record<FieldType, GradingMode>>)[
+        field.type as FieldType
+      ];
+      const keyed = fillable.grading ? hasAnswerKey(fillable.grading) : defaultMode === 'manual';
       gradableFields.push({ field: fillable, isKeyed: keyed });
 
       if (keyed) {

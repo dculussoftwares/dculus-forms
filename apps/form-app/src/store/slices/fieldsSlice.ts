@@ -37,6 +37,40 @@ import {
   FieldData,
 } from '../collaboration/CollaborationManager';
 import { createGridActions, involvesGrid } from './gridActions';
+import { detectOptionRenames, renameAcceptedAnswers } from '../../utils/gradingSelection';
+
+/**
+ * Quiz answer keys reference choices by their text. When `updates.options` renames options, returns
+ * the updates with the key following the rename (in `updates.grading` when it is part of this
+ * save, otherwise in the stored grading map, in place). Reorders, additions and deletions leave
+ * the key alone; a key left pointing at a deleted option is flagged by the builder as stale.
+ */
+const followOptionRenames = (fieldMap: Y.Map<any>, updates: Partial<FieldData>): Partial<FieldData> => {
+  const nextOptions = updates.options;
+  const storedOptions = fieldMap.get('options');
+  if (!Array.isArray(nextOptions) || !(storedOptions instanceof Y.Array)) return updates;
+  const previous = storedOptions.toArray() as string[];
+  const renames = detectOptionRenames(
+    previous,
+    nextOptions.filter((option) => option && option.trim() !== '')
+  );
+  if (renames.size === 0) return updates;
+
+  if (updates.grading) {
+    return { ...updates, grading: renameAcceptedAnswers(updates.grading as FieldGrading, renames) };
+  }
+  const gradingMap = fieldMap.get('grading');
+  const accepted = gradingMap instanceof Y.Map ? gradingMap.get('acceptedAnswers') : undefined;
+  if (accepted instanceof Y.Array) {
+    const current = accepted.toArray() as string[];
+    const renamed = current.map((answer) => renames.get(answer) ?? answer);
+    if (renamed.some((answer, index) => answer !== current[index])) {
+      accepted.delete(0, accepted.length);
+      accepted.push(renamed);
+    }
+  }
+  return updates;
+};
 
 // In updateField, `null` clears a stored setting while `undefined` leaves it untouched.
 const setOrClear = (map: Y.Map<any>, key: string, value: unknown) => {
@@ -230,6 +264,9 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
       ydoc.transact(() => {
       const fieldType = fieldMap.get('type');
 
+      // An answer key stores option text, so renaming an option must carry its key along
+      const effectiveUpdates = followOptionRenames(fieldMap, updates);
+
       // Get or create validation map
       let validationMap = fieldMap.get('validation');
       if (fieldType !== FieldType.GRID_FIELD && (!validationMap || !(validationMap instanceof Y.Map))) {
@@ -248,7 +285,7 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
         fieldMap.set('validation', validationMap);
       }
 
-      Object.entries(updates).forEach(([key, value]) => {
+      Object.entries(effectiveUpdates).forEach(([key, value]) => {
         // A grid holds no answer, so it has no validation map for these keys to write to
         if (
           fieldType === FieldType.GRID_FIELD &&

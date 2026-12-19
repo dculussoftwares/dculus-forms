@@ -20,10 +20,12 @@ import { applyResponseFilters } from '../responseFilterService.js';
 import { purgeResponseSideDataSafely } from '../dataRetentionService.js';
 import { ResponseEditTrackingService } from '../responseEditTrackingService.js';
 import { emitResponseEdited } from '../../plugins/core/events.js';
+import { regradeAfterEdit } from '../quiz/regradeService.js';
 
 // Mock dependencies
 vi.mock('../../repositories/index.js');
 vi.mock('../responseFilterService.js');
+vi.mock('../quiz/regradeService.js', () => ({ regradeAfterEdit: vi.fn().mockResolvedValue(null) }));
 vi.mock('../dataRetentionService.js', () => ({ purgeResponseSideDataSafely: vi.fn().mockResolvedValue(undefined) }));
 // Minimal mock Prisma transaction client used by updateResponse (P2-02) and
 // submitResponseWithLimitChecks's Serializable limit-check transaction
@@ -633,6 +635,15 @@ describe('Response Service', () => {
         data: { data: updatedData },
       });
       expect(result.data.field1).toBe('updated');
+    });
+
+    it('recomputes the quiz grade after an edit', async () => {
+      const updatedData = { field1: 'updated' };
+      vi.mocked(responseRepository.update).mockResolvedValue({ ...mockResponse, data: updatedData } as any);
+
+      await updateResponse('response-123', updatedData);
+
+      expect(regradeAfterEdit).toHaveBeenCalledWith('response-123');
     });
 
     it('should update response with metadata', async () => {
