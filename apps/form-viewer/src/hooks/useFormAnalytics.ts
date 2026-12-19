@@ -2,7 +2,7 @@ import { useEffect, useCallback, useRef } from 'react';
 import { gql } from '@apollo/client';
 import type { TypedDocumentNode } from '@apollo/client';
 import { useMutation } from '@apollo/client/react';
-import { getOrCreateSessionId } from '../lib/sessionId';
+import { getOrCreateSessionId, rotateSessionId } from '../lib/sessionId';
 import { embedAttribution } from '../lib/embedBridge';
 import { trackEvent } from '@dculus/utils';
 
@@ -171,6 +171,19 @@ export const useFormAnalytics = ({ formId, enabled = true }: UseFormAnalyticsOpt
     [enabled, formId, generateSessionId, trackFormStep, viewTrackedFor]
   );
 
+  /**
+   * "Submit another response": a new fill is a new view. Rotates the session id, resets the
+   * per-view step bookkeeping and records a view under the new id. The server still dedupes
+   * per session and rate-limits per client, so this cannot bypass its abuse protection.
+   */
+  const startNewView = useCallback(async () => {
+    if (!enabled || !formId) return;
+    rotateSessionId();
+    furthestReportedRef.current = -1;
+    viewTrackedRef.current = null;
+    await trackView();
+  }, [enabled, formId, trackView]);
+
   useEffect(() => {
     if (enabled && formId) {
       // Track the view when the hook is first used
@@ -180,6 +193,7 @@ export const useFormAnalytics = ({ formId, enabled = true }: UseFormAnalyticsOpt
 
   return {
     trackView,
+    startNewView,
     trackFormStartTime,
     trackStepProgress
   };

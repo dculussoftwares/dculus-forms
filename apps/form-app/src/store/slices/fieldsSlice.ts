@@ -728,6 +728,9 @@ export const createFieldsSlice: SliceCreator<FieldsSlice> = (_set, get) => {
         .toArray()
         .findIndex((fieldMap) => fieldMap.get('id') === field.id);
       if (existingFieldIndex !== -1) {
+        // Already live (e.g. Cmd+Z restored it before the toast's Undo was clicked): do not
+        // write again, or the no-op would land on the undo stack as a bogus step.
+        if (fieldsArray.get(existingFieldIndex).get('deleted') !== true) return true;
         ydoc.transact(() => {
           fieldsArray.get(existingFieldIndex).set('deleted', false);
         });

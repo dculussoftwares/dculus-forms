@@ -26,11 +26,17 @@ Recorded 2026-12-19 from the PR descriptions. Everything below is code-level: no
 - #559: Tamil terminology, untranslated strings, localized dates, leaked i18n keys. Merged.
 - #562: automation node names, contrast leftovers, shared "Form Not Found" with back link. Merged.
 
+### Open PRs
+- feat/builder-undo-redo: builder undo/redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl+Y and toolbar buttons) via a local-origin Y.UndoManager covering field add/delete/move/duplicate/settings and page add/delete/reorder; delete-undo toast no longer double-undoes. Replaces the "Cmd+Z undo" skip below once merged; not browser-tested.
+
 ### Skipped, or needs a product decision
-- "Submit another response" view not recorded: server dedupes views per session for 30 minutes (anti-inflation); the 100% cap handles the symptom (#549). Historic sessionless responses are not backfilled.
+- "Submit another response" view not recorded: fixed in `fix/view-tracking-and-leftovers`. The viewer now rotates its session id when a new fill starts after a submit and tracks one new view. The server dedupe is unchanged (30 min per session, and 60 counted views per client IP per form per 10 min), so a client cannot bypass it by rotating ids. Tests added in backend and viewer. Historic sessionless responses are not backfilled.
 - Needs a real 390 px device: L1/L2/L4 desktop composition on mobile, card narrow/off-centre (#551, root cause not reproducible from code). Also Finish check circle, teal theme text contrast (#551).
 - Sticky nav overlapping lower fields is by design (#551).
-- Stuck "Updating..." overlay on Responses: cause unconfirmed, re-check on dev (#553).
+- Stuck "Updating..." overlay on Responses: code review found no stale-request cause. The overlay in `packages/ui/src/server-data-table.tsx` follows Apollo `loading`, which clears on result or error, and the page keeps `previousData` across variable changes. Only a request that never settles would keep it up. No change; re-check on dev. (The overlay text is hardcoded English; not changed here.)
+- First "New kit" 500: already addressed in #558 (the kit create transaction locks the organisation row and now has `maxWait` 10 s / `timeout` 15 s). Review found no unique-constraint or default-kit race left: count, default flip and insert run under that lock. No change.
+- Brand logo not updating on a re-linked form: review found no cause. Linking rewrites the whole token set (`linkTokensToKit(kitTokensOf(kit))`, logo keys included) through the Y.js document under a per-form advisory lock, and logo keys are unique per upload. A kit without a logo replaces the form's logo by design. No change; needs a manual repro if seen again.
+- Workspace type-check (all 9 packages) passes and lint reports 0 errors on main; the remaining warnings are existing `no-explicit-any` ones. Nothing to fix.
 - First "New kit" 500: not reproducible; transaction timeouts raised, check on dev. Logo not updating on a re-linked form: no defect found, re-check manually (#558).
 - Create-flow defaults changed on purpose; if Card form should stay recommended, that is a small change (#558).
 - Cmd+Z undo (no Y.UndoManager); automation step removal undo (#555).
