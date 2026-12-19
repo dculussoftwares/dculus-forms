@@ -91,7 +91,7 @@ import { processSignatureFieldAnalytics } from '../signatureFieldAnalytics.js';
 import { processAddressFieldAnalytics } from '../addressFieldAnalytics.js';
 import { processRankingFieldAnalytics } from '../rankingFieldAnalytics.js';
 import { loadFileRecords } from '../../responseFiles/responseFileCatalog.js';
-import { getFieldAnalytics, getAllFieldsAnalytics } from '../index.js';
+import { getFieldAnalytics, getAllFieldsAnalytics, countHiddenByLogic } from '../index.js';
 
 const mockResponses = [{ responseId: 'r1', data: {}, submittedAt: new Date() }];
 const mockFieldResponses = [{ value: 'hello', submittedAt: new Date(), responseId: 'r1' }];
@@ -526,5 +526,44 @@ describe('getAllFieldsAnalytics', () => {
 
     expect(result.totalResponses).toBe(2);
     expect(result.formId).toBe('form-1');
+  });
+});
+
+
+describe('countHiddenByLogic', () => {
+  const schema = {
+    pages: [
+      {
+        id: 'p1',
+        title: 'P',
+        order: 0,
+        fields: [
+          { id: 'color', type: 'radio_field', label: 'Color', options: ['Red', 'Blue'] },
+          { id: 'why', type: 'text_input_field', label: 'Why' },
+        ],
+      },
+    ],
+    layout: {},
+    isShuffleEnabled: false,
+    conditions: [
+      {
+        id: 'r1',
+        enabled: true,
+        combinator: 'all',
+        terms: [{ fieldId: 'color', operator: 'equals', value: 'Red' }],
+        actions: [{ type: 'showField', fieldIds: ['why'] }],
+      },
+    ],
+  };
+  const row = (id: string, data: Record<string, unknown>) => ({ responseId: id, data, submittedAt: new Date() });
+
+  it('counts the submissions whose logic hid a question', () => {
+    const counts = countHiddenByLogic(schema, [row('a', { color: 'Red', why: 'x' }), row('b', { color: 'Blue' }), row('c', {})]);
+    expect(counts.get('why')).toBe(2);
+    expect(counts.get('color')).toBeUndefined();
+  });
+
+  it('counts nothing for a form without rules', () => {
+    expect(countHiddenByLogic({ ...schema, conditions: [] }, [row('a', {})]).size).toBe(0);
   });
 });

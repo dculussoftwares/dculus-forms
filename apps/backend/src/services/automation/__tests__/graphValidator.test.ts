@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateAutomationGraph, validateWebhookDestinations, GRAPH_ERROR_CODES } from '../graphValidator.js';
+import { validateAutomationGraph, validateWebhookDestinations, GRAPH_ERROR_CODES, findMissingFieldReferences } from '../graphValidator.js';
 import type { AutomationGraph } from '../types.js';
 
 const PLUGIN_TYPES = ['email', 'webhook', 'slack', 'quiz-grading'];
@@ -988,3 +988,45 @@ describe('graph size limits (S08-07)', () => {
   });
 });
 
+
+describe('findMissingFieldReferences', () => {
+  const live = new Set(['name', 'email']);
+  const graph = (nodes: any[]) => ({ nodes, edges: [] });
+
+  it('flags a condition rule on a deleted field', () => {
+    const errors = findMissingFieldReferences(
+      graph([{ id: 'c', type: 'condition', data: { combinator: 'AND', rules: [{ fieldId: 'gone', operator: 'EQUALS', value: '1' }] } }]),
+      live
+    );
+    expect(errors).toEqual([expect.objectContaining({ nodeId: 'c', code: 'FIELD_NOT_FOUND' })]);
+  });
+
+  it('flags deleted fields used as mentions or the recipient', () => {
+    const mention = findMissingFieldReferences(
+      graph([{ id: 'a', type: 'action', data: { actionType: 'email', config: { message: '<span data-beautiful-mention="true" data-value="gone">@x</span>' } } }]),
+      live
+    );
+    const placeholder = findMissingFieldReferences(
+      graph([{ id: 'a', type: 'action', data: { actionType: 'email', config: { subject: 'Hi {{gone}}' } } }]),
+      live
+    );
+    const recipient = findMissingFieldReferences(
+      graph([{ id: 'a', type: 'action', data: { actionType: 'email', config: { recipientFieldId: 'gone' } } }]),
+      live
+    );
+    expect(mention).toHaveLength(1);
+    expect(placeholder).toHaveLength(1);
+    expect(recipient).toHaveLength(1);
+  });
+
+  it('accepts live fields, digest scalars, meta fields and quiz results', () => {
+    const errors = findMissingFieldReferences(
+      graph([
+        { id: 'c', type: 'condition', data: { combinator: 'AND', rules: [{ fieldId: 'name', operator: 'EQUALS', value: '1' }, { fieldId: '__gradePassed', operator: 'EQUALS', value: 'true' }, { fieldId: 'quizPassed', operator: 'EQUALS', value: 'true' }] } },
+        { id: 'a', type: 'action', data: { actionType: 'email', config: { message: 'Hi {{email}} {{__digestCount}}', recipientFieldId: 'email' } } },
+      ]),
+      live
+    );
+    expect(errors).toEqual([]);
+  });
+});

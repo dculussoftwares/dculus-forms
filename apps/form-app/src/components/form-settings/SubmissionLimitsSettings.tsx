@@ -55,17 +55,32 @@ const SubmissionLimitsSettings: React.FC<SubmissionLimitsSettingsProps> = ({
     }
   };
 
-  const handleMaxResponsesLimitChange = (value: string) => {
+  // The input is typed into freely (clearing it to retype must not fight the user), so the text
+  // lives in a draft; a valid number is applied as it is typed and the rest is checked on blur.
+  const savedLimit = settings.maxResponses?.limit || 100;
+  const [limitDraft, setLimitDraft] = React.useState<string | null>(null);
+
+  const parseLimit = (value: string): number | null => {
     const limit = parseInt(value, 10);
-    if (isNaN(limit) || limit < 1) {
+    return Number.isNaN(limit) ? null : limit;
+  };
+
+  const handleMaxResponsesLimitChange = (value: string) => {
+    setLimitDraft(value);
+    const limit = parseLimit(value);
+    if (limit !== null && limit >= 1 && limit <= 10000) onUpdateMaxResponses(true, limit);
+  };
+
+  const handleMaxResponsesLimitBlur = () => {
+    if (limitDraft === null) return;
+    const limit = parseLimit(limitDraft);
+    if (limit === null || limit < 1) {
       toastError(t('validation.invalidLimit'), t('validation.limitMustBePositive'));
-      return;
-    }
-    if (limit > 10000) {
+    } else if (limit > 10000) {
       toastError(t('validation.invalidLimit'), t('validation.limitExceeded'));
-      return;
     }
-    onUpdateMaxResponses(true, limit);
+    // Anything not applied snaps back to the saved value once editing ends
+    setLimitDraft(null);
   };
 
   const handleTimeWindowToggle = (enabled: boolean) => {
@@ -188,8 +203,9 @@ const SubmissionLimitsSettings: React.FC<SubmissionLimitsSettingsProps> = ({
                 type="number"
                 min="1"
                 max="10000"
-                value={settings.maxResponses?.limit || 100}
+                value={limitDraft ?? savedLimit}
                 onChange={(e) => handleMaxResponsesLimitChange(e.target.value)}
+                onBlur={handleMaxResponsesLimitBlur}
                 className="w-24"
               />
             </div>

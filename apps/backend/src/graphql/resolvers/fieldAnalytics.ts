@@ -98,6 +98,7 @@ export const transformAnalyticsToGraphQL = (analytics: FieldAnalytics) => {
     fieldLabel: analytics.fieldLabel,
     totalResponses: analytics.totalResponses,
     responseRate: analytics.responseRate,
+    hiddenByLogic: analytics.hiddenByLogic ?? 0,
     lastUpdated: analytics.lastUpdated.toISOString(),
     textAnalytics: null,
     numberAnalytics: null,

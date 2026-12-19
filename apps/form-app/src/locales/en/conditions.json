@@ -90,6 +90,8 @@
     "staleOption": "\"{{value}}\" is no longer an option on {{field}}",
     "circularDetail": "{{count}} rules form a loop; fields caught in it stay visible.",
     "unreachableDetail": "{{field}} is hidden by default, and no working rule ever shows it.",
+    "allDisabledTitle": "All rules are turned off",
+    "allDisabledBody": "No rule is active, so every field and page behaves as if there were no logic.",
     "cleanup": "Remove the broken parts",
     "backwardSkipDetail": "This skip targets the rule's own page or an earlier one, so it is ignored. Skips only jump forward.",
     "duplicateDetail": "{{count}} rules are identical (same condition, same effect). Delete the extras."
