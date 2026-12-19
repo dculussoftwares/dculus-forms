@@ -536,7 +536,7 @@ describe('Response Service', () => {
       const result = await submitResponseWithLimitChecks(responseData, { maxResponses: 10 });
 
       expect(mockTxClient.response.count).toHaveBeenCalledWith({
-        where: { formId: 'form-123' },
+        where: { formId: 'form-123', deletedAt: null },
       });
       expect(mockTxClient.response.create).toHaveBeenCalledWith({
         data: {
