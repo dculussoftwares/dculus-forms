@@ -175,7 +175,7 @@ const FormDashboard: React.FC = () => {
         title={t('layout.title')}
         breadcrumbs={[
           { label: t('layout.breadcrumbRoot'), href: '/dashboard' },
-          { label: t('layout.breadcrumbSelf'), href: `/dashboard/form/${formId}` },
+          { label: form?.title || t('layout.breadcrumbSelf'), href: `/dashboard/form/${formId}` },
         ]}
       >
         <div className="flex justify-center items-center min-h-96">

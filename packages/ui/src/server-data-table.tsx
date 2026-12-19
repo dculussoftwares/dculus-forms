@@ -163,6 +163,8 @@ export function ServerDataTable<TData, TValue>({
     stickyLeft += column.getSize()
   }
   const lastStickyId = [...stickyOffsets.keys()].pop()
+  // Zero results still reads "1 of 1" with both arrows disabled (never "1 of 0")
+  const displayPageCount = Math.max(1, pageCount)
   const stickyShadow = '2px 0 4px -2px rgba(86, 82, 90, 0.18)'
 
   return (
@@ -375,14 +377,14 @@ export function ServerDataTable<TData, TValue>({
 
         {/* Page Navigation */}
         <div className="flex items-center space-x-2">
-          <span className="text-xs text-slate-600">{currentPage} of {pageCount}</span>
+          <span className="text-xs text-slate-600">{Math.min(currentPage, displayPageCount)} of {displayPageCount}</span>
           <div className="flex items-center space-x-1">
             <Button
               variant="outline"
               size="sm"
               className="h-7 w-7 p-0"
               onClick={() => onPageChange(currentPage - 1)}
-              disabled={currentPage === 1 || loading}
+              disabled={currentPage <= 1 || loading}
             >
               <ChevronLeft className="h-3 w-3" />
             </Button>
@@ -391,7 +393,7 @@ export function ServerDataTable<TData, TValue>({
               size="sm"
               className="h-7 w-7 p-0"
               onClick={() => onPageChange(currentPage + 1)}
-              disabled={currentPage === pageCount || loading}
+              disabled={currentPage >= displayPageCount || loading}
             >
               <ChevronRight className="h-3 w-3" />
             </Button>

@@ -10,5 +10,12 @@
     "clearAll": "Clear all",
     "cancel": "Cancel",
     "apply": "Apply"
+  },
+  "match": {
+    "label": "Match:",
+    "all": "ALL filters",
+    "any": "ANY filter",
+    "allHint": "All conditions must match",
+    "anyHint": "Any condition can match"
   }
 }

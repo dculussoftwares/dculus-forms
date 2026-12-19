@@ -1208,3 +1208,27 @@ describe('address and ranking filters (SQL)', () => {
     }
   });
 });
+
+describe('__search scope filter', () => {
+  it('is a meta filter id', () => {
+    expect(isMetaFilterFieldId('__search')).toBe(true);
+  });
+
+  it('builds a single-placeholder ILIKE over the id and answer values with wildcards escaped', () => {
+    const { sql, values } = buildRawSQLCondition(
+      { fieldId: '__search', operator: 'CONTAINS', value: ' 50%_a ' },
+      4
+    );
+    expect(values).toEqual(['%50\\%\\_a%']);
+    expect(sql).toContain('ILIKE $4');
+    expect(sql).not.toContain('$5');
+    expect(sql).toContain('jsonb_each_text');
+  });
+
+  it('emits no condition for a blank term', () => {
+    expect(buildRawSQLCondition({ fieldId: '__search', operator: 'CONTAINS', value: '  ' }, 2)).toEqual({
+      sql: '',
+      values: [],
+    });
+  });
+});

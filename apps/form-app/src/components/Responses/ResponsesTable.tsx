@@ -4,7 +4,6 @@
  * Displays form responses in a data table with:
  * - Server-side pagination
  * - Column visibility controls
- * - Global search filtering
  * - Row click handlers
  */
 
@@ -27,8 +26,7 @@ interface ResponsesTableProps {
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
 
-  // Filtering
-  globalFilter: string;
+  // Search runs on the server (a `__search` filter), so the rows arrive already filtered
   columnVisibility: VisibilityState;
 
   // Sorting (server-side)
@@ -67,7 +65,6 @@ export const ResponsesTable: React.FC<ResponsesTableProps> = ({
   totalItems,
   onPageChange,
   onPageSizeChange,
-  globalFilter,
   columnVisibility,
   sortBy,
   sortOrder,
@@ -92,26 +89,11 @@ export const ResponsesTable: React.FC<ResponsesTableProps> = ({
     }))
     .filter((col) => !col.meta?.hidden);
 
-  // Filter responses based on global search
-  const filteredResponses = responses.filter((response: FormResponse) => {
-    if (!globalFilter) return true;
-
-    const searchText = globalFilter.toLowerCase();
-
-    // Search in response ID
-    if (response.id.toLowerCase().includes(searchText)) return true;
-
-    // Search in response data
-    return Object.values(response.data || {}).some((value) =>
-      String(value).toLowerCase().includes(searchText)
-    );
-  });
-
   return (
     <div className="flex-1 overflow-hidden" data-testid="responses-table">
       <ServerDataTable
         columns={visibleColumns}
-        data={filteredResponses}
+        data={responses}
         searchPlaceholder={t('table.searchPlaceholder')}
         onRowClick={(row) => {
           if (onRowClick) {

@@ -184,6 +184,15 @@ export const RESPONDENT_META_FIELD_IDS = new Set([
 
 export const COMPLETENESS_FIELD_ID = '__completenessPercent';
 
+/** Synthetic scope filter behind the Responses toolbar search box: case-insensitive "contains"
+ * over the response id and every top-level answer value. Always ANDed with the other filters. */
+export const SEARCH_FIELD_ID = '__search';
+
+/** Escapes LIKE/ILIKE wildcards so a search for "50%" or "a_b" matches literally. */
+export function escapeLikePattern(term: string): string {
+  return term.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
 export function isPdfGeneratedFieldId(fieldId: string): boolean {
   return fieldId.startsWith(PDF_GENERATED_FIELD_PREFIX);
 }
@@ -198,6 +207,7 @@ export function isMetaFilterFieldId(fieldId: string): boolean {
   return (
     fieldId === '__submittedAt' ||
     fieldId === '__tags' ||
+    fieldId === SEARCH_FIELD_ID ||
     GRADE_FIELD_IDS.has(fieldId) ||
     SUBMISSION_ANALYTICS_FIELD_IDS.has(fieldId) ||
     LAST_EDIT_FIELD_IDS.has(fieldId) ||
@@ -512,6 +522,20 @@ export function buildRawSQLCondition(
 ): { sql: string; values: any[] } {
   if (filter.fieldId === '__submittedAt') {
     return buildSubmittedAtCondition(filter, startIndex);
+  }
+
+  if (filter.fieldId === SEARCH_FIELD_ID) {
+    const term = filter.value?.trim();
+    if (!term) return { sql: '', values: [] };
+    const placeholder = `$${startIndex}`;
+    return {
+      sql: `("response".id ILIKE ${placeholder} OR EXISTS (
+        SELECT 1 FROM jsonb_each_text(
+          CASE WHEN jsonb_typeof("response"."data") = 'object' THEN "response"."data" ELSE '{}'::jsonb END
+        ) AS kv WHERE kv.value ILIKE ${placeholder}
+      ))`,
+      values: [`%${escapeLikePattern(term)}%`],
+    };
   }
 
   if (filter.fieldId === '__tags') {

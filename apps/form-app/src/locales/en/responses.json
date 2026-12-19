@@ -125,7 +125,7 @@
       "responseId": "Response ID",
       "primaryColumn": "First column",
       "submittedAt": "Submitted At",
-      "editStatus": "Edit Status",
+      "editStatus": "Edit status",
       "tags": "Tags",
       "respondentEmail": "Respondent",
       "actions": "Actions",
@@ -179,7 +179,9 @@
       "deletedBadge": "deleted",
       "unknownField": "Unknown field",
       "yes": "Yes",
-      "no": "No"
+      "no": "No",
+      "duplicateSuffixPage": "Page {{page}}",
+      "duplicateSuffixPageField": "Page {{page}}, #{{position}}"
     },
     "empty": {
       "noFields": "No fields found"
