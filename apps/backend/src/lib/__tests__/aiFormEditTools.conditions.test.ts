@@ -55,6 +55,8 @@ const schema = {
         { id: 'contact', type: 'radio_field', label: 'Contact method', options: ['Email', 'Phone'] },
         { id: 'phone', type: 'text_input_field', label: 'Phone' },
         { id: 'notes', type: 'text_area_field', label: 'Notes' },
+        { id: 'age', type: 'number_field', label: 'Age' },
+        { id: 'when', type: 'date_field', label: 'Visit date' },
       ],
       layoutFields: [{ id: 'grid-1', type: 'grid_field' }],
     },
@@ -233,6 +235,56 @@ describe('upsertConditionRule skipToPage targets', () => {
   it('tells the model not to add a page when the target does not exist', async () => {
     const result = await run(tools().upsertConditionRule, skip('Thank you'));
     expect(result.error).toMatch(/Do not add a page/);
+  });
+});
+
+describe('upsertConditionRule between + skipToEnd', () => {
+  const between = (field: string, value: unknown, valueTo: unknown, operator = 'between') => ({
+    combinator: 'all',
+    terms: [{ field, operator, value, valueTo }],
+    actions: [{ type: 'skipToEnd' }],
+    rationale: 'test',
+  });
+
+  it('builds an inclusive numeric range and an end-of-form skip', async () => {
+    const result = await run(tools().upsertConditionRule, between('Age', '18', 65));
+    expect(result.type).toBe('PROPOSE_CONDITION_RULE');
+    expect(result.rule.terms).toEqual([{ fieldId: 'age', operator: 'between', value: 18, valueTo: 65 }]);
+    expect(result.rule.actions).toEqual([{ type: 'skipToEnd' }]);
+  });
+
+  it('builds a date range', async () => {
+    const result = await run(tools().upsertConditionRule, between('Visit date', '2025-01-01', '2025-12-31'));
+    expect(result.rule.terms[0]).toMatchObject({ operator: 'between', value: '2025-01-01', valueTo: '2025-12-31' });
+  });
+
+  it('requires both bounds and valid formats', async () => {
+    expect((await run(tools().upsertConditionRule, between('Age', 18, undefined))).error).toMatch(/both a lower bound/);
+    expect((await run(tools().upsertConditionRule, between('Age', 18, 'abc'))).error).toMatch(/not a valid number/);
+    expect((await run(tools().upsertConditionRule, between('Visit date', '2025-01-01', 'soon'))).error).toMatch(/YYYY-MM-DD/);
+  });
+
+  it('refuses between on a field that cannot compare ranges', async () => {
+    const result = await run(tools().upsertConditionRule, between('Notes', 1, 2));
+    expect(result.error).toMatch(/not valid for the Notes field/);
+  });
+
+  it('offers at least / at most on numbers and drops a stray valueTo elsewhere', async () => {
+    const result = await run(tools().upsertConditionRule, between('Age', 18, 99, 'greaterThanOrEqual'));
+    expect(result.rule.terms).toEqual([{ fieldId: 'age', operator: 'greaterThanOrEqual', value: 18 }]);
+  });
+
+  it('describes both in plain words', () => {
+    const text = describeConditionRule(
+      {
+        id: 'x', enabled: true, combinator: 'all',
+        terms: [{ fieldId: 'age', operator: 'between', value: 18, valueTo: 65 }],
+        actions: [{ type: 'skipToEnd' }],
+      },
+      schema
+    );
+    expect(text).toContain('"Age" is between "18" and "65" (inclusive)');
+    expect(text).toContain('skip to the end of the form');
   });
 });
 

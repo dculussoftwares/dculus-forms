@@ -17,18 +17,29 @@ Recorded 2026-12-19 from the PR descriptions. Everything below is code-level: no
 - #560: automation field-reference validation, live schema for the email picker, logic health vs "Try it", AI skip-rule and update tools, hidden-by-logic in Field Insights, Max Responses typing, quiz-off dialog, stale billing reset dates, Pricing page vs catalog.
 - #561: eager bundle cut from about 11.2 MB to about 3.4 MB; accessible names, one h1, landmarks and skip link, dialog focus return, reduced motion, contrast, AI chat live region.
 
+### In review (logic engine upgrade, branch `feat/logic-engine-upgrade`)
+- "Between" operator (number, rating, slider, date; inclusive, reversed bounds read as one range, optional `valueTo` on the term) and "End of form" skip action (`skipToEnd`: hides every later question and page; URL-parameter fields are kept). Wired through the shared evaluator, cycle detection, Logic health, builder Logic UI and "Try it", AI rule tools and summary, en + ta strings. Not yet browser-tested.
+- OR groups: already present, a rule's Match ALL / ANY toggle (`combinator`). Nested groups stay out of scope.
+- Old saved rules evaluate identically; older clients drop (not crash on) rules that use the new operator or action. At least / at most from #555 are unchanged and now also offered to the AI rule tool.
+
 ### Merged late
 - #559: Tamil terminology, untranslated strings, localized dates, leaked i18n keys. Merged.
 - #562: automation node names, contrast leftovers, shared "Form Not Found" with back link. Merged.
 
+### Open PRs
+- feat/builder-undo-redo: builder undo/redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl+Y and toolbar buttons) via a local-origin Y.UndoManager covering field add/delete/move/duplicate/settings and page add/delete/reorder; delete-undo toast no longer double-undoes. Replaces the "Cmd+Z undo" skip below once merged; not browser-tested.
+
 ### Skipped, or needs a product decision
-- "Submit another response" view not recorded: server dedupes views per session for 30 minutes (anti-inflation); the 100% cap handles the symptom (#549). Historic sessionless responses are not backfilled.
+- "Submit another response" view not recorded: fixed in `fix/view-tracking-and-leftovers`. The viewer now rotates its session id when a new fill starts after a submit and tracks one new view. The server dedupe is unchanged (30 min per session, and 60 counted views per client IP per form per 10 min), so a client cannot bypass it by rotating ids. Tests added in backend and viewer. Historic sessionless responses are not backfilled.
 - Needs a real 390 px device: L1/L2/L4 desktop composition on mobile, card narrow/off-centre (#551, root cause not reproducible from code). Also Finish check circle, teal theme text contrast (#551).
 - Sticky nav overlapping lower fields is by design (#551).
-- Stuck "Updating..." overlay on Responses: cause unconfirmed, re-check on dev (#553).
+- Stuck "Updating..." overlay on Responses: code review found no stale-request cause. The overlay in `packages/ui/src/server-data-table.tsx` follows Apollo `loading`, which clears on result or error, and the page keeps `previousData` across variable changes. Only a request that never settles would keep it up. No change; re-check on dev. (The overlay text is hardcoded English; not changed here.)
+- First "New kit" 500: already addressed in #558 (the kit create transaction locks the organisation row and now has `maxWait` 10 s / `timeout` 15 s). Review found no unique-constraint or default-kit race left: count, default flip and insert run under that lock. No change.
+- Brand logo not updating on a re-linked form: review found no cause. Linking rewrites the whole token set (`linkTokensToKit(kitTokensOf(kit))`, logo keys included) through the Y.js document under a per-form advisory lock, and logo keys are unique per upload. A kit without a logo replaces the form's logo by design. No change; needs a manual repro if seen again.
+- Workspace type-check (all 9 packages) passes and lint reports 0 errors on main; the remaining warnings are existing `no-explicit-any` ones. Nothing to fix.
 - First "New kit" 500: not reproducible; transaction timeouts raised, check on dev. Logo not updating on a re-linked form: no defect found, re-check manually (#558).
 - Create-flow defaults changed on purpose; if Card form should stay recommended, that is a small change (#558).
-- "Between" operator and "End of form" skip target unsupported by the engine; Cmd+Z undo (no Y.UndoManager); automation step removal undo (#555).
+- Cmd+Z undo (no Y.UndoManager); automation step removal undo (#555).
 - Simulator vs viewer for self-referencing rules: same evaluator, divergence not reproducible (#555).
 - Clearing hidden-field answers is a product decision, implemented as requested (#555).
 - Quiz: regrade-all also grades responses submitted before quiz mode was on; rename migration is positional (#552).

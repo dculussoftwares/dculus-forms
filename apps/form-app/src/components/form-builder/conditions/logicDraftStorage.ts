@@ -28,6 +28,7 @@ const termSchema = z.object({
   fieldId: z.string().max(200),
   operator: z.string().max(50),
   value: z.union([z.string(), z.number(), z.array(z.string()).max(500)]).optional(),
+  valueTo: z.union([z.string(), z.number()]).optional(),
 });
 
 const actionSchema = z.object({
@@ -95,6 +96,7 @@ export function readLogicDraft(formId: string): LogicDraftStash | null {
             fieldId: term.fieldId,
             operator: term.operator as ConditionOperator,
             ...(term.value !== undefined ? { value: term.value } : {}),
+            ...(term.valueTo !== undefined ? { valueTo: term.valueTo } : {}),
           })),
           actions: data.draft.actions as unknown as RuleDraft['actions'],
         },

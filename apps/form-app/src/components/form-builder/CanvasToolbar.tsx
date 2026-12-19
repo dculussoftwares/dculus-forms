@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Palette, Monitor, Smartphone, Play, Files, SquareStack } from 'lucide-react';
+import { Palette, Monitor, Smartphone, Play, Files, SquareStack, Undo2, Redo2 } from 'lucide-react';
 import { PageModeType, resolvePageMode, type FormLayout } from '@dculus/types';
 import { Button } from '@dculus/ui';
 import { cn, trackEvent } from '@dculus/utils';
@@ -113,6 +113,11 @@ interface CanvasToolbarProps {
   onOpenPreview: () => void;
   /** For the `form_presentation_changed` event when the Pages / Cards switch is used. */
   formId?: string;
+  /** Undo/redo of the builder's local edit history. Buttons render only when `onUndo` is given. */
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }
 
 /**
@@ -132,6 +137,10 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   onDeviceChange,
   onOpenPreview,
   formId,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
 }) => {
   const { t } = useTranslation('canvasToolbar');
   const showStyleSwitch = isCardFormsEnabled();
@@ -163,6 +172,35 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       style={{ borderBottom: '1px solid var(--tf-border-medium)' }}
       data-testid="canvas-toolbar"
     >
+      {onUndo && (
+        <div className="flex shrink-0 items-center" role="group" aria-label={t('history.ariaLabel')}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onUndo}
+            disabled={!canUndo}
+            title={t('history.undoTooltip')}
+            aria-label={t('history.undo')}
+            className="h-8 w-8 p-0"
+            data-testid="canvas-toolbar-undo"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onRedo}
+            disabled={!canRedo}
+            title={t('history.redoTooltip')}
+            aria-label={t('history.redo')}
+            className="h-8 w-8 p-0"
+            data-testid="canvas-toolbar-redo"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+      )}
+
       <CoachMark id="brand" side="bottom" align="start">
         <Button
           variant="ghost"

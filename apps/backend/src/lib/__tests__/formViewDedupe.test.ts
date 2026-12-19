@@ -18,4 +18,16 @@ describe('shouldCountFormView', () => {
     expect(counted).toBe(60);
     expect(shouldCountFormView('f1', 'session-other', '3.3.3.3', 500)).toBe(true);
   });
+
+  it('counts a rotated session id (new fill after submit) but not the old id again', () => {
+    expect(shouldCountFormView('f1', 'session-0001', '4.4.4.4', 0)).toBe(true);
+    expect(shouldCountFormView('f1', 'session-0001', '4.4.4.4', 10)).toBe(false);
+    expect(shouldCountFormView('f1', 'session-0002', '4.4.4.4', 20)).toBe(true);
+    expect(shouldCountFormView('f1', 'session-0002', '4.4.4.4', 30)).toBe(false);
+  });
+
+  it('rotating ids cannot exceed the per-client cap', () => {
+    for (let i = 0; i < 60; i += 1) shouldCountFormView('f1', `rotated-${i}-xxxx`, '5.5.5.5', i);
+    expect(shouldCountFormView('f1', 'rotated-final-x', '5.5.5.5', 100)).toBe(false);
+  });
 });

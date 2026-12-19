@@ -20,6 +20,7 @@ export const getPageDeleteImpact = (
     rule.actions.some((action) => {
       if ('fieldIds' in action) return action.fieldIds.some((id) => fieldIds.has(id));
       if (action.type === 'skipToField') return fieldIds.has(action.fieldId);
+      if (action.type === 'skipToEnd') return false;
       return action.pageId === page.id;
     });
   return { fieldCount: fieldIds.size, ruleCount: conditions.filter(touchesPage).length };

@@ -155,7 +155,7 @@ const FormViewer: React.FC<FormViewerProps> = ({
   const [myResponseOverride, setMyResponseOverride] = useState<MyResponseData | null | undefined>(undefined);
 
   // Track form analytics when form is loaded
-  const { trackFormStartTime, trackStepProgress } = useFormAnalytics({
+  const { trackFormStartTime, trackStepProgress, startNewView } = useFormAnalytics({
     formId: data?.formByShortUrl?.id || '',
     enabled: trackAnalytics && !!data?.formByShortUrl?.id,
   });
@@ -809,6 +809,8 @@ const FormViewer: React.FC<FormViewerProps> = ({
     // Require a fresh opt-in on the next response rather than carrying over
     // the previous one silently.
     setSendResponseCopy(false);
+    // The new fill is a new view (fresh analytics session id).
+    void startNewView();
   };
 
   // "Not you?" on the RespondentBadge. Awaits a real server-side sign-out

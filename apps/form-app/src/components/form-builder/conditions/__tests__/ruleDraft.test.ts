@@ -461,3 +461,43 @@ describe('skipToField action editing', () => {
     expect(cleaned.removed).toBe(1);
   });
 });
+
+describe('between operator + end-of-form action', () => {
+  const between = (value: unknown, valueTo: unknown) =>
+    ({ fieldId: 'f-num', operator: 'between', value, valueTo }) as never;
+  const triggers = ctx().triggerFieldById;
+
+  it('needs both bounds', () => {
+    expect(getTermIssue(between(1, 5), triggers)).toBeNull();
+    expect(getTermIssue(between(5, 1), triggers)).toBeNull(); // reversed is allowed
+    expect(getTermIssue(between(1, undefined), triggers)).toBe('enterNumber');
+    expect(getTermIssue(between(undefined, 5), triggers)).toBe('enterNumber');
+  });
+
+  it('is part of the draft signature so editing the upper bound marks it dirty', () => {
+    const a = initialDraftFor(makeRule({ terms: [between(1, 5)] }));
+    const b = initialDraftFor(makeRule({ terms: [between(1, 6)] }));
+    expect(draftSignature(a)).not.toBe(draftSignature(b));
+  });
+
+  it('round-trips skipToEnd as an editable action without a target', () => {
+    const rule = makeRule({ actions: [{ type: 'skipToEnd' }] });
+    const draft = initialDraftFor(rule);
+    expect(draft.actions).toEqual([{ type: 'skipToEnd', fieldIds: [], pageId: '' }]);
+    expect(getDraftIssues(draft, ctx()).count).toBe(0);
+    const plan = planCommit({
+      intent: 'update', ruleId: rule.id, draft, baseEnabled: true, basePreserved: [], liveRules: [rule],
+    });
+    expect(plan).toMatchObject({ kind: 'update', rule: { actions: [{ type: 'skipToEnd' }] } });
+  });
+
+  it('keeps valueTo on between and never persists a leftover bound', () => {
+    const rule = makeRule({ terms: [between(1, 5)] });
+    const draft = initialDraftFor(rule);
+    const plan = planCommit({ intent: 'update', ruleId: rule.id, draft, baseEnabled: true, basePreserved: [], liveRules: [rule] });
+    expect(plan.kind === 'update' && plan.rule.terms[0]).toMatchObject({ operator: 'between', valueTo: 5 });
+    draft.terms[0] = { fieldId: 'f-num', operator: 'greaterThan', value: 1, valueTo: 5 } as never;
+    const stripped = planCommit({ intent: 'update', ruleId: rule.id, draft, baseEnabled: true, basePreserved: [], liveRules: [rule] });
+    expect(stripped.kind === 'update' && 'valueTo' in stripped.rule.terms[0]).toBe(false);
+  });
+});

@@ -84,9 +84,9 @@ const CONDITION_OPERATORS_BY_TYPE: Record<string, readonly ConditionOperator[]> 
   text_area_field: ['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled'],
   email_field: ['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled'],
   phone_number_field: ['equals', 'notEquals', 'startsWith', 'isEmpty', 'isFilled'],
-  number_field: ['equals', 'notEquals', 'lessThan', 'greaterThan', 'isEmpty', 'isFilled'],
-  rating_field: ['equals', 'notEquals', 'lessThan', 'greaterThan', 'isEmpty', 'isFilled'],
-  date_field: ['equals', 'notEquals', 'before', 'after', 'isEmpty', 'isFilled'],
+  number_field: ['equals', 'notEquals', 'lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual', 'between', 'isEmpty', 'isFilled'],
+  rating_field: ['equals', 'notEquals', 'lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual', 'between', 'isEmpty', 'isFilled'],
+  date_field: ['equals', 'notEquals', 'before', 'after', 'between', 'isEmpty', 'isFilled'],
   select_field: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
   radio_field: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
   checkbox_field: ['contains', 'notContains', 'isEmpty', 'isFilled'],
@@ -95,7 +95,7 @@ const CONDITION_OPERATORS_BY_TYPE: Record<string, readonly ConditionOperator[]> 
   url_field: ['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled'],
   time_field: ['equals', 'notEquals', 'before', 'after', 'isEmpty', 'isFilled'],
   yes_no_field: ['equals', 'notEquals', 'isEmpty', 'isFilled'],
-  slider_field: ['equals', 'notEquals', 'lessThan', 'greaterThan', 'isEmpty', 'isFilled'],
+  slider_field: ['equals', 'notEquals', 'lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual', 'between', 'isEmpty', 'isFilled'],
   image_choice_field: ['contains', 'notContains', 'isEmpty', 'isFilled'],
   signature_field: ['isEmpty', 'isFilled'],
   // "row X is Y": the value names a row and a column (see upsertConditionRule)
@@ -284,8 +284,9 @@ const conditionRuleInputSchema = z.object({
   combinator: z.enum(['any', 'all']),
   terms: z.array(z.object({
     field: z.string().min(1).describe('Trigger field label or id'),
-    operator: z.enum(['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled', 'lessThan', 'greaterThan', 'lessThanOrEqual', 'greaterThanOrEqual', 'before', 'after']),
-    value: z.union([z.string(), z.number(), z.array(z.string())]).optional().describe('Single comparison value — never a list. For a select/radio/checkbox field, use the exact option text. For a date field, use YYYY-MM-DD.'),
+    operator: z.enum(['equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'isEmpty', 'isFilled', 'lessThan', 'greaterThan', 'lessThanOrEqual', 'greaterThanOrEqual', 'before', 'after', 'between']),
+    value: z.union([z.string(), z.number(), z.array(z.string())]).optional().describe('Single comparison value — never a list. For a select/radio/checkbox field, use the exact option text. For a date field, use YYYY-MM-DD. For "between" this is the LOWER bound.'),
+    valueTo: z.union([z.string(), z.number()]).optional().describe('Only for the "between" operator on number/rating/slider/date fields: the UPPER bound (inclusive, same format as value).'),
   })).min(1),
   actions: z.array(z.union([
     z.object({
@@ -301,6 +302,7 @@ const conditionRuleInputSchema = z.object({
     }),
     z.object({ type: z.literal('skipToPage'), page: z.string().min(1).describe('Target page title or id') }),
     z.object({ type: z.literal('skipToField'), field: z.string().min(1).describe('Target question label or id (must come after the trigger)') }),
+    z.object({ type: z.literal('skipToEnd') }),
   ])).min(1),
 });
 
@@ -393,7 +395,30 @@ function resolveConditionRule(
       resolvedValue = isoMatch[0];
     }
 
-    resolvedTerms.push({ fieldId: field.id, operator: term.operator, ...(resolvedValue !== undefined && { value: resolvedValue }) });
+    // "between" needs both bounds, in the same shape the evaluator reads (finite numbers / YYYY-MM-DD)
+    let resolvedValueTo: string | number | undefined;
+    if (term.operator === 'between') {
+      const label = field.label ?? term.field;
+      if (resolvedValue === undefined || String(resolvedValue).trim() === '' || term.valueTo === undefined || String(term.valueTo).trim() === '') {
+        return { error: `"between" needs both a lower bound (value) and an upper bound (valueTo) for "${label}".` };
+      }
+      if (fieldTypeToken === 'date_field') {
+        const isoTo = /^\d{4}-\d{2}-\d{2}/.exec(String(term.valueTo));
+        if (!isoTo) return { error: `"${String(term.valueTo)}" must be a date in YYYY-MM-DD format for "${label}".` };
+        resolvedValueTo = isoTo[0];
+      } else {
+        const numTo = typeof term.valueTo === 'number' ? term.valueTo : Number(term.valueTo);
+        if (!Number.isFinite(numTo)) return { error: `"${String(term.valueTo)}" is not a valid number for "${label}".` };
+        resolvedValueTo = numTo;
+      }
+    }
+
+    resolvedTerms.push({
+      fieldId: field.id,
+      operator: term.operator,
+      ...(resolvedValue !== undefined && { value: resolvedValue }),
+      ...(resolvedValueTo !== undefined && { valueTo: resolvedValueTo }),
+    });
   }
 
   const resolvedActions: ConditionalRule['actions'] = [];
@@ -412,6 +437,8 @@ function resolveConditionRule(
       // show/hide-verb judgement call that was previously left to the model and was the
       // dominant source of backwards ("hide unless") rules.
       resolvedActions.push({ type: action.defaultState === 'hidden' ? 'showField' : 'hideField', fieldIds });
+    } else if (action.type === 'skipToEnd') {
+      resolvedActions.push({ type: 'skipToEnd' });
     } else if (action.type === 'skipToField') {
       const field = resolveField(workingSchema, action.field);
       if (!field) return { error: `I couldn't find a unique target field matching "${action.field}". Please use the exact field label.` };
@@ -490,6 +517,7 @@ const OPERATOR_WORDS: Record<ConditionOperator, string> = {
   startsWith: 'starts with', endsWith: 'ends with', isEmpty: 'is empty', isFilled: 'is filled',
   lessThan: 'is less than', greaterThan: 'is greater than',
   lessThanOrEqual: 'is at most', greaterThanOrEqual: 'is at least', before: 'is before', after: 'is after',
+  between: 'is between',
 };
 
 // The verb, plus the target's resting state for show/hide (the model needs it to write a replace
@@ -501,6 +529,7 @@ const ACTION_WORDS: Record<ConditionalRule['actions'][number]['type'], string> =
   hidePage: 'hide page {t} (shown until this matches)',
   skipToPage: 'skip to page {t}',
   skipToField: 'skip to {t}',
+  skipToEnd: 'skip to the end of the form (hides every later question and page)',
   requireField: 'make {t} required',
   unrequireField: 'make {t} optional',
 };
@@ -546,6 +575,9 @@ export function describeConditionRule(rule: ConditionalRule, schema: LogicSchema
     const operator = OPERATOR_WORDS[term.operator] ?? term.operator;
     if (term.value === undefined || term.value === '') return `${names.field(term.fieldId)} ${operator}`;
     const value = Array.isArray(term.value) ? term.value.join(', ') : String(term.value);
+    if (term.operator === 'between') {
+      return `${names.field(term.fieldId)} ${operator} ${quoteLabel(value)} and ${quoteLabel(term.valueTo ?? '')} (inclusive)`;
+    }
     return `${names.field(term.fieldId)} ${operator} ${quoteLabel(value)}`;
   });
   const actions = rule.actions.map((action) => {
@@ -553,6 +585,8 @@ export function describeConditionRule(rule: ConditionalRule, schema: LogicSchema
       ? action.fieldIds.map(names.field).join(', ')
       : action.type === 'skipToField'
       ? names.field(action.fieldId)
+      : action.type === 'skipToEnd'
+      ? ''
       : names.page(action.pageId);
     return (ACTION_WORDS[action.type] ?? action.type).replace('{t}', targets);
   });
@@ -1201,7 +1235,9 @@ export function createFormEditTools(
         '  * "Show X when P" / "Show X if P" (no unless/except/only)                -> defaultState "hidden" (X is normally hidden; P is what triggers showing it)\n' +
         'requireField/unrequireField use the same "state when terms are NOT matching" logic but only ever change the required flag — they never affect visibility. If the same target is also hidden by another rule, hidden always wins (a hidden field is never enforced as required), so don\'t add a redundant unrequireField just because a field is also conditionally hidden.\n' +
         'skipToPage only ever skips forward — from the trigger\'s page to a later page — hiding the pages strictly between them. Never propose skipToPage to the current page, an earlier page, or as a substitute for hidePage on the trigger\'s own page. The target page must ALREADY exist ("last page" means the final existing page): never call addPage to create a skip target, and if no valid target exists say so instead.\n' +
-        'skipToField is the question-level version: it hides every question strictly between the trigger\'s latest field and the target question (across pages), so it only works forward. Never propose a target that comes before or equals the trigger field.',
+        'skipToField is the question-level version: it hides every question strictly between the trigger\'s latest field and the target question (across pages), so it only works forward. Never propose a target that comes before or equals the trigger field.\n' +
+        'skipToEnd takes no target: it ends the form after the trigger by hiding every later question and page, so the respondent goes straight to submit/the thank-you screen. Use it for "end the survey / finish here if P" requests.\n' +
+        'The between operator (number, rating, slider and date fields) matches an INCLUSIVE range: value is the lower bound and valueTo the upper bound. Use it for "between 18 and 65" instead of two terms.',
       inputSchema: conditionRuleInputSchema.extend({
         rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
       }),

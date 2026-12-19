@@ -106,6 +106,14 @@ export const ConditionRuleCard: React.FC<ConditionRuleCardProps> = ({
                     value={Array.isArray(term.value) ? term.value.join(', ') : String(term.value)}
                   />
                 )}
+                {term.operator === 'between' && term.valueTo !== undefined && (
+                  <>
+                    <span className="text-sm text-[var(--tf-muted)] dark:text-gray-400">
+                      {t('sentence.and')}
+                    </span>
+                    <ValueChip value={String(term.valueTo)} />
+                  </>
+                )}
               </React.Fragment>
             );
           })}
@@ -192,6 +200,8 @@ export const ConditionRuleCard: React.FC<ConditionRuleCardProps> = ({
                       showPage={showPageNumbers}
                     />
                   ))
+                : action.type === 'skipToEnd'
+                ? null
                 : (
                     <PageRefChip
                       reference={resolvePageRef(index, action.pageId, t('card.deletedPage'), (n) =>
