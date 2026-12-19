@@ -119,13 +119,16 @@ const getTimeRangeFromPreset = (preset: TimeRangePreset): TimeRange | null => {
   
   switch (preset) {
     case '7d':
-      start.setDate(now.getDate() - 7);
+      start.setDate(now.getDate() - 6); // N calendar-day buckets including today
+      start.setHours(0, 0, 0, 0);
       break;
     case '30d':
-      start.setDate(now.getDate() - 30);
+      start.setDate(now.getDate() - 29); // N calendar-day buckets including today
+      start.setHours(0, 0, 0, 0);
       break;
     case '90d':
-      start.setDate(now.getDate() - 90);
+      start.setDate(now.getDate() - 89); // N calendar-day buckets including today
+      start.setHours(0, 0, 0, 0);
       break;
     case 'custom':
       return null; // Custom range should be handled separately
@@ -231,13 +234,16 @@ export const useFormAnalytics = ({ formId, initialTimeRange = '30d', range, skip
   };
 
   // Calculate additional metrics
-  const conversionRate = analyticsData 
-    ? (analyticsData.uniqueSessions / analyticsData.totalViews * 100) 
+  // Rates are shares of views, so they are capped at 100% (submissions can exceed
+  // views, e.g. "submit another response" or a deduped view).
+  const capRate = (n: number) => (Number.isFinite(n) ? Math.min(100, n) : 0);
+  const conversionRate = analyticsData
+    ? capRate(analyticsData.uniqueSessions / analyticsData.totalViews * 100)
     : 0;
 
   // Calculate submission conversion rate (submissions / views)
   const submissionConversionRate = (analyticsData && submissionAnalyticsData)
-    ? (submissionAnalyticsData.totalSubmissions / analyticsData.totalViews * 100)
+    ? capRate(submissionAnalyticsData.totalSubmissions / analyticsData.totalViews * 100)
     : 0;
 
   const topCountry = analyticsData?.topCountries?.[0];

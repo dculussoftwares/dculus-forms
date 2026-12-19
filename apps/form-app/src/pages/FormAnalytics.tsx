@@ -275,6 +275,7 @@ const FormAnalytics: React.FC = () => {
                 <CompletionTimePercentiles
                   data={submissionAnalyticsData?.completionTimePercentiles || null}
                   averageTime={submissionAnalyticsData?.averageCompletionTime || null}
+                  sampleSize={(submissionAnalyticsData?.completionTimeDistribution || []).reduce((sum, r) => sum + r.count, 0)}
                   loading={analyticsLoading}
                 />
                 <CompletionTimeChart

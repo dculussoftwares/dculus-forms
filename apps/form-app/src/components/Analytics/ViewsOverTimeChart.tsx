@@ -144,8 +144,8 @@ export const ViewsOverTimeChart: React.FC<ViewsOverTimeChartProps> = ({
   const totalSessions = mergedData.reduce((sum, item) => sum + item.sessions, 0);
   const totalSubmissions = mergedData.reduce((sum, item) => sum + item.submissions, 0);
   const totalSubmissionSessions = mergedData.reduce((sum, item) => sum + item.submissionSessions, 0);
-  const avgViewsPerDay = Math.round(totalViews / mergedData.length);
-  const avgSubmissionsPerDay = Math.round(totalSubmissions / mergedData.length);
+  const avgViewsPerDay = Math.round((totalViews / mergedData.length) * 10) / 10;
+  const avgSubmissionsPerDay = Math.round((totalSubmissions / mergedData.length) * 10) / 10;
 
   const getTimeRangeLabel = () => {
     switch (timeRange) {

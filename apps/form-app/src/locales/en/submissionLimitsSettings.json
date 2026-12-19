@@ -9,6 +9,7 @@
     "placeholder": "Enter limit (e.g., 100)",
     "currentStatus": "Current Status",
     "responses": "{{current}} / {{limit}} responses",
+    "belowCountWarning": "This limit ({{limit}}) is lower than the {{current}} responses already received, so the form will stay closed until responses are deleted or the limit is raised.",
     "reached": "Limit Reached",
     "reachedMessage": "This form has reached its maximum number of responses and is now closed",
     "active": "Active"

@@ -751,8 +751,10 @@ export const responsesResolvers = {
         }
       }
 
-      // Track submission analytics if analytics data is provided
-      if (input.sessionId && input.userAgent) {
+      // Track submission analytics for every response, so analytics and the response
+      // list agree. A submission without client analytics data (no session or user
+      // agent) gets a synthetic per-response session id.
+      {
         try {
           // Get client IP from request
           const clientIP =
@@ -770,8 +772,8 @@ export const responsesResolvers = {
             {
               formId: input.formId,
               responseId: savedResponse.id,
-              sessionId: input.sessionId,
-              userAgent: input.userAgent,
+              sessionId: input.sessionId || `response:${savedResponse.id}`,
+              userAgent: input.userAgent || '',
               timezone: input.timezone,
               language: input.language,
               completionTimeSeconds: input.completionTimeSeconds,

@@ -219,12 +219,11 @@ export const getResponseCount = async (formId: string): Promise<number> =>
   responseRepository.count({ where: { formId, deletedAt: null } });
 
 /**
- * Total response count for a form, including soft-deleted rows. Used for the
- * maximum-responses submission-limit check, which is intentionally based on
- * every response ever recorded (not just currently-visible ones).
+ * Live (non-deleted) response count for a form. Used for the maximum-responses
+ * submission-limit check, so deleting a response reopens a form at its limit.
  */
 export const countAllResponses = async (formId: string): Promise<number> =>
-  responseRepository.count({ where: { formId } });
+  responseRepository.count({ where: { formId, deletedAt: null } });
 
 /**
  * Bucketed non-deleted response counts for the `Form.dashboardStats` field
@@ -705,7 +704,7 @@ export const submitResponseWithLimitChecks = async (
 
         if (checks.maxResponses !== undefined) {
           const currentCount = await txRepo.count({
-            where: { formId: responseData.formId },
+            where: { formId: responseData.formId, deletedAt: null },
           });
           if (currentCount >= checks.maxResponses) {
             throw createGraphQLError('Form has reached its maximum response limit', GRAPHQL_ERROR_CODES.MAX_RESPONSES_REACHED);
