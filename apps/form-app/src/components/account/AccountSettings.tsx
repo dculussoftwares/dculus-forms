@@ -112,6 +112,7 @@ export const AccountSettings: React.FC = () => {
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder={t('name.placeholder')}
+              aria-label={t('name.label')}
               className="max-w-xs"
               onKeyDown={(e) => e.key === 'Enter' && handleSaveName()}
             />
@@ -135,6 +136,7 @@ export const AccountSettings: React.FC = () => {
           <Input
             value={user?.email ?? ''}
             readOnly
+            aria-label={t('email.label')}
             className="max-w-xs bg-[rgba(87,84,91,0.04)] text-[#655d67] cursor-not-allowed"
           />
         </div>

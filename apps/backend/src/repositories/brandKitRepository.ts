@@ -10,6 +10,13 @@ export interface BrandKitWriteData {
 }
 
 /**
+ * The interactive transactions below lock the organisation row first. The Prisma defaults
+ * (2s to get a connection, 5s to finish) are too tight for a cold pooled connection, where the
+ * very first "New kit" failed with an internal server error.
+ */
+const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 15_000 };
+
+/**
  * Factory for OrganizationBrandKit data access. An organisation holds several
  * kits; at most one is its default.
  */
@@ -24,6 +31,17 @@ export const createBrandKitRepository = (context?: RepositoryContext) => {
 
   const countByOrganization = (organizationId: string) =>
     prisma.organizationBrandKit.count({ where: { organizationId } });
+
+  /** A kit of the organisation with this name (case-insensitive), other than `exceptId`. */
+  const findByName = (organizationId: string, name: string, exceptId?: string) =>
+    prisma.organizationBrandKit.findFirst({
+      where: {
+        organizationId,
+        name: { equals: name, mode: 'insensitive' },
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      select: { id: true },
+    });
 
   const findById = (id: string) => prisma.organizationBrandKit.findUnique({ where: { id } });
 
@@ -78,7 +96,7 @@ export const createBrandKitRepository = (context?: RepositoryContext) => {
           updatedById,
         },
       });
-    });
+    }, TRANSACTION_OPTIONS);
 
   /**
    * Deletes a kit; when no default is left, the oldest remaining kit becomes
@@ -98,7 +116,7 @@ export const createBrandKitRepository = (context?: RepositoryContext) => {
         await tx.organizationBrandKit.update({ where: { id: remaining[0].id }, data: { isDefault: true } });
       }
       return remaining.length;
-    });
+    }, TRANSACTION_OPTIONS);
 
   const getFormKitId = async (formId: string) =>
     (await prisma.form.findUnique({ where: { id: formId }, select: { brandKitId: true } }))?.brandKitId ?? null;
@@ -151,6 +169,7 @@ export const createBrandKitRepository = (context?: RepositoryContext) => {
     listByOrganization,
     countByOrganization,
     findById,
+    findByName,
     findDefault,
     create,
     createWithinLimit,

@@ -65,11 +65,11 @@ function UsageCard({
           <div className="mb-1 h-1 w-full overflow-hidden rounded-full bg-[#e5e7eb]">
             <div className={cn('h-full rounded-full transition-all', barColor)} style={{ width: `${pct}%` }} />
           </div>
-          <p className="text-[10px] text-[#b0a8b2]">{pct.toFixed(1)}%</p>
+          <p className="text-[10px] text-[#655d67]">{pct.toFixed(1)}%</p>
         </>
       )}
       {resetDate && (
-        <p className="mt-1 text-[10px] text-[#b0a8b2]">{resetDate}</p>
+        <p className="mt-1 text-[10px] text-[#655d67]">{resetDate}</p>
       )}
     </div>
   );

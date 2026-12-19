@@ -90,6 +90,8 @@
     "createFromTemplate": "Create quiz"
   },
   "appearance": {
+    "nameLabel": "Form name",
+    "nameHint": "Leave blank to start as \"Untitled form\". You can rename it any time in the builder.",
     "heading": "Customize your form",
     "subheading": "Pick a layout and an optional background photo or video — you can always change these later",
     "layoutLabel": "Layout",

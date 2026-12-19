@@ -65,13 +65,17 @@
     "applyToForms": "Apply to forms…",
     "delete": "Delete kit",
     "deleteTitle": "Delete this brand kit?",
-    "deleteDescription": "The {{count}} forms that follow it keep their current look but stop updating.",
-    "deleted": "Brand kit deleted",
+    "deleted": "Brand kit \"{{name}}\" deleted",
     "defaultSet": "This kit is now the default",
     "error": "Couldn't update the brand kit",
     "uploadError": "Couldn't upload the image",
     "created": "Brand kit created",
-    "senderNameEmptyHint": "Leave empty to keep the usual Dculus Forms sender."
+    "senderNameEmptyHint": "Leave empty to keep the usual Dculus Forms sender.",
+    "deleteDescription_one": "The form that follows it keeps its current look but stops updating.",
+    "deleteDescription_other": "The {{count}} forms that follow it keep their current look but stop updating.",
+    "deleteDescriptionNone": "No forms follow this kit, so no form changes.",
+    "nameRequired": "Enter a name for the kit",
+    "nameTaken": "Another kit already has this name"
   },
   "preview": {
     "title": "Preview",
@@ -116,5 +120,10 @@
     "apply": "Apply to {{count}} forms",
     "applied": "Applied to {{count}} forms",
     "cancel": "Cancel"
+  },
+  "new": {
+    "title": "New brand kit",
+    "description": "Give the kit a name. You can add the logo, colours and fonts next.",
+    "create": "Create kit"
   }
 }

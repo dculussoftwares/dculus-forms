@@ -273,6 +273,8 @@ import enEmailVerification from './en/emailVerification.json';
 import taEmailVerification from './ta/emailVerification.json';
 import enAccountSettings from './en/accountSettings.json';
 import taAccountSettings from './ta/accountSettings.json';
+import enNotFound from './en/notFound.json';
+import taNotFound from './ta/notFound.json';
 import enMagicLinkCallback from './en/magicLinkCallback.json';
 import taMagicLinkCallback from './ta/magicLinkCallback.json';
 import enOauthCallback from './en/oauthCallback.json';
@@ -451,6 +453,7 @@ const enTranslations = {
   addons: enAddons,
   emailVerification: enEmailVerification,
   accountSettings: enAccountSettings,
+  notFound: enNotFound,
   magicLinkCallback: enMagicLinkCallback,
   oauthCallback: enOauthCallback,
   aiFormBar: enAIFormBar,
@@ -610,6 +613,7 @@ const taTranslations = {
   addons: taAddons,
   emailVerification: taEmailVerification,
   accountSettings: taAccountSettings,
+  notFound: taNotFound,
   magicLinkCallback: taMagicLinkCallback,
   oauthCallback: taOauthCallback,
   aiFormBar: taAIFormBar,

@@ -149,7 +149,7 @@ export const Pricing = () => {
   };
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: 'var(--tf-faint)' }}>
+    <main className="min-h-screen" style={{ backgroundColor: 'var(--tf-faint)' }}>
       {/* ── Hero ── */}
       <div className="pt-14 pb-10 px-6 text-center">
         <h1 className="text-4xl font-light mb-3 tracking-tight text-primary">
@@ -231,7 +231,7 @@ export const Pricing = () => {
                     <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-3" style={{ backgroundColor: config.iconBg }}>
                       <Icon className="h-6 w-6" style={{ color: config.iconColor }} />
                     </div>
-                    <h3 className="text-lg font-semibold text-primary">{plan.name}</h3>
+                    <h2 className="text-lg font-semibold text-primary">{plan.name}</h2>
                     {config.tagline && <p className="text-xs mt-0.5 text-muted-foreground">{config.tagline}</p>}
                   </div>
 
@@ -302,7 +302,7 @@ export const Pricing = () => {
                 <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-3" style={{ backgroundColor: 'var(--tf-icon-salmon)' }}>
                   <Building2 className="h-6 w-6" style={{ color: '#9d174d' }} />
                 </div>
-                <h3 className="text-lg font-semibold text-primary">{t('plans.enterprise.name')}</h3>
+                <h2 className="text-lg font-semibold text-primary">{t('plans.enterprise.name')}</h2>
                 <p className="text-xs mt-0.5 text-muted-foreground">{t('plans.enterprise.tagline')}</p>
               </div>
 
@@ -377,6 +377,6 @@ export const Pricing = () => {
           </Button>
         </div>
       </div>
-    </div>
+    </main>
   );
 };

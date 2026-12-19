@@ -23,6 +23,8 @@ export interface PageWrapperProps {
   actions?: React.ReactNode;
   className?: string;
   userProfile?: React.ReactNode;
+  /** Render `title` as a visually hidden <h1> (for pages with no visible h1 of their own). */
+  visuallyHiddenHeading?: boolean;
 }
 
 export function PageWrapper({
@@ -33,6 +35,7 @@ export function PageWrapper({
   actions,
   className = '',
   userProfile,
+  visuallyHiddenHeading = false,
 }: PageWrapperProps) {
   return (
     <>
@@ -43,8 +46,8 @@ export function PageWrapper({
         <div className="flex items-center gap-2.5 min-w-0">
           <SidebarTrigger className="h-8 w-8 shrink-0 rounded-lg text-[#655d67] hover:bg-[rgba(87,84,91,0.06)] hover:text-[#3c323e] dark:text-muted-foreground dark:hover:bg-white/5 dark:hover:text-foreground" />
           <div className="w-px h-5 bg-[rgba(81,76,84,0.12)] dark:bg-white/10 shrink-0" />
-          <Breadcrumb>
-            <BreadcrumbList>
+          <Breadcrumb className="min-w-0">
+            <BreadcrumbList className="flex-nowrap">
               <BreadcrumbItem>
                 <BreadcrumbLink
                   href="/"
@@ -57,11 +60,12 @@ export function PageWrapper({
                 ? breadcrumbs.map((crumb, idx) => (
                     <React.Fragment key={idx}>
                       <BreadcrumbSeparator className="text-[rgba(81,76,84,0.35)]" />
-                      <BreadcrumbItem>
+                      <BreadcrumbItem className="min-w-0">
                         {crumb.href ? (
                           <BreadcrumbLink
                             href={crumb.href}
-                            className={`text-sm font-medium transition-colors ${
+                            title={crumb.label}
+                            className={`block max-w-[28ch] truncate text-sm font-medium transition-colors sm:max-w-[48ch] ${
                               crumb.isActive
                                 ? 'text-[#3c323e] dark:text-foreground'
                                 : 'text-[#655d67] dark:text-muted-foreground hover:text-[#3c323e] dark:hover:text-foreground'
@@ -71,7 +75,8 @@ export function PageWrapper({
                           </BreadcrumbLink>
                         ) : (
                           <BreadcrumbPage
-                            className={`text-sm font-medium ${
+                            title={crumb.label}
+                            className={`block max-w-[28ch] truncate text-sm font-medium sm:max-w-[48ch] ${
                               crumb.isActive
                                 ? 'text-[#3c323e] dark:text-foreground'
                                 : 'text-[#655d67] dark:text-muted-foreground'
@@ -86,8 +91,8 @@ export function PageWrapper({
                 : (
                     <React.Fragment>
                       <BreadcrumbSeparator className="text-[rgba(81,76,84,0.35)]" />
-                      <BreadcrumbItem>
-                        <BreadcrumbPage className="text-sm font-medium text-[#3c323e] dark:text-foreground">
+                      <BreadcrumbItem className="min-w-0">
+                        <BreadcrumbPage title={title} className="block max-w-[28ch] truncate text-sm font-medium text-[#3c323e] dark:text-foreground sm:max-w-[48ch]">
                           {title}
                         </BreadcrumbPage>
                       </BreadcrumbItem>
@@ -110,6 +115,7 @@ export function PageWrapper({
 
       {/* ── Page content ── */}
       <div className={`flex flex-1 flex-col gap-4 p-4 sm:p-6 overflow-y-auto bg-background dark:bg-background ${className}`}>
+        {visuallyHiddenHeading && title && <h1 className="sr-only">{title}</h1>}
         {subtitle && (
           <p className="text-sm text-[#655d67] dark:text-muted-foreground -mt-2">{subtitle}</p>
         )}

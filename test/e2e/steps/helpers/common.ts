@@ -317,6 +317,9 @@ export async function signInViaUi(world: CustomWorld, options?: { skipGoto?: boo
   const { email, password } = getCredentials();
 
   if (!options?.skipGoto) {
+    // /signin redirects a signed-in visitor away, and contexts may start with a stored session
+    // (or an expired one): drop it so the sign-in form is what we fill in.
+    await world.page.context().clearCookies();
     await world.page.goto('/signin');
   }
 

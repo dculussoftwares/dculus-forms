@@ -81,7 +81,9 @@ describe('form-viewer share worker', () => {
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
     expect(html).toContain('content="Pick a place &amp; time"');
     expect(html).not.toContain('<survey>');
-    expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'self'");
+    expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'self'; base-uri 'self'; object-src 'none'");
+    expect(res.headers.get('permissions-policy')).toContain('camera=()');
+    expect(res.headers.get('content-security-policy-report-only')).toContain("script-src 'self'");
     expect(res.headers.get('etag')).toBeNull();
   });
 

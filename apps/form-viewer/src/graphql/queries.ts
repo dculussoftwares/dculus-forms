@@ -120,11 +120,6 @@ export const GET_FORM_BY_SHORT_URL: TypedDocumentNode<GetFormByShortUrlQuery, Ge
           enabled
         }
       }
-      organization {
-        id
-        name
-        slug
-      }
       createdAt
       updatedAt
     }

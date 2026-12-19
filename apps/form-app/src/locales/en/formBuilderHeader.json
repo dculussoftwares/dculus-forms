@@ -17,7 +17,8 @@
     "unpublishing": "Unpublishing...",
     "published": "Live",
     "viewLive": "View live",
-    "liveOptions": "Live options"
+    "liveOptions": "Live options",
+    "moreActions": "More actions"
   },
   "menu": {
     "formSettings": "Form Settings",

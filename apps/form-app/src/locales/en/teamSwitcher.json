@@ -1,6 +1,6 @@
 {
   "activeOrganization": "Active Organization",
-  "organizationsLabel": "Organizations", 
+  "organizationsLabel": "Organizations",
   "addOrganization": "Add Organization",
   "switchSuccess": {
     "title": "Organization switched",
@@ -12,5 +12,6 @@
   "comingSoon": {
     "title": "Coming soon",
     "message": "Organization creation will be available soon"
-  }
+  },
+  "switchOrganization": "Switch organization"
 }

@@ -244,6 +244,7 @@ export const RailPageGroup: React.FC<RailPageGroupProps> = ({
             {...attributes}
             {...listeners}
             data-testid={`rail-page-drag-handle-${index}`}
+            aria-label={t('actions.reorderPage')}
             className="shrink-0 cursor-grab text-[var(--tf-light-muted)] hover:text-[var(--tf-dark)] active:cursor-grabbing"
             onClick={(e) => e.stopPropagation()}
           >

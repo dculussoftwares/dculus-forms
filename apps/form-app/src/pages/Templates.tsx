@@ -10,6 +10,7 @@ import { GET_TEMPLATES } from '../graphql/templates';
 import { UseTemplatePopover } from '../components/UseTemplatePopover';
 import { useTranslation } from '../hooks/useTranslation';
 import { getCdnEndpoint } from '../lib/config';
+import { isUsableTemplate } from '../lib/templateQuality';
 
 /**
  * Templates Page - displays available form templates for selection.
@@ -19,6 +20,7 @@ const Templates: React.FC = () => {
   const { data, loading, error } = useQuery(GET_TEMPLATES);
   const cdnEndpoint = getCdnEndpoint();
   const { t, locale } = useTranslation('templates');
+  const templates: any[] = (data?.templates ?? []).filter(isUsableTemplate);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100/50">
@@ -41,7 +43,7 @@ const Templates: React.FC = () => {
 
         {!loading && !error && (
           <>
-            {data?.templates?.length === 0 ? (
+            {templates.length === 0 ? (
               <div className="text-center py-20">
                 <div className="bg-background border border-[var(--tf-border-medium)] rounded-lg p-8 max-w-md mx-auto">
                   <div className="text-foreground font-medium mb-2">{t('status.emptyTitle')}</div>
@@ -50,7 +52,7 @@ const Templates: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-                {data?.templates?.map((template: any) => {
+                {templates.map((template: any) => {
                   const backgroundImage = template.formSchema?.layout?.backgroundImageKey;
                   const backgroundImageUrl = backgroundImage && cdnEndpoint
                     ? `${cdnEndpoint}/${backgroundImage}`

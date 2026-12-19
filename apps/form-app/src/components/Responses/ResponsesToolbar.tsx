@@ -205,6 +205,7 @@ export const ResponsesToolbar: React.FC<ResponsesToolbarProps> = ({
             <Input
               type="text"
               placeholder={t('toolbar.search.placeholder')}
+              aria-label={t('toolbar.search.placeholder')}
               value={globalFilter}
               onChange={(e) => onGlobalFilterChange(e.target.value)}
               className="h-8 pl-9 pr-8 text-xs"

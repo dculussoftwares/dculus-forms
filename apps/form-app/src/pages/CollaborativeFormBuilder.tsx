@@ -769,7 +769,8 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
             )}
 
             <div className="flex flex-1 overflow-hidden">
-              <div className="flex-1 overflow-hidden relative">
+              <main id="main-content" tabIndex={-1} className="flex-1 overflow-hidden relative focus:outline-none">
+                <h1 className="sr-only">{formData?.form?.title}</h1>
                 {renderTabContent()}
                 <TabKeyboardShortcuts onTabChange={handleKeyboardTabChange} />
                 {/* Unified Ask-AI pill — all three tabs, hidden for VIEWER (AI edits
@@ -777,7 +778,7 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
                 {canEdit && (
                   <AskAIPill isOpen={isAIDrawerOpen} onClick={toggleAIDrawer} />
                 )}
-              </div>
+              </main>
               <AIEditDrawer
                 formId={formId!}
                 organizationId={formData?.form?.organization?.id ?? ''}
