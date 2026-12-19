@@ -52,6 +52,7 @@ import { GET_FORM_BY_ID } from '../graphql/queries';
 import { UPDATE_FORM } from '../graphql/mutations';
 import AIEditDrawer from '../components/form-builder/AIEditDrawer';
 import { isTypingTarget } from '../utils/isTypingTarget';
+import { useBuilderUndoRedoShortcuts } from '../hooks/useBuilderUndoRedoShortcuts';
 import { AskAIPill } from '../components/form-builder/AskAIPill';
 import { getFieldLabel } from '../components/form-builder/utils';
 import type { AskAIBuilderContext } from '../lib/askAIContext';
@@ -454,6 +455,9 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
       resetBuilder();
     };
   }, [resetBuilder]);
+
+  // Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl+Y — editors only, and not while the preview overlay is up
+  useBuilderUndoRedoShortcuts(canEdit && !isPreviewOpen);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

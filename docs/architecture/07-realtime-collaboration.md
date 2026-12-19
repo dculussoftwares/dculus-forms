@@ -211,6 +211,26 @@ reconnect rather than being lost or overwriting.
 - [Request Anatomy](./03-request-anatomy.md) — Hocuspocus as one of the four
   runtimes in the backend process, and why services take no request object.
 
+## Undo / redo
+
+The builder has a per-client undo history (`apps/form-app/src/store/collaboration/builderUndoHistory.ts`):
+a `Y.UndoManager` over the `formSchema` map, created with the YDoc in
+`initializeCollaboration` and destroyed on disconnect. It only tracks transactions with the
+default (`null`) origin — every local store action writes that way — while collaborators' edits
+arrive with the Hocuspocus provider as origin and are never captured, so undo cannot revert
+someone else's work. Edits within 500 ms merge into one step (typing in a setting is one undo).
+
+- Store: `canUndo`, `canRedo`, `undo()`, `redo()` on the collaboration slice; after a step the
+  selection is moved off a field/page that no longer exists.
+- Keyboard: `useBuilderUndoRedoShortcuts` (mounted in `CollaborativeFormBuilder`) — Cmd/Ctrl+Z,
+  Cmd/Ctrl+Shift+Z, Ctrl+Y. Ignored in inputs/textareas/contenteditable (native text undo wins)
+  and inside dialogs/menus. Buttons live in `CanvasToolbar`.
+- Delete toast: `removeField` is a soft delete, and the toast's Undo calls `restoreField`, which
+  is a no-op when the field is already live, so toast + Cmd+Z never double-undo.
+- Not covered: the AI editor keeps its own `useYjsUndoManager` for per-message undo; those edits
+  also land on this history (an AI-undone step becomes a no-op step here). Saves of form-level
+  settings outside the Y.js document (title, sharing, plugins) are not part of the history.
+
 ## Gotchas
 
 - **The document name is the bare form id.** `CLAUDE.md` describes it as

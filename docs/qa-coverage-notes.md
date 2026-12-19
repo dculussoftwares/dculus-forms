@@ -21,6 +21,9 @@ Recorded 2026-12-19 from the PR descriptions. Everything below is code-level: no
 - #559: Tamil terminology, untranslated strings, localized dates, leaked i18n keys. Merged.
 - #562: automation node names, contrast leftovers, shared "Form Not Found" with back link. Merged.
 
+### Open PRs
+- feat/builder-undo-redo: builder undo/redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl+Y and toolbar buttons) via a local-origin Y.UndoManager covering field add/delete/move/duplicate/settings and page add/delete/reorder; delete-undo toast no longer double-undoes. Replaces the "Cmd+Z undo" skip below once merged; not browser-tested.
+
 ### Skipped, or needs a product decision
 - "Submit another response" view not recorded: fixed in `fix/view-tracking-and-leftovers`. The viewer now rotates its session id when a new fill starts after a submit and tracks one new view. The server dedupe is unchanged (30 min per session, and 60 counted views per client IP per form per 10 min), so a client cannot bypass it by rotating ids. Tests added in backend and viewer. Historic sessionless responses are not backfilled.
 - Needs a real 390 px device: L1/L2/L4 desktop composition on mobile, card narrow/off-centre (#551, root cause not reproducible from code). Also Finish check circle, teal theme text contrast (#551).

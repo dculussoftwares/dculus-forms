@@ -32,6 +32,12 @@ export interface CollaborationSlice {
   setConnectionState: (isConnected: boolean) => void;
   setLoadingState: (isLoading: boolean) => void;
 
+  // Local undo/redo (Y.UndoManager scoped to this client's edits; collaborators' edits are never undone)
+  canUndo: boolean;
+  canRedo: boolean;
+  undo: () => boolean;
+  redo: () => boolean;
+
   // Internal helpers (exposed for other slices)
   _getYDoc: () => Y.Doc | null;
   _isYJSReady: () => boolean;
