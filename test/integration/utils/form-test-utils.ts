@@ -435,11 +435,6 @@ export class FormTestUtils {
           shortUrl
           formSchema
           isPublished
-          organization {
-            id
-            name
-            slug
-          }
           createdAt
           updatedAt
           metadata {
