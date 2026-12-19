@@ -205,7 +205,7 @@ describe('Upload Routes', () => {
     it('should return 400 if no file provided', async () => {
       const response = await request(app)
         .post('/api/upload/upload')
-        .field('type', 'FormBackground');
+        .field('type', 'UserAvatar');
 
       expect(response.status).toBe(400);
       expect(response.body).toEqual({
@@ -213,6 +213,21 @@ describe('Upload Routes', () => {
         code: 'BAD_USER_INPUT',
       });
       expect(uploadFile).not.toHaveBeenCalled();
+    });
+
+    it('returns 401 before 400 for an unauthenticated upload with no file', async () => {
+      vi.mocked(auth.api.getSession).mockResolvedValue(null as any);
+      const res = await request(app).post('/api/upload/upload').field('type', 'FormBackground').field('formId', 'form-123');
+      expect(res.status).toBe(401);
+      const noType = await request(app).post('/api/upload/upload');
+      expect(noType.status).toBe(401);
+      expect(uploadFile).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 before 400 for a caller without access and no file', async () => {
+      vi.mocked(formSharing.checkFormAccess).mockResolvedValue({ hasAccess: false } as any);
+      const res = await request(app).post('/api/upload/upload').field('type', 'FormBackground').field('formId', 'form-123');
+      expect(res.status).toBe(403);
     });
 
     it('should return 400 if type is missing', async () => {

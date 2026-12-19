@@ -64,6 +64,22 @@ describe('OG image routes', () => {
     expect((await request(app).get('/og/forms/a.b.png')).status).toBe(404);
   });
 
+  it('never caches a form image for long, even on versioned URLs, and 404s withdrawn forms', async () => {
+    vi.mocked(og.renderFormShareImage).mockResolvedValue(PNG);
+    const versioned = await request(app).get('/og/forms/abc123.png?v=abc');
+    expect(versioned.status).toBe(200);
+    expect(versioned.headers['cache-control']).not.toContain('immutable');
+    expect(versioned.headers['cache-control']).toContain('s-maxage=300');
+    expect(versioned.headers['cache-control']).not.toMatch(/max-age=(\d{4,})/);
+
+    // Unpublished / deleted forms: the service reports null, the route must not render anything
+    vi.mocked(og.renderFormShareImage).mockResolvedValue(null);
+    const withdrawn = await request(app).get('/og/forms/abc123.png?v=abc');
+    expect(withdrawn.status).toBe(404);
+    expect(withdrawn.headers['content-type']).not.toContain('image/png');
+    expect(withdrawn.headers['cache-control']).not.toContain('immutable');
+  });
+
   it('returns 500 without caching when rendering throws', async () => {
     vi.mocked(og.renderTemplateImage).mockRejectedValue(new Error('boom'));
     const res = await request(app).get('/og/templates/contact-form.png');

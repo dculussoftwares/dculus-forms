@@ -65,9 +65,7 @@ import { trackEmailSentEvent } from './lib/productAnalyticsContext.js';
 import { deleteExpiredDrafts } from './services/responseDraftService.js';
 import { sweepUnusedResponseUploads } from './services/responseUploadSweep.js';
 import { logger } from './lib/logger.js';
-import { deriveGraphQLErrorCode, sanitizeFormattedError } from './lib/graphqlErrors.js';
-import { randomUUID } from 'node:crypto';
-import { unwrapResolverError } from '@apollo/server/errors';
+import { formatGraphQLClientError } from './lib/graphqlClientErrors.js';
 
 const app = express();
 const httpServer = createServer(app);
@@ -393,27 +391,9 @@ const server = new ApolloServer({
   // Stack traces are never sent to clients, in any environment (Apollo adds them
   // by default unless NODE_ENV is exactly production/test).
   includeStacktraceInErrorResponses: false,
-  formatError: (formattedError, error) => {
-    const code = deriveGraphQLErrorCode(formattedError);
-    const requestId = randomUUID();
-
-    logger.error('GraphQL Error:', {
-      message: formattedError.message,
-      path: formattedError.path,
-      code,
-      requestId,
-      originalError: error,
-    });
-
-    return sanitizeFormattedError(
-      {
-        ...formattedError,
-        extensions: { ...formattedError.extensions, code },
-      },
-      unwrapResolverError(error),
-      requestId
-    );
-  },
+  // Hides schema names from validation errors (no "Did you mean ..." hints).
+  hideSchemaDetailsFromClientErrors: true,
+  formatError: formatGraphQLClientError,
 });
 
 async function startServer() {

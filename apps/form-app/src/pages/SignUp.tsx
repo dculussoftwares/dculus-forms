@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router';
+import { safeRedirectPath } from '../utils/safeRedirect';
 import { useMutation, useQuery, useApolloClient } from '@apollo/client/react';
 import { Button, Input, Label, Logo, OTPInput } from '@dculus/ui';
 import { authClient, signUp, emailOtp, signIn, organization } from '../lib/auth-client';
@@ -40,6 +41,7 @@ export const SignUp = () => {
   const [workspaceRetryName, setWorkspaceRetryName] = useState<string | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const apolloClient = useApolloClient();
   const { t } = useTranslation('signUp');
 
@@ -76,8 +78,12 @@ export const SignUp = () => {
   useEffect(() => {
     if (arrivalCheckedRef.current || authLoading) return;
     arrivalCheckedRef.current = true;
-    if (isAuthenticated && pendingTemplateSlug) navigate('/', { replace: true });
-  }, [authLoading, isAuthenticated, pendingTemplateSlug, navigate]);
+    // Signed in on arrival: there is nothing to sign up for. (A sign-up that creates its session
+    // on this page is past this one-time check, and an invitation flow keeps its own routing.)
+    if (isAuthenticated && !pendingInvitationId) {
+      navigate(safeRedirectPath(searchParams.get('redirect')) ?? '/', { replace: true });
+    }
+  }, [authLoading, isAuthenticated, pendingInvitationId, searchParams, navigate]);
   
   // Prefill email if coming from invitation
   useEffect(() => {
