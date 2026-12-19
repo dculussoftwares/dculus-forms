@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { getOrCreateSessionId } from './sessionId';
+import { getOrCreateSessionId, rotateSessionId } from './sessionId';
 
 describe('getOrCreateSessionId', () => {
   beforeEach(() => {
@@ -63,5 +63,16 @@ describe('getOrCreateSessionId', () => {
         Object.defineProperty(globalThis, 'crypto', originalCrypto);
       }
     }
+  });
+});
+
+describe('rotateSessionId', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('replaces the stored id and persists the new one', () => {
+    const before = getOrCreateSessionId();
+    const rotated = rotateSessionId();
+    expect(rotated).not.toBe(before);
+    expect(getOrCreateSessionId()).toBe(rotated);
   });
 });
