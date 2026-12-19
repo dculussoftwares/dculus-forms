@@ -1,5 +1,7 @@
 {
   "errors": {
+    "formClosed": "Form no longer available",
+    "formClosedDescription": "This form was deleted or you no longer have access to it. Changes you make here will not be saved.",
     "formIdRequired": "Form ID Required",
     "formIdRequiredDescription": "Please provide a valid form ID to continue.",
     "errorLoadingForm": "Error Loading Form",

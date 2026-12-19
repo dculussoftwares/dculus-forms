@@ -899,6 +899,25 @@ export function buildTemplateInputs(
   return inputs;
 }
 
+const BACKDROP_SCHEMA_TYPES = new Set(['image', 'rectangle', 'ellipse']);
+
+/**
+ * pdfme draws elements in array order, so an image placed after a text element
+ * hides the text it overlaps (a field set over a logo/photo vanished in the
+ * PDF). Pictures and filled shapes are backdrops: draw them first and keep
+ * text, tables, QR codes and lines above, each group in its original order.
+ */
+export function layerSchemasForRender<T extends Template>(template: T): T {
+  const schemas = ((template.schemas ?? []) as any[][]).map((page) => {
+    const list = page ?? [];
+    return [
+      ...list.filter((schema) => BACKDROP_SCHEMA_TYPES.has(schema?.type)),
+      ...list.filter((schema) => !BACKDROP_SCHEMA_TYPES.has(schema?.type)),
+    ];
+  });
+  return { ...template, schemas } as T;
+}
+
 /**
  * Render a filled PDF for one response against an already-hydrated template —
  * builds inputs via buildTemplateInputs() and runs @pdfme/generator
@@ -913,7 +932,7 @@ export async function renderPdfForResponse(
   responseData: Record<string, any>,
   fonts: Font
 ): Promise<Buffer> {
-  const template = prepareBrandElements(storedTemplate);
+  const template = layerSchemasForRender(prepareBrandElements(storedTemplate));
   const substitutionValues = buildSubstitutionValues(deserializedSchema, responseData);
   const fieldLabels = createFieldLabelsMap(deserializedSchema);
   const imageValues = await resolveBoundSignatureImages(template, deserializedSchema, responseData);
