@@ -6,6 +6,7 @@ import { ProfileSettings } from '../components/settings/ProfileSettings';
 import { MembersSettings } from '../components/settings/MembersSettings';
 import { BillingSettings } from '../components/settings/BillingSettings';
 import { BrandKitSettings } from '../components/settings/brand-kit/BrandKitSettings';
+import { NotFoundContent } from '../components/NotFoundContent';
 import { useTranslation } from '../hooks/useTranslation';
 import { isBillingUiEnabled } from '../lib/edition';
 
@@ -46,7 +47,7 @@ const Settings: React.FC = () => {
           {resolvedSection === 'members' && <MembersSettings />}
           {resolvedSection === 'brand' && <BrandKitSettings />}
           {resolvedSection === 'billing' && VALID_SECTIONS.has('billing') && <BillingSettings />}
-          {!VALID_SECTIONS.has(resolvedSection) && <ProfileSettings />}
+          {!VALID_SECTIONS.has(resolvedSection) && <NotFoundContent />}
         </div>
       </div>
     </MainLayout>

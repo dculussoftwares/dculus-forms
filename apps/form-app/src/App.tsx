@@ -6,7 +6,8 @@ import { LocaleProvider } from './contexts/LocaleContext';
 import { Toaster, LoadingSpinner } from '@dculus/ui';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { PageErrorBoundary } from './components/PageErrorBoundary';
-import { Dashboard } from './components/Dashboard';
+import { Dashboard, FormsListDashboard } from './components/Dashboard';
+import NotFound from './pages/NotFound';
 import { PendingTemplateHandler } from './components/PendingTemplateHandler';
 // Auth pages — kept as static imports (small, needed immediately on page load)
 import { SignUp } from './pages/SignUp';
@@ -77,8 +78,11 @@ function App() {
           {isBillingUiEnabled() && <Route path="/subscription/cancel" element={<CheckoutCancel />} />}
 
           {/* Protected routes — lazy-loaded heavy pages wrapped in Suspense (P2-20) */}
-          <Route path="/*" element={
-            <ProtectedRoute><PageErrorBoundary><Dashboard /></PageErrorBoundary></ProtectedRoute>
+          <Route path="/" element={
+            <ProtectedRoute><PageErrorBoundary><FormsListDashboard /></PageErrorBoundary></ProtectedRoute>
+          } />
+          <Route path="/forms" element={
+            <ProtectedRoute><PageErrorBoundary><FormsListDashboard /></PageErrorBoundary></ProtectedRoute>
           } />
           <Route path="/dashboard/*" element={
             <ProtectedRoute><PageErrorBoundary><Dashboard /></PageErrorBoundary></ProtectedRoute>
@@ -164,6 +168,10 @@ function App() {
             <ProtectedRoute><PageErrorBoundary><Suspense fallback={<RouteSpinner />}><DocPage /></Suspense></PageErrorBoundary></ProtectedRoute>
           } />
           {/* Templates is now nested under Dashboard */}
+          {/* Anything else is a real 404 (not the dashboard under a wrong URL) */}
+          <Route path="*" element={
+            <ProtectedRoute><PageErrorBoundary><NotFound /></PageErrorBoundary></ProtectedRoute>
+          } />
           </Routes>
           <Toaster />
         </div>

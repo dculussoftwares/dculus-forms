@@ -8,6 +8,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Input,
+  Label,
   Switch,
   toastError,
   toastSuccess,
@@ -17,7 +19,7 @@ import { useTranslation } from '../../../hooks/useTranslation';
 import { useOrgBrandKit, type BrandKit } from '../../../hooks/useOrgBrandKit';
 import { BrandKitEditor } from './BrandKitEditor';
 import { WebsiteImportDialog, type ImportedBrand } from './WebsiteImportDialog';
-import { brandImageUrl } from './brandKitUtils';
+import { brandImageUrl, isKitNameTaken, uniqueKitName } from './brandKitUtils';
 
 const KitChip: React.FC<{
   kit: BrandKit;
@@ -87,6 +89,9 @@ export function BrandKitSettings() {
   const [lockConfirmOpen, setLockConfirmOpen] = useState(false);
   const [lockBusy, setLockBusy] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newNameError, setNewNameError] = useState('');
 
   const selected = kits.find((kit) => kit.id === selectedId) ?? kits.find((kit) => kit.isDefault) ?? kits[0];
   useEffect(() => {
@@ -106,7 +111,7 @@ export function BrandKitSettings() {
   const newKit = async (input: Parameters<typeof createKit>[0] = {}): Promise<boolean> => {
     setCreating(true);
     try {
-      const id = await createKit({ ...input, name: input.name || t('page.title') });
+      const id = await createKit({ ...input, name: uniqueKitName(input.name || t('page.title'), kits) });
       if (id) setSelectedId(id);
       trackEvent('brand_kit_created', { source: input.sourceUrl ? 'website' : 'scratch' });
       toastSuccess(t('editor.created'));
@@ -117,6 +122,20 @@ export function BrandKitSettings() {
     } finally {
       setCreating(false);
     }
+  };
+
+  const openNewKit = () => {
+    setNewName(uniqueKitName(t('page.title'), kits));
+    setNewNameError('');
+    setNewOpen(true);
+  };
+
+  const submitNewKit = async () => {
+    const name = newName.trim();
+    if (!name) return setNewNameError(t('editor.nameRequired'));
+    if (isKitNameTaken(name, kits)) return setNewNameError(t('editor.nameTaken'));
+    // A new kit starts clean: copying the selected kit would bring its logo along
+    if (await newKit({ name, tokens: { version: 1 } })) setNewOpen(false);
   };
 
   const createFromImport = async (brand: ImportedBrand) => {
@@ -167,7 +186,7 @@ export function BrandKitSettings() {
                 type="button"
                 variant="outline"
                 disabled={creating}
-                onClick={() => newKit()}
+                onClick={openNewKit}
                 data-testid="brand-kit-empty-scratch"
               >
                 {creating && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
@@ -209,7 +228,7 @@ export function BrandKitSettings() {
                   variant="outline"
                   className="h-auto min-h-[66px] rounded-xl border-dashed"
                   disabled={creating}
-                  onClick={() => newKit({ tokens: selected?.tokens ?? { version: 1 } })}
+                  onClick={openNewKit}
                   data-testid="brand-kit-new"
                 >
                   {creating ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus className="mr-1.5 h-4 w-4" />}
@@ -243,6 +262,51 @@ export function BrandKitSettings() {
         onImported={createFromImport}
         t={t}
       />
+
+      <Dialog open={newOpen} onOpenChange={(open) => !creating && setNewOpen(open)}>
+        <DialogContent className="sm:max-w-md" data-testid="brand-kit-new-dialog">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitNewKit();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>{t('new.title')}</DialogTitle>
+              <DialogDescription>{t('new.description')}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2 py-4">
+              <Label htmlFor="brand-kit-new-name">{t('editor.name')}</Label>
+              <Input
+                id="brand-kit-new-name"
+                value={newName}
+                maxLength={60}
+                autoFocus
+                aria-invalid={Boolean(newNameError)}
+                data-testid="brand-kit-new-name"
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  setNewNameError('');
+                }}
+              />
+              {newNameError && (
+                <p className="text-xs text-red-600" role="alert" data-testid="brand-kit-new-error">
+                  {newNameError}
+                </p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" disabled={creating} onClick={() => setNewOpen(false)}>
+                {t('lock.cancel')}
+              </Button>
+              <Button type="submit" disabled={creating} data-testid="brand-kit-new-create">
+                {creating && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                {t('new.create')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={lockConfirmOpen} onOpenChange={(open) => !lockBusy && setLockConfirmOpen(open)}>
         <DialogContent className="sm:max-w-md" data-testid="brand-lock-dialog">
