@@ -1196,6 +1196,8 @@ export const typeDefs = gql`
     fieldLabel: String!
     totalResponses: Int!
     responseRate: Float!
+    # Submissions whose conditional logic hid this question (excluded from responseRate)
+    hiddenByLogic: Int
     lastUpdated: String!
 
     # Text field analytics

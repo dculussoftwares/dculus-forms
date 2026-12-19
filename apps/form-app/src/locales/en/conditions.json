@@ -81,13 +81,17 @@
       "brokenReference": "Broken reference",
       "circular": "Rules contradict each other",
       "backwardReference": "Depends on a later page",
-      "unreachableField": "Field can never be shown"
+      "unreachableField": "Field can never be shown",
+      "ineffectiveSkip": "Skip never happens"
     },
     "missingFields": "{{count}} deleted field(s) referenced",
     "missingPages": "{{count}} deleted page(s) referenced",
     "staleOption": "\"{{value}}\" is no longer an option on {{field}}",
     "circularDetail": "{{count}} rules form a loop; fields caught in it stay visible.",
     "unreachableDetail": "{{field}} is hidden by default, and no working rule ever shows it.",
+    "ineffectiveSkipDetail": "This rule skips to its own page or an earlier one. Skips only move forward, so respondents are never skipped.",
+    "allDisabledTitle": "All rules are turned off",
+    "allDisabledBody": "No rule is active, so every field and page behaves as if there were no logic.",
     "cleanup": "Remove the broken parts"
   },
   "simulator": {

@@ -161,6 +161,7 @@
     "filterLabel": "Filter by question type",
     "allTypes": "All",
     "answeredBadge": "{{answered}} of {{total}} answered",
+    "hiddenByLogic": "({{count}} hidden by logic)",
     "noMatchesTitle": "No questions match",
     "noMatchesDescription": "Try a different search or clear the type filter.",
     "clearFilters": "Clear filters",
@@ -185,6 +186,7 @@
     "questionOf": "Question {{current}} of {{total}}",
     "backToQuestions": "All questions",
     "answeredStat": "{{answered}} of {{total}} answered",
+    "hiddenByLogic": "Hidden by logic for {{count}}",
     "answeredRate": "{{rate}}% answered",
     "noResponsesYet": "No responses yet",
     "tableCaption": "Data for {{label}}"

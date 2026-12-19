@@ -161,6 +161,7 @@
     "filterLabel": "கேள்வி வகையால் வடிகட்டு",
     "allTypes": "அனைத்தும்",
     "answeredBadge": "{{total}} இல் {{answered}} பதிலளிக்கப்பட்டது",
+    "hiddenByLogic": "(தர்க்கத்தால் மறைக்கப்பட்டது: {{count}})",
     "noMatchesTitle": "பொருந்தும் கேள்விகள் இல்லை",
     "noMatchesDescription": "வேறு தேடலை முயற்சிக்கவும் அல்லது வகை வடிகட்டியை அழிக்கவும்.",
     "clearFilters": "வடிகட்டிகளை அழி",
@@ -185,6 +186,7 @@
     "questionOf": "{{total}} இல் கேள்வி {{current}}",
     "backToQuestions": "அனைத்து கேள்விகள்",
     "answeredStat": "{{total}} இல் {{answered}} பதிலளிக்கப்பட்டது",
+    "hiddenByLogic": "{{count}} பேருக்கு தர்க்கத்தால் மறைக்கப்பட்டது",
     "answeredRate": "{{rate}}% பதிலளிக்கப்பட்டது",
     "noResponsesYet": "இன்னும் பதில்கள் இல்லை",
     "tableCaption": "{{label}} க்கான தரவு"

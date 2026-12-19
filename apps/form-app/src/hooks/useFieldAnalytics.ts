@@ -292,6 +292,7 @@ const GET_ALL_FIELDS_ANALYTICS : TypedDocumentNode<any, any> = gql`
         fieldLabel
         totalResponses
         responseRate
+        hiddenByLogic
         lastUpdated
 
         textAnalytics {
@@ -505,6 +506,8 @@ export interface FieldAnalyticsData {
   fieldLabel: string;
   totalResponses: number;
   responseRate: number;
+  /** Submissions whose logic hid this question (not counted as unanswered) */
+  hiddenByLogic?: number;
   lastUpdated: string;
   textAnalytics?: TextFieldAnalyticsData;
   numberAnalytics?: NumberFieldAnalyticsData;

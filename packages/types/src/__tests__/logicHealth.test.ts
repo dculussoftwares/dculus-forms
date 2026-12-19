@@ -142,3 +142,24 @@ describe('computeLogicHealth', () => {
     expect(health.issues).toEqual([]);
   });
 });
+
+describe('ineffective skips', () => {
+  const skipRule = (pageId: string) =>
+    rule({
+      terms: [{ fieldId: 'comments', operator: 'isFilled' }],
+      actions: [{ type: 'skipToPage', pageId }],
+    });
+
+  it('flags a skip to the trigger page or an earlier one', () => {
+    expect(computeLogicHealth([skipRule('p1')], FORM).issues.map((i) => i.kind)).toContain('ineffectiveSkip');
+    expect(computeLogicHealth([skipRule('p2')], FORM).issues.map((i) => i.kind)).toContain('ineffectiveSkip');
+  });
+
+  it('accepts a forward skip', () => {
+    const forward = rule({
+      terms: [{ fieldId: 'contact', operator: 'equals', value: 'Email' }],
+      actions: [{ type: 'skipToPage', pageId: 'p2' }],
+    });
+    expect(computeLogicHealth([forward], FORM).issues).toEqual([]);
+  });
+});

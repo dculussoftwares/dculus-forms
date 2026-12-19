@@ -153,11 +153,50 @@ export const checkBackwardReference = (
   };
 };
 
+/**
+ * A skip action only ever moves a respondent forward: the evaluator ignores one whose target is
+ * not after the page (or question) of the answer it reacts to. Such a rule is accepted but does
+ * nothing, so health must say so instead of reporting a clean form.
+ */
+export const checkIneffectiveSkip = (rule: ConditionalRule, pages: readonly FormPage[]): boolean => {
+  const pageIndexByFieldId = new Map<string, number>();
+  const pageIndexByPageId = new Map<string, number>();
+  const positionByFieldId = new Map<string, number>();
+  let position = 0;
+  pages.forEach((page, index) => {
+    pageIndexByPageId.set(page.id, index);
+    (page.fields ?? []).forEach((field) => {
+      pageIndexByFieldId.set(field.id, index);
+      positionByFieldId.set(field.id, position++);
+    });
+  });
+
+  const triggerPages = rule.terms
+    .map((term) => pageIndexByFieldId.get(term.fieldId))
+    .filter((index): index is number => index !== undefined);
+  const triggerPositions = rule.terms
+    .map((term) => positionByFieldId.get(term.fieldId))
+    .filter((index): index is number => index !== undefined);
+
+  return rule.actions.some((action) => {
+    if (action.type === 'skipToPage') {
+      const target = pageIndexByPageId.get(action.pageId);
+      return target !== undefined && triggerPages.length > 0 && target <= Math.max(...triggerPages);
+    }
+    if (action.type === 'skipToField') {
+      const target = positionByFieldId.get(action.fieldId);
+      return target !== undefined && triggerPositions.length > 0 && target <= Math.max(...triggerPositions);
+    }
+    return false;
+  });
+};
+
 export type LogicIssueKind =
   | 'brokenReference'
   | 'circular'
   | 'backwardReference'
-  | 'unreachableField';
+  | 'unreachableField'
+  | 'ineffectiveSkip';
 
 export interface LogicIssue {
   kind: LogicIssueKind;
@@ -278,6 +317,13 @@ export const computeLogicHealth = (
   for (const rule of conditions) {
     if (checkBackwardReference(rule, pages).hasBackwardReference) {
       issues.push({ kind: 'backwardReference', ruleIds: [rule.id], detail: {} });
+    }
+  }
+
+  // 3b. Skip that points at the rule's own page/question or an earlier one: ignored at runtime.
+  for (const rule of conditions) {
+    if (checkIneffectiveSkip(rule, pages)) {
+      issues.push({ kind: 'ineffectiveSkip', ruleIds: [rule.id], detail: {} });
     }
   }
 

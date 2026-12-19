@@ -30,6 +30,7 @@ const ISSUE_ICON: Record<LogicIssue['kind'], React.ElementType> = {
   circular: Repeat,
   backwardReference: ArrowRight,
   unreachableField: EyeOff,
+  ineffectiveSkip: ArrowRight,
 };
 
 /**
@@ -76,6 +77,8 @@ export const LogicHealthPanel: React.FC<LogicHealthPanelProps> = ({
         return t('health.circularDetail', { values: { count: issue.ruleIds.length } });
       case 'backwardReference':
         return t('card.backwardReferenceHint');
+      case 'ineffectiveSkip':
+        return t('health.ineffectiveSkipDetail');
       case 'unreachableField': {
         const reference = resolveFieldRef(index, issue.detail.fieldId ?? '', missingLabel, t('chip.untitledField'));
         return t('health.unreachableDetail', { values: { field: reference.label } });
@@ -117,10 +120,18 @@ export const LogicHealthPanel: React.FC<LogicHealthPanelProps> = ({
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--tf-green)] dark:text-emerald-400" />
           <div>
             <p className="text-sm font-medium text-[var(--tf-green)] dark:text-emerald-300">
-              {rules.length === 0 ? t('health.noRulesTitle') : t('health.allClearTitle')}
+              {rules.length === 0
+                ? t('health.noRulesTitle')
+                : health.enabledCount === 0
+                  ? t('health.allDisabledTitle')
+                  : t('health.allClearTitle')}
             </p>
             <p className="mt-1 text-xs text-[var(--tf-muted)] dark:text-gray-400">
-              {rules.length === 0 ? t('health.noRulesBody') : t('health.allClearBody')}
+              {rules.length === 0
+                ? t('health.noRulesBody')
+                : health.enabledCount === 0
+                  ? t('health.allDisabledBody')
+                  : t('health.allClearBody')}
             </p>
           </div>
         </div>

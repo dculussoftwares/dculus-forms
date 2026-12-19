@@ -23,15 +23,14 @@ import {
 } from '@dculus/ui';
 import { Mail, Loader2, Save, X, AlertTriangle, FileText, ExternalLink } from 'lucide-react';
 import {
-  deserializeFormSchema,
   FillableFormField,
   extractEmailFields as extractEmailFieldsFromSchema,
   resolveLabelForDisplay,
-  type EmailFieldInfo,
   type FormSchema,
 } from '@dculus/types';
 import { parseEmailList, validateEmailList } from '@dculus/utils';
 import { useTranslation } from '../../hooks/useTranslation';
+import { useLiveFormSchema } from '../../hooks/useLiveFormSchema';
 import { GET_PDF_TEMPLATES } from '../../graphql/pdfTemplates';
 import type { ConfigFormProps } from '../core/registry';
 
@@ -41,31 +40,17 @@ const MAX_RECIPIENTS = 20;
 const NO_RECIPIENT_FIELD = '__none__';
 const NO_PDF_TEMPLATE = '__none__';
 
-const parseSchema = (form: any): FormSchema | null => {
-  if (!form?.formSchema) return null;
-  try {
-    return deserializeFormSchema(form.formSchema);
-  } catch {
-    return null;
-  }
-};
-
-const extractMentionFields = (form: any) => {
-  if (!form?.formSchema) return [];
-  try {
-    const schema = deserializeFormSchema(form.formSchema);
-    const fields: { fieldId: string; label: string }[] = [];
-    for (const page of schema.pages) {
-      for (const field of page.fields) {
-        if (field instanceof FillableFormField && field.label) {
-          fields.push({ fieldId: field.id, label: resolveLabelForDisplay(field.label, schema) });
-        }
+const extractMentionFields = (schema: FormSchema | null) => {
+  if (!schema) return [];
+  const fields: { fieldId: string; label: string }[] = [];
+  for (const page of schema.pages) {
+    for (const field of page.fields) {
+      if (field instanceof FillableFormField && field.label && !field.deleted) {
+        fields.push({ fieldId: field.id, label: resolveLabelForDisplay(field.label, schema) });
       }
     }
-    return fields;
-  } catch {
-    return [];
   }
+  return fields;
 };
 
 /**
@@ -81,15 +66,6 @@ const digestMentionFields = (t: (key: string) => string) => [
   { fieldId: '__digestUntil', label: t('digest.mentions.until') },
   { fieldId: '__digestTruncated', label: t('digest.mentions.truncated') },
 ];
-
-const extractEmailFields = (form: any): EmailFieldInfo[] => {
-  if (!form?.formSchema) return [];
-  try {
-    return extractEmailFieldsFromSchema(deserializeFormSchema(form.formSchema));
-  } catch {
-    return [];
-  }
-};
 
 export const EmailConfigForm: React.FC<ConfigFormProps> = ({
   form,
@@ -137,12 +113,16 @@ export const EmailConfigForm: React.FC<ConfigFormProps> = ({
     },
   });
 
+  const liveSchema = useLiveFormSchema(form);
   const mentionFields = useMemo(() => {
-    const formFieldMentions = extractMentionFields(form);
+    const formFieldMentions = extractMentionFields(liveSchema);
     return digestContext?.available ? [...formFieldMentions, ...digestMentionFields(t)] : formFieldMentions;
-  }, [form, digestContext?.available, t]);
-  const emailFields = useMemo(() => extractEmailFields(form), [form]);
-  const labelSource = useMemo(() => parseSchema(form), [form]);
+  }, [liveSchema, digestContext?.available, t]);
+  const emailFields = useMemo(
+    () => (liveSchema ? extractEmailFieldsFromSchema(liveSchema) : []),
+    [liveSchema]
+  );
+  const labelSource = liveSchema;
   const selectedEmailField = emailFields.find((f) => f.id === recipientFieldId);
 
   useEffect(() => {

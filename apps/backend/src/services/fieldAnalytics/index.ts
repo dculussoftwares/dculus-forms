@@ -5,7 +5,7 @@
  * for retrieving field analytics.
  */
 
-import { FieldType, resolveLabelForDisplay } from '@dculus/types';
+import { FieldType, resolveLabelForDisplay, deserializeFormSchema, evaluateConditions } from '@dculus/types';
 import { logger } from '../../lib/logger.js';
 import { formRepository } from '../../repositories/index.js';
 import { getFormSchemaFromHocuspocus } from '../hocuspocus.js';
@@ -54,6 +54,45 @@ import {
   isResponseFileKeyForForm,
   loadFileRecords,
 } from '../responseFiles/responseFileCatalog.js';
+
+type AnalyticsResponseRow = { responseId: string; data: Record<string, any>; submittedAt: Date };
+
+/**
+ * Per field, how many of the given submissions had it hidden by conditional logic. A question
+ * logic hid was never shown, so it must not be counted as "not answered". Any evaluation problem
+ * counts nothing as hidden (the old behaviour) rather than failing the page.
+ */
+export const countHiddenByLogic = (
+  rawSchema: unknown,
+  responses: AnalyticsResponseRow[]
+): Map<string, number> => {
+  const counts = new Map<string, number>();
+  try {
+    const schema = deserializeFormSchema(rawSchema as any);
+    if (!schema.conditions || schema.conditions.length === 0) return counts;
+    for (const response of responses) {
+      const byPage: Record<string, Record<string, unknown>> = {};
+      for (const page of schema.pages) {
+        byPage[page.id] = {};
+        for (const field of page.fields) {
+          if (Object.prototype.hasOwnProperty.call(response.data ?? {}, field.id)) {
+            byPage[page.id][field.id] = response.data[field.id];
+          }
+        }
+      }
+      const visibility = evaluateConditions(schema.conditions, byPage, schema);
+      const hidden = new Set(visibility.hiddenFieldIds);
+      for (const page of schema.pages) {
+        if (visibility.hiddenPageIds.has(page.id)) page.fields.forEach((field) => hidden.add(field.id));
+      }
+      hidden.forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
+    }
+  } catch (error) {
+    logger.warn('Could not evaluate conditional logic for field analytics', error);
+    counts.clear();
+  }
+  return counts;
+};
 
 // URL, phone and hidden answers are counted as whole values (domain / country code / value), not as prose
 const TEXT_KIND_BY_TYPE: Partial<Record<FieldType, 'url' | 'phone' | 'hidden'>> = {
@@ -340,6 +379,8 @@ export const getAllFieldsAnalytics = async (
     }
   }
 
+  const hiddenCounts = scoped ? new Map<string, number>() : countHiddenByLogic(formSchema, responses);
+
   // Process fields in batches to avoid overwhelming the system
   const batchSize = 5;
   const fieldAnalytics: FieldAnalytics[] = [];
@@ -349,15 +390,23 @@ export const getAllFieldsAnalytics = async (
     const batchResults = await Promise.all(
       batch.map(async (field) => {
         try {
-          return await getFieldAnalytics(
+          const fieldResponses = scoped ? toAnalyticsResponses(rowsForField(scoped, field.id)) : responses;
+          const analytics = await getFieldAnalytics(
             formId,
             field.id,
             field.type,
             field.label,
-            ...analyticsConfigArgs(field.config, {
-              responses: scoped ? toAnalyticsResponses(rowsForField(scoped, field.id)) : responses,
-            })
+            ...analyticsConfigArgs(field.config, { responses: fieldResponses })
           );
+          const hidden = (scoped ? countHiddenByLogic(formSchema, fieldResponses) : hiddenCounts).get(field.id) ?? 0;
+          if (hidden === 0) return analytics;
+          // Only the submissions that could see the question count towards its response rate
+          const visible = fieldResponses.length - hidden;
+          return {
+            ...analytics,
+            hiddenByLogic: hidden,
+            responseRate: visible > 0 ? Math.min(100, (analytics.totalResponses / visible) * 100) : 0,
+          } as FieldAnalytics;
         } catch (error) {
           // One broken field must not fail the whole page
           logger.warn(`Skipping field analytics for ${field.id} (${field.type}):`, error);
