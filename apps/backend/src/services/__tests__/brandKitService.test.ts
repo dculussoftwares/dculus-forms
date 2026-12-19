@@ -6,6 +6,7 @@ vi.mock('../../repositories/index.js', () => ({
     listByOrganization: vi.fn(),
     countByOrganization: vi.fn(),
     findById: vi.fn(),
+    findByName: vi.fn(),
     findDefault: vi.fn(),
     create: vi.fn(),
     createWithinLimit: vi.fn(),
@@ -90,6 +91,7 @@ describe('brandKitService', () => {
     failing.clear();
     queues.clear();
     repo.isOrganizationLocked.mockResolvedValue(false);
+    repo.findByName.mockReset().mockResolvedValue(null);
   });
 
   describe('createBrandKit', () => {
@@ -121,6 +123,20 @@ describe('brandKitService', () => {
       });
       expect(repo.createWithinLimit.mock.calls[0][1].tokens).toEqual({ version: 1, primaryColor: '#112233' });
       expect(repo.createWithinLimit.mock.calls[0][3]).toEqual({ makeDefault: false, max: 20 });
+    });
+
+    it('rejects a name another kit of the organisation already uses', async () => {
+      repo.findByName.mockResolvedValueOnce({ id: 'kit_other' } as never);
+      await expect(createBrandKit('org-1', 'user-1', 'owner', { name: 'Acme' })).rejects.toMatchObject({
+        extensions: { code: 'BAD_USER_INPUT' },
+      });
+      expect(repo.createWithinLimit).not.toHaveBeenCalled();
+    });
+
+    it('rejects an empty name', async () => {
+      await expect(createBrandKit('org-1', 'user-1', 'owner', { name: '   ' })).rejects.toMatchObject({
+        extensions: { code: 'BAD_USER_INPUT' },
+      });
     });
 
     it('stops at the per-organisation limit', async () => {
@@ -161,6 +177,18 @@ describe('brandKitService', () => {
         updateBrandKit(kit(), 'user-1', 'owner', { tokens: { version: 1, primaryColor: '#abcdef' } })
       ).rejects.toThrow(/1 linked form\(s\) could not be updated/);
       expect(documents.get('form-a')).toMatchObject({ primaryColor: '#abcdef' });
+    });
+
+    it('rejects renaming a kit to a name already taken, but not keeping its own name', async () => {
+      repo.findByName.mockResolvedValueOnce({ id: 'kit_other' } as never);
+      await expect(updateBrandKit(kit(), 'user-1', 'owner', { name: 'Taken' })).rejects.toMatchObject({
+        extensions: { code: 'BAD_USER_INPUT' },
+      });
+      expect(repo.update).not.toHaveBeenCalled();
+      repo.findByName.mockResolvedValue(null);
+      repo.update.mockResolvedValue(kit());
+      await updateBrandKit(kit(), 'user-1', 'owner', { name: 'Acme' });
+      expect(repo.findByName).toHaveBeenLastCalledWith('org-1', 'Acme', 'kit_00000001');
     });
 
     it('does not touch forms when only the name changes', async () => {

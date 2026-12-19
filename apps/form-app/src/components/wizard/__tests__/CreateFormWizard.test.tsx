@@ -62,13 +62,14 @@ const visibility = {
 const quizTemplate = (id: string, quiz: Record<string, unknown> = {}, graded = true) => ({
   id,
   name: `Template ${id}`,
+  category: 'Quiz',
   formSchema: {
     layout: {},
     pages: [{ fields: [{ id: 'f1', ...(graded ? { grading: { mode: 'exact' } } : {}) }] }],
     settings: { quiz: { enabled: true, passThresholdPercent: 80, gradeRelease: 'immediate', respondentVisibility: visibility, ...quiz } },
   },
 });
-const plainTemplate = { id: 'plain', name: 'Template plain', formSchema: { layout: {}, pages: [] } };
+const plainTemplate = { id: 'plain', name: 'Template plain', category: 'General', formSchema: { layout: {}, pages: [] } };
 
 const click = (testId: string) => fireEvent.click(screen.getByTestId(testId));
 const button = (name: string) => screen.getByRole('button', { name });
@@ -81,13 +82,20 @@ beforeEach(() => {
 });
 
 describe('create screen', () => {
-  it('asks all three questions on one screen with Form and Card form preselected', () => {
+  it('asks all three questions on one screen with Form and Classic preselected and no start mode chosen', () => {
     render(<CreateFormWizard />);
     expect(screen.getByText('1. What are you making?')).toBeInTheDocument();
     expect(screen.getByText('2. How should people answer?')).toBeInTheDocument();
     expect(screen.getByText('3. How do you want to start?')).toBeInTheDocument();
     expect(screen.getByTestId('wizard-type-form')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('wizard-form-style-cards')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('wizard-form-style-classic')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('wizard-form-style-cards')).toHaveAttribute('aria-checked', 'false');
+    for (const mode of ['ai', 'template', 'blank']) {
+      expect(screen.getByTestId(`wizard-start-${mode}`)).toHaveAttribute('aria-checked', 'false');
+    }
+    expect(screen.getByTestId('wizard-next')).toBeDisabled();
+    click('wizard-start-blank');
+    expect(screen.getByTestId('wizard-next')).toBeEnabled();
   });
 
   it('hides the style question and renumbers when card forms are off', () => {
@@ -99,6 +107,7 @@ describe('create screen', () => {
 
   it('creates a card form from blank and offers to change the style instead of asking again', async () => {
     render(<CreateFormWizard />);
+    click('wizard-form-style-cards');
     click('wizard-start-blank');
     click('wizard-next');
     expect(screen.getByTestId('wizard-form-style-summary')).toHaveTextContent('Card form');
@@ -108,6 +117,28 @@ describe('create screen', () => {
     const { input } = mockCreateForm.mock.calls[0][0].variables;
     expect(input.formSchema.layout.pageMode).toBe('cards');
     expect(input.settings).toBeUndefined();
+  });
+
+  it('names a blank form from the appearance step and falls back to Untitled form', async () => {
+    render(<CreateFormWizard />);
+    click('wizard-start-blank');
+    click('wizard-next');
+    fireEvent.change(screen.getByTestId('wizard-form-name'), { target: { value: '  Event RSVP  ' } });
+    fireEvent.click(button('Create Form'));
+    await waitFor(() => expect(mockCreateForm).toHaveBeenCalled());
+    const { input } = mockCreateForm.mock.calls[0][0].variables;
+    expect(input.title).toBe('Event RSVP');
+    // The welcome screen starts from the form's own title, not a layout sample headline
+    expect(input.formSchema.layout.content).toBe('<h1>Event RSVP</h1>');
+  });
+
+  it('creates an unnamed blank form as Untitled form', async () => {
+    render(<CreateFormWizard />);
+    click('wizard-start-blank');
+    click('wizard-next');
+    fireEvent.click(button('Create Form'));
+    await waitFor(() => expect(mockCreateForm).toHaveBeenCalled());
+    expect(mockCreateForm.mock.calls[0][0].variables.input.title).toBe('Untitled form');
   });
 
   it('lets the style be changed on the appearance step', async () => {
@@ -174,16 +205,16 @@ describe('templates', () => {
     expect(mockCreateForm.mock.calls[0][0].variables.input.pageMode).toBe('multipage');
   });
 
-  it('applies the default Card style to a classic template when the owner never changed it', async () => {
+  it('keeps a classic template classic when the owner never picked a style', async () => {
     mockTemplates = [plainTemplate];
     render(<CreateFormWizard />);
     click('wizard-start-template');
     click('wizard-next');
     click('template-card');
-    expect(screen.getByTestId('wizard-form-style-summary')).toHaveTextContent('Card form');
+    expect(screen.getByTestId('wizard-form-style-summary')).toHaveTextContent('Classic');
     fireEvent.click(button('Create from Template'));
     await waitFor(() => expect(mockCreateForm).toHaveBeenCalled());
-    expect(mockCreateForm.mock.calls[0][0].variables.input.pageMode).toBe('cards');
+    expect(mockCreateForm.mock.calls[0][0].variables.input.pageMode).toBe('multipage');
   });
 
   it('keeps a card template as a card form, and honours an explicit pick over the template', async () => {

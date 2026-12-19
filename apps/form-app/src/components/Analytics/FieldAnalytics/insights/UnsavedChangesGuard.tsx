@@ -8,8 +8,14 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 import { useTranslation } from '../../../../hooks/useTranslation';
 import { isIntentionalNavigationPending } from '../../../../lib/intentionalNavigation';
 
-const RouterBlocker: React.FC<{ when: boolean }> = ({ when }) => {
-  const { t } = useTranslation('insights');
+interface GuardProps {
+  when: boolean;
+  /** Translation namespace holding `guard.{title,description,stay,leave}` (default: insights) */
+  namespace?: string;
+}
+
+const RouterBlocker: React.FC<GuardProps> = ({ when, namespace = 'insights' }) => {
+  const { t } = useTranslation(namespace as any);
   const blocker = useBlocker(when);
   const blocked = blocker.state === 'blocked';
   return (
@@ -28,7 +34,7 @@ const RouterBlocker: React.FC<{ when: boolean }> = ({ when }) => {
   );
 };
 
-export const UnsavedChangesGuard: React.FC<{ when: boolean }> = ({ when }) => {
+export const UnsavedChangesGuard: React.FC<GuardProps> = ({ when, namespace }) => {
   const dataRouter = useContext(UNSAFE_DataRouterContext);
 
   useEffect(() => {
@@ -43,5 +49,5 @@ export const UnsavedChangesGuard: React.FC<{ when: boolean }> = ({ when }) => {
   }, [when]);
 
   // useBlocker throws outside a data router (e.g. a plain <MemoryRouter> in tests)
-  return dataRouter ? <RouterBlocker when={when} /> : null;
+  return dataRouter ? <RouterBlocker when={when} namespace={namespace} /> : null;
 };

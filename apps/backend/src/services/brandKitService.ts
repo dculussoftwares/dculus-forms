@@ -109,6 +109,12 @@ const toWriteData = (input: BrandKitInput) => {
   return data;
 };
 
+const assertNameFree = async (organizationId: string, name: string, exceptId?: string) => {
+  if (await brandKitRepository.findByName(organizationId, name, exceptId)) {
+    throw badInput('Another brand kit already has this name');
+  }
+};
+
 export const listBrandKits = async (organizationId: string) => {
   const [kits, counts] = await Promise.all([
     brandKitRepository.listByOrganization(organizationId),
@@ -134,7 +140,8 @@ export const createBrandKit = async (
   input: BrandKitInput & { makeDefault?: boolean | null }
 ) => {
   assertOwner(memberRole);
-  const data = toWriteData({ name: input.name ?? 'Brand kit', ...input });
+  const data = toWriteData({ ...input, name: input.name ?? 'Brand kit' });
+  if (data.name) await assertNameFree(organizationId, data.name);
   const kit = await brandKitRepository.createWithinLimit(organizationId, data, userId, {
     makeDefault: Boolean(input.makeDefault),
     max: MAX_BRAND_KITS_PER_ORG,
@@ -211,6 +218,7 @@ export const updateBrandKit = async (
 ) => {
   assertOwner(memberRole);
   const data = toWriteData(input);
+  if (data.name) await assertNameFree(kit.organizationId, data.name, kit.id);
   const updated = await brandKitRepository.update(kit.id, data, userId);
   if (data.tokens !== undefined) {
     const changed = await syncBrandKitToForms(updated);

@@ -3,14 +3,15 @@ import { Avatar, AvatarImage, AvatarFallback } from "./avatar"
 import { cn } from "./utils"
 
 const COLORS = [
-  "bg-red-500",
-  "bg-orange-500",
-  "bg-amber-600",
-  "bg-emerald-600",
-  "bg-teal-600",
-  "bg-blue-600",
-  "bg-violet-600",
-  "bg-pink-600",
+  // -700 shades keep white initials at >= 4.5:1 (WCAG AA); -500/-600 were 3.2-3.8:1.
+  "bg-red-700",
+  "bg-orange-700",
+  "bg-amber-700",
+  "bg-emerald-700",
+  "bg-teal-700",
+  "bg-blue-700",
+  "bg-violet-700",
+  "bg-pink-700",
 ]
 
 const SIZE_CLASSES = {

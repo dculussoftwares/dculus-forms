@@ -293,7 +293,7 @@ export const UpgradeModal = ({ onClose, currentPlan, source = 'upgrade_button' }
             </div>
           ) : (
             <div className="flex h-full items-center justify-center">
-              <p className="text-center text-sm text-[#b0a8b2]">
+              <p className="text-center text-sm text-[#655d67]">
                 Select a plan to continue
               </p>
             </div>
@@ -367,7 +367,7 @@ function PlanCard({
             )}
           </>
         ) : (
-          <div className="text-sm text-[#b0a8b2]">—</div>
+          <div className="text-sm text-[#655d67]">—</div>
         )}
       </div>
 

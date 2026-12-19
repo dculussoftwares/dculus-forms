@@ -118,6 +118,7 @@ const Integrations: React.FC = () => {
   return (
     <MainLayout
       title={t('layout.dynamicTitle', { values: { formTitle: form.title } })}
+      visuallyHiddenHeading
       breadcrumbs={[
         { label: t('layout.breadcrumbs.dashboard'), href: '/dashboard' },
         { label: form.title, href: `/dashboard/form/${formId}` },
@@ -151,6 +152,7 @@ const Integrations: React.FC = () => {
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#655d67] pointer-events-none" />
               <Input
                 placeholder={t('sidebar.searchPlaceholder')}
+                aria-label={t('sidebar.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="h-8 pl-8 pr-7 text-xs"

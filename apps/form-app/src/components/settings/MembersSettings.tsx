@@ -193,7 +193,7 @@ export function MembersSettings() {
         </div>
         <div className="p-5">
           {pendingInvitations.length === 0 ? (
-            <p className="py-4 text-center text-sm text-[#b0a8b2]">{t('invitations.emptyTitle')}</p>
+            <p className="py-4 text-center text-sm text-[#655d67]">{t('invitations.emptyTitle')}</p>
           ) : (
             <InvitationsList
               invitations={pendingInvitations}

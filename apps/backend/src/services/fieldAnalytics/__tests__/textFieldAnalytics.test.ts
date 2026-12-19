@@ -36,6 +36,19 @@ describe('fieldAnalytics/textFieldAnalytics', () => {
       expect(result.maxLength).toBe(12);
     });
 
+    it('splits words on punctuation instead of gluing them together', () => {
+      const fieldResponses: FieldResponse[] = [
+        { value: '<img src=x onerror=console.log("xss-edit")> edited, don\u2019t stop!', submittedAt: toDate('2024-01-01T10:00:00Z'), responseId: 'r1' },
+      ];
+
+      const result = processTextFieldAnalytics(fieldResponses, 'field-1', 'Feedback', 1);
+      const words = result.wordCloud.map(w => w.word);
+
+      expect(words).toEqual(expect.arrayContaining(['img', 'src', 'onerror', 'console', 'log', 'xss', 'edit', 'edited', 'dont', 'stop']));
+      expect(words).not.toContain('srcx');
+      expect(words).not.toContain('onerrorconsolelogxssedit');
+    });
+
     it('should generate word cloud with frequencies and weights', () => {
       const fieldResponses: FieldResponse[] = [
         { value: 'great product amazing', submittedAt: toDate('2024-01-01T10:00:00Z'), responseId: 'r1' },

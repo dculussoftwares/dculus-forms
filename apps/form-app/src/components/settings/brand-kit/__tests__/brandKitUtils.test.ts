@@ -1,4 +1,4 @@
-import { thankYouHtmlToText, thankYouTextToHtml } from '../brandKitUtils';
+import { isKitNameTaken, thankYouHtmlToText, thankYouTextToHtml, uniqueKitName } from '../brandKitUtils';
 
 jest.mock('../../../../lib/config', () => ({ getCdnEndpoint: () => 'https://cdn.example' }));
 
@@ -14,5 +14,23 @@ describe('thank-you text conversion', () => {
       'Done!\nOne\nTwo three\nx()'
     );
     expect(thankYouHtmlToText(null)).toBe('');
+  });
+});
+
+describe('kit names', () => {
+  const kits = [
+    { id: 'a', name: 'Brand kit' },
+    { id: 'b', name: 'Brand kit 2' },
+  ];
+
+  it('detects a taken name regardless of case and spacing, ignoring the kit itself', () => {
+    expect(isKitNameTaken('  brand KIT ', kits)).toBe(true);
+    expect(isKitNameTaken('Brand kit', kits, 'a')).toBe(false);
+    expect(isKitNameTaken('Acme', kits)).toBe(false);
+  });
+
+  it('picks the next free numbered name', () => {
+    expect(uniqueKitName('Brand kit', kits)).toBe('Brand kit 3');
+    expect(uniqueKitName('Acme', kits)).toBe('Acme');
   });
 });

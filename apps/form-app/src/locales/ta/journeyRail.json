@@ -17,7 +17,8 @@
   },
   "actions": {
     "duplicatePage": "பக்கத்தை நகலெடு",
-    "deletePage": "பக்கத்தை நீக்கு"
+    "deletePage": "பக்கத்தை நீக்கு",
+    "reorderPage": "பக்கத்தை மறுவரிசைப்படுத்து"
   },
   "richTextFallback": "வடிவமைக்கப்பட்ட உரை",
   "logicBadge": {

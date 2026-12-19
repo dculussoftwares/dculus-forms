@@ -968,6 +968,25 @@ describe('Forms Resolvers', () => {
       ).rejects.toThrow('Access denied');
     });
 
+    it('organization, sharingScope and defaultPermission are denied to anonymous and no-access callers', async () => {
+      const parent = { id: 'form-123', organization: { id: 'o', name: 'Org' }, sharingScope: 'PRIVATE', defaultPermission: 'VIEWER' };
+      for (const field of ['organization', 'sharingScope', 'defaultPermission'] as const) {
+        await expect(formsResolvers.Form[field](parent, {}, anonymousContext())).rejects.toThrow('Access denied');
+      }
+      noAccess();
+      for (const field of ['organization', 'sharingScope', 'defaultPermission'] as const) {
+        await expect(formsResolvers.Form[field](parent, {}, builderContext())).rejects.toThrow('Access denied');
+      }
+    });
+
+    it('organization, sharingScope and defaultPermission resolve for a caller with form access', async () => {
+      const parent = { id: 'form-123', organization: { id: 'o', name: 'Org' }, sharingScope: 'PRIVATE', defaultPermission: 'VIEWER' };
+      const ctx = builderContext();
+      expect(await formsResolvers.Form.organization(parent, {}, ctx)).toBe(parent.organization);
+      expect(await formsResolvers.Form.sharingScope(parent, {}, ctx)).toBe('PRIVATE');
+      expect(await formsResolvers.Form.defaultPermission(parent, {}, ctx)).toBe('VIEWER');
+    });
+
     it('createdBy resolves for a caller with form access', async () => {
       const creator = { id: 'u', name: 'Owner', email: 'owner@example.com' };
       const result = await formsResolvers.Form.createdBy({ id: 'form-123', createdBy: creator }, {}, builderContext());

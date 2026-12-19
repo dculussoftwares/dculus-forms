@@ -423,6 +423,7 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
                             <Button
                                 variant="ghost"
                                 className="h-8 w-8 flex items-center justify-center rounded-lg p-0"
+                                aria-label={t('buttons.moreActions')}
                                 data-testid="header-more-menu-trigger"
                             >
                                 <MoreVertical className="w-4 h-4" />

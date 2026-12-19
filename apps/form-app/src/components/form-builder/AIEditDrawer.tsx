@@ -396,6 +396,8 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
   const { t } = useTranslation('aiEditDrawer');
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const chips = useAIChips();
 
   const {
@@ -417,6 +419,30 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
     lastMutatingMessageId,
     undoMessage,
   } = useAIChat({ formId, organizationId, builderContext });
+
+  // Focus management: remember what opened the panel, move focus into the chat
+  // input, and hand focus back when the panel closes (Escape or the close button),
+  // so keyboard users do not land on <body> and restart from the top of the page.
+  useEffect(() => {
+    if (!isOpen) return;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      const opener = openerRef.current;
+      openerRef.current = null;
+      // The "Ask AI" pill unmounts while the panel is open, so fall back to its fresh copy.
+      requestAnimationFrame(() => {
+        const target =
+          opener && opener.isConnected && opener !== document.body
+            ? opener
+            : document.querySelector<HTMLElement>('[data-testid="ask-ai-pill"]');
+        target?.focus();
+      });
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen && isConversationReady && !isStreaming) inputRef.current?.focus();
+  }, [isOpen, isConversationReady, isStreaming]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -471,7 +497,10 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
     (!lastMsg || lastMsg.role !== 'assistant');
 
   return (
-    <div className="flex h-full w-[380px] shrink-0 flex-col border-l border-border bg-background">
+    <aside
+      aria-label={t('panelAriaLabel')}
+      className="flex h-full w-[380px] shrink-0 flex-col border-l border-border bg-background"
+    >
       {/* Header */}
       <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
         <GradientSparkles size={16} />
@@ -541,8 +570,14 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
 
       <ContextLine builderContext={builderContext} />
 
-      {/* Messages */}
-      <div className="flex-1 space-y-3 overflow-y-auto px-3 py-3">
+      {/* Messages — a polite live region so new assistant replies are announced */}
+      <div
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions text"
+        aria-label={t('messagesAriaLabel')}
+        className="flex-1 space-y-3 overflow-y-auto px-3 py-3"
+      >
         {(conversationsLoading || activeConvLoading) && typedMessages.length === 0 && (
           <div className="flex items-center justify-center pt-8">
             <div className="flex gap-1">
@@ -637,6 +672,8 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
           )}
         >
           <textarea
+            ref={inputRef}
+            aria-label={t('inputAriaLabel')}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -676,7 +713,7 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </aside>
   );
 };
 

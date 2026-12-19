@@ -27,6 +27,9 @@
   "undo": "செயல் தவிர்",
   "undoTitle": "AI மாற்றங்களை செயல் தவிர்",
   "cancel": "ரத்து செய்",
+  "panelAriaLabel": "AI உதவியாளர்",
+  "messagesAriaLabel": "AI உதவியாளருடனான உரையாடல்",
+  "inputAriaLabel": "AI உதவியாளருக்கான செய்தி",
   "closeAriaLabel": "AI உதவியாளரை மூடு",
   "toolFailed": "இந்தப் படியை முடிக்க முடியவில்லை",
   "toolStatus": {

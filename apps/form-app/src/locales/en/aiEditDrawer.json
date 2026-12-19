@@ -27,6 +27,9 @@
   "undo": "Undo",
   "undoTitle": "Undo AI changes",
   "cancel": "Cancel",
+  "panelAriaLabel": "AI assistant",
+  "messagesAriaLabel": "Conversation with the AI assistant",
+  "inputAriaLabel": "Message to the AI assistant",
   "closeAriaLabel": "Close AI assistant",
   "toolFailed": "Couldn't complete this step",
   "toolStatus": {

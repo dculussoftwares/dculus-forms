@@ -16,11 +16,16 @@ export type TextAnalyticsKind = 'text' | 'url' | 'phone' | 'hidden';
 /** Length in code points, so emoji and astral characters count as one. */
 const codePointLength = (text: string): number => Array.from(text).length;
 
-/** Lowercase, drop everything except letters, digits and spaces (Unicode aware: Tamil, CJK, accents). */
+/**
+ * Lowercase and split into words (Unicode aware: Tamil, CJK, accents). Apostrophes inside a word are
+ * dropped ("don't" -> "dont"); every other punctuation mark separates words, so
+ * `onerror=console.log("x")` becomes "onerror", "console", "log", "x" instead of one mangled token.
+ */
 const tokenize = (text: string): string[] =>
   text
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\p{M}\s]/gu, '')
+    .replace(/(?<=[\p{L}\p{N}\p{M}])['\u2019](?=[\p{L}\p{N}\p{M}])/gu, '')
+    .replace(/[^\p{L}\p{N}\p{M}\s]/gu, ' ')
     .split(/\s+/)
     .filter(word => codePointLength(word) > 2 && codePointLength(word) <= MAX_WORD_LENGTH);
 

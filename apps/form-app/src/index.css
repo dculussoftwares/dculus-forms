@@ -282,3 +282,23 @@ svg.lucide {
     transition: none;
   }
 }
+
+/* Global reduced-motion override (WCAG 2.3.3). Tailwind's animate-ping/pulse/
+   bounce, Radix accordion/collapsible keyframes, React Flow animated edges and
+   the shine sweep all run unconditionally otherwise. Spinners are kept: they
+   convey "loading", not decoration. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin),
+  *:not(.animate-spin)::before,
+  *:not(.animate-spin)::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .react-flow__edge.animated path,
+  .react-flow__edge-path {
+    animation: none !important;
+  }
+}

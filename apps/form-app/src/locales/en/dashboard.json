@@ -33,7 +33,7 @@
     "description": "Get started by creating your first form from one of our beautiful templates"
   },
   "searchEmpty": {
-    "title": "No forms found",
+    "title": "No results",
     "description": "No forms match your search for \"{{term}}\". Try a different search term."
   },
   "status": {

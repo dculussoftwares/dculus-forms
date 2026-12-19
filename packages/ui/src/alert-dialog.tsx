@@ -4,9 +4,6 @@ import React from 'react';
 import { Button } from './button';
 import { Card } from './card';
 
-// Following Dculus design principles: import utilities only from @dculus/utils
-import { cn } from "@dculus/utils"
-
 interface AlertDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -48,12 +45,12 @@ interface AlertDialogCancelProps {
   disabled?: boolean;
 }
 
-export function AlertDialog({ open, onOpenChange, children }: AlertDialogProps) {
+export function AlertDialog({ open, children }: AlertDialogProps) {
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-      <div className="relative">
+      <div className="relative w-full max-w-lg">
         {children}
       </div>
     </div>
@@ -62,7 +59,7 @@ export function AlertDialog({ open, onOpenChange, children }: AlertDialogProps) 
 
 export function AlertDialogContent({ children, className = "" }: AlertDialogContentProps) {
   return (
-    <Card className={`max-w-lg w-full mx-auto ${className}`}>
+    <Card className={`max-w-lg w-full mx-auto min-w-0 ${className}`}>
       <div className="p-6">
         {children}
       </div>
@@ -75,11 +72,11 @@ export function AlertDialogHeader({ children }: AlertDialogHeaderProps) {
 }
 
 export function AlertDialogTitle({ children }: AlertDialogTitleProps) {
-  return <h2 className="text-lg font-semibold leading-none tracking-tight">{children}</h2>;
+  return <h2 className="text-lg font-semibold leading-none tracking-tight [overflow-wrap:anywhere]">{children}</h2>;
 }
 
 export function AlertDialogDescription({ children }: AlertDialogDescriptionProps) {
-  return <p className="text-sm text-muted-foreground mt-2">{children}</p>;
+  return <p className="text-sm text-muted-foreground mt-2 [overflow-wrap:anywhere]">{children}</p>;
 }
 
 export function AlertDialogFooter({ children }: AlertDialogFooterProps) {

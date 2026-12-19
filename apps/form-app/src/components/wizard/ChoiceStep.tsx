@@ -21,7 +21,8 @@ interface ChoiceStepProps {
   onFormTypeChange: (type: WizardFormType) => void;
   formStyle: WizardFormStyle;
   onFormStyleChange: (style: WizardFormStyle) => void;
-  startMode: WizardStartMode;
+  /** `null` until the owner picks how to start; Next stays disabled meanwhile. */
+  startMode: WizardStartMode | null;
   onStartModeChange: (mode: WizardStartMode) => void;
   /** Leave the first screen with the selected start mode. */
   onNext: () => void;
@@ -68,7 +69,7 @@ export const ChoiceStep: React.FC<ChoiceStepProps> = ({
     const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
     if (!forward && !back) return;
     event.preventDefault();
-    const index = START_MODES.indexOf(startMode);
+    const index = startMode ? START_MODES.indexOf(startMode) : forward ? -1 : 0;
     const next =
       START_MODES[
         (index + (forward ? 1 : -1) + START_MODES.length) % START_MODES.length
@@ -136,7 +137,7 @@ export const ChoiceStep: React.FC<ChoiceStepProps> = ({
                   variant="ghost"
                   role="radio"
                   aria-checked={selected}
-                  tabIndex={selected ? 0 : -1}
+                  tabIndex={selected || (startMode === null && mode === START_MODES[0]) ? 0 : -1}
                   data-testid={`wizard-start-${mode}`}
                   onClick={() => onStartModeChange(mode)}
                   className={cn(
@@ -177,6 +178,7 @@ export const ChoiceStep: React.FC<ChoiceStepProps> = ({
           type="button"
           size="lg"
           data-testid="wizard-next"
+          disabled={startMode === null}
           onClick={onNext}
           className="gap-2"
         >

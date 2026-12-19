@@ -158,6 +158,12 @@
     "generateFailedTitle": "Failed to generate PDF",
     "genericError": "Something went wrong. Please try again."
   },
+  "guard": {
+    "title": "Leave without saving?",
+    "description": "You have unsaved changes to this PDF template. If you leave now they will be lost.",
+    "stay": "Keep editing",
+    "leave": "Leave and discard"
+  },
   "errors": {
     "formNotFound": {
       "title": "Form not found",
