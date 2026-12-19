@@ -82,15 +82,18 @@ export const createResponseGradeRepository = (context?: RepositoryContext) => {
     passedCount: number;
     total: number;
   }> => {
+    // Responses are soft-deleted; their grade rows stay, so exclude them here or the
+    // cohort stats keep counting responses that no longer exist.
+    const live = { formId, response: { deletedAt: null } };
     const [agg, passedCount, total] = await Promise.all([
       prisma.responseGrade.aggregate({
-        where: { formId },
+        where: live,
         _avg: { percentage: true },
         _min: { percentage: true },
         _max: { percentage: true },
       }),
-      prisma.responseGrade.count({ where: { formId, passed: true } }),
-      prisma.responseGrade.count({ where: { formId } }),
+      prisma.responseGrade.count({ where: { ...live, passed: true } }),
+      prisma.responseGrade.count({ where: live }),
     ]);
     return {
       avgPercentage: agg._avg.percentage,
