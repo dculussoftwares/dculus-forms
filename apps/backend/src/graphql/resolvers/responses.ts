@@ -140,12 +140,12 @@ interface ResponseParent {
 
 // Stores a Promise on the parent object so all 5 FormResponse field resolvers that
 // need edit history share one DB query per response per request, instead of firing 5.
-async function getEditHistoryMemoised(parent: ResponseParent) {
+function getEditHistoryMemoised(parent: ResponseParent) {
+  // Assigned synchronously: sibling field resolvers run in the same tick and must share it
   if (!parent._editHistoryPromise) {
-    const { ResponseEditTrackingService } = await import(
-      '../../services/responseEditTrackingService.js'
+    parent._editHistoryPromise = import('../../services/responseEditTrackingService.js').then(
+      ({ ResponseEditTrackingService }) => ResponseEditTrackingService.getEditHistory(parent.id)
     );
-    parent._editHistoryPromise = ResponseEditTrackingService.getEditHistory(parent.id);
   }
   return parent._editHistoryPromise;
 }
@@ -363,7 +363,7 @@ export const responsesResolvers = {
         throw createGraphQLError('Access denied: You need VIEWER access to view responses for this form', GRAPHQL_ERROR_CODES.NO_ACCESS);
       }
 
-      return await getResponsesByFormId(
+      const result = await getResponsesByFormId(
         formId,
         page,
         limit,
@@ -372,6 +372,25 @@ export const responsesResolvers = {
         filters,
         filterLogic
       );
+
+      // Prefetch edit history for the whole page in one query; the per-row field resolvers
+      // (hasBeenEdited, totalEdits, ...) reuse it via the memoised promise instead of each
+      // hitting the database.
+      try {
+        const { ResponseEditTrackingService } = await import(
+          '../../services/responseEditTrackingService.js'
+        );
+        const histories = await ResponseEditTrackingService.getEditHistoryForResponses(
+          result.data.map((r) => r.id)
+        );
+        for (const row of result.data as unknown as ResponseParent[]) {
+          row._editHistoryPromise = Promise.resolve(histories.get(row.id) ?? []) as ResponseParent['_editHistoryPromise'];
+        }
+      } catch (error) {
+        logger.warn('Edit history prefetch failed; resolving per row', error);
+      }
+
+      return result;
     },
 
     distinctResponseFieldValues: async (

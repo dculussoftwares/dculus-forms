@@ -116,9 +116,9 @@ export const FilterModal: React.FC<FilterModalProps> = ({
             <p className="text-sm text-muted-foreground mt-1">
               {t('subtitle')}
             </p>
-            {activeFilterCount > 1 && (
+            {activeFilters.length > 1 && (
               <div className="mt-3 flex items-center gap-2">
-                <span className="text-xs text-foreground font-medium">Match:</span>
+                <span className="text-xs text-foreground font-medium">{t('match.label')}</span>
                 <div className="inline-flex rounded-lg shadow-sm" role="group">
                   <Button
                     type="button"
@@ -126,7 +126,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
                     variant={draftFilterLogic === 'AND' ? 'default' : 'outline'}
                     className="px-3 py-1 text-xs font-medium rounded-r-none h-auto"
                   >
-                    ALL filters
+                    {t('match.all')}
                   </Button>
                   <Button
                     type="button"
@@ -134,11 +134,11 @@ export const FilterModal: React.FC<FilterModalProps> = ({
                     variant={draftFilterLogic === 'OR' ? 'default' : 'outline'}
                     className="px-3 py-1 text-xs font-medium rounded-l-none h-auto"
                   >
-                    ANY filter
+                    {t('match.any')}
                   </Button>
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  ({draftFilterLogic === 'AND' ? 'All conditions must match' : 'Any condition can match'})
+                  ({draftFilterLogic === 'AND' ? t('match.allHint') : t('match.anyHint')})
                 </span>
               </div>
             )}

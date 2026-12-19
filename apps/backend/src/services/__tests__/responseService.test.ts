@@ -373,9 +373,8 @@ describe('Response Service', () => {
 
       const result = await getResponsesByFormId('form-123', 1, 10, 'data.score', 'asc');
 
-      // Sorting is done on string values, so "10" < "15" < "5" alphabetically
-      expect(result.data[0].data.score).toBe(10);
-      expect(result.data[2].data.score).toBe(5);
+      // Numeric answers sort numerically: 5 < 10 < 15
+      expect(result.data.map((r) => r.data.score)).toEqual([5, 10, 15]);
     });
 
     it('should use default sortBy when invalid field provided', async () => {

@@ -121,7 +121,7 @@ export function applyResponseFilters(
   }
 
   // Scope/toolbar filters (__submittedAt, __tags) always AND regardless of filterLogic
-  const SCOPE_FIELD_IDS = new Set(['__submittedAt', '__tags']);
+  const SCOPE_FIELD_IDS = new Set(['__submittedAt', '__tags', '__search']);
   const scopeFilters = filters.filter(f => SCOPE_FIELD_IDS.has(f.fieldId));
   const userFilters  = filters.filter(f => !SCOPE_FIELD_IDS.has(f.fieldId));
 
@@ -170,6 +170,17 @@ function applyFilterToResponse(filter: ResponseFilter, response: any): boolean {
           default:
             return false;
         }
+      }
+
+      // Toolbar search: case-insensitive contains over the id and every top-level answer value
+      if (filter.fieldId === '__search') {
+        const term = filter.value?.trim().toLowerCase();
+        if (!term) return true;
+        if (String(response.id ?? '').toLowerCase().includes(term)) return true;
+        const answers = response.responseData ?? response.data ?? {};
+        return Object.values(answers).some(
+          (v) => v != null && (typeof v === 'string' ? v : JSON.stringify(v)).toLowerCase().includes(term)
+        );
       }
 
       // Tag filter: check response.tags array

@@ -29,7 +29,8 @@
     "rankedFirst": "முதலிடத்தில் உள்ளது"
   },
   "conjunctions": {
-    "and": "மற்றும்"
+    "and": "மற்றும்",
+    "or": "அல்லது"
   },
   "placeholders": {
     "enterValue": "மதிப்பை உள்ளிடவும்",
@@ -39,7 +40,7 @@
     "enterDays": "நாட்கள்",
     "selectField": "ஒரு புலத்தைத் தேர்ந்தெடுக்கவும்",
     "untitledField": "பெயரிடப்படாத கேள்வி",
-    "selectCondition": "அடங்கும்",
+    "selectCondition": "நிபந்தனையைத் தேர்ந்தெடுக்கவும்",
     "from": "தொடக்கம்",
     "to": "வரை",
     "selectDate": "தேதியைத் தேர்ந்தெடுக்கவும்",

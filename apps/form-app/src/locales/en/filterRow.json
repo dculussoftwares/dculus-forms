@@ -29,7 +29,8 @@
     "rankedFirst": "Ranked first is"
   },
   "conjunctions": {
-    "and": "and"
+    "and": "and",
+    "or": "or"
   },
   "placeholders": {
     "enterValue": "Enter value",
@@ -39,7 +40,7 @@
     "enterDays": "Days",
     "selectField": "Select a field",
     "untitledField": "Untitled question",
-    "selectCondition": "includes",
+    "selectCondition": "Select a condition",
     "from": "From",
     "to": "To",
     "selectDate": "Select date",
