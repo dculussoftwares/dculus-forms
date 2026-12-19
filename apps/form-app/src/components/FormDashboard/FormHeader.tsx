@@ -107,7 +107,7 @@ export const FormHeader: React.FC<FormHeaderProps> = ({
                 data-testid="form-status-badge"
                 style={form.isPublished
                   ? { backgroundColor: 'var(--tf-green-bg)', color: 'var(--tf-green)', border: '1px solid var(--tf-green-bg-md)' }
-                  : { backgroundColor: 'rgba(190,153,58,0.08)', color: '#9c7818', border: '1px solid rgba(190,153,58,0.16)' }
+                  : { backgroundColor: 'rgba(190,153,58,0.08)', color: '#7a5c0f', border: '1px solid rgba(190,153,58,0.16)' }
                 }
               >
                 <span

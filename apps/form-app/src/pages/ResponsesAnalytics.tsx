@@ -77,6 +77,7 @@ const ResponsesAnalytics: React.FC = () => {
   return (
     <MainLayout
       title={t('layout.dynamicTitle', { values: { formTitle: form.title } })}
+      visuallyHiddenHeading
       breadcrumbs={[
         { label: t('layout.breadcrumbs.dashboard'), href: '/dashboard' },
         { label: form.title, href: `/dashboard/form/${actualFormId}` },

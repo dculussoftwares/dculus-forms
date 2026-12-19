@@ -6,7 +6,7 @@
   "menu": {
     "upgradeToPro": "Upgrade to Pro",
     "account": "Account",
-    "billing": "Billing", 
+    "billing": "Billing",
     "notifications": "Notifications",
     "logout": "Log out"
   },
@@ -19,5 +19,6 @@
       "title": "Sign out failed",
       "message": "There was an error signing you out. Please try again."
     }
-  }
+  },
+  "skipToContent": "Skip to main content"
 }

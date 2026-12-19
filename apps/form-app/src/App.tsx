@@ -17,9 +17,6 @@ import { MagicLinkCallback } from './pages/MagicLinkCallback';
 import { OAuthCallback } from './pages/OAuthCallback';
 import { OAuthGoogleSheetsCallback } from './pages/OAuthGoogleSheetsCallback';
 import InviteAcceptance from './pages/InviteAcceptance';
-import { Pricing } from './pages/Pricing';
-import { CheckoutSuccess } from './pages/subscription/success';
-import { CheckoutCancel } from './pages/subscription/cancel';
 import { isBillingUiEnabled } from './lib/edition';
 
 // Heavy pages — lazy-loaded to reduce initial bundle size (P2-20)
@@ -39,6 +36,14 @@ const FormDashboard = lazy(() => import('./pages/FormDashboard'));
 const Responses = lazy(() => import('./pages/Responses'));
 const PdfTemplates = lazy(() => import('./pages/PdfTemplates'));
 const PdfTemplateDesigner = lazy(() => import('./pages/PdfTemplateDesigner'));
+// Billing pages — cloud edition only, so keep them out of the entry chunk.
+const Pricing = lazy(() => import('./pages/Pricing').then(m => ({ default: m.Pricing })));
+const CheckoutSuccess = lazy(() =>
+  import('./pages/subscription/success').then(m => ({ default: m.CheckoutSuccess }))
+);
+const CheckoutCancel = lazy(() =>
+  import('./pages/subscription/cancel').then(m => ({ default: m.CheckoutCancel }))
+);
 const Settings = lazy(() => import('./pages/Settings'));
 // Architecture docs — lazy so the Markdown and React Flow canvas never land in
 // the initial bundle for people who never open /docs.
@@ -72,9 +77,9 @@ function App() {
           <Route path="/oauth/google/sheets" element={<OAuthGoogleSheetsCallback />} />
           <Route path="/invite/:invitationId" element={<InviteAcceptance />} />
           {/* Billing pages exist only in the cloud edition; self-hosted falls through to the app. */}
-          {isBillingUiEnabled() && <Route path="/pricing" element={<Pricing />} />}
-          {isBillingUiEnabled() && <Route path="/subscription/success" element={<CheckoutSuccess />} />}
-          {isBillingUiEnabled() && <Route path="/subscription/cancel" element={<CheckoutCancel />} />}
+          {isBillingUiEnabled() && <Route path="/pricing" element={<Suspense fallback={<RouteSpinner />}><Pricing /></Suspense>} />}
+          {isBillingUiEnabled() && <Route path="/subscription/success" element={<Suspense fallback={<RouteSpinner />}><CheckoutSuccess /></Suspense>} />}
+          {isBillingUiEnabled() && <Route path="/subscription/cancel" element={<Suspense fallback={<RouteSpinner />}><CheckoutCancel /></Suspense>} />}
 
           {/* Protected routes — lazy-loaded heavy pages wrapped in Suspense (P2-20) */}
           <Route path="/*" element={

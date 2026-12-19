@@ -48,6 +48,7 @@ export function Dashboard() {
         element={
           <MainLayout
             title={tTemplates('hero.title')}
+            visuallyHiddenHeading
             subtitle={tTemplates('hero.subtitle')}
             breadcrumbs={[
               { label: tDashboard('layout.breadcrumb'), href: '/dashboard' },
@@ -196,6 +197,7 @@ function FormsListDashboard() {
   return (
     <MainLayout
       title={t('layout.title')}
+      visuallyHiddenHeading
       breadcrumbs={[{ label: t('layout.breadcrumb'), isActive: true }]}
     >
       <div className="space-y-6" ref={contentRef}>
@@ -214,6 +216,7 @@ function FormsListDashboard() {
               <Input
                 type="text"
                 placeholder={t('search.placeholder')}
+                aria-label={t('search.placeholder')}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="h-9 pl-9 pr-9 text-sm"
@@ -381,6 +384,7 @@ function FormsListDashboard() {
                           onChange={(e) => setJumpToPageInput(e.target.value)}
                           onKeyDown={(e) => { if (e.key === 'Enter') handleJumpToPage(); }}
                           placeholder={currentPage.toString()}
+                          aria-label={t('pagination.goto')}
                           className="w-14 h-8 text-center text-xs"
                         />
                         <Button
@@ -679,7 +683,7 @@ function FormCard({ form, onNavigate, showPermissionBadge = false }: FormCardPro
             className="shrink-0 px-2 py-0.5 rounded-full text-xs font-medium"
             style={form.isPublished
               ? { backgroundColor: 'var(--tf-green-bg)', color: 'var(--tf-green)', border: '1px solid var(--tf-green-bg-md)' }
-              : { backgroundColor: 'rgba(190,153,58,0.08)', color: '#9c7818', border: '1px solid rgba(190,153,58,0.16)' }
+              : { backgroundColor: 'rgba(190,153,58,0.08)', color: '#7a5c0f', border: '1px solid rgba(190,153,58,0.16)' }
             }
           >
             {form.isPublished ? t('status.published') : t('status.draft')}

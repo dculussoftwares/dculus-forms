@@ -493,6 +493,9 @@ export const RecallTextInput: React.FC<RecallTextInputProps> = ({
                   aria-label={ariaLabel}
                   aria-multiline={multiline}
                   aria-disabled={disabled || undefined}
+                  // Lexical defaults a non-editable root to tabindex=-1, which takes
+                  // read-only question titles out of the keyboard order.
+                  tabIndex={0}
                   data-testid={testId}
                   className={cn(
                     'w-full px-3 py-1.5 outline-none whitespace-pre-wrap break-words [overflow-wrap:anywhere]',

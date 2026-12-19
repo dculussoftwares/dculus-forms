@@ -70,18 +70,38 @@ export default defineConfig({
         // P2-20: Split heavy third-party libraries into named chunks to improve
         // caching and reduce initial bundle size.
         manualChunks(id) {
+          // Vite's dynamic-import helper is imported by main; if it lands in a
+          // vendor chunk that chunk becomes eager (it was vendor-pdfme, 7 MB).
+          if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) return 'vite-helpers';
           if (!id.includes('node_modules')) return;
-          if (id.includes('yjs')) return 'vendor-yjs';
-          if (id.includes('recharts')) return 'vendor-recharts';
-          if (id.includes('@apollo') || id.includes('/graphql/')) return 'vendor-apollo';
-          if (id.includes('@sentry')) return 'vendor-sentry';
-          if (id.includes('better-auth')) return 'vendor-auth';
-          if (id.includes('@dnd-kit')) return 'vendor-dnd-kit';
-          if (id.includes('@radix-ui')) return 'vendor-radix';
-          if (id.includes('@pdfme')) return 'vendor-pdfme';
-          if (id.includes('@xyflow') || id.includes('@dagrejs')) return 'vendor-flow';
-          if (id.includes('@ai-sdk') || id.match(/[\\/]ai[\\/]/)) return 'vendor-ai';
-          if (id.includes('react-markdown') || id.includes('remark') || id.includes('mdast') || id.includes('micromark') || id.includes('unified') || id.includes('hast')) return 'vendor-markdown';
+          // Match on the real package name (last node_modules segment). Substring
+          // matching on the full path is wrong under pnpm: a path such as
+          // `.pnpm/@pdfme+ui@6_date-fns@4/node_modules/date-fns/...` contains
+          // "@pdfme", which used to drag date-fns, lucide and others into the
+          // 7 MB pdfme chunk that the main entry then had to load eagerly.
+          const tail = id.split('node_modules/').pop()!;
+          const pkg = tail.split('/').slice(0, tail.startsWith('@') ? 2 : 1).join('/');
+          const scope = pkg.split('/')[0];
+          if (pkg === 'yjs') return 'vendor-yjs';
+          if (pkg === 'recharts') return 'vendor-recharts';
+          if (scope === '@apollo' || pkg === 'graphql') return 'vendor-apollo';
+          if (scope === '@sentry' || scope === '@sentry-internal') return 'vendor-sentry';
+          if (pkg === 'better-auth' || scope === '@better-auth' || scope === '@better-fetch') return 'vendor-auth';
+          if (scope === '@dnd-kit') return 'vendor-dnd-kit';
+          if (scope === '@radix-ui') return 'vendor-radix';
+          // date-fns is shared by the app and by pdfme; without its own chunk
+          // Rollup folds it into vendor-pdfme and every page then loads pdfme.
+          if (pkg === 'date-fns') return 'vendor-date-fns';
+          if (pkg === 'dompurify') return 'vendor-dompurify';
+          if (pkg === 'zod') return 'vendor-zod';
+          if (pkg === 'clsx' || pkg === 'use-sync-external-store' || pkg === 'react-is') return 'vendor-misc';
+          if (scope === '@pdfme') return 'vendor-pdfme';
+          if (scope === '@xyflow' || scope === '@dagrejs') return 'vendor-flow';
+          if (scope === '@ai-sdk' || pkg === 'ai') return 'vendor-ai';
+          if (
+            ['react-markdown', 'unified', 'hast', 'mdast'].includes(pkg) ||
+            /^(remark|rehype|micromark|mdast|hast|unist|vfile)/.test(pkg)
+          ) return 'vendor-markdown';
         },
       },
     },

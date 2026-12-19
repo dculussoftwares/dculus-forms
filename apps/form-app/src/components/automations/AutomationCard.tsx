@@ -74,7 +74,7 @@ const statusStyle = (status: Automation['status']) => {
     case 'ACTIVE':
       return { backgroundColor: 'var(--tf-green-bg)', color: 'var(--tf-green)', border: '1px solid var(--tf-green-bg-md)' };
     case 'PAUSED':
-      return { backgroundColor: 'rgba(190,153,58,0.08)', color: '#9c7818', border: '1px solid rgba(190,153,58,0.16)' };
+      return { backgroundColor: 'rgba(190,153,58,0.08)', color: '#7a5c0f', border: '1px solid rgba(190,153,58,0.16)' };
     default:
       return { backgroundColor: 'var(--tf-faint)', color: 'var(--tf-muted)', border: '1px solid var(--tf-border)' };
   }
@@ -245,7 +245,7 @@ export const AutomationCard: React.FC<AutomationCardProps> = ({ automation }) =>
       : automation.lastRunStatus === 'PARTIAL'
         ? t('card.health.partial')
         : null;
-  const healthColor = failures >= 1 ? 'var(--tf-error)' : '#9c7818';
+  const healthColor = failures >= 1 ? 'var(--tf-error)' : '#7a5c0f';
 
   const formatDate = (value: string) =>
     new Date(value).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -293,7 +293,7 @@ export const AutomationCard: React.FC<AutomationCardProps> = ({ automation }) =>
             {hasUnpublished && (
               <span
                 className="px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0"
-                style={{ backgroundColor: 'rgba(190,153,58,0.08)', color: '#9c7818', border: '1px solid rgba(190,153,58,0.16)' }}
+                style={{ backgroundColor: 'rgba(190,153,58,0.08)', color: '#7a5c0f', border: '1px solid rgba(190,153,58,0.16)' }}
                 data-testid="automation-unpublished-chip"
               >
                 {t('builder.header.unpublishedChip')}

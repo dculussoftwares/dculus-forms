@@ -23,6 +23,8 @@ export interface PageWrapperProps {
   actions?: React.ReactNode;
   className?: string;
   userProfile?: React.ReactNode;
+  /** Render `title` as a visually hidden <h1> (for pages with no visible h1 of their own). */
+  visuallyHiddenHeading?: boolean;
 }
 
 export function PageWrapper({
@@ -33,6 +35,7 @@ export function PageWrapper({
   actions,
   className = '',
   userProfile,
+  visuallyHiddenHeading = false,
 }: PageWrapperProps) {
   return (
     <>
@@ -110,6 +113,7 @@ export function PageWrapper({
 
       {/* ── Page content ── */}
       <div className={`flex flex-1 flex-col gap-4 p-4 sm:p-6 overflow-y-auto bg-background dark:bg-background ${className}`}>
+        {visuallyHiddenHeading && title && <h1 className="sr-only">{title}</h1>}
         {subtitle && (
           <p className="text-sm text-[#655d67] dark:text-muted-foreground -mt-2">{subtitle}</p>
         )}

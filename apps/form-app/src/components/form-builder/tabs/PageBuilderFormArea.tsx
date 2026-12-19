@@ -441,9 +441,9 @@ export const PageHeader: React.FC<{
   if (!selectedPage) {
     return (
       <div className="mb-5">
-        <h1 className="text-xl font-semibold text-[#655d67]">
+        <h2 className="text-xl font-semibold text-[#655d67]">
           {t('formArea.noPageSelected')}
-        </h1>
+        </h2>
       </div>
     );
   }
@@ -471,7 +471,7 @@ export const PageHeader: React.FC<{
         </div>
       ) : (
       <CanvasStylePopover target="title">
-        <h1
+        <h2
           className="text-3xl font-bold tracking-tight text-[#3c323e] dark:text-white"
           style={headingFont ? { fontFamily: 'var(--df-font-heading)' } : undefined}
         >
@@ -489,7 +489,7 @@ export const PageHeader: React.FC<{
               t('formArea.untitledPage')
             )}
           </button>
-        </h1>
+        </h2>
       </CanvasStylePopover>
       )}
       {canEditTitle && !isEditing && (

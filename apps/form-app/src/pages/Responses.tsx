@@ -642,6 +642,7 @@ const Responses: React.FC = () => {
   return (
     <MainLayout
       title={t('layout.title', { values: { formTitle: form.title } })}
+      visuallyHiddenHeading
       breadcrumbs={[
         { label: t('layout.breadcrumbDashboard'), href: '/dashboard' },
         { label: form.title, href: `/dashboard/form/${actualFormId}` },

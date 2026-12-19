@@ -329,7 +329,7 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
                                     onClick={handleViewLiveForm}
                                     disabled={!formShortUrl || updateLoading}
                                     className="h-8 px-3 text-xs"
-                                    title={t('buttons.viewLiveFormTooltip')}
+                                    title={t('tooltips.viewLiveFormTooltip')}
                                     data-testid="header-view-live-button"
                                 >
                                     <span className="w-2 h-2 rounded-full mr-1.5" style={{ backgroundColor: 'var(--tf-green)' }} />
@@ -423,6 +423,7 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
                             <Button
                                 variant="ghost"
                                 className="h-8 w-8 flex items-center justify-center rounded-lg p-0"
+                                aria-label={t('buttons.moreActions')}
                                 data-testid="header-more-menu-trigger"
                             >
                                 <MoreVertical className="w-4 h-4" />

@@ -26,6 +26,8 @@ interface MainLayoutProps {
   title?: string
   subtitle?: string
   breadcrumbs?: Array<{ label: string; href?: string; isActive?: boolean }>
+  /** Expose `title` as a visually hidden <h1> on pages that have no visible h1. */
+  visuallyHiddenHeading?: boolean
 }
 
 function TopbarUserMenu() {
@@ -54,7 +56,7 @@ function TopbarUserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button aria-label={name} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <UserAvatar
             name={user.name}
             email={user.email}
@@ -100,16 +102,30 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   title,
   subtitle,
   breadcrumbs,
+  visuallyHiddenHeading,
 }) => {
+  const { t } = useTranslation('navUser')
   return (
     <SidebarProvider defaultOpen={false}>
+      <a
+        href="#main-content"
+        onClick={(e) => {
+          // Move focus, not just scroll, so the next Tab starts inside the page content.
+          e.preventDefault()
+          document.getElementById("main-content")?.focus()
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        {t('skipToContent')}
+      </a>
       <AppSidebar data-testid="app-sidebar" />
-      <SidebarInset>
+      <SidebarInset id="main-content" tabIndex={-1} className="focus:outline-none">
         <PageWrapper
           title={title ?? ""}
           subtitle={subtitle}
           breadcrumbs={breadcrumbs}
           userProfile={<TopbarUserMenu />}
+          visuallyHiddenHeading={visuallyHiddenHeading}
         >
           {children}
         </PageWrapper>
