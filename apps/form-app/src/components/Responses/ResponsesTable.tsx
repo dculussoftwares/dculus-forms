@@ -95,6 +95,8 @@ export const ResponsesTable: React.FC<ResponsesTableProps> = ({
         columns={visibleColumns}
         data={responses}
         searchPlaceholder={t('table.searchPlaceholder')}
+        emptyTitle={t('table.noData.title')}
+        emptyDescription={t('table.noData.description')}
         onRowClick={(row) => {
           if (onRowClick) {
             onRowClick(row as FormResponse);

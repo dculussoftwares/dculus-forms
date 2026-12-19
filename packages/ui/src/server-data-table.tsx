@@ -25,6 +25,9 @@ interface ServerDataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[]
   data: TData[]
   searchPlaceholder?: string
+  /** Empty-state copy; callers pass translated strings. */
+  emptyTitle?: string
+  emptyDescription?: string
   onRowClick?: (row: TData) => void
   className?: string
   maxHeight?: string
@@ -59,6 +62,8 @@ export function ServerDataTable<TData, TValue>({
   // Unused here (no search input in this component) — kept in the prop
   // interface since callers already pass it; prefixed to satisfy the linter.
   searchPlaceholder: _searchPlaceholder = "Search...",
+  emptyTitle = "No data found",
+  emptyDescription = "No responses available or try adjusting your search filters",
   onRowClick,
   className,
   maxHeight = "600px",
@@ -344,8 +349,8 @@ export function ServerDataTable<TData, TValue>({
                         </svg>
                       </div>
                       <div className="text-center">
-                        <p className="text-sm font-medium text-slate-700">No data found</p>
-                        <p className="text-xs text-slate-500 mt-1">No responses available or try adjusting your search filters</p>
+                        <p className="text-sm font-medium text-slate-700">{emptyTitle}</p>
+                        <p className="text-xs text-slate-500 mt-1">{emptyDescription}</p>
                       </div>
                     </div>
                   </td>

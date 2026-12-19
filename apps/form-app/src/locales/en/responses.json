@@ -192,6 +192,10 @@
     },
     "loadingState": "Loading responses...",
     "searchPlaceholder": "Search responses...",
+    "noData": {
+      "title": "No data found",
+      "description": "No responses match. Try adjusting your search or filters."
+    },
     "searchIndicator": "Search: \"{{query}}\"",
     "refreshPage": "Refresh Page",
     "selectAll": "Select all rows on this page",
