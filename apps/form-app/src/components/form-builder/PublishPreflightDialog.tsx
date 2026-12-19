@@ -9,9 +9,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@dculus/ui';
-import { DEFAULT_THANK_YOU_CONTENT } from '@dculus/types';
+import { DEFAULT_THANK_YOU_CONTENT, countQuestionFields } from '@dculus/types';
 import { useFormBuilderStore } from '../../store/useFormBuilderStore';
 import { useTranslation } from '../../hooks/useTranslation';
+import { useQuizMode } from '../../contexts/QuizModeContext';
+import { analyzePublishReadiness, type ReadinessIssueId } from '../../lib/publishReadiness';
 
 interface PublishPreflightDialogProps {
   open: boolean;
@@ -26,8 +28,10 @@ interface PublishPreflightDialogProps {
 }
 
 interface Check {
-  id: 'title' | 'questions' | 'thankYou' | 'brand' | 'botProtection';
+  id: 'title' | 'questions' | 'thankYou' | 'brand' | 'botProtection' | ReadinessIssueId;
   ok: boolean;
+  /** How many fields / pages / rules the warning covers, interpolated into its hint. */
+  count?: number;
 }
 
 /** Non-blocking checklist shown before publishing; every warning can be skipped. */
@@ -45,7 +49,14 @@ export const PublishPreflightDialog: React.FC<PublishPreflightDialogProps> = ({
   const pages = useFormBuilderStore((s) => s.pages);
   const layout = useFormBuilderStore((s) => s.layout);
 
-  const questionCount = pages.reduce((n, p) => n + p.fields.length, 0);
+  const conditions = useFormBuilderStore((s) => s.conditions);
+  const { enabled: quizEnabled } = useQuizMode();
+
+  const questionCount = pages.reduce((n, p) => n + countQuestionFields(p.fields), 0);
+  const readinessIssues = React.useMemo(
+    () => (open ? analyzePublishReadiness({ pages, conditions, quizEnabled }) : []),
+    [open, pages, conditions, quizEnabled]
+  );
   const tokens = layout?.tokens;
   const checks: Check[] = [
     { id: 'title', ok: formTitle.trim().length > 0 && !/^untitled/i.test(formTitle.trim()) },
@@ -58,6 +69,8 @@ export const PublishPreflightDialog: React.FC<PublishPreflightDialogProps> = ({
     ...(botProtectionEnabled === undefined
       ? []
       : [{ id: 'botProtection' as const, ok: botProtectionEnabled }]),
+    // Unfinished-content warnings only appear when they apply, so a clean form keeps the short list
+    ...readinessIssues.map((issue) => ({ id: issue.id, ok: false, count: issue.count })),
   ];
   const hasWarnings = checks.some((c) => !c.ok);
 
@@ -85,9 +98,11 @@ export const PublishPreflightDialog: React.FC<PublishPreflightDialogProps> = ({
                 <CircleAlert className="w-4 h-4 mt-0.5 text-amber-500 shrink-0" />
               )}
               <div className="flex-1 min-w-0">
-                <p className="font-medium">{t(`preflight.checks.${check.id}.label`)}</p>
+                <p className="font-medium">
+                  {t(`preflight.checks.${check.id}.label`, { values: { count: check.count ?? 0 } })}
+                </p>
                 {!check.ok && (
-                  <p className="text-xs text-muted-foreground">{t(`preflight.checks.${check.id}.hint`)}</p>
+                  <p className="text-xs text-muted-foreground">{t(`preflight.checks.${check.id}.hint`, { values: { count: check.count ?? 0 } })}</p>
                 )}
               </div>
               {check.id === 'brand' && !check.ok && (

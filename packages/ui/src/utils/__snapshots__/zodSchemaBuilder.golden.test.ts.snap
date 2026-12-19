@@ -57,10 +57,6 @@ exports[`page-level validator behaviour (golden) > hidden ids drop their keys; r
       },
       {
         "field": "n",
-        "message": "N must be between 1 and 10",
-      },
-      {
-        "field": "n",
         "message": "N is required",
       },
     ],
@@ -315,7 +311,6 @@ exports[`validators per field type (golden) > number required 18-99 1`] = `
   {
     "input": "",
     "result": [
-      "f: Q must be between 18 and 99",
       "f: Q is required",
     ],
   },

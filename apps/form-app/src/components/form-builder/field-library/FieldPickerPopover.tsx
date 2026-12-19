@@ -25,6 +25,7 @@ import {
   getCategoriesConfig,
   getFieldTypeKey,
   getPaletteFieldTypesConfig,
+  matchesFieldSearch,
   type FieldTypeConfig,
 } from '../FieldTypesPanel';
 import {
@@ -117,7 +118,7 @@ export const FieldPickerPopover: React.FC<FieldPickerPopoverProps> = ({
   const filtered = useMemo(() => {
     return FIELD_TYPES.filter((field) => {
       const matchesSearch = query
-        ? field.label.toLowerCase().includes(query) ||
+        ? matchesFieldSearch(field, query) ||
           field.description.toLowerCase().includes(query)
         : true;
       const matchesCategory =

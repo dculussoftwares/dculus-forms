@@ -108,6 +108,38 @@
       "botProtection": {
         "label": "Bot protection on",
         "hint": "This form is public and has no spam protection. Turn it on to block bots; respondents rarely see a challenge."
+      },
+      "richTextPlaceholder": {
+        "label": "Rich text block still has the placeholder",
+        "hint": "{{count}} rich text block(s) still show the template text. Write your content or delete the block."
+      },
+      "emptyGrids": {
+        "label": "Empty column layouts",
+        "hint": "{{count}} column layout(s) have no questions in them. Drop a question in or delete the layout."
+      },
+      "defaultOptions": {
+        "label": "Choice question without real options",
+        "hint": "{{count}} dropdown, multiple choice or checkbox question(s) have no options or still use \"Option 1, Option 2...\"."
+      },
+      "defaultLabels": {
+        "label": "Question still has its default label",
+        "hint": "{{count}} question(s) are still named after their type (for example \"Slider\" or \"Radio\"). Give them a real question."
+      },
+      "emptyPages": {
+        "label": "Empty page",
+        "hint": "{{count}} page(s) have no fields (\"No fields in this page yet\"). Add a question or delete the page."
+      },
+      "logicIssues": {
+        "label": "Logic needs attention",
+        "hint": "{{count}} logic problem(s): broken references, loops, backward rules, duplicates or fields that can never show. Check the Logic tab."
+      },
+      "quizUnkeyed": {
+        "label": "Quiz questions without an answer key",
+        "hint": "{{count}} quiz question(s) have no correct answer set, so they cannot be graded automatically."
+      },
+      "checkboxMinSelections": {
+        "label": "Checkbox minimum is higher than its options",
+        "hint": "{{count}} checkbox question(s) require more selections than they have options, so nobody can submit."
       }
     },
     "securityNow": "Turn on"
