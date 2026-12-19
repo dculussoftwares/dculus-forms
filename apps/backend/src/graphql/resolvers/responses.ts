@@ -38,6 +38,7 @@ import { QUIZ_GRADING_PLUGIN_TYPE } from '../../plugins/quiz/types.js';
 import { stripConditionallyHiddenValues } from '../../lib/conditionalStrip.js';
 import { getFormSchemaFromHocuspocus } from '../../services/hocuspocus.js';
 import { gradeResponse } from '../../services/quiz/gradingEngine.js';
+import { regradeFormResponses } from '../../services/quiz/regradeService.js';
 import {
   saveGrade,
   toRespondentView,
@@ -74,7 +75,7 @@ import { sendResponseCopyIfEnabled } from '../../services/responseCopyService.js
 import { trackServerEvent } from '../../lib/productAnalytics.js';
 import { trackOrgEvent, isFirstLiveResponse, getOrganizationPlan } from '../../lib/productAnalyticsContext.js';
 import { hoursBetween } from '../../lib/productAnalyticsEvents.js';
-import { responseGradeRepository } from '../../repositories/index.js';
+import { responseGradeRepository, responseRepository } from '../../repositories/index.js';
 
 /**
  * The respondent's idempotency key for one submit attempt (form-viewer sends a
@@ -1172,6 +1173,34 @@ export const responsesResolvers = {
       });
       return result;
     },
+
+    // Quiz keys, points and the pass threshold only apply to future submissions on their own;
+    // this recomputes every existing response's grade. EDITOR access, same as grading itself.
+    regradeResponses: async (
+      _: any,
+      { formId }: { formId: string },
+      context: { auth: BetterAuthContext }
+    ) => {
+      requireAuth(context.auth);
+
+      const form = await getFormById(formId);
+      if (!form) {
+        throw createGraphQLError('Form not found', GRAPHQL_ERROR_CODES.FORM_NOT_FOUND);
+      }
+      await requireOrganizationMembership(context.auth, form.organizationId);
+
+      const accessCheck = await checkFormAccess(context.auth.user!.id, formId, PermissionLevel.EDITOR);
+      if (!accessCheck.hasAccess) {
+        throw createGraphQLError('Access denied: You need EDITOR access to regrade responses for this form', GRAPHQL_ERROR_CODES.NO_ACCESS);
+      }
+      if (!form.settings?.quiz?.enabled) {
+        throw createGraphQLError('Quiz mode is not enabled for this form', GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
+      }
+
+      const result = await regradeFormResponses(formId);
+      await audit('response.grades_regraded', 'Form', formId, context.auth.user?.id, { ...result });
+      return result;
+    },
   },
 };
 
@@ -1277,6 +1306,37 @@ export const extendedResponsesResolvers = {
       // the exact same toRespondentView submitResponse uses rather than
       // hand-rolling a second projection (D5 precedent).
       return getMyQuizResult(formId, userId, form.settings.quiz);
+    },
+
+    // Builder-facing quiz summary: how many responses exist (the regrade warning needs it) and
+    // the cohort average / pass rate of the graded ones. VIEWER access, like reading responses.
+    quizStats: async (
+      _: any,
+      { formId }: { formId: string },
+      context: { auth: BetterAuthContext }
+    ) => {
+      requireAuth(context.auth);
+
+      const form = await getFormById(formId);
+      if (!form) {
+        throw createGraphQLError('Form not found', GRAPHQL_ERROR_CODES.FORM_NOT_FOUND);
+      }
+      await requireOrganizationMembership(context.auth, form.organizationId);
+      const accessCheck = await checkFormAccess(context.auth.user!.id, formId, PermissionLevel.VIEWER);
+      if (!accessCheck.hasAccess) {
+        throw createGraphQLError('Access denied: You need VIEWER access to see quiz statistics for this form', GRAPHQL_ERROR_CODES.NO_ACCESS);
+      }
+
+      const [responseCount, aggregate] = await Promise.all([
+        responseRepository.count({ where: { formId, deletedAt: null } }),
+        responseGradeRepository.aggregateByForm(formId),
+      ]);
+      return {
+        responseCount,
+        gradedCount: aggregate.total,
+        averagePercentage: aggregate.avgPercentage === null ? null : Math.round(aggregate.avgPercentage * 100) / 100,
+        passRate: aggregate.total > 0 ? Math.round((aggregate.passedCount / aggregate.total) * 10000) / 100 : null,
+      };
     },
   },
 

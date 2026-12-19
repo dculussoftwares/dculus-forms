@@ -34,6 +34,7 @@ interface FormSettingsContainerProps {
   onUpdateRespondentOptions: (patch: RespondentOptions) => void;
   onUpdateQuizSettings: (quiz: QuizSettingsType) => void;
   onSaveQuizSettings: () => void;
+  isQuizDirty?: boolean;
   onUpdateBotProtection: (botProtection: BotProtectionSettingsType) => void;
   onSaveBotProtection: () => void;
 }
@@ -44,7 +45,7 @@ const FormSettingsContainer: React.FC<FormSettingsContainerProps> = ({
   onUpdateSubmissionLimits, onSaveSubmissionLimits,
   onUpdateResponseCopySetting, onSaveResponseCopySettings,
   onUpdateAccessControl, onSaveAccessControlSettings, onUpdateCollectRespondentEmail, onUpdateRespondentOptions,
-  onUpdateQuizSettings, onSaveQuizSettings,
+  onUpdateQuizSettings, onSaveQuizSettings, isQuizDirty = true,
   onUpdateBotProtection, onSaveBotProtection,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -100,6 +101,8 @@ const FormSettingsContainer: React.FC<FormSettingsContainerProps> = ({
             settings={settings.quiz} isSaving={isSaving}
             onUpdate={onUpdateQuizSettings}
             onSave={onSaveQuizSettings}
+            formId={form?.id}
+            isDirty={isQuizDirty}
             requiresIdentity={requiresRespondentIdentity(settings.accessControl, settings.collectRespondentEmail)}
           />
         );

@@ -53,6 +53,7 @@ const FormSettings: React.FC = () => {
     updateRespondentOptions,
     updateQuizSettings,
     saveQuizSettings,
+    isQuizDirty,
     updateBotProtection,
     saveBotProtectionSettings,
   } = useFormSettings({
@@ -267,6 +268,7 @@ const FormSettings: React.FC = () => {
           onUpdateRespondentOptions={updateRespondentOptions}
           onUpdateQuizSettings={updateQuizSettings}
           onSaveQuizSettings={saveQuizSettings}
+          isQuizDirty={isQuizDirty}
           onUpdateBotProtection={updateBotProtection}
           onSaveBotProtection={saveBotProtectionSettings}
         />

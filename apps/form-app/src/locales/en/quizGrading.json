@@ -10,7 +10,7 @@
     "scoringLabel": "Scoring",
     "scoring": {
       "all": "All correct options required",
-      "partial": "Partial credit for each correct pick",
+      "partial": "Partial credit: each correct pick earns credit, each wrong pick takes it away",
       "any": "Any one correct option"
     },
     "staleAnswerWarning": "\"{{option}}\" was marked correct but no longer matches any option — an option was likely renamed. Choose the correct option again.",

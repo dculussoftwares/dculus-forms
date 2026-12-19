@@ -10,7 +10,8 @@
   "passThreshold": {
     "label": "Pass threshold",
     "help": "Minimum percentage score required to pass",
-    "suffix": "%"
+    "suffix": "%",
+    "error": "Enter a whole or decimal number from 0 to 100."
   },
   "gradeRelease": {
     "label": "Grade release",
@@ -75,5 +76,22 @@
       "title": "Grade release changed to Immediate",
       "description": "\"After manual review\" and \"At a scheduled time\" need a way to reach the respondent later, so turning off sign-in or email collection also switched grade release back to Immediate."
     }
+  },
+  "results": {
+    "title": "Results so far",
+    "graded": "Graded responses",
+    "averageScore": "Average score",
+    "passRate": "Pass rate",
+    "none": "No responses have been graded yet."
+  },
+  "regrade": {
+    "warning": "This form has {{count}} responses. Changing answer keys, points or the pass threshold does not change grades that were already given. Use Regrade all responses to apply your current settings to them (manual grading you have done is kept for answers that did not change).",
+    "button": "Regrade all responses",
+    "regrading": "Regrading...",
+    "saveFirst": "Save your quiz settings first, then regrade.",
+    "successTitle": "Responses regraded",
+    "successDescription": "{{count}} responses were regraded with your current answer keys.",
+    "failedTitle": "Could not regrade responses",
+    "failedDescription": "Something went wrong while regrading. Try again."
   }
 }

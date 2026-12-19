@@ -862,9 +862,12 @@ export const FilterRow: React.FC<FilterRowProps> = ({
   const handleFieldChange = (fieldId: string) => {
     const field = fields.find((f) => f.id === fieldId) ?? metaFields.find((m) => m.id === fieldId);
     if (field) {
+      // A field with a single possible condition (e.g. Quiz Passed) has nothing to choose:
+      // preselect it so its value control (Passed / Failed) shows straight away.
+      const operators = getOperatorOptions(field, t);
       onChange({
         fieldId,
-        operator: undefined,
+        operator: operators.length === 1 ? operators[0].value : undefined,
         value: undefined,
         values: undefined,
         dateRange: undefined,

@@ -395,7 +395,16 @@ export const GradingSettings: React.FC<GradingSettingsProps> = ({
 
     return (
       <div className="space-y-3">
-        <div className={constants.CSS_CLASSES.INPUT_SPACING}>
+        <div
+          className={constants.CSS_CLASSES.INPUT_SPACING}
+          onBlur={(event) => {
+            // Leaving the list drops accepted-answer rows left empty (they can never match anything)
+            if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+            if (acceptedAnswers.some((answer) => answer.trim() === '')) {
+              updateGrading({ mode: 'text', acceptedAnswers: acceptedAnswers.filter((answer) => answer.trim() !== '') });
+            }
+          }}
+        >
           <Label className={constants.CSS_CLASSES.LABEL_STYLE}>
             {t('text.acceptedAnswersLabel')}
           </Label>
