@@ -54,6 +54,7 @@ export const FIELD_SETTINGS_CONSTANTS = {
     DEFAULT_DATE_BELOW_MIN: 'Default date must be after or equal to minimum date',
     DEFAULT_DATE_ABOVE_MAX: 'Default date must be before or equal to maximum date',
     OPTION_EMPTY: 'Option text cannot be empty',
+    TOO_MANY_OPTIONS: 'A question can have at most 200 options',
     DUPLICATE_OPTIONS: 'Duplicate options are not allowed',
     MIN_OPTIONS_REQUIRED: 'Add at least one option',
     MIN_RADIO_OPTIONS_REQUIRED: 'Radio fields need at least 2 options to choose from',

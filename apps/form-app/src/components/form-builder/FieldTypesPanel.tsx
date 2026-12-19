@@ -36,6 +36,8 @@ import {
   Columns3,
 } from 'lucide-react';
 
+export { matchesFieldSearch } from './field-library/fieldSearch';
+
 export interface FieldTypeConfig {
   type: FieldType;
   label: string;

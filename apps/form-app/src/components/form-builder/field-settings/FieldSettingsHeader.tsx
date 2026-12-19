@@ -1,34 +1,14 @@
 import React from 'react';
-import { Type, FileCode, Upload, Phone, Link, Clock, ToggleLeft, SlidersHorizontal, Images, PenTool, Table, MapPin, ListOrdered, Star, EyeOff, Columns2, Loader2, Check, AlertCircle, CloudOff } from 'lucide-react';
+import { Type, Loader2, Check, AlertCircle, CloudOff } from 'lucide-react';
 import { FormField, FieldType } from '@dculus/types';
 import { useTranslation } from '../../../hooks';
 import type { FieldSaveStatus } from '../../../hooks/types';
+import { getFieldTypeConfig } from '../shared/fieldTypeVisuals';
 
-const FIELD_ICONS: Partial<Record<FieldType, React.ReactNode>> = {
-  [FieldType.TEXT_INPUT_FIELD]: <Type className="w-4 h-4" />,
-  [FieldType.TEXT_AREA_FIELD]: <Type className="w-4 h-4" />,
-  [FieldType.EMAIL_FIELD]: <Type className="w-4 h-4" />,
-  [FieldType.NUMBER_FIELD]: <Type className="w-4 h-4" />,
-  [FieldType.SELECT_FIELD]: <Type className="w-4 h-4" />,
-  [FieldType.RADIO_FIELD]: <Type className="w-4 h-4" />,
-  [FieldType.CHECKBOX_FIELD]: <Type className="w-4 h-4" />,
-  [FieldType.DATE_FIELD]: <Type className="w-4 h-4" />,
-  [FieldType.PHONE_NUMBER_FIELD]: <Phone className="w-4 h-4" />,
-  [FieldType.URL_FIELD]: <Link className="w-4 h-4" />,
-  [FieldType.TIME_FIELD]: <Clock className="w-4 h-4" />,
-  [FieldType.YES_NO_FIELD]: <ToggleLeft className="w-4 h-4" />,
-  [FieldType.SLIDER_FIELD]: <SlidersHorizontal className="w-4 h-4" />,
-  [FieldType.IMAGE_CHOICE_FIELD]: <Images className="w-4 h-4" />,
-  [FieldType.SIGNATURE_FIELD]: <PenTool className="w-4 h-4" />,
-  [FieldType.MATRIX_FIELD]: <Table className="w-4 h-4" />,
-  [FieldType.ADDRESS_FIELD]: <MapPin className="w-4 h-4" />,
-  [FieldType.RANKING_FIELD]: <ListOrdered className="w-4 h-4" />,
-  [FieldType.RATING_FIELD]: <Star className="w-4 h-4" />,
-  [FieldType.HIDDEN_FIELD]: <EyeOff className="w-4 h-4" />,
-  [FieldType.FORM_FIELD]: <Type className="w-4 h-4" />,
-  [FieldType.RICH_TEXT_FIELD]: <FileCode className="w-4 h-4" />,
-  [FieldType.FILE_UPLOAD_FIELD]: <Upload className="w-4 h-4" />,
-  [FieldType.GRID_FIELD]: <Columns2 className="w-4 h-4" />,
+/** Same icon as the field's card and the field picker, so the panel header never drifts from them. */
+const FieldTypeIcon: React.FC<{ type: FieldType }> = ({ type }) => {
+  const Icon = type === FieldType.FORM_FIELD ? Type : getFieldTypeConfig(type).icon;
+  return <Icon className="w-4 h-4" />;
 };
 
 const getFieldTypeLabels = (t: any) => ({
@@ -128,7 +108,7 @@ export const FieldSettingsHeader: React.FC<FieldSettingsHeaderProps> = ({
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-3">
           <div className="p-2 bg-background dark:bg-gray-800 rounded-lg text-foreground dark:text-gray-400">
-            {FIELD_ICONS[field.type] || <Type className="w-4 h-4" />}
+            <FieldTypeIcon type={field.type} />
           </div>
           <div>
             <h3 className="text-sm font-medium text-primary dark:text-white">

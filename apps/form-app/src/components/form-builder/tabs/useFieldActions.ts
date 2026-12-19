@@ -1,8 +1,7 @@
-import { toast } from '@dculus/ui';
 import { type FillableFormField, type FormField, isLayoutField } from '@dculus/types';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
-import { useTranslation } from '../../../hooks/useTranslation';
+import { useDeleteFieldWithUndo } from './useDeleteFieldWithUndo';
 import type { GridTarget } from '../../../store/types/store.types';
 
 /**
@@ -29,8 +28,6 @@ export function useFieldActions({
   const {
     selectedFieldId,
     setSelectedField,
-    removeField,
-    restoreField,
     duplicateField,
     reorderFields,
     moveFieldBetweenPages,
@@ -39,32 +36,14 @@ export function useFieldActions({
     placeField,
     pages,
   } = useFormBuilderStore();
-  const { t } = useTranslation('pageBuilderTab');
-
   const isSelected = selectedFieldId === field.id;
   const isFillable = !isLayoutField(field) && 'validation' in field;
 
   const select = () => setSelectedField(field.id);
 
+  const deleteFieldWithUndo = useDeleteFieldWithUndo();
   const remove = () => {
-    const removed = removeField(pageId, field.id);
-    if (removed !== false) {
-      if (isSelected) {
-        setSelectedField(null);
-      }
-      toast({
-        title: t('notifications.fieldDeleted', { defaultValue: 'Question deleted' }),
-        action: {
-          label: t('notifications.undo', { defaultValue: 'Undo' }),
-          onClick: () => {
-            const restored = restoreField(pageId, field, index);
-            if (restored) {
-              setSelectedField(field.id);
-            }
-          },
-        },
-      });
-    }
+    deleteFieldWithUndo(pageId, field.id);
   };
 
   const placeInColumn = (target: GridTarget) => () => {

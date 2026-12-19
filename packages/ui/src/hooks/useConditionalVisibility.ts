@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef } from 'react';
-import { evaluateConditions, type FormSchema } from '@dculus/types';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { evaluateConditions, FieldType, type FormSchema } from '@dculus/types';
 import { useFormResponseStore } from '../stores/useFormResponseStore';
 
 export interface ConditionalVisibility {
@@ -41,6 +41,35 @@ export const useConditionalVisibility = (
     }
     return evaluateConditions(formSchema.conditions, responses, formSchema);
   }, [formSchema, hasConditions, responses]);
+
+  // A field hidden by logic forgets its answer, so showing it again starts empty and nothing that
+  // depends on it keeps reacting to a value the respondent can no longer see. (The server strips
+  // hidden answers on submit anyway; this keeps the live form consistent with that.)
+  useEffect(() => {
+    if (!formSchema || (hiddenFieldIds.size === 0 && hiddenPageIds.size === 0)) return;
+    const { responses: current, setPageResponses } = useFormResponseStore.getState();
+    // An answer that a rule reads is never forgotten: a rule such as "hide this page when Toggle is X"
+    // would otherwise erase its own trigger, reappear, and flap.
+    const ruleText = JSON.stringify(formSchema.conditions ?? []);
+    const isRuleInput = (fieldId: string) => ruleText.includes(`"${fieldId}"`);
+    for (const page of formSchema.pages ?? []) {
+      const answers = current[page.id];
+      if (!answers) continue;
+      const pageHidden = hiddenPageIds.has(page.id);
+      const stale = page.fields.filter(
+        (field) =>
+          field.id in answers &&
+          // A hidden field (link parameter) is set from the URL, not typed by the respondent
+          field.type !== FieldType.HIDDEN_FIELD &&
+          !isRuleInput(field.id) &&
+          (pageHidden || hiddenFieldIds.has(field.id))
+      );
+      if (stale.length === 0) continue;
+      const kept = { ...answers };
+      for (const field of stale) delete kept[field.id];
+      setPageResponses(page.id, kept);
+    }
+  }, [formSchema, hiddenFieldIds, hiddenPageIds, responses]);
 
   const latestHiddenFieldIds = useRef(hiddenFieldIds);
   latestHiddenFieldIds.current = hiddenFieldIds;

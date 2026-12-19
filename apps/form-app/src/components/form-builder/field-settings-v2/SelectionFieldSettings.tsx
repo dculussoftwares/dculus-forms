@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { SelectField, RadioField, CheckboxField, type CheckboxFieldFormData } from '@dculus/types';
+import { SelectField, RadioField, CheckboxField, MAX_CHOICE_OPTIONS, type CheckboxFieldFormData } from '@dculus/types';
 import { type FieldErrors } from 'react-hook-form';
 import { Settings } from 'lucide-react';
 import { Controller } from 'react-hook-form';
@@ -73,6 +73,15 @@ const SelectionFieldSettings: React.FC<SelectionFieldSettingsProps> = ({
     const newOptions = [...currentOptions];
     newOptions[index] = value;
     setValue('options', newOptions, { shouldDirty: true, shouldValidate: true });
+  }, [getValues, setValue]);
+
+  // Pasting a list (one option per line) fills this row and adds the rest right after it
+  const insertOptions = useCallback((index: number, values: string[]) => {
+    const currentOptions = getValues('options') || [];
+    const next = [...currentOptions];
+    next.splice(index, 1, ...values);
+    const unique = next.filter((option, i) => option.trim() === '' || next.indexOf(option) === i);
+    setValue('options', unique.slice(0, MAX_CHOICE_OPTIONS), { shouldDirty: true, shouldValidate: true });
   }, [getValues, setValue]);
 
   const removeOption = useCallback((index: number) => {
@@ -287,6 +296,7 @@ const SelectionFieldSettings: React.FC<SelectionFieldSettingsProps> = ({
                 addOption={addOption}
                 updateOption={updateOption}
                 removeOption={removeOption}
+                insertOptions={insertOptions}
               />
             </div>
 

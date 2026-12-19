@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Controller, Control, FieldValues, FieldPath } from 'react-hook-form';
 import { Input, Label, Textarea } from '@dculus/ui';
 import { ErrorMessage } from './ErrorMessage';
@@ -67,6 +67,9 @@ export function FormInputField<T extends FieldValues = FieldValues>({
   } ${className}`;
 
   const inputId = `field-${name}`;
+  // Numeric inputs keep what the user typed while they are editing, so an invalid value (and its
+  // error) stays on screen instead of snapping back to the last saved number; it re-syncs on blur.
+  const [draft, setDraft] = useState<string | null>(null);
 
   return (
     <div data-settings-field className={constants.CSS_CLASSES.INPUT_SPACING}>
@@ -104,6 +107,7 @@ export function FormInputField<T extends FieldValues = FieldValues>({
           const fieldValue = transform?.input ? transform.input(field.value) : (field.value || '');
           const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
             const value = e.target.value;
+            if (type === 'number') setDraft(value);
             const transformedValue = transform?.output ? transform.output(value) : value;
             field.onChange(transformedValue);
           };
@@ -133,8 +137,12 @@ export function FormInputField<T extends FieldValues = FieldValues>({
               max={max}
               disabled={disabled}
               className={inputClassName}
-              value={fieldValue}
+              value={type === 'number' && draft !== null ? draft : fieldValue}
               onChange={handleChange}
+              onBlur={() => {
+                setDraft(null);
+                field.onBlur();
+              }}
             />
           );
         }}

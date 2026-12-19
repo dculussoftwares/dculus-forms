@@ -91,6 +91,15 @@ const ClassicPageRenderer: React.FC<PageRendererProps> = ({
 
   const [pageValidationStates, setPageValidationStates] = useState<Record<string, boolean>>({});
   const [validationErrors, setValidationErrors] = useState<PageErrorItem[]>([]);
+  // A field that logic hides can no longer be fixed, so its error leaves the banner too
+  useEffect(() => {
+    if (hiddenFieldIds.size === 0) return;
+    setValidationErrors((prev) =>
+      prev.some((error) => hiddenFieldIds.has(error.fieldId))
+        ? prev.filter((error) => !hiddenFieldIds.has(error.fieldId))
+        : prev
+    );
+  }, [hiddenFieldIds]);
   const [pageAttemptCounts, setPageAttemptCounts] = useState<Record<string, number>>({});
   const [isNavigating, setIsNavigating] = useState(false);
   const navigationInFlight = useRef(false);

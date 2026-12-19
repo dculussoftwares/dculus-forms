@@ -351,13 +351,38 @@ export const textAreaFieldValidationSchema = baseFieldValidationSchema
     }
   );
 
-export const emailFieldValidationSchema = baseFieldValidationSchema.extend({
-  placeholder: z
-    .string()
-    .max(100, 'fieldSettingsConstants:errorMessages.placeholderTooLong')
-    .optional(),
-  grading: gradingFormSchema.optional(),
-});
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const emailFieldValidationSchema = baseFieldValidationSchema
+  .extend({
+    placeholder: z
+      .string()
+      .max(100, 'fieldSettingsConstants:errorMessages.placeholderTooLong')
+      .optional(),
+    grading: gradingFormSchema.optional(),
+  })
+  .refine((data) => !data.defaultValue || EMAIL_PATTERN.test(data.defaultValue.trim()), {
+    message: 'fieldSettingsConstants:errorMessages.invalidEmailDefault',
+    path: ['defaultValue'],
+  });
+
+/** Most options one dropdown / radio / checkbox may list; keeps the canvas and the viewer usable. */
+export const MAX_CHOICE_OPTIONS = 200;
+
+const hasRealOption = (options: string[]) => options.some((option) => option.trim() !== '');
+
+const choiceOptionsSchema = (minMessage: string, minCount: number) =>
+  z
+    .array(z.string().min(1, 'fieldSettingsConstants:errorMessages.optionEmpty'))
+    .min(minCount, minMessage)
+    .max(MAX_CHOICE_OPTIONS, 'fieldSettingsConstants:errorMessages.tooManyOptions')
+    .refine(hasRealOption, minMessage)
+    .refine(
+      (options) =>
+        new Set(options.filter((opt) => opt.trim())).size ===
+        options.filter((opt) => opt.trim()).length,
+      'fieldSettingsConstants:errorMessages.duplicateOptions'
+    );
 
 export const numberFieldValidationSchema = baseFieldValidationSchema
   .extend({
@@ -444,34 +469,14 @@ export const selectFieldValidationSchema = baseFieldValidationSchema
   .omit({ placeholder: true })
   .extend({
     grading: gradingFormSchema.optional(),
-    options: z
-      .array(
-        z.string().min(1, 'fieldSettingsConstants:errorMessages.optionEmpty')
-      )
-      .min(1, 'fieldSettingsConstants:errorMessages.minOptionsRequired')
-      .refine(
-        (options) =>
-          new Set(options.filter((opt) => opt.trim())).size ===
-          options.filter((opt) => opt.trim()).length,
-        'fieldSettingsConstants:errorMessages.duplicateOptions'
-      ),
+    options: choiceOptionsSchema('fieldSettingsConstants:errorMessages.minOptionsRequired', 1),
   });
 
 export const radioFieldValidationSchema = baseFieldValidationSchema
   .omit({ placeholder: true })
   .extend({
     grading: gradingFormSchema.optional(),
-    options: z
-      .array(
-        z.string().min(1, 'fieldSettingsConstants:errorMessages.optionEmpty')
-      )
-      .min(2, 'fieldSettingsConstants:errorMessages.minRadioOptionsRequired')
-      .refine(
-        (options) =>
-          new Set(options.filter((opt) => opt.trim())).size ===
-          options.filter((opt) => opt.trim()).length,
-        'fieldSettingsConstants:errorMessages.duplicateOptions'
-      ),
+    options: choiceOptionsSchema('fieldSettingsConstants:errorMessages.minRadioOptionsRequired', 2),
   });
 
 export const checkboxFieldValidationSchema = baseFieldValidationSchema
@@ -488,17 +493,7 @@ export const checkboxFieldValidationSchema = baseFieldValidationSchema
           .max(1000, 'fieldSettingsConstants:errorMessages.defaultValueTooLong')
           .optional()
       ),
-    options: z
-      .array(
-        z.string().min(1, 'fieldSettingsConstants:errorMessages.optionEmpty')
-      )
-      .min(1, 'fieldSettingsConstants:errorMessages.minOptionsRequired')
-      .refine(
-        (options) =>
-          new Set(options.filter((opt) => opt.trim())).size ===
-          options.filter((opt) => opt.trim()).length,
-        'fieldSettingsConstants:errorMessages.duplicateOptions'
-      ),
+    options: choiceOptionsSchema('fieldSettingsConstants:errorMessages.minOptionsRequired', 1),
     validation: z
       .object({
         required: z.boolean().default(false),
@@ -598,6 +593,27 @@ export const checkboxFieldValidationSchema = baseFieldValidationSchema
       message:
         'fieldSettingsConstants:errorMessages.maxSelectionsExceedsOptions',
       path: ['validation', 'maxSelections'],
+    }
+  )
+  .refine(
+    (data) => {
+      // A minimum above the option count can never be met, so nobody could submit
+      if (data.options && data.validation) {
+        const minSelections = data.validation.minSelections;
+        if (minSelections !== undefined && minSelections !== '') {
+          const minNum =
+            typeof minSelections === 'string'
+              ? parseInt(minSelections)
+              : minSelections;
+          return isNaN(minNum) || minNum <= data.options.length;
+        }
+      }
+      return true;
+    },
+    {
+      message:
+        'fieldSettingsConstants:errorMessages.minSelectionsExceedsOptions',
+      path: ['validation', 'minSelections'],
     }
   );
 
