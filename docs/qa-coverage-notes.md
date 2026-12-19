@@ -17,9 +17,9 @@ Recorded 2026-12-19 from the PR descriptions. Everything below is code-level: no
 - #560: automation field-reference validation, live schema for the email picker, logic health vs "Try it", AI skip-rule and update tools, hidden-by-logic in Field Insights, Max Responses typing, quiz-off dialog, stale billing reset dates, Pricing page vs catalog.
 - #561: eager bundle cut from about 11.2 MB to about 3.4 MB; accessible names, one h1, landmarks and skip link, dialog focus return, reduced motion, contrast, AI chat live region.
 
-### Open (pending, not counted as fixed)
-- #559: Tamil terminology, untranslated strings, localized dates, leaked i18n keys. Re-tick after merge.
-- #562: automation node names, contrast leftovers, shared "Form Not Found" with back link. Re-tick after merge.
+### Merged late
+- #559: Tamil terminology, untranslated strings, localized dates, leaked i18n keys. Merged.
+- #562: automation node names, contrast leftovers, shared "Form Not Found" with back link. Merged.
 
 ### Skipped, or needs a product decision
 - "Submit another response" view not recorded: server dedupes views per session for 30 minutes (anti-inflation); the 100% cap handles the symptom (#549). Historic sessionless responses are not backfilled.
@@ -34,12 +34,12 @@ Recorded 2026-12-19 from the PR descriptions. Everything below is code-level: no
 - Quiz: regrade-all also grades responses submitted before quiz mode was on; rename migration is positional (#552).
 - Dev Chargebee leftover plans and stale billing period are catalog/data issues (#560). AI "merging" fix is prompt-only (#560).
 - PDF preview title is a UUID (PDF /Title metadata; needs a direct pdf-lib dependency); disabled-control contrast left as is (exempt under WCAG 1.4.3) (#556, #562).
-- Response edit-history field-change dates still use the browser locale; Tamil wording needs native-speaker review (#559, pending).
+- Response edit-history field-change dates still use the browser locale; Tamil wording needs native-speaker review (#559).
 - Non-prod `X-Robots-Tag` not added; full CSP is report-only (#550).
 - Not addressed in any PR: items from "Not covered" below (sign-in-gated flows, admin app, third-party connections, billing checkout, collaboration, exports, permission matrix).
 
 ### Scenario checklist
-`docs/qa-test-scenarios.md` ticks mean "exercised", not "fixed". No scenario was ticked because no fix has been verified in a browser; re-run the scenarios against dev after #559 and #562 merge.
+`docs/qa-test-scenarios.md` ticks mean "exercised", not "fixed". No scenario was ticked because no fix has been verified in a browser; re-run the scenarios against dev (all fix PRs are now merged).
 
 ---
 
