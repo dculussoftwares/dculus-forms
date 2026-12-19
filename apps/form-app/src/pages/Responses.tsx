@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { FormNotFoundState } from '../components/FormNotFoundState';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -661,12 +662,16 @@ const Responses: React.FC = () => {
           { label: t('layout.breadcrumbResponses'), href: `/dashboard/form/${actualFormId}/responses` },
         ]}
       >
-        <EmptyState
-          variant="error"
-          icon={<AlertCircle className="h-6 w-6 text-destructive" />}
-          title={formData?.form ? t('errors.loadingResponses') : t('errors.formNotFound')}
-          description={formData?.form ? t('errors.loadingResponsesMessage') : t('errors.formNotFoundMessage')}
-        />
+        {formData?.form ? (
+          <EmptyState
+            variant="error"
+            icon={<AlertCircle className="h-6 w-6 text-destructive" />}
+            title={t('errors.loadingResponses')}
+            description={t('errors.loadingResponsesMessage')}
+          />
+        ) : (
+          <FormNotFoundState />
+        )}
       </MainLayout>
     );
   }

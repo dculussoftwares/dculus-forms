@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
+import { FormNotFoundState } from '../components/FormNotFoundState';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
-import { LoadingSpinner, Button, toastSuccess, toastError, EmptyState } from '@dculus/ui';
+import { LoadingSpinner, Button, toastSuccess, toastError } from '@dculus/ui';
 import { allPluginManifests } from '@dculus/plugins';
 import { MainLayout } from '../components/MainLayout';
 import { useTranslation } from '../hooks/useTranslation';
@@ -108,12 +109,7 @@ const PluginConfiguration: React.FC = () => {
           { label: t('layout.breadcrumbs.configure'), href: '#' },
         ]}
       >
-        <EmptyState
-          variant="error"
-          icon={<AlertCircle className="h-6 w-6 text-destructive" />}
-          title={t('errors.formNotFound.title')}
-          description={t('errors.formNotFound.description')}
-        />
+        <FormNotFoundState />
       </MainLayout>
     );
   }

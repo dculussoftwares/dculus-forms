@@ -2,5 +2,8 @@
   "title": "Page not found",
   "description": "We couldn't find a page at this address. It may have moved, or the link may be mistyped.",
   "back": "Back to my forms",
-  "breadcrumb": "Not found"
+  "breadcrumb": "Not found",
+  "formTitle": "Form not found",
+  "formDescription": "The form you're looking for doesn't exist, was deleted, or you don't have permission to view it.",
+  "formBack": "Back to dashboard"
 }

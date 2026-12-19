@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { FormNotFoundState } from '../components/FormNotFoundState';
 import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
@@ -182,12 +183,7 @@ const FormSettings: React.FC = () => {
           { label: t('layout.title'), href: `/dashboard/form/${formId}/settings` },
         ]}
       >
-        <EmptyState
-          variant="error"
-          icon={<AlertCircle className="h-6 w-6 text-destructive" />}
-          title={t('errors.formNotFound')}
-          description={t('errors.formNotFoundMessage')}
-        />
+        <FormNotFoundState />
       </MainLayout>
     );
   }

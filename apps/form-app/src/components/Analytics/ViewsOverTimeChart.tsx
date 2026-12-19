@@ -159,6 +159,9 @@ export const ViewsOverTimeChart: React.FC<ViewsOverTimeChartProps> = ({
 
   /* Typeform chart palette — four distinct hues (blue/green/purple/rose), none near-black */
   const TF = { views: '#4c8dee', sessions: 'var(--tf-green)', submissions: '#a25fba', subSessions: '#d9607a' };
+  // Darker shades of the series colours for the stat numbers (>= 4.5:1 on white); the
+  // lighter TF colours stay for chart strokes and legend swatches.
+  const TF_TEXT = { views: '#1d5fa8', sessions: 'var(--tf-green)', submissions: '#7b3f94', subSessions: '#b02a4c' };
 
   return (
     <div className="rounded-xl p-5 bg-white" style={{ border: '1px solid var(--tf-border-medium)', boxShadow: '0 1px 4px var(--tf-overlay)' }}>
@@ -201,12 +204,12 @@ export const ViewsOverTimeChart: React.FC<ViewsOverTimeChartProps> = ({
       {/* Summary stats */}
       <div className="grid grid-cols-3 md:grid-cols-6 gap-3 pt-4" style={{ borderTop: '1px solid var(--tf-border-light)' }}>
         {[
-          { value: totalViews, label: t('stats.totalViews'), color: TF.views },
-          { value: totalSessions, label: t('stats.viewSessions'), color: TF.sessions },
-          { value: totalSubmissions, label: t('stats.submissions'), color: TF.submissions },
-          { value: totalSubmissionSessions, label: t('stats.submissionSessions'), color: TF.subSessions },
-          { value: avgViewsPerDay, label: t('stats.avgViewsPerDay'), color: TF.views },
-          { value: avgSubmissionsPerDay, label: t('stats.avgSubsPerDay'), color: TF.submissions },
+          { value: totalViews, label: t('stats.totalViews'), color: TF_TEXT.views },
+          { value: totalSessions, label: t('stats.viewSessions'), color: TF_TEXT.sessions },
+          { value: totalSubmissions, label: t('stats.submissions'), color: TF_TEXT.submissions },
+          { value: totalSubmissionSessions, label: t('stats.submissionSessions'), color: TF_TEXT.subSessions },
+          { value: avgViewsPerDay, label: t('stats.avgViewsPerDay'), color: TF_TEXT.views },
+          { value: avgSubmissionsPerDay, label: t('stats.avgSubsPerDay'), color: TF_TEXT.submissions },
         ].map(({ value, label, color }) => (
           <div key={label} className="text-center">
             <p className="text-lg font-light" style={{ color }}>{value}</p>

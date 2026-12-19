@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FormNotFoundState } from '../components/FormNotFoundState';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
 import {
@@ -15,7 +16,7 @@ import {
   toastSuccess,
   toastError,
 } from '@dculus/ui';
-import { AlertCircle, FileText, FileUp, FilePlus2 } from 'lucide-react';
+import { FileText, FileUp, FilePlus2 } from 'lucide-react';
 import { deserializeFormSchema, FillableFormField, FormSchema } from '@dculus/types';
 import { MainLayout } from '../components/MainLayout';
 import { useTranslation } from '../hooks/useTranslation';
@@ -213,12 +214,7 @@ const PdfTemplates: React.FC = () => {
   if (formError || !form) {
     return (
       <MainLayout title={t('layout.title')} breadcrumbs={breadcrumbs}>
-        <EmptyState
-          variant="error"
-          icon={<AlertCircle className="h-6 w-6 text-destructive" />}
-          title={t('errors.formNotFound.title')}
-          description={t('errors.formNotFound.description')}
-        />
+        <FormNotFoundState />
       </MainLayout>
     );
   }

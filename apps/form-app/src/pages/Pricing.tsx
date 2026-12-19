@@ -170,7 +170,7 @@ export const Pricing = () => {
               >
                 {cycle === 'monthly' ? t('billing.monthly') : t('billing.yearly')}
                 {cycle === 'yearly' && billingCycle !== 'yearly' && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px]" style={{ backgroundColor: 'var(--tf-icon-teal)', color: 'var(--tf-green)' }}>
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px]" style={{ backgroundColor: 'var(--tf-icon-teal)', color: '#0f5c4f' }}>
                     {t('billing.savePercent')}
                   </span>
                 )}

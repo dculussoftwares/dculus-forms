@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
+import { FormNotFoundState } from '../components/FormNotFoundState';
 import { useParams } from 'react-router';
 import { useQuery } from '@apollo/client/react';
 import { useTranslation } from '../hooks/useTranslation';
 import { Button, LoadingSpinner, EmptyState } from '@dculus/ui';
 import { GET_FORM_BY_ID } from '../graphql/queries';
 import { GET_FORM_AUTOMATIONS } from '../graphql/automations';
-import { AlertCircle, Plus, Workflow } from 'lucide-react';
+import { Plus, Workflow } from 'lucide-react';
 import { AutomationCard, type Automation } from '../components/automations/AutomationCard';
 import { CreateAutomationDialog } from '../components/automations/CreateAutomationDialog';
 import { FormPermissionProvider, type PermissionLevel } from '../contexts/FormPermissionContext';
@@ -75,7 +76,6 @@ const AutomationsContent: React.FC<{
 
 const Automations: React.FC = () => {
   const { formId } = useParams<{ formId: string }>();
-  const { t } = useTranslation('automations');
   const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   const { data: formData, loading: formLoading, error: formError } = useQuery(GET_FORM_BY_ID, {
@@ -100,12 +100,7 @@ const Automations: React.FC = () => {
   if (formError || !formData?.form) {
     return (
       <div className="h-full overflow-y-auto p-8">
-        <EmptyState
-          variant="error"
-          icon={<AlertCircle className="h-6 w-6 text-destructive" />}
-          title={t('errors.formNotFound.title')}
-          description={t('errors.formNotFound.description')}
-        />
+        <FormNotFoundState />
       </div>
     );
   }
