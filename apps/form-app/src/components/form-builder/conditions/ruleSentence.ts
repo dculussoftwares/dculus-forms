@@ -22,6 +22,11 @@ export type TranslateFn = (
 const termSentence = (term: ConditionTerm, index: LogicIndex, t: TranslateFn): string => {
   const reference = resolveFieldRef(index, term.fieldId, t('card.deletedField'), t('chip.untitledField'));
   const operator = t(`operators.${term.operator}`);
+  if (term.operator === 'between') {
+    return t('sentence.termBetween', {
+      values: { field: reference.label, operator, from: String(term.value ?? ''), to: String(term.valueTo ?? '') },
+    });
+  }
   // isEmpty/isFilled carry no value; everything else reads "<field> <operator> "<value>"".
   if (term.value === undefined || term.value === null || term.value === '') {
     return `${reference.label} ${operator}`;
@@ -45,6 +50,8 @@ const actionSentence = (action: ConditionAction, index: LogicIndex, t: Translate
     );
     return t('sentence.actionClause', { values: { verb, targets: labels.join(', ') } });
   }
+  // "End of form" names no target: the verb is the whole clause
+  if (action.type === 'skipToEnd') return verb;
   const page = resolvePageRef(index, action.pageId, t('card.deletedPage'), (n) =>
     t('editor.page', { values: { number: n } })
   );
@@ -59,9 +66,11 @@ const actionSentence = (action: ConditionAction, index: LogicIndex, t: Translate
 const termIsAuthored = (term: ConditionTerm): boolean => Boolean(term.fieldId);
 
 const actionIsAuthored = (action: ConditionAction): boolean =>
-  'fieldIds' in action || action.type === 'skipToField'
-    ? getActionFieldIds(action).some(Boolean)
-    : Boolean(action.pageId);
+  action.type === 'skipToEnd'
+    ? true
+    : 'fieldIds' in action || action.type === 'skipToField'
+      ? getActionFieldIds(action).some(Boolean)
+      : Boolean(action.pageId);
 
 export const buildRuleSentence = (
   rule: ConditionalRule,

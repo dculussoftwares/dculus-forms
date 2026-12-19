@@ -28,12 +28,15 @@ export type ConditionOperator =
   | 'lessThanOrEqual' // number ("at most")
   | 'greaterThanOrEqual' // number ("at least")
   | 'before'
-  | 'after'; // date
+  | 'after' // date
+  | 'between'; // number & date: inclusive range, value = lower bound, valueTo = upper bound
 
 export interface ConditionTerm {
   fieldId: string;
   operator: ConditionOperator;
   value?: string | number | string[]; // omitted for isEmpty/isFilled
+  /** Upper bound of a `between` term (`value` is the lower bound); unused by every other operator. */
+  valueTo?: string | number;
 }
 
 export type ConditionAction =
@@ -41,6 +44,7 @@ export type ConditionAction =
   | { type: 'showPage' | 'hidePage'; pageId: string }
   | { type: 'skipToPage'; pageId: string } // v1.5 forward-only page skip
   | { type: 'skipToField'; fieldId: string } // forward-only question skip (hides everything between)
+  | { type: 'skipToEnd' } // jump straight to the end of the form: hides every question and page after the trigger
   | { type: 'requireField' | 'unrequireField'; fieldIds: string[] }; // v2 conditional required
 
 export interface ConditionalRule {
@@ -71,8 +75,10 @@ export const conditionTermSchema = z.object({
     'greaterThanOrEqual',
     'before',
     'after',
+    'between',
   ]),
   value: z.union([z.string(), z.number(), z.array(z.string())]).optional(),
+  valueTo: z.union([z.string(), z.number()]).optional(),
 });
 
 export const conditionActionSchema = z.discriminatedUnion('type', [
@@ -87,6 +93,9 @@ export const conditionActionSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('skipToField'),
     fieldId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal('skipToEnd'),
   }),
   z.object({
     type: z.enum(['requireField', 'unrequireField']),
@@ -165,6 +174,8 @@ const isWellFormedAction = (action: unknown): action is ConditionAction => {
       return typeof candidate.pageId === 'string';
     case 'skipToField':
       return typeof candidate.fieldId === 'string';
+    case 'skipToEnd':
+      return true;
     default:
       return false;
   }
@@ -177,13 +188,20 @@ const isWellFormedAction = (action: unknown): action is ConditionAction => {
  */
 const buildFieldOrder = (
   pages: readonly FormPage[]
-): { position: Map<string, number>; ordered: { id: string; skippable: boolean }[] } => {
+): {
+  position: Map<string, number>;
+  ordered: { id: string; skippable: boolean }[];
+  /** Index of the page holding the question at each flat position. */
+  pageIndexAt: number[];
+} => {
   const position = new Map<string, number>();
   const ordered: { id: string; skippable: boolean }[] = [];
-  for (const page of pages) {
+  const pageIndexAt: number[] = [];
+  for (const [pageIndex, page] of pages.entries()) {
     for (const field of page.fields ?? []) {
       if (field.deleted) continue;
       position.set(field.id, ordered.length);
+      pageIndexAt.push(pageIndex);
       // A skip hides questions only: layout containers have no answer, and hidden fields carry
       // URL-parameter values the respondent never sees, so they must survive the skip
       ordered.push({
@@ -192,7 +210,26 @@ const buildFieldOrder = (
       });
     }
   }
-  return { position, ordered };
+  return { position, ordered, pageIndexAt };
+};
+
+/**
+ * Pages hidden by an "end of form" skip fired from `triggerPos`: every later page
+ * except one that holds only URL-parameter/layout fields (nothing to skip, and its
+ * hidden-field values must still be submitted).
+ */
+const pagesSkippedToEnd = (
+  pages: readonly FormPage[],
+  fieldOrder: ReturnType<typeof buildFieldOrder>,
+  triggerPos: number
+): FormPage[] => {
+  const triggerPageIdx = fieldOrder.pageIndexAt[triggerPos];
+  const result: FormPage[] = [];
+  for (let k = triggerPageIdx + 1; k < pages.length; k++) {
+    const entries = fieldOrder.ordered.filter((_, pos) => fieldOrder.pageIndexAt[pos] === k);
+    if (entries.length === 0 || entries.some((entry) => entry.skippable)) result.push(pages[k]);
+  }
+  return result;
 };
 
 /** Latest-positioned field referenced by the rule's terms, or undefined. */
@@ -319,7 +356,8 @@ const evaluatePhoneTerm = (
 const evaluateNumberTerm = (
   operator: ConditionOperator,
   value: ConditionTerm['value'],
-  raw: unknown
+  raw: unknown,
+  valueTo?: ConditionTerm['valueTo']
 ): boolean => {
   // Store shape is number | '' | undefined; 0 is a filled value (§9.3)
   const n =
@@ -330,6 +368,13 @@ const evaluateNumberTerm = (
         : null;
   if (operator === 'isEmpty') return n === null;
   if (operator === 'isFilled') return n !== null;
+  if (operator === 'between') {
+    const a = termNumber(value);
+    const b = termNumber(valueTo);
+    if (a === null || b === null || n === null) return false;
+    // Inclusive on both ends; reversed bounds are read as the same range
+    return n >= Math.min(a, b) && n <= Math.max(a, b);
+  }
   const rv = termNumber(value);
   if (rv === null) return false;
   switch (operator) {
@@ -355,11 +400,20 @@ const evaluateNumberTerm = (
 const evaluateDateTerm = (
   operator: ConditionOperator,
   value: ConditionTerm['value'],
-  raw: unknown
+  raw: unknown,
+  valueTo?: ConditionTerm['valueTo']
 ): boolean => {
   const s = typeof raw === 'string' ? raw.trim() : '';
   if (operator === 'isEmpty') return s === '';
   if (operator === 'isFilled') return s !== '';
+  if (operator === 'between') {
+    const a = strictTermString(value);
+    const b = strictTermString(valueTo);
+    if (a === null || b === null || s === '') return false;
+    const lo = a.trim() < b.trim() ? a.trim() : b.trim();
+    const hi = a.trim() < b.trim() ? b.trim() : a.trim();
+    return s >= lo && s <= hi;
+  }
   const rv = strictTermString(value);
   if (rv === null) return false;
   const r = rv.trim();
@@ -468,9 +522,9 @@ const evaluateTerm = (
     case FieldType.NUMBER_FIELD:
     case FieldType.RATING_FIELD:
     case FieldType.SLIDER_FIELD:
-      return evaluateNumberTerm(term.operator, term.value, raw);
+      return evaluateNumberTerm(term.operator, term.value, raw, term.valueTo);
     case FieldType.DATE_FIELD:
-      return evaluateDateTerm(term.operator, term.value, raw);
+      return evaluateDateTerm(term.operator, term.value, raw, term.valueTo);
     case FieldType.TIME_FIELD:
       // Zero-padded "HH:mm" sorts like the clock, so the same string compare as dates is right
       return evaluateDateTerm(term.operator, term.value, raw);
@@ -617,6 +671,7 @@ export const evaluateConditions = (
     const nextPages = new Set(defaultHiddenPages);
     const maxSkipTargetByTriggerPage = new Map<number, number>();
     const maxFieldSkipTargetByTrigger = new Map<number, number>();
+    const skipToEndTriggers: number[] = [];
 
     for (const rule of activeRules) {
       const matched =
@@ -672,10 +727,24 @@ export const evaluateConditions = (
             }
             break;
           }
+          case 'skipToEnd': {
+            const triggerPos = latestTriggerPosition(rule.terms, fieldOrder.position);
+            if (triggerPos !== undefined) skipToEndTriggers.push(triggerPos);
+            break;
+          }
           default:
             break;
         }
       }
+    }
+
+    // "End of form" hides everything after the trigger, so it is a skip whose target is past the last question/page.
+    for (const triggerPos of skipToEndTriggers) {
+      for (let k = triggerPos + 1; k < fieldOrder.ordered.length; k++) {
+        const entry = fieldOrder.ordered[k];
+        if (entry?.skippable) nextFields.add(entry.id);
+      }
+      for (const page of pagesSkippedToEnd(pages, fieldOrder, triggerPos)) nextPages.add(page.id);
     }
 
     // Skipped questions are hidden after every show/hide action ran, so a skip
@@ -868,6 +937,17 @@ export const detectConditionCycles = (
           for (let k = triggerPos + 1; k < targetPos; k++) {
             const entry = fieldOrder.ordered[k];
             if (entry?.skippable) set.add(entry.id);
+          }
+        }
+      } else if (action.type === 'skipToEnd') {
+        const triggerPos = latestTriggerPosition(rule.terms, fieldOrder.position);
+        if (triggerPos !== undefined) {
+          for (let k = triggerPos + 1; k < fieldOrder.ordered.length; k++) {
+            const entry = fieldOrder.ordered[k];
+            if (entry?.skippable) set.add(entry.id);
+          }
+          for (const page of pagesSkippedToEnd(pages, fieldOrder, triggerPos)) {
+            for (const fid of pageFieldMap.get(page.id) ?? []) set.add(fid);
           }
         }
       } else if (action.type === 'skipToPage') {

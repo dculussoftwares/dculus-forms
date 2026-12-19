@@ -34,6 +34,9 @@ const dictionary: Record<string, string> = {
   'sentence.verbs.hideField': 'hide',
   'sentence.verbs.requireField': 'require',
   'sentence.verbs.skipToPage': 'skip ahead to',
+  'sentence.termBetween': '{{field}} {{operator}} {{from}} and {{to}} (inclusive)',
+  'sentence.verbs.skipToEnd': 'skip to the end of the form',
+  'operators.between': 'is between',
   'operators.equals': 'is equal to',
   'operators.isFilled': 'is filled',
   'editor.page': 'Page {{number}}',
@@ -112,5 +115,19 @@ describe('buildRuleSentence', () => {
     });
 
     expect(buildRuleSentence(rule, index, t)).toBe('When deleted field is filled, show Age.');
+  });
+});
+
+describe('buildRuleSentence — between and end of form', () => {
+  it('reads a range rule that ends the form', () => {
+    const sentence = buildRuleSentence(
+      makeRule({
+        terms: [{ fieldId: 'age', operator: 'between', value: 18, valueTo: 65 }],
+        actions: [{ type: 'skipToEnd' }],
+      }),
+      index,
+      t
+    );
+    expect(sentence).toBe('When Age is between 18 and 65 (inclusive), skip to the end of the form.');
   });
 });

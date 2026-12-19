@@ -41,7 +41,7 @@ export const useConditionReferenceCounts = (
       for (const action of rule.actions) {
         if ('fieldIds' in action || action.type === 'skipToField') {
           for (const fieldId of getActionFieldIds(action)) addFieldRef(fieldId, rule.id);
-        } else {
+        } else if (action.type !== 'skipToEnd') {
           addPageRef(action.pageId, rule.id);
         }
       }

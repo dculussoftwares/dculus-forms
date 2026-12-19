@@ -496,56 +496,81 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
     if (!field) return null;
     const kind = getValueInputKind(field.type, term.operator);
 
+    // Values are normally stored as `number`, but tolerate a numeric string
+    // (e.g. an AI-authored rule) instead of showing a blank input.
+    const numberInput = (
+      stored: ConditionTerm['value'],
+      key: 'value' | 'valueTo',
+      testId: string,
+      label?: string
+    ) => {
+      const numericValue =
+        typeof stored === 'number'
+          ? stored
+          : typeof stored === 'string' && stored.trim() !== '' && Number.isFinite(Number(stored))
+            ? Number(stored)
+            : '';
+      return (
+        <Input
+          type="number"
+          className="h-10 text-sm"
+          placeholder={t('editor.numberPlaceholder')}
+          aria-label={label}
+          disabled={!canEdit}
+          value={numericValue}
+          onChange={(e) =>
+            updateTerm(index, {
+              [key]: e.target.value === '' ? undefined : Number(e.target.value),
+            })
+          }
+          data-testid={testId}
+        />
+      );
+    };
+    // Stored dates are plain 'YYYY-MM-DD' strings; guard against any other
+    // shape producing an Invalid Date instead of just showing "unset".
+    const dateInput = (stored: ConditionTerm['value'], key: 'value' | 'valueTo') => {
+      const isIsoDate = typeof stored === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(stored);
+      return (
+        <DatePicker
+          date={isIsoDate ? parseCalendarDate(stored as string) : undefined}
+          disabled={!canEdit}
+          onDateChange={(date?: Date) =>
+            updateTerm(index, {
+              // An unparseable Date would format to garbage and be stored as
+              // the term's value; treat it as clearing the field instead.
+              [key]: date && !Number.isNaN(date.getTime()) ? formatCalendarDate(date) : undefined,
+            })
+          }
+          placeholder={t('editor.pickDate')}
+        />
+      );
+    };
+
+    // "between": two inclusive bounds, stacked so each keeps the full value width
+    if (term.operator === 'between' && (kind === 'number' || kind === 'date')) {
+      return (
+        <div className="flex flex-col gap-2" data-testid={`condition-term-range-${index}`}>
+          {kind === 'number'
+            ? numberInput(term.value, 'value', `condition-term-value-${index}`, t('editor.rangeFrom'))
+            : dateInput(term.value, 'value')}
+          <span className="text-xs text-[var(--tf-light-muted)] dark:text-gray-500">
+            {t('editor.rangeAnd')}
+          </span>
+          {kind === 'number'
+            ? numberInput(term.valueTo, 'valueTo', `condition-term-value-to-${index}`, t('editor.rangeTo'))
+            : dateInput(term.valueTo, 'valueTo')}
+        </div>
+      );
+    }
+
     switch (kind) {
       case 'none':
         return null;
-      case 'number': {
-        // Values are normally stored as `number`, but tolerate a numeric string
-        // (e.g. an AI-authored rule) instead of showing a blank input.
-        const numericValue =
-          typeof term.value === 'number'
-            ? term.value
-            : typeof term.value === 'string' &&
-                term.value.trim() !== '' &&
-                Number.isFinite(Number(term.value))
-              ? Number(term.value)
-              : '';
-        return (
-          <Input
-            type="number"
-            className="h-10 text-sm"
-            placeholder={t('editor.numberPlaceholder')}
-            disabled={!canEdit}
-            value={numericValue}
-            onChange={(e) =>
-              updateTerm(index, {
-                value: e.target.value === '' ? undefined : Number(e.target.value),
-              })
-            }
-            data-testid={`condition-term-value-${index}`}
-          />
-        );
-      }
-      case 'date': {
-        // Stored dates are plain 'YYYY-MM-DD' strings; guard against any other
-        // shape producing an Invalid Date instead of just showing "unset".
-        const isIsoDate = typeof term.value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(term.value);
-        return (
-          <DatePicker
-            date={isIsoDate ? parseCalendarDate(term.value as string) : undefined}
-            disabled={!canEdit}
-            onDateChange={(date?: Date) =>
-              updateTerm(index, {
-                // An unparseable Date would format to garbage and be stored as
-                // the term's value; treat it as clearing the field instead.
-                value:
-                  date && !Number.isNaN(date.getTime()) ? formatCalendarDate(date) : undefined,
-              })
-            }
-            placeholder={t('editor.pickDate')}
-          />
-        );
-      }
+      case 'number':
+        return numberInput(term.value, 'value', `condition-term-value-${index}`);
+      case 'date':
+        return dateInput(term.value, 'value');
       case 'time':
         return (
           <TimeInput
@@ -854,6 +879,7 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
                             fieldId,
                             operator: nextOperators[0] ?? 'equals',
                             value: undefined,
+                            valueTo: undefined,
                           });
                         }}
                       />
@@ -874,6 +900,8 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
                               updateTerm(index, {
                                 operator: operator as ConditionOperator,
                                 ...(kind === 'none' ? { value: undefined } : {}),
+                                // The upper bound belongs to `between` only
+                                ...(operator !== 'between' ? { valueTo: undefined } : {}),
                               });
                             }}
                           >
@@ -985,7 +1013,14 @@ export const RuleInspector: React.FC<RuleInspectorProps> = ({
                     </SelectContent>
                   </Select>
 
-                  {action.type === 'skipToField' ? (
+                  {action.type === 'skipToEnd' ? (
+                    <p
+                      className="text-xs text-[var(--tf-light-muted)] dark:text-gray-500"
+                      data-testid={`condition-action-end-hint-${index}`}
+                    >
+                      {t('editor.skipToEndHint')}
+                    </p>
+                  ) : action.type === 'skipToField' ? (
                     <Select
                       value={action.fieldIds[0] ?? ''}
                       disabled={!canEdit || skipTargetOptions.length === 0}

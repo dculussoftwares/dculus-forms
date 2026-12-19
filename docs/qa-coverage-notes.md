@@ -17,6 +17,11 @@ Recorded 2026-12-19 from the PR descriptions. Everything below is code-level: no
 - #560: automation field-reference validation, live schema for the email picker, logic health vs "Try it", AI skip-rule and update tools, hidden-by-logic in Field Insights, Max Responses typing, quiz-off dialog, stale billing reset dates, Pricing page vs catalog.
 - #561: eager bundle cut from about 11.2 MB to about 3.4 MB; accessible names, one h1, landmarks and skip link, dialog focus return, reduced motion, contrast, AI chat live region.
 
+### In review (logic engine upgrade, branch `feat/logic-engine-upgrade`)
+- "Between" operator (number, rating, slider, date; inclusive, reversed bounds read as one range, optional `valueTo` on the term) and "End of form" skip action (`skipToEnd`: hides every later question and page; URL-parameter fields are kept). Wired through the shared evaluator, cycle detection, Logic health, builder Logic UI and "Try it", AI rule tools and summary, en + ta strings. Not yet browser-tested.
+- OR groups: already present, a rule's Match ALL / ANY toggle (`combinator`). Nested groups stay out of scope.
+- Old saved rules evaluate identically; older clients drop (not crash on) rules that use the new operator or action. At least / at most from #555 are unchanged and now also offered to the AI rule tool.
+
 ### Merged late
 - #559: Tamil terminology, untranslated strings, localized dates, leaked i18n keys. Merged.
 - #562: automation node names, contrast leftovers, shared "Form Not Found" with back link. Merged.
@@ -28,7 +33,7 @@ Recorded 2026-12-19 from the PR descriptions. Everything below is code-level: no
 - Stuck "Updating..." overlay on Responses: cause unconfirmed, re-check on dev (#553).
 - First "New kit" 500: not reproducible; transaction timeouts raised, check on dev. Logo not updating on a re-linked form: no defect found, re-check manually (#558).
 - Create-flow defaults changed on purpose; if Card form should stay recommended, that is a small change (#558).
-- "Between" operator and "End of form" skip target unsupported by the engine; Cmd+Z undo (no Y.UndoManager); automation step removal undo (#555).
+- Cmd+Z undo (no Y.UndoManager); automation step removal undo (#555).
 - Simulator vs viewer for self-referencing rules: same evaluator, divergence not reproducible (#555).
 - Clearing hidden-field answers is a product decision, implemented as requested (#555).
 - Quiz: regrade-all also grades responses submitted before quiz mode was on; rename migration is positional (#552).

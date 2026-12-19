@@ -79,7 +79,7 @@ export const checkRuleReferences = (
       for (const fieldId of getActionFieldIds(action)) {
         if (!fieldsById.has(fieldId)) missingActionFieldIds.push(fieldId);
       }
-    } else if (!pageIds.has(action.pageId)) {
+    } else if (action.type !== 'skipToEnd' && !pageIds.has(action.pageId)) {
       missingActionPageIds.push(action.pageId);
     }
   }
@@ -130,7 +130,7 @@ export const checkBackwardReference = (
 
   const targetPageIndexes: number[] = [];
   for (const action of rule.actions) {
-    if (action.type === 'skipToPage' || action.type === 'skipToField') continue;
+    if (action.type === 'skipToPage' || action.type === 'skipToField' || action.type === 'skipToEnd') continue;
     if ('fieldIds' in action) {
       action.fieldIds.forEach((fieldId) => {
         const index = pageIndexByFieldId.get(fieldId);
@@ -207,7 +207,12 @@ export const checkBackwardSkip = (
 /** Canonical text of a rule's meaning, ignoring its id, enabled flag and the order of terms/actions. */
 const ruleSignature = (rule: ConditionalRule): string => {
   const term = (t: ConditionalRule['terms'][number]) =>
-    JSON.stringify([t.fieldId, t.operator, Array.isArray(t.value) ? [...t.value].sort() : (t.value ?? null)]);
+    JSON.stringify([
+      t.fieldId,
+      t.operator,
+      Array.isArray(t.value) ? [...t.value].sort() : (t.value ?? null),
+      t.valueTo ?? null,
+    ]);
   const action = (a: ConditionalRule['actions'][number]) =>
     JSON.stringify(
       'fieldIds' in a

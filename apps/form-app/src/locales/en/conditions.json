@@ -55,6 +55,7 @@
     "or": "or",
     "actionJoin": ", and ",
     "termWithValue": "{{field}} {{operator}} \"{{value}}\"",
+    "termBetween": "{{field}} {{operator}} {{from}} and {{to}} (inclusive)",
     "full": "When {{condition}}, {{effect}}.",
     "verbs": {
       "showField": "show",
@@ -64,7 +65,8 @@
       "hidePage": "hide the page",
       "showPage": "show the page",
       "skipToPage": "skip ahead to",
-      "skipToField": "skip ahead to question"
+      "skipToField": "skip ahead to question",
+      "skipToEnd": "skip to the end of the form"
     },
     "actionClause": "{{verb}} {{targets}}"
   },
@@ -163,6 +165,10 @@
     "valuePlaceholder": "Value",
     "numberPlaceholder": "Enter a number",
     "pickDate": "Pick a date",
+    "rangeFrom": "From (inclusive)",
+    "rangeTo": "To (inclusive)",
+    "rangeAnd": "and",
+    "skipToEndHint": "Hides every later question and page, so the respondent goes straight to submit and the thank-you screen.",
     "combinatorLabel": "Match",
     "combinatorAny": "Any condition must match — click to require all",
     "combinatorAll": "All conditions must match — click to require any",
@@ -240,7 +246,8 @@
     "hidePage": "Hide page",
     "showPage": "Show page",
     "skipToPage": "Skip to page",
-    "skipToField": "Skip to question"
+    "skipToField": "Skip to question",
+    "skipToEnd": "Skip to end of form"
   },
   "operators": {
     "equals": "is equal to",
@@ -256,7 +263,8 @@
     "lessThanOrEqual": "is at most",
     "greaterThanOrEqual": "is at least",
     "before": "is before",
-    "after": "is after"
+    "after": "is after",
+    "between": "is between"
   },
   "announce": {
     "ruleSaved": "Condition saved"

@@ -144,6 +144,7 @@ export const ACTION_TONE: Record<ConditionAction['type'], ActionTone> = {
   hidePage: 'subtractive',
   skipToPage: 'navigational',
   skipToField: 'navigational',
+  skipToEnd: 'navigational',
 };
 
 /** Verb-pill classes per tone. Light + dark, both explicitly defined. */
