@@ -30,6 +30,7 @@ import {
   brandImageUrl,
   thankYouHtmlToText,
   thankYouTextToHtml,
+  isKitNameTaken,
   withBrandImages,
   type BrandImageKey,
 } from './brandKitUtils';
@@ -93,6 +94,8 @@ export const BrandKitEditor: React.FC<BrandKitEditorProps> = ({
   const [draft, setDraft] = useState<Draft>(() => draftOf(kit));
   const [saving, setSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [nameError, setNameError] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
   const [logoColors, setLogoColors] = useState<string[]>([]);
@@ -157,10 +160,20 @@ export const BrandKitEditor: React.FC<BrandKitEditorProps> = ({
   };
 
   const save = async () => {
+    const name = draft.name.trim();
+    if (!name) {
+      setNameError(t('editor.nameRequired'));
+      return;
+    }
+    if (isKitNameTaken(name, kits, kit.id)) {
+      setNameError(t('editor.nameTaken'));
+      return;
+    }
+    setNameError('');
     setSaving(true);
     try {
       await onSave({
-        name: draft.name.trim() || kit.name,
+        name,
         tokens: draft.tokens,
         emailSenderName: draft.emailSenderName.trim() || null,
         // Only when edited: the stored HTML can hold headings or links this plain-text field cannot show
@@ -213,9 +226,18 @@ export const BrandKitEditor: React.FC<BrandKitEditorProps> = ({
               maxLength={60}
               disabled={disabled}
               placeholder={t('editor.namePlaceholder')}
-              onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
+              onChange={(e) => {
+                setNameError('');
+                setDraft((prev) => ({ ...prev, name: e.target.value }));
+              }}
+              aria-invalid={Boolean(nameError)}
               data-testid="brand-kit-name"
             />
+            {nameError && (
+              <p className="text-xs text-red-600" role="alert" data-testid="brand-kit-name-error">
+                {nameError}
+              </p>
+            )}
           </div>
           {draft.sourceUrl && (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -417,22 +439,35 @@ export const BrandKitEditor: React.FC<BrandKitEditorProps> = ({
           <DialogHeader>
             <DialogTitle>{t('editor.deleteTitle')}</DialogTitle>
             <DialogDescription>
-              {t('editor.deleteDescription', { values: { count: kit.linkedFormCount } })}
+              {kit.linkedFormCount === 0
+                ? t('editor.deleteDescriptionNone')
+                : t('editor.deleteDescription', { values: { count: kit.linkedFormCount } })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setDeleteOpen(false)}>
+            <Button type="button" variant="ghost" disabled={deleting} onClick={() => setDeleteOpen(false)}>
               {t('lock.cancel')}
             </Button>
             <Button
               type="button"
               variant="destructive"
-              onClick={() => {
-                setDeleteOpen(false);
-                void run(onDelete, t('editor.deleted'));
+              disabled={deleting}
+              onClick={async () => {
+                setDeleting(true);
+                try {
+                  await onDelete();
+                  trackEvent('brand_kit_deleted', { linked_forms: kit.linkedFormCount });
+                  toastSuccess(t('editor.deleted', { values: { name: kit.name } }));
+                } catch (error) {
+                  toastError(t('editor.error'), error instanceof Error ? error.message : '');
+                } finally {
+                  setDeleting(false);
+                  setDeleteOpen(false);
+                }
               }}
               data-testid="brand-kit-delete-confirm"
             >
+              {deleting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               {t('editor.delete')}
             </Button>
           </DialogFooter>

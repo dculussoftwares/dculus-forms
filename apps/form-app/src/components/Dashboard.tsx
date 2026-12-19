@@ -33,9 +33,11 @@ import { GET_ACTIVE_ORGANIZATION, GET_FORMS } from '../graphql/queries';
 import { GET_TEMPLATES } from '../graphql/templates';
 import Templates from '../pages/Templates';
 import FormDashboard from '../pages/FormDashboard';
+import NotFound from '../pages/NotFound';
 import { UseTemplatePopover } from './UseTemplatePopover';
 import { useTranslation } from '../hooks/useTranslation';
 import { getFormViewerUrl, getCdnEndpoint } from '@/lib/config';
+import { isUsableTemplate } from '../lib/templateQuality';
 
 export function Dashboard() {
   const { t: tTemplates } = useTranslation('templates');
@@ -59,7 +61,8 @@ export function Dashboard() {
         }
       />
       <Route path="form/:formId" element={<FormDashboard />} />
-      <Route path="*" element={<FormsListDashboard />} />
+      <Route index element={<FormsListDashboard />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }
@@ -68,22 +71,22 @@ type FilterCategory = 'all' | 'my-forms' | 'shared-with-me';
 
 const PAGE_SIZE_OPTIONS = [12, 24, 50, 100] as const;
 
-function FormsListDashboard() {
+export function FormsListDashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const contentRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation('dashboard');
 
-  const urlPage = parseInt(searchParams.get('page') || '1', 10);
+  const urlPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
   const urlSearch = searchParams.get('search') || '';
   const urlFilter = (searchParams.get('filter') || 'my-forms') as FilterCategory;
-  const urlPageSize = parseInt(searchParams.get('pageSize') || '12', 10);
+  const urlPageSize = PAGE_SIZE_OPTIONS.find((size) => size === parseInt(searchParams.get('pageSize') || '12', 10)) ?? 12;
 
   const [searchTerm, setSearchTerm] = useState(urlSearch);
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(urlSearch);
   const [activeFilter, setActiveFilter] = useState<FilterCategory>(urlFilter);
   const [currentPage, setCurrentPage] = useState(urlPage);
-  const [pageSize, setPageSize] = useState(urlPageSize);
+  const [pageSize, setPageSize] = useState<number>(urlPageSize);
   const [isPageChanging, setIsPageChanging] = useState(false);
   const [jumpToPageInput, setJumpToPageInput] = useState('');
 
@@ -103,8 +106,15 @@ function FormsListDashboard() {
     setSearchParams(params, { replace: true });
   }, [currentPage, debouncedSearchTerm, activeFilter, pageSize, setSearchParams]);
 
-  useEffect(() => { setCurrentPage(1); }, [debouncedSearchTerm, pageSize]);
-  useEffect(() => { setCurrentPage(1); }, [activeFilter]);
+  // Back to page 1 when the search, page size or filter changes. Not on the first render, or a
+  // `?page=N` in the URL would be thrown away before it is used.
+  const resetKey = `${debouncedSearchTerm}\u0000${pageSize}\u0000${activeFilter}`;
+  const lastResetKey = useRef(resetKey);
+  useEffect(() => {
+    if (lastResetKey.current === resetKey) return;
+    lastResetKey.current = resetKey;
+    setCurrentPage(1);
+  }, [resetKey]);
 
   const organizationId = orgData?.activeOrganization?.id;
   const filtersInput = debouncedSearchTerm.trim() ? { search: debouncedSearchTerm.trim() } : undefined;
@@ -151,6 +161,12 @@ function FormsListDashboard() {
   }, [activeFilter, ownerForms, ownerFormsPagination, sharedForms, sharedFormsPagination, allForms, allFormsPagination]);
 
   const currentTotalCount = displayForms.pagination?.totalCount ?? 0;
+
+  // A page past the end (e.g. `?page=99`, or the last page emptied by a delete) shows the last page instead
+  const totalPages = displayForms.pagination?.totalPages ?? 0;
+  useEffect(() => {
+    if (!formsLoading && totalPages > 0 && currentPage > totalPages) setCurrentPage(totalPages);
+  }, [formsLoading, totalPages, currentPage]);
 
   const handlePageChange = useCallback((page: number) => {
     setIsPageChanging(true);
@@ -307,6 +323,18 @@ function FormsListDashboard() {
             <p className="font-medium text-sm text-primary">{t('error.title')}</p>
             <p className="text-xs mt-1 text-muted-foreground">{t('error.description')}</p>
           </div>
+        ) : currentTotalCount === 0 && debouncedSearchTerm.trim() ? (
+          <EmptyState
+            icon={<Search className="w-6 h-6 text-muted-foreground" />}
+            title={t('searchEmpty.title')}
+            description={t('searchEmpty.description', { values: { term: debouncedSearchTerm.trim() } })}
+            action={
+              <Button onClick={clearSearch} variant="outline" className="gap-1.5">
+                <X className="h-3.5 w-3.5" />
+                {t('search.clear')}
+              </Button>
+            }
+          />
         ) : currentTotalCount === 0 ? (
           <EmptyState
             icon={<FileText className="w-6 h-6 text-muted-foreground" />}
@@ -316,18 +344,6 @@ function FormsListDashboard() {
               <Button onClick={() => navigate('/forms/create')} className="gap-1.5">
                 <Plus className="h-3.5 w-3.5" />
                 {t('actions.createPrimary')}
-              </Button>
-            }
-          />
-        ) : displayForms.forms.length === 0 && searchTerm ? (
-          <EmptyState
-            icon={<Search className="w-6 h-6 text-muted-foreground" />}
-            title={t('searchEmpty.title')}
-            description={t('searchEmpty.description', { values: { term: searchTerm } })}
-            action={
-              <Button onClick={clearSearch} variant="outline" className="gap-1.5">
-                <X className="h-3.5 w-3.5" />
-                {t('search.clear')}
               </Button>
             }
           />
@@ -410,7 +426,7 @@ function TemplatesStrip() {
   const navigate = useNavigate();
   const cdnEndpoint = getCdnEndpoint();
   const { data, loading } = useQuery(GET_TEMPLATES);
-  const templates: any[] = data?.templates?.slice(0, 8) ?? [];
+  const templates: any[] = (data?.templates ?? []).filter(isUsableTemplate).slice(0, 8);
 
   if (loading) {
     return (
@@ -672,7 +688,7 @@ function FormCard({ form, onNavigate, showPermissionBadge = false }: FormCardPro
       {/* Card body */}
       <CardContent className="p-4 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="font-medium text-sm leading-snug line-clamp-2 flex-1 text-primary">
+          <h3 className="font-medium text-sm leading-snug line-clamp-2 flex-1 min-w-0 [overflow-wrap:anywhere] text-primary">
             {form.title}
           </h3>
           <span

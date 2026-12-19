@@ -39,6 +39,7 @@ import { useTranslation } from '../hooks/useTranslation';
 import { getErrorDetails } from '../utils/graphqlErrors';
 import { extractSearchKeyword } from '../utils/mediaSearch';
 import { getCdnEndpoint, isCardFormsEnabled } from '../lib/config';
+import { isUsableTemplate } from '../lib/templateQuality';
 import { wizardFormStyleOf, type WizardFormStyle } from '../components/wizard/FormStylePicker';
 import { buildFormSchema, type AIField, type AIPageMode } from '../lib/aiFormSchema';
 import { FormStyleSummary } from '../components/wizard/FormStyleSummary';
@@ -177,6 +178,9 @@ function PageChip({ active, onClick, label }: { active: boolean; onClick: () => 
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
+const escapeHtml = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 const CreateFormWizard: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation('createFormWizard');
@@ -189,7 +193,8 @@ const CreateFormWizard: React.FC = () => {
   // First screen: what is being made and how it starts. A quiz attaches settings.quiz at creation;
   // both also decide where "Back" returns to.
   const [formType, setFormType] = useState<WizardFormType>('form');
-  const [startMode, setStartMode] = useState<WizardStartMode>('ai');
+  // No start mode is pre-selected: the owner picks one explicitly (Next stays disabled until then)
+  const [startMode, setStartMode] = useState<WizardStartMode | null>(null);
 
   // Quiz step
   const [quizTitle, setQuizTitle] = useState('');
@@ -206,8 +211,9 @@ const CreateFormWizard: React.FC = () => {
   const [prompt, setPrompt] = useState('');
   const [aiMode, setAIMode] = useState<AIMode>('standard');
   const [pageMode, setPageMode] = useState<PageMode>('single');
-  // Card form or classic form, asked on the first screen (card forms flag off: always classic)
-  const [formStyle, setFormStyleState] = useState<WizardFormStyle>(() => (isCardFormsEnabled() ? 'cards' : 'classic'));
+  // Card form or classic form, asked on the first screen (card forms flag off: always classic).
+  // Classic is the neutral default; Card form is an explicit choice.
+  const [formStyle, setFormStyleState] = useState<WizardFormStyle>('classic');
   // Until the owner picks a style, a template keeps its own (the default only applies to new forms)
   const [formStyleChosen, setFormStyleChosen] = useState(false);
   const setFormStyle = useCallback((style: WizardFormStyle) => {
@@ -220,21 +226,23 @@ const CreateFormWizard: React.FC = () => {
   // AI-generated results — held until the appearance step creates the form
   const [aiGeneratedFields, setAiGeneratedFields] = useState<AIField[]>([]);
   const [aiSuggestedTitle, setAiSuggestedTitle] = useState('');
+  // Editable name shown on the appearance step (AI forms start with the suggested title; blank forms start empty)
+  const [formName, setFormName] = useState('');
   const [aiGeneratedLayout, setAiGeneratedLayout] = useState<{ content: string; customCTAButtonName: string } | null>(null);
 
   // Appearance step
   const [selectedLayoutCode, setSelectedLayoutCode] = useState<LayoutCode>('L1');
   const [brandTokens, setBrandTokens] = useState<FormDesignTokens | undefined>(undefined);
-  const { defaultKit: orgDefaultKit } = useOrgBrandKit();
+  const { defaultKit: orgDefaultKit, locked: orgBrandLocked } = useOrgBrandKit();
   const orgKitSeeded = useRef(false);
-  // New forms follow the organisation's default brand kit until the creator picks another look
-  // (any other look drops the `kitId`, so the form gets its own copy instead).
+  // A brand kit is never pre-selected silently (it would put the kit's logo on a blank form). It is only
+  // applied up front when the organisation locks its brand; otherwise the owner picks a kit in "Pick a look".
   useEffect(() => {
-    if (orgDefaultKit && !orgKitSeeded.current) {
+    if (orgBrandLocked && orgDefaultKit && !orgKitSeeded.current) {
       orgKitSeeded.current = true;
       setBrandTokens(linkTokensToKit(orgDefaultKit.tokens, orgDefaultKit.id));
     }
-  }, [orgDefaultKit]);
+  }, [orgDefaultKit, orgBrandLocked]);
   const [selectedMedia, setSelectedMedia] = useState<SelectedMedia | null>(null);
   const [mediaType, setMediaType] = useState<MediaType>('photo');
   const [imageTab, setImageTab] = useState<'pexels' | 'pixabay'>('pexels');
@@ -278,7 +286,7 @@ const CreateFormWizard: React.FC = () => {
 
   // ── Derived ──────────────────────────────────────────────────────────────
   // A quiz offers only working quiz templates; a form offers every other one (a quiz without grading stays reachable here)
-  const templates: any[] = (templatesData?.templates ?? []).filter((t: any) =>
+  const templates: any[] = (templatesData?.templates ?? []).filter(isUsableTemplate).filter((t: any) =>
     formType === 'quiz' ? isWorkingQuizTemplate(t) : !isWorkingQuizTemplate(t)
   );
 
@@ -362,6 +370,7 @@ const CreateFormWizard: React.FC = () => {
       const { suggestedTitle, fields, layout: generatedLayout } = genData.generateFormWithAI;
       setAiGeneratedFields(fields);
       setAiSuggestedTitle(suggestedTitle);
+      setFormName(suggestedTitle);
       if (generatedLayout) setAiGeneratedLayout(generatedLayout);
       setSelectedMedia(null);
       setIsGenerating(false);
@@ -466,7 +475,8 @@ const CreateFormWizard: React.FC = () => {
 
   const handleStartBlank = useCallback(() => {
     setAiGeneratedFields([]);
-    setAiSuggestedTitle(t('choice.blank.defaultTitle'));
+    setAiSuggestedTitle('');
+    setFormName('');
     setAiGeneratedLayout(null);
     setSelectedMedia(null);
     setStep('appearance');
@@ -477,9 +487,7 @@ const CreateFormWizard: React.FC = () => {
     setStartMode(mode);
 
     if (mode === 'template') {
-      // The first screen already showed a style (Cards by default); starting counts as choosing it,
-      // otherwise the template's own classic look silently overrides what the owner saw selected.
-      setFormStyleChosen(true);
+      // A template keeps its own style unless the owner explicitly picked one on the first screen.
       setSelectedTemplate(null);
       setCategoryFilter('all');
       setTemplateSearch('');
@@ -523,10 +531,16 @@ const CreateFormWizard: React.FC = () => {
     setIsCreatingForm(true);
 
     try {
-      const formSchema = buildFormSchema(aiGeneratedFields, pageMode, selectedLayoutCode, aiGeneratedLayout ?? undefined, brandTokens, isCardFormsEnabled() ? formStyle : 'classic');
+      const title = (formType === 'quiz' ? aiSuggestedTitle : formName.trim() || aiSuggestedTitle) || t('choice.blank.defaultTitle');
+      // Without its own welcome text the layout would show a sample headline from the layout
+      // (e.g. "Employee satisfaction survey"): start from the form's own title instead.
+      const layoutContent = aiGeneratedLayout?.content
+        ? aiGeneratedLayout
+        : { ...aiGeneratedLayout, content: `<h1>${escapeHtml(title)}</h1>`, customCTAButtonName: aiGeneratedLayout?.customCTAButtonName ?? '' };
+      const formSchema = buildFormSchema(aiGeneratedFields, pageMode, selectedLayoutCode, layoutContent, brandTokens, isCardFormsEnabled() ? formStyle : 'classic');
 
       const input: Record<string, unknown> = {
-        title: aiSuggestedTitle,
+        title,
         formSchema,
         organizationId,
       };
@@ -588,7 +602,7 @@ const CreateFormWizard: React.FC = () => {
       const { messageKey } = getErrorDetails(err);
       toastError(t('appearance.errors.failed'), tErr(messageKey) || t('appearance.errors.failedDesc'));
     }
-  }, [aiGeneratedFields, aiSuggestedTitle, aiGeneratedLayout, pageMode, formStyle, selectedLayoutCode, brandTokens, selectedMedia, organizationId, createForm, navigate, t, tErr, formType, quizDescription, quizPassThreshold, quizGradeRelease]);
+  }, [aiGeneratedFields, aiSuggestedTitle, formName, aiGeneratedLayout, pageMode, formStyle, selectedLayoutCode, brandTokens, selectedMedia, organizationId, createForm, navigate, t, tErr, formType, quizDescription, quizPassThreshold, quizGradeRelease]);
 
   const handleCreateFromTemplate = useCallback(async () => {
     if (!templateTitle.trim()) {
@@ -601,7 +615,7 @@ const CreateFormWizard: React.FC = () => {
 
   const handleBack = useCallback(() => {
     if (step === 'choice') {
-      navigate('/forms');
+      navigate('/dashboard');
     } else if (step === 'appearance') {
       if (formType === 'quiz') setStep('quiz');
       else setStep(startMode === 'ai' ? 'ai' : 'choice');
@@ -674,7 +688,7 @@ const CreateFormWizard: React.FC = () => {
             onFormStyleChange={setFormStyle}
             startMode={startMode}
             onStartModeChange={setStartMode}
-            onNext={() => handleStart(startMode)}
+            onNext={() => startMode && handleStart(startMode)}
           />
         )}
 
@@ -891,6 +905,24 @@ const CreateFormWizard: React.FC = () => {
               </div>
               <p className="text-sm text-muted-foreground">{t('appearance.subheading')}</p>
             </div>
+
+            {formType !== 'quiz' && (
+              <div className="mb-6 max-w-md">
+                <label htmlFor="wizard-form-name" className="text-sm font-semibold text-foreground">
+                  {t('appearance.nameLabel')}
+                </label>
+                <Input
+                  id="wizard-form-name"
+                  data-testid="wizard-form-name"
+                  value={formName}
+                  maxLength={200}
+                  onChange={e => setFormName(e.target.value)}
+                  placeholder={t('choice.blank.defaultTitle')}
+                  className="mt-1.5"
+                />
+                <p className="mt-1 text-xs text-muted-foreground">{t('appearance.nameHint')}</p>
+              </div>
+            )}
 
             <FormStyleSummary value={formStyle} onChange={setFormStyle} className="mb-6" />
 

@@ -49,3 +49,23 @@ export function withBrandImages(
   }
   return next as unknown as FormDesignTokens;
 }
+
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+/** True when another kit of the organisation already uses `name` (case-insensitive). */
+export function isKitNameTaken(name: string, kits: Array<{ id: string; name: string }>, exceptId?: string): boolean {
+  const key = nameKey(name);
+  return kits.some((kit) => kit.id !== exceptId && nameKey(kit.name) === key);
+}
+
+/** `base`, or `base 2`, `base 3`... when the name is taken already (kept within the 60 character limit). */
+export function uniqueKitName(base: string, kits: Array<{ id: string; name: string }>): string {
+  const trimmed = base.trim().slice(0, 60);
+  if (!isKitNameTaken(trimmed, kits)) return trimmed;
+  for (let n = 2; n < 1000; n++) {
+    const suffix = ` ${n}`;
+    const candidate = `${trimmed.slice(0, 60 - suffix.length)}${suffix}`;
+    if (!isKitNameTaken(candidate, kits)) return candidate;
+  }
+  return trimmed;
+}
