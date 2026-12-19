@@ -140,16 +140,16 @@ describe('responseGradeRepository', () => {
       total: 10,
     });
     expect(prismaMock.responseGrade.aggregate).toHaveBeenCalledWith({
-      where: { formId: 'form-1' },
+      where: { formId: 'form-1', response: { deletedAt: null } },
       _avg: { percentage: true },
       _min: { percentage: true },
       _max: { percentage: true },
     });
     expect(prismaMock.responseGrade.count).toHaveBeenNthCalledWith(1, {
-      where: { formId: 'form-1', passed: true },
+      where: { formId: 'form-1', response: { deletedAt: null }, passed: true },
     });
     expect(prismaMock.responseGrade.count).toHaveBeenNthCalledWith(2, {
-      where: { formId: 'form-1' },
+      where: { formId: 'form-1', response: { deletedAt: null } },
     });
   });
 });
