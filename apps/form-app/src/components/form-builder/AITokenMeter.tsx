@@ -27,9 +27,12 @@ const AITokenMeter: React.FC<Props> = ({ organizationId }) => {
 
   const { creditsUsed, creditsLimit, resetAt } = usage;
   const pct = creditsLimit > 0 ? Math.min(100, Math.round((creditsUsed / creditsLimit) * 100)) : 100;
-  const resetDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(
-    new Date(resetAt)
-  );
+  const resetInstant = new Date(resetAt);
+  // A reset date that has already passed is stale (the period has not rolled over), so it is not shown
+  const resetDate =
+    !isNaN(resetInstant.getTime()) && resetInstant.getTime() > Date.now()
+      ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(resetInstant)
+      : null;
 
   const barColor =
     pct >= 100 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-400' : 'bg-green-500';
@@ -59,9 +62,11 @@ const AITokenMeter: React.FC<Props> = ({ organizationId }) => {
         <span className={cn('text-xs', textColor)}>
           {t('tokenMeter.used', { values: { percent: pct } })}
         </span>
-        <span className="text-xs text-muted-foreground">
-          {t('tokenMeter.resets', { values: { date: resetDate } })}
-        </span>
+        {resetDate && (
+          <span className="text-xs text-muted-foreground">
+            {t('tokenMeter.resets', { values: { date: resetDate } })}
+          </span>
+        )}
       </div>
       {pct >= 100 && (
         <p className="mt-1 text-xs text-red-600">

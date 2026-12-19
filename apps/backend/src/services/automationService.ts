@@ -4,9 +4,12 @@ import { generateId } from '@dculus/utils';
 import { Prisma } from '#prisma-client';
 import { automationRepository, responseRepository } from '../repositories/index.js';
 import { getAvailablePluginTypes } from '../plugins/core/registry.js';
+import { getFormSchemaFromHocuspocus } from './hocuspocus.js';
+import { getFormById } from './formService.js';
 import {
   validateAutomationGraph,
   validateWebhookDestinations,
+  findMissingFieldReferences,
   type GraphValidationError,
 } from './automation/graphValidator.js';
 import { enqueueFirstStep, enqueueRunStep } from './automation/engine.js';
@@ -268,6 +271,7 @@ const MAX_DRAFT_BYTES = MAX_AUTOMATION_BYTES;
 
 interface DraftAwareAutomation {
   id: string;
+  formId?: string;
   status: string;
   triggerType: string;
   graph: unknown;
@@ -317,13 +321,42 @@ const isGraphShape = (graph: unknown): graph is AutomationGraph =>
   Array.isArray((graph as AutomationGraph).nodes) &&
   Array.isArray((graph as AutomationGraph).edges);
 
+/**
+ * The form's current field ids from the live collaborative document (the stored column can lag a
+ * deletion). Null when the schema cannot be read, which skips the reference check rather than
+ * blocking the author on an infrastructure hiccup.
+ */
+async function loadLiveFieldIds(formId: string | undefined): Promise<Set<string> | null> {
+  if (!formId) return null;
+  try {
+    const schema = (await getFormSchemaFromHocuspocus(formId)) ?? (await getFormById(formId))?.formSchema;
+    const pages = (schema as { pages?: Array<{ fields?: Array<{ id?: string; deleted?: boolean }> }> } | null)?.pages;
+    if (!Array.isArray(pages)) return null;
+    const ids = new Set<string>();
+    for (const page of pages) {
+      for (const field of page?.fields ?? []) {
+        if (field?.id && !field.deleted) ids.add(field.id);
+      }
+    }
+    return ids;
+  } catch {
+    return null;
+  }
+}
+
 /** Everything that would stop this graph + trigger config from being published or activated. */
-function collectPublishIssues(graph: unknown, triggerConfig: unknown, triggerType: string): GraphValidationError[] {
+function collectPublishIssues(
+  graph: unknown,
+  triggerConfig: unknown,
+  triggerType: string,
+  liveFieldIds: ReadonlySet<string> | null = null
+): GraphValidationError[] {
   const result = validateAutomationGraph(graph, {
     pluginTypes: getAvailablePluginTypes(),
     triggerType,
   });
   const issues = [...(result?.errors ?? [])];
+  if (liveFieldIds) issues.push(...findMissingFieldReferences(graph, liveFieldIds));
 
   if (triggerType === 'schedule') {
     const config = triggerConfig as { cron?: string; timezone?: string } | null;
@@ -407,7 +440,12 @@ export async function saveAutomationDraft(
   // "unpublished changes" state instead of leaving a redundant copy behind.
   const graphMatchesLive = stableStringify(comparableGraph(nextGraph)) === stableStringify(comparableGraph(automation.graph));
   const triggerMatchesLive = stableStringify(nextTrigger) === stableStringify(automation.triggerConfig);
-  const issues = collectPublishIssues(nextGraph, nextTrigger, automation.triggerType);
+  const issues = collectPublishIssues(
+    nextGraph,
+    nextTrigger,
+    automation.triggerType,
+    await loadLiveFieldIds(automation.formId)
+  );
 
   const updated = await automationRepository.updateIfDraftRevision(
     automation.id,
@@ -449,7 +487,12 @@ export async function publishAutomation(
   // them rather than overwriting with the draft's older copy.
   const candidateGraph = carrySheetColumnsInGraph(automation.graph, effectiveGraph(automation));
 
-  const issues = collectPublishIssues(candidateGraph, candidateTrigger, automation.triggerType);
+  const issues = collectPublishIssues(
+    candidateGraph,
+    candidateTrigger,
+    automation.triggerType,
+    await loadLiveFieldIds(automation.formId)
+  );
   issues.push(...(await validateWebhookDestinations(candidateGraph)));
   if (issues.length > 0) {
     throw createGraphQLError(
@@ -673,7 +716,12 @@ export async function setAutomationStatus(
       pluginTypes: getAvailablePluginTypes(),
       triggerType: automation.triggerType,
     });
-    const errors = [...result.errors, ...(await validateWebhookDestinations(automation.graph))];
+    const liveFieldIds = await loadLiveFieldIds((automation as { formId?: string }).formId);
+    const errors = [
+      ...result.errors,
+      ...(liveFieldIds ? findMissingFieldReferences(automation.graph, liveFieldIds) : []),
+      ...(await validateWebhookDestinations(automation.graph)),
+    ];
     if (errors.length > 0) {
       throw createGraphQLError(
         'Automation graph is invalid and cannot be activated',

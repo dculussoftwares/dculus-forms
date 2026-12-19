@@ -435,13 +435,30 @@ function resolveConditionRule(
       }
       resolvedActions.push({ type: action.type, fieldIds });
     } else {
-      const matchingPages = (workingSchema.pages ?? []).filter((candidate: any) => candidate.id === action.page || normalizeLabel(String(candidate.title ?? '')) === normalizeLabel(action.page));
-      if (matchingPages.length === 0) return { error: `I couldn't find a page matching "${action.page}". Please use the exact page title.` };
+      const allPages: any[] = workingSchema.pages ?? [];
+      let matchingPages = allPages.filter((candidate: any) => candidate.id === action.page || normalizeLabel(String(candidate.title ?? '')) === normalizeLabel(action.page));
+      // "Last Page" / "Page 3" name a position, not a title: resolve them against the pages that exist
+      // (never by creating a page, which would change the form instead of proposing a rule)
+      if (matchingPages.length === 0) {
+        const positional = /^(?:the\s+)?(last|final|first)(?:\s+page)?$/i.exec(action.page.trim()) ?? /^page\s+(\d+)$/i.exec(action.page.trim());
+        if (positional) {
+          const word = positional[1].toLowerCase();
+          const target = word === 'first' ? allPages[0] : word === 'last' || word === 'final' ? allPages[allPages.length - 1] : allPages[Number(word) - 1];
+          matchingPages = target ? [target] : [];
+        }
+      }
+      if (matchingPages.length === 0) return { error: `I couldn't find a page matching "${action.page}". Use the exact title of an EXISTING page, or "last page". Do not add a page to satisfy a rule.` };
       if (matchingPages.length > 1) return { error: `"${action.page}" matches multiple pages. Please use the exact page title to disambiguate.` };
       const page = matchingPages[0];
       if (action.type === 'setPageVisibility') {
         resolvedActions.push({ type: action.defaultState === 'hidden' ? 'showPage' : 'hidePage', pageId: page.id });
       } else {
+        // The evaluator only skips forward; an earlier or same page would be accepted and then ignored
+        const pageIndex = allPages.indexOf(page);
+        const triggerPage = Math.max(...resolvedTerms.map((term) => allPages.findIndex((candidate: any) => (candidate.fields ?? []).some((f: any) => f.id === term.fieldId))));
+        if (pageIndex <= triggerPage) {
+          return { error: `"${action.page}" is not after the page of the question the rule checks, and skips only go forward. Pick a later page, or tell the user no skip is possible. Do not add a page.` };
+        }
         resolvedActions.push({ type: 'skipToPage', pageId: page.id });
       }
     }
@@ -853,6 +870,12 @@ export function createFormEditTools(
         updates: updatesSchema,
       }),
       execute: async (args) => {
+        // A result that says "applied" for ids that are not in the form would let the reply claim
+        // a rename that never happened, so unknown ids fail the whole call instead
+        const unknown = args.fieldIds.filter((id) => !findFieldInSchema(workingSchema, id));
+        if (unknown.length > 0) {
+          return { error: `Unknown field ids: ${[...new Set(unknown)].join(', ')}. Use ids from the form context. Nothing was changed.` };
+        }
         const prepared = prepareFieldUpdates(args.fieldIds, args.updates);
         if ('error' in prepared) return prepared;
         prepared.commit();
@@ -1040,7 +1063,13 @@ export function createFormEditTools(
         pageId: z.string().describe('The page ID from listFields'),
         newTitle: z.string().max(50).describe('New title for the page'),
       }),
-      execute: async (args) => ({ type: 'RENAME_PAGE' as const, ...args }),
+      execute: async (args) => {
+        const page = (workingSchema.pages ?? []).find((candidate: any) => candidate.id === args.pageId);
+        if (!page) return { error: `Page ${args.pageId} not found. Use a pageId from listFields. Nothing was changed.` };
+        if (args.newTitle.trim() === '') return { error: 'The new page title cannot be empty. Nothing was changed.' };
+        page.title = args.newTitle;
+        return { type: 'RENAME_PAGE' as const, ...args };
+      },
     }),
 
     addPage: tool({
@@ -1162,7 +1191,7 @@ export function createFormEditTools(
      */
     upsertConditionRule: tool({
       description:
-        'PROPOSAL: turn a described condition into ONE ready-to-review rule. Never apply it directly. ONLY for in-form logic (show/hide/require fields or pages, skip ahead). NEVER for emails, notifications, webhooks or other automations: a rule cannot send anything, so do not propose one as a stand-in. '+
+        'PROPOSAL: turn ONE described condition into ONE ready-to-review rule. Never apply it directly. When the request describes several independent conditions (separate "Show A when X. Show B when Y." sentences, each with its own trigger), call this tool ONCE PER CONDITION: never merge them into one rule with ANDed terms and combined targets, that would hide every target unless all the triggers hold. Use several terms only when ONE rule really needs several answers together (AND) or alternatives (OR). ONLY for in-form logic (show/hide/require fields or pages, skip ahead). NEVER for emails, notifications, webhooks or other automations: a rule cannot send anything, so do not propose one as a stand-in. '+
         'Terms may identify trigger fields by their visible label or id; targets may identify fields/pages by label/title or id. Use only operators appropriate for each trigger field type. Rich text/display-only fields cannot be triggers. Terms are ALWAYS written exactly as the description states — never invert an operator (e.g. equals -> notEquals) to compensate for "unless"/"except" phrasing; that phrasing is handled entirely by defaultState below, not by the terms.\n\n' +
         'setFieldVisibility/setPageVisibility take a defaultState instead of a show/hide verb — this is deliberate: do NOT try to translate the description\'s verb into an action name yourself, answer the defaultState question below and the system derives the correct mechanics.\n' +
         'defaultState = the state of X when these terms are NOT matching (its normal/starting state, before any relevant answer is given) — NOT the state while the terms match:\n' +
@@ -1171,7 +1200,7 @@ export function createFormEditTools(
         '  * "Hide X when P" / "Hide X if P" (no unless/except/only)                -> defaultState "visible" (X is normally shown; P is what triggers hiding it)\n' +
         '  * "Show X when P" / "Show X if P" (no unless/except/only)                -> defaultState "hidden" (X is normally hidden; P is what triggers showing it)\n' +
         'requireField/unrequireField use the same "state when terms are NOT matching" logic but only ever change the required flag — they never affect visibility. If the same target is also hidden by another rule, hidden always wins (a hidden field is never enforced as required), so don\'t add a redundant unrequireField just because a field is also conditionally hidden.\n' +
-        'skipToPage only ever skips forward — from the trigger\'s page to a later page — hiding the pages strictly between them. Never propose skipToPage to the current page, an earlier page, or as a substitute for hidePage on the trigger\'s own page.\n' +
+        'skipToPage only ever skips forward — from the trigger\'s page to a later page — hiding the pages strictly between them. Never propose skipToPage to the current page, an earlier page, or as a substitute for hidePage on the trigger\'s own page. The target page must ALREADY exist ("last page" means the final existing page): never call addPage to create a skip target, and if no valid target exists say so instead.\n' +
         'skipToField is the question-level version: it hides every question strictly between the trigger\'s latest field and the target question (across pages), so it only works forward. Never propose a target that comes before or equals the trigger field.',
       inputSchema: conditionRuleInputSchema.extend({
         rationale: z.string().min(1).describe('Brief explanation for the reviewer'),

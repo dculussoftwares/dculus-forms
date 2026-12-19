@@ -6,6 +6,11 @@
     "description": "Grade responses and show results using each field's answer key"
   },
   "disableConfirm": "Turning off quiz mode keeps every answer key you've set on your fields — they're just ignored until you turn it back on. Continue?",
+  "disableDialog": {
+    "title": "Turn off quiz mode?",
+    "cancel": "Cancel",
+    "confirm": "Turn off"
+  },
   "keysPreservedNotice": "Answer keys are never deleted from this panel. Turning quiz mode off only stops grading — your fields keep their answer keys for whenever you turn it back on.",
   "passThreshold": {
     "label": "Pass threshold",

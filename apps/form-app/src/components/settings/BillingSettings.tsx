@@ -180,9 +180,17 @@ export function BillingSettings() {
   const { planId, status, usage, currentPeriodStart, currentPeriodEnd, enterprisePendingActivation } = subscription;
   const planName = planId.charAt(0).toUpperCase() + planId.slice(1);
 
-  const resetDateFormatted = new Date(Number(currentPeriodEnd)).toLocaleDateString(locale, {
-    month: 'long', day: 'numeric', year: 'numeric',
-  });
+  // A period end that is already past means the subscription has not rolled over yet (or the
+  // webhook has not arrived): "Resets <a date in the past>" would be wrong, so say nothing
+  const periodEndDate = new Date(Number(currentPeriodEnd));
+  const periodEndIsFuture = !isNaN(periodEndDate.getTime()) && periodEndDate.getTime() > Date.now();
+  const resetDateLabel = periodEndIsFuture
+    ? t('billing.resetsOn', {
+        values: {
+          date: periodEndDate.toLocaleDateString(locale, { month: 'long', day: 'numeric', year: 'numeric' }),
+        },
+      })
+    : undefined;
 
   const tokenUsage = tokenData?.aiTokenUsage;
   const tokenPct = tokenUsage && tokenUsage.creditsLimit > 0
@@ -191,7 +199,7 @@ export function BillingSettings() {
   const tokenResetDate = tokenUsage
     ? (() => {
         const d = new Date(tokenUsage.resetAt);
-        return isNaN(d.getTime())
+        return isNaN(d.getTime()) || d.getTime() <= Date.now()
           ? ''
           : t('billing.aiCreditsResetOn', {
               values: {
@@ -284,7 +292,7 @@ export function BillingSettings() {
             unlimited={usage.views.unlimited}
             percentage={usage.views.percentage}
             unlimitedLabel={t('billing.unlimited')}
-            resetDate={t('billing.resetsOn', { values: { date: resetDateFormatted } })}
+            resetDate={resetDateLabel}
           />
           <UsageCard
             icon={<FileText className="h-4 w-4" />}
@@ -294,7 +302,7 @@ export function BillingSettings() {
             unlimited={usage.submissions.unlimited}
             percentage={usage.submissions.percentage}
             unlimitedLabel={t('billing.unlimited')}
-            resetDate={t('billing.resetsOn', { values: { date: resetDateFormatted } })}
+            resetDate={resetDateLabel}
           />
           <UsageCard
             icon={<Mail className="h-4 w-4" />}
@@ -304,7 +312,7 @@ export function BillingSettings() {
             unlimited={usage.emails.unlimited}
             percentage={usage.emails.percentage}
             unlimitedLabel={t('billing.unlimited')}
-            resetDate={t('billing.resetsOn', { values: { date: resetDateFormatted } })}
+            resetDate={resetDateLabel}
           />
           <UsageCard
             icon={<Sparkles className="h-4 w-4" />}

@@ -60,7 +60,12 @@ export const FieldWidgetBody: React.FC<FieldBodyProps> = ({ field, size, chartTy
       data-count={field.totalResponses}
       className="flex-shrink-0 rounded-full bg-[var(--tf-faint)] px-2.5 py-1 text-xs font-medium text-foreground tabular-nums"
     >
-      {tv('list.answeredBadge', { values: { answered: field.totalResponses, total: Math.max(totalResponses, field.totalResponses) } })}
+      {tv('list.answeredBadge', { values: { answered: field.totalResponses, total: Math.max(totalResponses - (field.hiddenByLogic ?? 0), field.totalResponses) } })}
+      {field.hiddenByLogic ? (
+        <span className="ml-1 font-normal text-muted-foreground" data-testid="field-analytics-hidden-by-logic">
+          {tv('list.hiddenByLogic', { values: { count: field.hiddenByLogic } })}
+        </span>
+      ) : null}
     </span>
   );
 
@@ -175,21 +180,23 @@ export const StatWidgetBody: React.FC<{ data: InsightsData; size: SizeClass }> =
   const avg = fields.length
     ? Math.round(fields.reduce((s, f) => s + (Number.isFinite(f.responseRate) ? f.responseRate : 0), 0) / fields.length)
     : 0;
-  const answered = fields.filter((f) => f.totalResponses > 0).length;
+  // A question logic hid for every submission was never shown, so it cannot count as unanswered
+  const shownFields = fields.filter((f) => !(data.totalResponses > 0 && (f.hiddenByLogic ?? 0) >= data.totalResponses));
+  const answered = shownFields.filter((f) => f.totalResponses > 0).length;
   const delta = data.previous ? <DeltaBadge current={data.totalResponses} previous={data.previous.responses} /> : null;
   if (size === 'S') {
     return (
       <BigNumber
         value={<AnimatedNumber value={data.totalResponses} />}
         label={t('stat.responses')}
-        hint={<span className="inline-flex flex-wrap items-center gap-1.5">{answeredText(t, answered, fields.length)}{delta}</span>}
+        hint={<span className="inline-flex flex-wrap items-center gap-1.5">{answeredText(t, answered, shownFields.length)}{delta}</span>}
       />
     );
   }
   return (
     <div className="grid h-full grid-cols-1 sm:grid-cols-3 gap-2 content-center">
       <StatTile label={t('stat.responses')} value={<AnimatedNumber value={data.totalResponses} />} hint={delta} />
-      <StatTile label={t('stat.questions')} value={fields.length} hint={answeredText(t, answered, fields.length)} />
+      <StatTile label={t('stat.questions')} value={fields.length} hint={answeredText(t, answered, shownFields.length)} />
       <StatTile label={t('stat.avgRate')} value={`${avg}%`} />
     </div>
   );
