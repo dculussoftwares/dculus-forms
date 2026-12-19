@@ -29,7 +29,8 @@
     "submitted": "Submitted:",
     "totalEdits": "Total Edits:",
     "editsCount": "{{count}} edit",
-    "editsCountPlural": "{{count}} edits"
+    "editsCountPlural": "{{count}} edits",
+    "unknownDate": "Unknown date"
   },
   "timeline": {
     "title": "Edit Timeline ({{count}} {{editText}})",

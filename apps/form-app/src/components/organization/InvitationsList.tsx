@@ -1,7 +1,7 @@
 import React from 'react';
 import { Button, toastSuccess, toastError } from '@dculus/ui';
 import { Mail, Clock, X, Crown, Shield, User, RotateCcw } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { formatRelativeFromNow } from '../../lib/relativeTime';
 import { parseDate, isDateExpired } from '@dculus/utils';
 import { organization } from '../../lib/auth-client';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -39,7 +39,7 @@ export const InvitationsList: React.FC<InvitationsListProps> = ({
   canManage,
 }) => {
   const [loadingId, setLoadingId] = React.useState<string | null>(null);
-  const { t } = useTranslation('settings');
+  const { t, locale } = useTranslation('settings');
 
   const handleCancelInvitation = async (invitationId: string) => {
     setLoadingId(invitationId);
@@ -163,7 +163,7 @@ export const InvitationsList: React.FC<InvitationsListProps> = ({
                         <span>
                           {t('invitations.expires', {
                             values: {
-                              time: formatDistanceToNow(parseDate(invitation.expiresAt), { addSuffix: true }),
+                              time: formatRelativeFromNow(parseDate(invitation.expiresAt), locale),
                             },
                           })}
                         </span>

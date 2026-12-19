@@ -29,7 +29,8 @@
     "submitted": "சமர்ப்பிக்கப்பட்டது:",
     "totalEdits": "மொத்த திருத்தங்கள்:",
     "editsCount": "{{count}} திருத்து",
-    "editsCountPlural": "{{count}} திருத்தங்கள்"
+    "editsCountPlural": "{{count}} திருத்தங்கள்",
+    "unknownDate": "தெரியாத தேதி"
   },
   "timeline": {
     "title": "காலவரிசையைத் திருத்து ({{count}} {{editText}})",

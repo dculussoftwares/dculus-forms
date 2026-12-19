@@ -1,6 +1,6 @@
 {
   "header": {
-    "titleCreate": "Webhook ஐ உள்ளமைக்கவும்",
+    "titleCreate": "வெப்ஹூக் ஐ உள்ளமைக்கவும்",
     "titleEdit": "வெப்ஹூக்கைத் திருத்தவும்",
     "description": "படிவ நிகழ்வுகள் நிகழும்போது HTTP POST கோரிக்கைகளை வெளிப்புற சேவைகளுக்கு அனுப்பவும்"
   },
@@ -13,9 +13,9 @@
       "hint": "இந்த வெப்ஹூக்கை அடையாளம் காண ஒரு விளக்கமான பெயர்"
     },
     "url": {
-      "label": "Webhook URL",
+      "label": "வெப்ஹூக் URL",
       "placeholder": "https://example.com/webhook",
-      "required": "Webhook URL தேவை",
+      "required": "வெப்ஹூக் URL தேவை",
       "invalid": "சரியான URL ஐ உள்ளிடவும்",
       "hint": "POST கோரிக்கைகளைப் பெறும் இறுதிப்புள்ளி"
     },

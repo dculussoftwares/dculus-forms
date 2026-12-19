@@ -256,7 +256,6 @@
     "portalError": "Failed to open portal",
     "emailsLabel": "Emails sent",
     "aiCreditsLabel": "AI credits",
-    "resetsOn": "Resets {{date}}",
     "aiCreditsResetOn": "Your credits reset on {{date}}",
     "enterprisePendingTitle": "Enterprise plan awaiting payment",
     "enterprisePendingDescription": "Your Enterprise plan is set up but access is on hold until payment is completed.",
@@ -267,7 +266,19 @@
     "opening": "Opening…",
     "invalidRedirectUrl": "Invalid redirect URL",
     "popupBlocked": "Popup blocked — please allow popups for this site and try again",
-    "genericError": "Something went wrong. Please try again."
+    "genericError": "Something went wrong. Please try again.",
+    "formViewsLabel": "Form views",
+    "submissionsLabel": "Submissions",
+    "unlimited": "Unlimited",
+    "upgrade": "Upgrade",
+    "resetsOn": "Resets {{date}}",
+    "usageLimitExceeded": "Usage limit exceeded. Upgrade to restore access.",
+    "paymentFailed": "Payment failed — please update your payment method.",
+    "freePlanTagline": "Build and share forms with your audience.",
+    "paidPlanTagline": "All the power of the {{plan}} plan.",
+    "detailsTitle": "Billing details",
+    "detailsDescription": "Manage your billing information and download invoices.",
+    "editDetails": "Edit billing details"
   },
   "membersPage": {
     "title": "Members",

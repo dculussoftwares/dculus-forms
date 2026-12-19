@@ -27,6 +27,7 @@ import {
 } from '@dculus/types';
 import * as Y from 'yjs';
 import { DEFAULT_LAYOUT } from '../helpers/defaultLayout';
+import { translateOutsideReact } from '../../locales/storedLocale';
 
 export type FieldData = {
   id: string;
@@ -367,7 +368,7 @@ const deserializePagesFromYJS = (
 
     return {
       id: pageId,
-      title: pageMap.get('title') || `Page ${index + 1}`,
+      title: pageMap.get('title') || `${translateOutsideReact('common', 'defaultPageTitle')} ${index + 1}`,
       order: pageMap.get('order') ?? index,
       showPageName: pageMap.get('showPageName') ?? true,
       fields,

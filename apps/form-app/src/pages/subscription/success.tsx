@@ -22,7 +22,7 @@ export const CheckoutSuccess = () => {
 };
 
 const CheckoutSuccessContent = () => {
-  const { t } = useTranslation('checkoutSuccess');
+  const { t, locale } = useTranslation('checkoutSuccess');
   const { plans: tiers } = usePlanTiers();
   const limitLines = usePlanLimitLines();
   const navigate = useNavigate();
@@ -318,7 +318,7 @@ const CheckoutSuccessContent = () => {
             <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
               <p className="text-sm text-blue-800 dark:text-blue-200">
                 <strong>{t('billing.nextBilling')}</strong>{' '}
-                {new Date(Number(subscription.currentPeriodEnd)).toLocaleDateString('en-US', {
+                {new Date(Number(subscription.currentPeriodEnd)).toLocaleDateString(locale, {
                   month: 'long',
                   day: 'numeric',
                   year: 'numeric',

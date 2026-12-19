@@ -2,5 +2,12 @@
   "distributionTitle": "Completion Time Distribution",
   "breakdownTitle": "Completion Time Breakdown",
   "loading": "Loading chart...",
-  "noData": "No completion time data available"
+  "noData": "No completion time data available",
+  "buckets": {
+    "seconds": "{{min}}-{{max}} seconds",
+    "minutes": "{{min}}-{{max}} minutes",
+    "minutesOpen": "{{min}}+ minutes"
+  },
+  "submissionsCount_one": "{{count}} submission ({{percentage}}%)",
+  "submissionsCount_other": "{{count}} submissions ({{percentage}}%)"
 }

@@ -11,6 +11,7 @@ import { FormPage } from '@dculus/types';
 import { getOrCreatePagesArray } from '../helpers/yjsHelpers';
 import { extractFieldData, FieldData } from '../collaboration/CollaborationManager';
 import { createYJSFieldMap, generateShortEntityId } from '../helpers/fieldHelpers';
+import { translateOutsideReact } from '../../locales/storedLocale';
 
 /**
  * Create the pages slice
@@ -56,7 +57,7 @@ export const createPagesSlice: SliceCreator<PagesSlice> = (set, get) => {
       const fieldsArray = new Y.Array();
 
       pageMap.set('id', newPageId);
-      pageMap.set('title', `Page ${pagesArray.length + 1}`);
+      pageMap.set('title', `${translateOutsideReact('common', 'defaultPageTitle')} ${pagesArray.length + 1}`);
       pageMap.set('order', pagesArray.length);
       pageMap.set('showPageName', true);
       pageMap.set('fields', fieldsArray);

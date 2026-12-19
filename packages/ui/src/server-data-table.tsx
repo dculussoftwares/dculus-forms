@@ -19,6 +19,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 
 import { cn } from "./utils"
 import { Button } from "./button"
+import { uiString } from "./lib/ui-strings"
 
 interface ServerDataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[]
@@ -360,7 +361,7 @@ export function ServerDataTable<TData, TValue>({
       <div className="flex items-center justify-between px-4 py-2 bg-white flex-shrink-0" style={{ borderTop: '1px solid rgba(86, 82, 90, 0.08)' }}>
         {/* Rows per page */}
         <div className="flex items-center space-x-2">
-          <span className="text-xs text-slate-600">Rows:</span>
+          <span className="text-xs text-slate-600">{uiString("rows")}</span>
           <select
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
@@ -377,13 +378,14 @@ export function ServerDataTable<TData, TValue>({
 
         {/* Page Navigation */}
         <div className="flex items-center space-x-2">
-          <span className="text-xs text-slate-600">{Math.min(currentPage, displayPageCount)} of {displayPageCount}</span>
+          <span className="text-xs text-slate-600">{Math.min(currentPage, displayPageCount)} {uiString("of")} {displayPageCount}</span>
           <div className="flex items-center space-x-1">
             <Button
               variant="outline"
               size="sm"
               className="h-7 w-7 p-0"
               onClick={() => onPageChange(currentPage - 1)}
+              aria-label={uiString("previousPage")}
               disabled={currentPage <= 1 || loading}
             >
               <ChevronLeft className="h-3 w-3" />
@@ -393,6 +395,7 @@ export function ServerDataTable<TData, TValue>({
               size="sm"
               className="h-7 w-7 p-0"
               onClick={() => onPageChange(currentPage + 1)}
+              aria-label={uiString("nextPage")}
               disabled={currentPage >= displayPageCount || loading}
             >
               <ChevronRight className="h-3 w-3" />

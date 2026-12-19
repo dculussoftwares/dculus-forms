@@ -20,5 +20,9 @@
   "error": {
     "title": "Failed to create form"
   },
-  "defaultPageTitle": "Page 1"
+  "defaultPageTitle": "Page 1",
+  "success": {
+    "title": "Form created successfully",
+    "message": "\"{title}\" is ready to edit"
+  }
 }

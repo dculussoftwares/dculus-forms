@@ -59,5 +59,8 @@
     "droppedColumn": "{{label}} நெடுவரிசை {{column}} / {{total}} இல் விடப்பட்டது.",
     "dropped": "{{label}} விடப்பட்டது.",
     "cancelled": "இழுத்தல் ரத்து செய்யப்பட்டது. {{label}} நகர்த்தப்படவில்லை."
+  },
+  "formArea": {
+    "dropHere": "இங்கே விடவும்"
   }
 }

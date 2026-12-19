@@ -3,6 +3,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@dculus/ui';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { CompletionTimeRange } from '../../hooks/useFormAnalytics';
 import { useTranslation } from '../../hooks/useTranslation';
+import { localizeCompletionBucket } from '../../lib/analyticsLabels';
 
 interface CompletionTimeChartProps {
   data: CompletionTimeRange[];
@@ -18,14 +19,14 @@ const COLORS = [
   '#a09aa2', // extremely slow   — muted
 ];
 
-const CustomTooltip = ({ active, payload }: any) => {
+const CustomTooltip = ({ active, payload, t }: any) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     return (
       <div className="bg-card px-3 py-2.5 border border-[var(--tf-border-medium)] rounded-xl shadow-[var(--shadow-md)] text-sm">
-        <p className="font-medium text-primary">{data.label}</p>
+        <p className="font-medium text-primary">{localizeCompletionBucket(data.label, t)}</p>
         <p className="text-sm text-foreground">
-          <span className="font-medium">{data.count}</span> submissions ({data.percentage.toFixed(1)}%)
+          {t('submissionsCount', { values: { count: data.count, percentage: data.percentage.toFixed(1) } })}
         </p>
       </div>
     );
@@ -33,14 +34,14 @@ const CustomTooltip = ({ active, payload }: any) => {
   return null;
 };
 
-const CustomPieTooltip = ({ active, payload }: any) => {
+const CustomPieTooltip = ({ active, payload, t }: any) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     return (
       <div className="bg-card px-3 py-2.5 border border-[var(--tf-border-medium)] rounded-xl shadow-[var(--shadow-md)] text-sm">
-        <p className="font-medium text-primary">{data.label}</p>
+        <p className="font-medium text-primary">{localizeCompletionBucket(data.label, t)}</p>
         <p className="text-sm text-foreground">
-          <span className="font-medium">{data.count}</span> submissions ({data.percentage.toFixed(1)}%)
+          {t('submissionsCount', { values: { count: data.count, percentage: data.percentage.toFixed(1) } })}
         </p>
       </div>
     );
@@ -113,7 +114,8 @@ export const CompletionTimeChart: React.FC<CompletionTimeChartProps> = ({
   // Prepare data for charts
   const chartData = data.map(item => ({
     ...item,
-    name: item.label // for recharts compatibility
+    label: localizeCompletionBucket(item.label, t),
+    name: localizeCompletionBucket(item.label, t) // for recharts compatibility
   }));
 
   return (
@@ -139,7 +141,7 @@ export const CompletionTimeChart: React.FC<CompletionTimeChartProps> = ({
                   interval={0}
                 />
                 <YAxis tick={{ fontSize: 11, fill: '#a09aa2' }} axisLine={false} tickLine={false} />
-                <Tooltip content={<CustomTooltip />} />
+                <Tooltip content={<CustomTooltip t={t} />} />
                 <Bar
                   dataKey="count"
                   fill="#7C3AAE"
@@ -173,7 +175,7 @@ export const CompletionTimeChart: React.FC<CompletionTimeChartProps> = ({
                     <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip content={<CustomPieTooltip />} />
+                <Tooltip content={<CustomPieTooltip t={t} />} />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -187,7 +189,7 @@ export const CompletionTimeChart: React.FC<CompletionTimeChartProps> = ({
                   style={{ backgroundColor: COLORS[index % COLORS.length] }}
                 ></div>
                 <span className="text-foreground">
-                  {item.label}: {item.count} submissions ({item.percentage.toFixed(1)}%)
+                  {item.label}: {t('submissionsCount', { values: { count: item.count, percentage: item.percentage.toFixed(1) } })}
                 </span>
               </div>
             ))}

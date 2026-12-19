@@ -38,7 +38,7 @@ const Integrations: React.FC = () => {
     { id: 'all', name: t('categories.all'), count: AVAILABLE_PLUGIN_TYPES.length },
     ...allCategoryIds.map((cat) => ({
       id: cat,
-      name: cat,
+      name: t(`categoryNames.${cat}`, { defaultValue: cat }),
       count: AVAILABLE_PLUGIN_TYPES.filter((p) => p.category === cat).length,
     })),
   ];
@@ -47,13 +47,19 @@ const Integrations: React.FC = () => {
   // plugins, otherwise the manifest's own description. Shared by the search filter below so
   // search always matches what's actually rendered.
   const catalogDescription = (plugin: (typeof AVAILABLE_PLUGIN_TYPES)[number]) =>
-    plugin.deprecated ? t('catalogSection.deprecatedDescription') : plugin.description;
+    plugin.deprecated
+      ? t('catalogSection.deprecatedDescription')
+      : t(`catalog.${plugin.id}.description`, { defaultValue: plugin.description });
+
+  // Localized catalog name; falls back to the manifest's English name for unknown plugins.
+  const catalogName = (plugin: (typeof AVAILABLE_PLUGIN_TYPES)[number]) =>
+    t(`catalog.${plugin.id}.name`, { defaultValue: plugin.name });
 
   // Filter catalog by search + category
   const filteredCatalog = AVAILABLE_PLUGIN_TYPES.filter((plugin) => {
     const matchesSearch =
       !searchQuery ||
-      plugin.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      catalogName(plugin).toLowerCase().includes(searchQuery.toLowerCase()) ||
       catalogDescription(plugin).toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = selectedCategory === 'all' || plugin.category === selectedCategory;
     return matchesSearch && matchesCategory;
@@ -286,7 +292,7 @@ const Integrations: React.FC = () => {
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-0.5">
                               <span className="text-sm font-semibold text-[#3c323e]">
-                                {pluginType.name}
+                                {catalogName(pluginType)}
                               </span>
                               {pluginType.comingSoon && (
                                 <span

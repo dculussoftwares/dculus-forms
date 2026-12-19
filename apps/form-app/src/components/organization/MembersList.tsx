@@ -19,7 +19,7 @@ import {
   toastError,
 } from '@dculus/ui';
 import { Crown, Shield, User, MoreHorizontal, UserMinus, ChevronDown } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { formatRelativeFromNow } from '../../lib/relativeTime';
 import { parseDate } from '@dculus/utils';
 import { organization } from '../../lib/auth-client';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -57,7 +57,7 @@ export const MembersList: React.FC<MembersListProps> = ({
   currentUserRole,
   onMemberChange,
 }) => {
-  const { t } = useTranslation('settings');
+  const { t, locale } = useTranslation('settings');
   const [memberToRemove, setMemberToRemove] = useState<Member | null>(null);
   const [loadingMemberId, setLoadingMemberId] = useState<string | null>(null);
 
@@ -199,7 +199,7 @@ export const MembersList: React.FC<MembersListProps> = ({
                           <span>
                             {t('members.joinedAgo', {
                               values: {
-                                time: formatDistanceToNow(parseDate(member.createdAt), { addSuffix: true }),
+                                time: formatRelativeFromNow(parseDate(member.createdAt), locale),
                               },
                             })}
                           </span>

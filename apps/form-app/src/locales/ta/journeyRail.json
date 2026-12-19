@@ -20,7 +20,7 @@
     "deletePage": "பக்கத்தை நீக்கு",
     "reorderPage": "பக்கத்தை மறுவரிசைப்படுத்து"
   },
-  "richTextFallback": "பணக்கார உரை",
+  "richTextFallback": "வடிவமைக்கப்பட்ட உரை",
   "logicBadge": {
     "single": "{{count}} லாஜிக் விதி",
     "multiple": "{{count}} லாஜிக் விதிகள்"

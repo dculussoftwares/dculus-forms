@@ -6,6 +6,7 @@ import { cn } from "@dculus/utils"
 import { Button } from "./button"
 import { Calendar } from "./calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
+import { uiString } from "./lib/ui-strings"
 
 interface DatePickerProps {
   date?: Date
@@ -54,7 +55,7 @@ export function DatePicker({
   onDateChange,
   minDate,
   maxDate,
-  placeholder = "Pick a date",
+  placeholder = uiString("pickDate"),
   disabled = false,
   className,
   contentClassName,
@@ -222,7 +223,7 @@ export function DateRangePicker({
   onDateRangeChange,
   minDate,
   maxDate,
-  placeholder = "Pick a date range",
+  placeholder = uiString("pickDateRange"),
   disabled = false,
   className,
   error = false,

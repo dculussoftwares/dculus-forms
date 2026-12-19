@@ -193,7 +193,9 @@
     "loadingState": "Loading responses...",
     "searchPlaceholder": "Search responses...",
     "searchIndicator": "Search: \"{{query}}\"",
-    "refreshPage": "Refresh Page"
+    "refreshPage": "Refresh Page",
+    "selectAll": "Select all rows on this page",
+    "selectRow": "Select row"
   },
   "filters": {
     "modal": {

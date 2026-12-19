@@ -44,6 +44,10 @@
       "organizationMissing": "Organization not found. Please refresh and try again.",
       "default": "Failed to create form. Please try again."
     },
-    "defaultTitleSuffix": "Copy"
+    "defaultTitleSuffix": "Copy",
+    "success": {
+      "title": "Form created successfully",
+      "description": "\"{{title}}\" is ready to edit"
+    }
   }
 }

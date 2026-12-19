@@ -13,6 +13,7 @@ import { formatLocalizedYesNo, type YesNoLabelDefaults } from '../../lib/yesNoLa
 import type { FormSchema } from '@dculus/types';
 import { formatFieldValue } from '@dculus/utils';
 import { Award, Edit2, FileDown, Loader2, Trash2 } from 'lucide-react';
+import { useLocale } from '../../hooks/useLocale';
 import { TagsCell } from './TagsCell';
 import { GeneratePdfButton } from './GeneratePdfButton';
 import { ResponseFileLink } from './files/ResponseFileLink';
@@ -117,6 +118,7 @@ export const ResponseDetailPanel: React.FC<ResponseDetailPanelProps> = ({
   t,
 }) => {
   const navigate = useNavigate();
+  const { locale } = useLocale();
 
   const { data: tagsData } = useQuery(GET_FORM_TAGS, {
     variables: { formId },
@@ -127,7 +129,7 @@ export const ResponseDetailPanel: React.FC<ResponseDetailPanelProps> = ({
   if (!response) return null;
 
   const submittedDate = new Date(response.submittedAt);
-  const formattedDate = submittedDate.toLocaleDateString(undefined, {
+  const formattedDate = submittedDate.toLocaleDateString(locale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',

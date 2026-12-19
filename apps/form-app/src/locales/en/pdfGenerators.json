@@ -44,9 +44,9 @@
       "never": "Never run",
       "running": "Running… {{processed}}/{{total}}",
       "cancelling": "Cancelling...",
-      "completed": "Completed {{time}} ago — {{succeeded}} succeeded, {{failed}} failed",
-      "cancelled": "Cancelled {{time}} ago",
-      "failed": "Failed {{time}} ago"
+      "completed": "Completed {{time}} — {{succeeded}} succeeded, {{failed}} failed",
+      "cancelled": "Cancelled {{time}}",
+      "failed": "Failed {{time}}"
     }
   },
   "results": {

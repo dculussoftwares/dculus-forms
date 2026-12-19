@@ -67,7 +67,7 @@ const ActionCard: React.FC<ActionCardProps> = ({
             className="w-3.5 h-3.5 opacity-0 -translate-x-1 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0 text-muted-foreground"
           />
         </div>
-        <p className="text-xs mt-0.5 leading-snug text-muted-foreground line-clamp-2">
+        <p title={description} className="text-xs mt-0.5 leading-snug text-muted-foreground line-clamp-2 break-words">
           {description}
         </p>
       </div>

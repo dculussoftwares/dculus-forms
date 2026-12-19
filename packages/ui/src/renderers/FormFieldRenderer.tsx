@@ -47,6 +47,7 @@ import { FileUploadInput } from './FileUploadInput';
 import { FormResponseContext } from './FormResponseContext';
 import { LexicalRichTextEditor } from '../rich-text-editor/LexicalRichTextEditor';
 import { hasRecallInHtml, useRecallHtml, useRecallText } from '../hooks/useRecall';
+import { uiString } from '../lib/ui-strings';
 import {
   AffixedInput,
   AffixedTextarea,
@@ -230,12 +231,6 @@ export function inferAutocomplete(label: string | undefined): string | undefined
   if (/^(job title|designation)$/.test(l)) return 'organization-title';
   return undefined;
 }
-
-/** Placeholder shown when the author wrote none; says what to do rather than echoing the question. */
-const DEFAULT_PLACEHOLDER = {
-  shortText: 'Your answer',
-  longText: 'Write your answer here…',
-} as const;
 
 /* ── Error message ── */
 
@@ -504,7 +499,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     prefixText={fillableField?.prefix}
                     suffixText={fillableField?.suffix}
                     invalid={hasError}
-                    placeholder={fillableField?.placeholder || DEFAULT_PLACEHOLDER.shortText}
+                    placeholder={fillableField?.placeholder || uiString('shortTextPlaceholder')}
                     maxLength={v?.maxLength}
                     disabled={!isInteractive}
                     className={inputCls}
@@ -529,7 +524,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     prefixText={fillableField?.prefix}
                     suffixText={fillableField?.suffix}
                     invalid={hasError}
-                    placeholder={fillableField?.placeholder || DEFAULT_PLACEHOLDER.longText}
+                    placeholder={fillableField?.placeholder || uiString('longTextPlaceholder')}
                     maxLength={v?.maxLength}
                     disabled={!isInteractive}
                     className={textareaCls}
@@ -1027,7 +1022,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     }}
                     minDate={df.minDate ? parse(df.minDate) : undefined}
                     maxDate={df.maxDate ? parse(df.maxDate) : undefined}
-                    placeholder={fillableField?.placeholder || 'Pick a date'}
+                    placeholder={fillableField?.placeholder || uiString('pickDate')}
                     disabled={!isInteractive}
                     error={hasError}
                     className={cn(card && 'h-14 text-xl', inputTokenClass(theme, 'input'))}

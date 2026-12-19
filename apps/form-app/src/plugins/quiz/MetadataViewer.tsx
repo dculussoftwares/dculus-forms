@@ -12,7 +12,7 @@ import { useTranslation } from '../../hooks/useTranslation';
 import type { MetadataViewerProps } from '../core/registry';
 
 export const QuizMetadataViewer: React.FC<MetadataViewerProps> = ({ metadata }) => {
-  const { t } = useTranslation('quizGradingMetadataViewer');
+  const { t, locale } = useTranslation('quizGradingMetadataViewer');
   const passed = metadata.percentage >= 60;
 
   return (
@@ -23,7 +23,7 @@ export const QuizMetadataViewer: React.FC<MetadataViewerProps> = ({ metadata }) 
           <CardTitle>{t('title')}</CardTitle>
         </div>
         <CardDescription>
-          {t('gradedOn', { values: { date: new Date(metadata.gradedAt).toLocaleString() } })}
+          {t('gradedOn', { values: { date: new Date(metadata.gradedAt).toLocaleString(locale) } })}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">

@@ -571,7 +571,7 @@ const Responses: React.FC = () => {
     if (columnId.startsWith('field-')) {
       return fieldDisplayLabels.get(columnId.slice('field-'.length)) ?? columnId;
     } else if (columnId.startsWith('orphan-')) {
-      return t('table.fieldResponses.unknownField');
+      return `${t('table.fieldResponses.unknownField')} (${t('table.fieldResponses.deletedBadge')})`;
     } else if (columnId === 'submittedAt') return t('table.columns.submittedAt');
     else if (columnId === 'hasBeenEdited') return t('table.columns.editStatus');
     else if (columnId === 'respondentEmail') return t('table.columns.respondentEmail');

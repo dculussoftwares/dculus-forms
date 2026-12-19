@@ -2,5 +2,12 @@
   "distributionTitle": "நிறைவு நேர விநியோகம்",
   "breakdownTitle": "நிறைவு நேர முறிவு",
   "loading": "விளக்கப்படத்தை ஏற்றுகிறது...",
-  "noData": "நிறைவு நேரத் தரவு இல்லை"
+  "noData": "நிறைவு நேரத் தரவு இல்லை",
+  "buckets": {
+    "seconds": "{{min}}-{{max}} வினாடிகள்",
+    "minutes": "{{min}}-{{max}} நிமிடங்கள்",
+    "minutesOpen": "{{min}}+ நிமிடங்கள்"
+  },
+  "submissionsCount_one": "{{count}} சமர்ப்பிப்பு ({{percentage}}%)",
+  "submissionsCount_other": "{{count}} சமர்ப்பிப்புகள் ({{percentage}}%)"
 }

@@ -47,15 +47,15 @@ import {
   Trash2,
   Loader2,
 } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { formatRelativeFromNow } from '../../lib/relativeTime';
 
-const safeFormatDistance = (dateVal: string | number | null | undefined): string => {
+const safeFormatDistance = (dateVal: string | number | null | undefined, locale: string): string => {
   if (!dateVal) return '—';
   try {
     // Handle both ISO strings and Unix ms timestamps (number or numeric string)
     const d = new Date(typeof dateVal === 'string' && /^\d+$/.test(dateVal) ? Number(dateVal) : dateVal);
     if (isNaN(d.getTime())) return String(dateVal);
-    return formatDistanceToNow(d, { addSuffix: true });
+    return formatRelativeFromNow(d, locale);
   } catch {
     return String(dateVal);
   }
@@ -125,7 +125,7 @@ export const PluginDashboardModal: React.FC<PluginDashboardModalProps> = ({
   onDeleted,
   onUpdated,
 }) => {
-  const { t } = useTranslation('pluginDashboard');
+  const { t, locale } = useTranslation('pluginDashboard');
   const navigate = useNavigate();
   const manifest = allPluginManifests.find((m) => m.id === plugin.type);
   const isDeprecated = manifest?.deprecated === true;
@@ -551,7 +551,7 @@ export const PluginDashboardModal: React.FC<PluginDashboardModalProps> = ({
                     {
                       label: t('overview.stats.lastDelivery'),
                       value: lastDelivery
-                        ? safeFormatDistance(lastDelivery)
+                        ? safeFormatDistance(lastDelivery, locale)
                         : t('overview.stats.never'),
                       valueClass: 'text-xs font-semibold',
                     },
@@ -632,7 +632,7 @@ export const PluginDashboardModal: React.FC<PluginDashboardModalProps> = ({
                             </span>
                           )}
                           <span className="text-[10px] shrink-0" style={{ color: 'var(--tf-light-muted)' }}>
-                            {safeFormatDistance(delivery.deliveredAt)}
+                            {safeFormatDistance(delivery.deliveredAt, locale)}
                           </span>
                         </div>
                       ))}
@@ -703,7 +703,7 @@ export const PluginDashboardModal: React.FC<PluginDashboardModalProps> = ({
                                 {delivery.status}
                               </Badge>
                               <span className="text-[10px]" style={{ color: 'var(--tf-light-muted)' }}>
-                                {safeFormatDistance(delivery.deliveredAt)}
+                                {safeFormatDistance(delivery.deliveredAt, locale)}
                               </span>
                               <ChevronDown className="h-3.5 w-3.5" style={{ color: 'var(--tf-muted)' }} />
                             </div>

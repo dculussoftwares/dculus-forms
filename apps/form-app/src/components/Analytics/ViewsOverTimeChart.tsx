@@ -24,9 +24,9 @@ interface ViewsOverTimeChartProps {
   timeRange?: string;
 }
 
-const CustomTooltip = ({ active, payload, label, t }: any) => {
+const CustomTooltip = ({ active, payload, label, t, locale }: any) => {
   if (active && payload && payload.length) {
-    const date = new Date(label).toLocaleDateString('en-US', {
+    const date = new Date(label).toLocaleDateString(locale, {
       month: 'short',
       day: 'numeric',
       year: 'numeric'
@@ -58,9 +58,9 @@ const CustomTooltip = ({ active, payload, label, t }: any) => {
   return null;
 };
 
-const formatXAxisDate = (tickItem: string) => {
+const formatXAxisDate = (tickItem: string, locale: string) => {
   const date = new Date(tickItem);
-  return date.toLocaleDateString('en-US', { 
+  return date.toLocaleDateString(locale, { 
     month: 'short', 
     day: 'numeric' 
   });
@@ -73,7 +73,7 @@ export const ViewsOverTimeChart: React.FC<ViewsOverTimeChartProps> = ({
   loading = false,
   timeRange = '30d'
 }) => {
-  const { t } = useTranslation('viewsOverTimeChart');
+  const { t, locale } = useTranslation('viewsOverTimeChart');
 
   // Merge views and submission data by date
   // IMPORTANT: This hook must be called before any conditional returns
@@ -184,9 +184,9 @@ export const ViewsOverTimeChart: React.FC<ViewsOverTimeChartProps> = ({
               ))}
             </defs>
             <CartesianGrid strokeDasharray="0" stroke="var(--tf-border-faint)" vertical={false} />
-            <XAxis dataKey="date" tickFormatter={formatXAxisDate} tick={{ fontSize: 11, fill: 'var(--tf-muted)' }} axisLine={false} tickLine={false} />
+            <XAxis dataKey="date" tickFormatter={(tick: string) => formatXAxisDate(tick, locale)} tick={{ fontSize: 11, fill: 'var(--tf-muted)' }} axisLine={false} tickLine={false} />
             <YAxis tick={{ fontSize: 11, fill: 'var(--tf-muted)' }} axisLine={false} tickLine={false} />
-            <Tooltip content={<CustomTooltip t={t} />} />
+            <Tooltip content={<CustomTooltip t={t} locale={locale} />} />
             {previousData ? (
               <Line type="monotone" dataKey="previousViews" stroke={TF.views} strokeOpacity={0.45} strokeDasharray="5 5" strokeWidth={2} dot={false} />
             ) : null}

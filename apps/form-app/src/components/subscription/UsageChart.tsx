@@ -24,7 +24,13 @@ export const UsageChart = ({
   currentPeriodStart,
   currentPeriodEnd,
 }: UsageChartProps) => {
-  const { t } = useTranslation('usageChart');
+  const { t, locale } = useTranslation('usageChart');
+  const formatDay = (value: string) => {
+    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value);
+    return Number.isNaN(d.getTime())
+      ? value
+      : d.toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  };
 
   const { data, loading } = useQuery(GET_ORG_DAILY_USAGE, {
     variables: {
@@ -42,7 +48,7 @@ export const UsageChart = ({
     if (active && payload && payload.length) {
       return (
         <div className="bg-white dark:bg-gray-800 border border-[var(--tf-border-medium)] dark:border-gray-700 rounded-lg p-3 shadow-lg">
-          <p className="font-medium text-sm mb-2">{payload[0].payload.date}</p>
+          <p className="font-medium text-sm mb-2">{formatDay(payload[0].payload.date)}</p>
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-sm">
               <Eye className="h-3 w-3 text-blue-500" />
@@ -78,8 +84,8 @@ export const UsageChart = ({
         <p className="text-sm text-muted-foreground">
           {t('subtitle', { 
             values: { 
-              startDate: new Date(Number(currentPeriodStart)).toLocaleDateString(),
-              endDate: new Date(Number(currentPeriodEnd)).toLocaleDateString()
+              startDate: new Date(Number(currentPeriodStart)).toLocaleDateString(locale),
+              endDate: new Date(Number(currentPeriodEnd)).toLocaleDateString(locale)
             } 
           })}
         </p>
@@ -111,6 +117,7 @@ export const UsageChart = ({
             stroke="#6b7280"
             tick={{ fontSize: 12 }}
             tickLine={false}
+            tickFormatter={formatDay}
           />
           <YAxis
             stroke="#6b7280"

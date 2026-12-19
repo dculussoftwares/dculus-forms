@@ -15,5 +15,6 @@
   "searchPlaceholder": "Search for background images...",
   "loadMore": "Load More",
   "selectedImage": "Selected Image",
-  "by": "by"
+  "by": "by",
+  "defaultPageTitle": "Page"
 }

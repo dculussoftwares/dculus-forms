@@ -40,7 +40,7 @@ export const QuizResultsDialog: React.FC<QuizResultsDialogProps> = ({
   metadata,
   responseId,
 }) => {
-  const { t } = useTranslation('quizResultsDialog');
+  const { t, locale } = useTranslation('quizResultsDialog');
   const passThreshold = metadata.passThreshold ?? 60;
   const passed = metadata.percentage >= passThreshold;
   const correctAnswers = metadata.fieldResults.filter((r) => r.isCorrect).length;
@@ -58,7 +58,7 @@ export const QuizResultsDialog: React.FC<QuizResultsDialogProps> = ({
               <DialogTitle>{t('title')}</DialogTitle>
               <DialogDescription>
                 {responseId && `${t('response')} ${responseId} • `}
-                {t('graded')} {new Date(metadata.gradedAt).toLocaleDateString()}
+                {t('graded')} {new Date(metadata.gradedAt).toLocaleDateString(locale)}
               </DialogDescription>
             </div>
           </div>

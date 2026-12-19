@@ -3,6 +3,7 @@
     "dashboard": "Dashboard",
     "templates": "Templates",
     "settings": "Settings",
-    "docs": "How it works"
+    "docs": "How it works",
+    "createForm": "New form"
   }
 }

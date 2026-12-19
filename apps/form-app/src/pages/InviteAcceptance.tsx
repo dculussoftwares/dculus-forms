@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { AlertCircle, CheckCircle, Mail, Users } from 'lucide-react';
 import { useAuthContext } from '../contexts/AuthContext';
-import { formatDistanceToNow } from 'date-fns';
+import { formatRelativeFromNow } from '../lib/relativeTime';
 import { parseDate, isDateExpired } from '@dculus/utils';
 import { authClient, organization } from '../lib/auth-client';
 import { useQuery } from '@apollo/client/react';
@@ -54,7 +54,7 @@ const InviteAcceptance: React.FC = () => {
   const { user, isLoading: authLoading } = useAuthContext();
   const [error, setError] = useState<string | null>(null);
   const [acceptLoading, setAcceptLoading] = useState(false);
-  const { t } = useTranslation('inviteAcceptance');
+  const { t, locale } = useTranslation('inviteAcceptance');
 
   const { data: invitationData, loading: invitationLoading, error: invitationError } = useQuery(
     GET_INVITATION_PUBLIC,
@@ -133,7 +133,7 @@ const InviteAcceptance: React.FC = () => {
 
   /* ── Expired invitation ── */
   if (isExpired) {
-    const timeAgo = formatDistanceToNow(parseDate(invitation.expiresAt), { addSuffix: true });
+    const timeAgo = formatRelativeFromNow(parseDate(invitation.expiresAt), locale);
     return (
       <Page>
         <InviteCard>

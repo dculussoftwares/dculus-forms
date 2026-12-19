@@ -428,6 +428,7 @@ export function FormsListDashboard() {
 /* ── Templates strip ── */
 function TemplatesStrip() {
   const navigate = useNavigate();
+  const { t } = useTranslation('dashboard');
   const cdnEndpoint = getCdnEndpoint();
   const { data, loading } = useQuery(GET_TEMPLATES);
   const templates: any[] = (data?.templates ?? []).filter(isUsableTemplate).slice(0, 8);
@@ -436,7 +437,7 @@ function TemplatesStrip() {
     return (
       <div>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold text-primary">Start from a template</h2>
+          <h2 className="text-sm font-semibold text-primary">{t('templatesStrip.title')}</h2>
         </div>
         <div className="flex gap-3 overflow-hidden">
           {Array.from({ length: 5 }).map((_, i) => (
@@ -457,14 +458,14 @@ function TemplatesStrip() {
   return (
     <div>
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-semibold text-primary">Start from a template</h2>
+        <h2 className="text-sm font-semibold text-primary">{t('templatesStrip.title')}</h2>
         <Button
           variant="ghost"
           size="sm"
           onClick={() => navigate('/dashboard/templates')}
           className="flex items-center gap-0.5 text-xs font-medium h-7 px-2 text-muted-foreground hover:text-primary"
         >
-          Browse all
+          {t('templatesStrip.browseAll')}
           <ChevronRight className="h-3 w-3" />
         </Button>
       </div>
@@ -515,7 +516,7 @@ function TemplatesStrip() {
                       size="sm"
                       className="text-xs font-semibold shadow-md bg-white text-primary hover:bg-white/90"
                     >
-                      Use template
+                      {t('templatesStrip.useTemplate')}
                     </Button>
                   </UseTemplatePopover>
                 </div>
@@ -540,7 +541,7 @@ function TemplatesStrip() {
           <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: 'var(--tf-border-light)' }}>
             <Plus className="w-4 h-4" />
           </div>
-          <span className="text-xs font-medium">See all</span>
+          <span className="text-xs font-medium">{t('templatesStrip.seeAll')}</span>
         </Button>
       </div>
     </div>

@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery } from '@apollo/client/react';
-import { format } from 'date-fns';
 import { deserializeFormSchema } from '@dculus/types';
 import { useTranslation } from '../hooks/useTranslation';
 import { GET_FORM_BY_ID, GET_RESPONSE_BY_ID } from '../graphql/queries';
@@ -18,14 +17,25 @@ import { EditHistoryTimeline } from '../components/response-history/EditHistoryT
 import { MainLayout } from '../components/MainLayout';
 
 // Helper function to safely format dates
-const safeFormatDate = (dateString: string | null | undefined, formatString: string, fallback = 'Unknown date'): string => {
+const safeFormatDate = (
+  dateString: string | null | undefined,
+  locale: string,
+  withTime: boolean,
+  fallback: string,
+): string => {
   if (!dateString) return fallback;
   const date = new Date(dateString);
-  return isNaN(date.getTime()) ? fallback : format(date, formatString);
+  if (isNaN(date.getTime())) return fallback;
+  return date.toLocaleString(locale, {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}),
+  });
 };
 
 export const ResponseEditHistory: React.FC = () => {
-  const { t } = useTranslation('responseEditHistory');
+  const { t, locale } = useTranslation('responseEditHistory');
   const { formId, responseId } = useParams<{
     formId: string;
     responseId: string;
@@ -163,7 +173,7 @@ export const ResponseEditHistory: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {[
                 { label: t('responseInfo.responseId'), value: <span className="font-mono text-xs">{responseId}</span> },
-                { label: t('responseInfo.submitted'), value: safeFormatDate(response.submittedAt, "MMM dd, yyyy 'at' h:mm a") },
+                { label: t('responseInfo.submitted'), value: safeFormatDate(response.submittedAt, locale, true, t('responseInfo.unknownDate')) },
                 {
                   label: t('responseInfo.totalEdits'),
                   value: (
@@ -201,7 +211,7 @@ export const ResponseEditHistory: React.FC = () => {
               {editHistory.length > 0 && (
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Clock className="h-3.5 w-3.5" />
-                  {t('timeline.lastEdited', { values: { date: safeFormatDate(editHistory[0].editedAt, 'MMM dd, yyyy', 'unknown date') } })}
+                  {t('timeline.lastEdited', { values: { date: safeFormatDate(editHistory[0].editedAt, locale, false, t('responseInfo.unknownDate')) } })}
                 </div>
               )}
             </div>

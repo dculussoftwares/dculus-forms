@@ -31,6 +31,7 @@ import {
 import { cn, formatFieldValue } from '@dculus/utils';
 import { FieldType } from '@dculus/types';
 import { CheckCircle2, XCircle, HelpCircle, Award, TrendingUp, Loader2, Send, Pencil } from 'lucide-react';
+import { useLocale } from '../../hooks/useLocale';
 import { GET_RESPONSE_GRADE_DETAIL } from '../../graphql/queries';
 import { OVERRIDE_RESPONSE_GRADE_QUESTION, RELEASE_RESPONSE_GRADE } from '../../graphql/mutations';
 
@@ -92,6 +93,7 @@ export const GradeDetailDrawer: React.FC<GradeDetailDrawerProps> = ({
   onChanged,
   t,
 }) => {
+  const { locale } = useLocale();
   const { data, loading, error, refetch } = useQuery(GET_RESPONSE_GRADE_DETAIL, {
     variables: { id: responseId },
     skip: !responseId || !open,
@@ -206,7 +208,7 @@ export const GradeDetailDrawer: React.FC<GradeDetailDrawerProps> = ({
               <SheetTitle>{t('gradeDrawer.title')}</SheetTitle>
               {grade && (
                 <p className="text-sm text-muted-foreground">
-                  {t('gradeDrawer.graded')} {new Date(grade.gradedAt).toLocaleDateString()}
+                  {t('gradeDrawer.graded')} {new Date(grade.gradedAt).toLocaleDateString(locale)}
                 </p>
               )}
             </div>
@@ -285,8 +287,8 @@ export const GradeDetailDrawer: React.FC<GradeDetailDrawerProps> = ({
                       {t('gradeDrawer.release.releasedOn', {
                         values: {
                           date: grade.releasedAt
-                            ? new Date(grade.releasedAt).toLocaleDateString()
-                            : new Date(grade.gradedAt).toLocaleDateString(),
+                            ? new Date(grade.releasedAt).toLocaleDateString(locale)
+                            : new Date(grade.gradedAt).toLocaleDateString(locale),
                         },
                       })}
                     </div>

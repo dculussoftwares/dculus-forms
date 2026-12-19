@@ -15,5 +15,6 @@
   "searchPlaceholder": "பின்னணிப் படங்களைத் தேடு...",
   "loadMore": "மேலும் ஏற்றவும்",
   "selectedImage": "தேர்ந்தெடுக்கப்பட்ட படம்",
-  "by": "மூலம்"
+  "by": "மூலம்",
+  "defaultPageTitle": "பக்கம்"
 }
