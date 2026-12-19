@@ -250,7 +250,15 @@ describe('url, time and yes/no fields as condition triggers', () => {
   });
 
   it('time compares like a date and edits the value as a time', () => {
-    expect(TRIGGER_OPERATORS[FieldType.TIME_FIELD]).toEqual(TRIGGER_OPERATORS[FieldType.DATE_FIELD]);
+    // Same operators as a date, except the date-only `between` range
+    expect(TRIGGER_OPERATORS[FieldType.TIME_FIELD]).toEqual(
+      (TRIGGER_OPERATORS[FieldType.DATE_FIELD] ?? []).filter((operator) => operator !== 'between')
+    );
+    for (const type of [FieldType.NUMBER_FIELD, FieldType.RATING_FIELD, FieldType.SLIDER_FIELD, FieldType.DATE_FIELD]) {
+      expect(TRIGGER_OPERATORS[type]).toContain('between');
+    }
+    expect(getValueInputKind(FieldType.DATE_FIELD, 'between')).toBe('date');
+    expect(getValueInputKind(FieldType.NUMBER_FIELD, 'between')).toBe('number');
     expect(getValueInputKind(FieldType.TIME_FIELD, 'before')).toBe('time');
     expect(getValueInputKind(FieldType.TIME_FIELD, 'isFilled')).toBe('none');
   });

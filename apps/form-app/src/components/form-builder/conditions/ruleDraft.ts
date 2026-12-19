@@ -19,6 +19,7 @@ export type EditorActionType =
   | 'hidePage'
   | 'skipToPage'
   | 'skipToField'
+  | 'skipToEnd'
   | 'requireField'
   | 'unrequireField';
 
@@ -36,6 +37,7 @@ export const ACTION_TYPES: EditorActionType[] = [
   'hidePage',
   'skipToPage',
   'skipToField',
+  'skipToEnd',
 ];
 
 export interface RuleDraftSeed {
@@ -66,7 +68,8 @@ export const preservedActions = (rule: ConditionalRule | null | undefined): Cond
       !('fieldIds' in action) &&
       action.type !== 'hidePage' &&
       action.type !== 'skipToPage' &&
-      action.type !== 'skipToField'
+      action.type !== 'skipToField' &&
+      action.type !== 'skipToEnd'
   );
 
 export const toEditorActions = (rule: ConditionalRule | null): EditorAction[] => {
@@ -75,6 +78,8 @@ export const toEditorActions = (rule: ConditionalRule | null): EditorAction[] =>
   for (const action of rule.actions) {
     if ('fieldIds' in action) {
       actions.push({ type: action.type, fieldIds: [...action.fieldIds], pageId: '' });
+    } else if (action.type === 'skipToEnd') {
+      actions.push({ type: 'skipToEnd', fieldIds: [], pageId: '' });
     } else if (action.type === 'skipToField') {
       // The editor keeps the single skip target in fieldIds[0] like any field row.
       actions.push({ type: 'skipToField', fieldIds: [action.fieldId], pageId: '' });
@@ -112,7 +117,7 @@ export const initialDraftFor = (
 export const draftSignature = (draft: RuleDraft): string =>
   JSON.stringify({
     c: draft.combinator,
-    t: draft.terms.map((term) => [term.fieldId, term.operator, term.value ?? null]),
+    t: draft.terms.map((term) => [term.fieldId, term.operator, term.value ?? null, term.valueTo ?? null]),
     a: draft.actions.map((action) => [action.type, [...action.fieldIds], action.pageId]),
   });
 
@@ -159,6 +164,14 @@ export const getTermIssue = (
   const kind = getValueInputKind(field.type, term.operator as ConditionOperator);
   if (kind === 'none') return null;
   // The number input tolerates a numeric string (e.g. an AI-authored rule).
+  if (term.operator === 'between') {
+    // Both bounds are required; reversed bounds are fine (the evaluator reads them as one range)
+    if (kind === 'number') {
+      return isFiniteNumeric(term.value) && isFiniteNumeric(term.valueTo) ? null : 'enterNumber';
+    }
+    const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    return isDate(term.value) && isDate(term.valueTo) ? null : 'enterValue';
+  }
   if (kind === 'number') return isFiniteNumeric(term.value) ? null : 'enterNumber';
   if (kind === 'time') {
     return typeof term.value === 'string' && TIME_VALUE_PATTERN.test(term.value) ? null : 'enterValue';
@@ -198,6 +211,8 @@ export const getActionIssue = (
   ctx: Pick<DraftIssueContext, 'existingFieldIds' | 'existingPageIds' | 'fieldPositions'>,
   triggerPosition?: number
 ): ActionIssue | null => {
+  // "End of form" has no target to validate
+  if (action.type === 'skipToEnd') return null;
   if (action.type === 'skipToField') {
     const target = action.fieldIds[0];
     if (!target) return 'selectSkipTarget';
@@ -270,7 +285,9 @@ export type CommitPlan =
 
 const toRuleActions = (actions: EditorAction[]): ConditionAction[] =>
   actions.map((action) =>
-    action.type === 'skipToField'
+    action.type === 'skipToEnd'
+      ? ({ type: 'skipToEnd' } as ConditionAction)
+      : action.type === 'skipToField'
       ? ({ type: 'skipToField', fieldId: action.fieldIds[0] ?? '' } as ConditionAction)
       : action.type === 'hidePage' || action.type === 'skipToPage'
       ? ({ type: action.type, pageId: action.pageId } as ConditionAction)
@@ -287,7 +304,10 @@ export const draftToRule = (
   id,
   enabled,
   combinator: draft.combinator,
-  terms: draft.terms.map((term) => ({ ...term })),
+  // valueTo only means something for `between`; never persist a leftover bound
+  terms: draft.terms.map(({ valueTo, ...term }) =>
+    term.operator === 'between' && valueTo !== undefined ? { ...term, valueTo } : { ...term }
+  ),
   actions: [...toRuleActions(draft.actions), ...preserved.map((action) => ({ ...action }))],
 });
 
