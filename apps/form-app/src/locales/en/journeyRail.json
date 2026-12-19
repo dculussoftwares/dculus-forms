@@ -18,7 +18,8 @@
   },
   "actions": {
     "duplicatePage": "Duplicate page",
-    "deletePage": "Delete page"
+    "deletePage": "Delete page",
+    "reorderPage": "Reorder page"
   },
   "logicBadge": {
     "single": "{{count}} logic rule",
