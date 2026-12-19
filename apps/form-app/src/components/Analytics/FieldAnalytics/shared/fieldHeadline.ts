@@ -32,7 +32,12 @@ export const getFieldHeadline = (field: FieldAnalyticsData, t: T, tSelection?: T
     case 'time_field':
     case 'address_field': {
       const top = field.selectionAnalytics?.topOption;
-      return top ? h('top', { value: top }) : null;
+      if (!top) return null;
+      // Ties: the first option in list order is shown, flagged as tied
+      const opts = field.selectionAnalytics?.options ?? [];
+      const topCount = opts.find((o) => o.option === top)?.count ?? 0;
+      const tiedOthers = topCount > 0 ? opts.filter((o) => o.option !== top && o.count === topCount).length : 0;
+      return tiedOthers > 0 ? h('topTied', { value: top, others: tiedOthers }) : h('top', { value: top });
     }
     case 'signature_field': {
       const signed = field.selectionAnalytics?.options?.find((o) => o.option === 'Signed');
@@ -41,8 +46,11 @@ export const getFieldHeadline = (field: FieldAnalyticsData, t: T, tSelection?: T
     case 'checkbox_field':
     case 'image_choice_field': {
       const opts = field.checkboxAnalytics?.individualOptions ?? [];
-      const top = opts.length ? opts.reduce((a, b) => (b.count > a.count ? b : a)).option : undefined;
-      return top ? h('top', { value: top }) : null;
+      const topOpt = opts.length ? opts.reduce((a, b) => (b.count > a.count ? b : a)) : undefined;
+      if (!topOpt) return null;
+      // Ties: the first option in list order is shown, flagged as tied
+      const tiedOthers = topOpt.count > 0 ? opts.filter((o) => o.option !== topOpt.option && o.count === topOpt.count).length : 0;
+      return tiedOthers > 0 ? h('topTied', { value: topOpt.option, others: tiedOthers }) : h('top', { value: topOpt.option });
     }
     case 'ranking_field':
       return field.rankingAnalytics?.topOption ? h('top', { value: field.rankingAnalytics.topOption }) : null;

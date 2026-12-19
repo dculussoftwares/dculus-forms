@@ -132,7 +132,8 @@ export function resolveFormTheme(
       scheme === 'dark'
         ? hexToRgba(tokens.primaryColor, 0.2)
         : mixWithWhite(tokens.primaryColor, 0.88);
-    vars['--df-ring'] = hexToRgba(tokens.primaryColor, 0.35);
+    // Solid, not a faint wash: a focus indicator needs 3:1 against the card it sits on (WCAG 1.4.11)
+    vars['--df-ring'] = ensureContrast(tokens.primaryColor, [cardBg], 3);
     // Brand colour used as text, resolved per background: one colour cannot always pass both
     // (a black surface beside the near-white soft tint). --df-primary-text sits on the card
     // (outline buttons, links), --df-primary-soft-text on the soft tint (soft buttons, outline hover).

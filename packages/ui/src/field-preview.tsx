@@ -508,7 +508,7 @@ export const FieldPreview: React.FC<FieldPreviewProps> = ({
             onValueChange={() => {}}
           >
             <SelectTrigger className={cn('text-sm', inputTokenClass(theme, 'select'))}>
-              <SelectValue placeholder={placeholder || 'Choose an option'} />
+              <SelectValue placeholder={placeholder || 'Select an option…'} />
             </SelectTrigger>
             <SelectContent>
               {options.length > 0 ? (

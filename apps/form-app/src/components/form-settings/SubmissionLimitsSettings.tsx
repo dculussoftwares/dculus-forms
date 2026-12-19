@@ -134,6 +134,7 @@ const SubmissionLimitsSettings: React.FC<SubmissionLimitsSettingsProps> = ({
   const isMaxResponsesReached = !!(settings.maxResponses?.enabled &&
     settings.maxResponses?.limit &&
     currentResponseCount >= settings.maxResponses.limit);
+  const isLimitBelowCount = !!settings.maxResponses?.enabled && currentResponseCount > maxResponsesLimit;
   const maxResponsesProgress = Math.min(100, (currentResponseCount / maxResponsesLimit) * 100);
 
   // Helper to check if form is within time window
@@ -192,6 +193,13 @@ const SubmissionLimitsSettings: React.FC<SubmissionLimitsSettingsProps> = ({
                 className="w-24"
               />
             </div>
+
+            {isLimitBelowCount && (
+              <p className="text-xs flex items-center gap-1.5" style={{ color: 'var(--tf-error)' }} data-testid="max-responses-below-count-warning">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                {t('maxResponses.belowCountWarning', { values: { current: currentResponseCount, limit: maxResponsesLimit } })}
+              </p>
+            )}
 
             <div className="space-y-1.5">
               <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--tf-border-light)' }}>

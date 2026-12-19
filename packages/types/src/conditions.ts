@@ -25,6 +25,8 @@ export type ConditionOperator =
   | 'isFilled'
   | 'lessThan'
   | 'greaterThan' // number
+  | 'lessThanOrEqual' // number ("at most")
+  | 'greaterThanOrEqual' // number ("at least")
   | 'before'
   | 'after'; // date
 
@@ -65,6 +67,8 @@ export const conditionTermSchema = z.object({
     'isFilled',
     'lessThan',
     'greaterThan',
+    'lessThanOrEqual',
+    'greaterThanOrEqual',
     'before',
     'after',
   ]),
@@ -337,6 +341,10 @@ const evaluateNumberTerm = (
       return n !== null && n < rv;
     case 'greaterThan':
       return n !== null && n > rv;
+    case 'lessThanOrEqual':
+      return n !== null && n <= rv;
+    case 'greaterThanOrEqual':
+      return n !== null && n >= rv;
     default:
       return false;
   }

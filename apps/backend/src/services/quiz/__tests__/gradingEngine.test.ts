@@ -420,19 +420,60 @@ describe('gradeResponse', () => {
   });
 
   describe('denominator and participation semantics', () => {
-    it('excludes a question absent from data (conditionally hidden) from maxScore entirely', () => {
+    it('counts a skipped (absent) question in maxScore and scores it 0', () => {
       const grading: FieldGrading = { mode: 'exact', pointValue: 10, acceptedAnswers: ['A'] };
       const schema = schemaWith([
         field({ id: 'q1', type: FieldType.RADIO_FIELD, grading }),
         field({ id: 'q2', type: FieldType.RADIO_FIELD, grading }),
       ]);
-      // q2 never appears in data at all (conditionally hidden)
       const result = gradeResponse(schema, baseSettings, { q1: 'A' });
 
-      expect(result.maxScore).toBe(10);
+      expect(result.maxScore).toBe(20);
       expect(result.score).toBe(10);
-      expect(result.percentage).toBe(100);
-      expect(result.questions).toHaveLength(1);
+      expect(result.percentage).toBe(50);
+      expect(result.questions).toHaveLength(2);
+      expect(result.questions.find((q) => q.fieldId === 'q2')?.correct).toBe(false);
+    });
+
+    it('a response that skips every keyed question scores 0 out of the full total, not 0/0', () => {
+      const grading: FieldGrading = { mode: 'exact', pointValue: 5, acceptedAnswers: ['A'] };
+      const schema = schemaWith([
+        field({ id: 'q1', type: FieldType.RADIO_FIELD, grading }),
+        field({ id: 'q2', type: FieldType.RADIO_FIELD, grading }),
+      ]);
+      const result = gradeResponse(schema, baseSettings, {});
+      expect(result.maxScore).toBe(10);
+      expect(result.score).toBe(0);
+      expect(result.passed).toBe(false);
+    });
+
+    it('a skipped manually graded question scores 0 and does not force review', () => {
+      const manual: FieldGrading = { mode: 'manual', pointValue: 5, acceptedAnswers: [] };
+      const schema = schemaWith([field({ id: 'q1', type: FieldType.TEXT_AREA_FIELD, grading: manual })]);
+      const result = gradeResponse(schema, baseSettings, {});
+      expect(result.maxScore).toBe(5);
+      expect(result.status).toBe('AUTO_GRADED');
+    });
+
+    it('excludes a conditionally hidden question from maxScore', () => {
+      const grading: FieldGrading = { mode: 'exact', pointValue: 10, acceptedAnswers: ['A'] };
+      const schema = {
+        ...schemaWith([
+          field({ id: 'q1', type: FieldType.RADIO_FIELD, grading }),
+          field({ id: 'q2', type: FieldType.RADIO_FIELD, grading }),
+        ]),
+        conditions: [
+          {
+            id: 'r1',
+            enabled: true,
+            combinator: 'all',
+            terms: [{ fieldId: 'q1', operator: 'equals', value: 'A' }],
+            actions: [{ type: 'hideField', fieldIds: ['q2'] }],
+          },
+        ],
+      } as unknown as FormSchema;
+      const result = gradeResponse(schema, baseSettings, { q1: 'A' });
+      expect(result.maxScore).toBe(10);
       expect(result.questions.find((q) => q.fieldId === 'q2')).toBeUndefined();
     });
 

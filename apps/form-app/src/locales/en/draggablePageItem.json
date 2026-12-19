@@ -16,6 +16,9 @@
     "title": "Delete Page",
     "message": "Are you sure you want to delete \"{{pageTitle}}\"? This action cannot be undone.",
     "confirmLabel": "Delete",
-    "cancelLabel": "Cancel"
+    "cancelLabel": "Cancel",
+    "messageWithFields": "Delete \"{{pageTitle}}\" and its {{fieldCount}} field(s)? This action cannot be undone.",
+    "rulesNote": "{{ruleCount}} logic rule(s) refer to this page or its fields and will be flagged as broken until you clean them up in Logic.",
+    "lastPage": "A form needs at least one page, so the last page cannot be deleted."
   }
 }

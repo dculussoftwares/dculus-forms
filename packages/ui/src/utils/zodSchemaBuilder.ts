@@ -369,7 +369,8 @@ export const createFieldSchema = (field: FormField): z.ZodTypeAny => {
 
         schema = (schema as any).refine(
           (val: any) => {
-            if (val === undefined) return !isRequired; // Allow undefined if not required
+            // Empty is never a range problem: optional fields allow it, required ones fail the "is required" check below
+            if (val === undefined) return true;
             if (typeof val !== 'number') return false;
             if (numberField.min !== undefined && val < numberField.min) return false;
             if (numberField.max !== undefined && val > numberField.max) return false;

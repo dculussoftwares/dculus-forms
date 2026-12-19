@@ -204,6 +204,39 @@ interface FormFieldRendererProps<T extends FieldValues = FieldValues> {
   requiredOverride?: boolean;
 }
 
+
+/* ── Input hints for mobile keyboards and autofill ── */
+
+/** Id of the last fillable field on the page, so its keyboard key reads "done" instead of "next". */
+export const LastFieldContext = React.createContext<string | undefined>(undefined);
+
+/**
+ * The HTML autofill token a short-text question implies, from its label. Only
+ * unambiguous labels match: a wrong guess would autofill the wrong data.
+ */
+export function inferAutocomplete(label: string | undefined): string | undefined {
+  const l = (label ?? '').trim().toLowerCase();
+  if (!l) return undefined;
+  if (/^(your |full |legal )?name$/.test(l)) return 'name';
+  if (/^first name$|^given name$/.test(l)) return 'given-name';
+  if (/^(last|family) name$|^surname$/.test(l)) return 'family-name';
+  if (/^(street |home |mailing |billing |shipping )?address( line 1)?$/.test(l)) return 'street-address';
+  if (/^address line 2$/.test(l)) return 'address-line2';
+  if (/^(city|town)$/.test(l)) return 'address-level2';
+  if (/^(state|province|region)$/.test(l)) return 'address-level1';
+  if (/^(zip|zip code|postal code|postcode|pin code)$/.test(l)) return 'postal-code';
+  if (/^country$/.test(l)) return 'country-name';
+  if (/^(company|organi[sz]ation|employer)( name)?$/.test(l)) return 'organization';
+  if (/^(job title|designation)$/.test(l)) return 'organization-title';
+  return undefined;
+}
+
+/** Placeholder shown when the author wrote none; says what to do rather than echoing the question. */
+const DEFAULT_PLACEHOLDER = {
+  shortText: 'Your answer',
+  longText: 'Write your answer here…',
+} as const;
+
 /* ── Error message ── */
 
 /**
@@ -263,7 +296,7 @@ const CharCount: React.FC<{ current: number; min?: number; max?: number; card?: 
   return (
     <div className="flex justify-end mt-1">
       <span
-        className={card ? 'text-xs text-gray-500 dark:text-gray-300' : 'text-[10px]'}
+        className={card ? 'text-xs text-gray-500 dark:text-gray-300' : 'text-xs'}
         style={card && !over && !under ? undefined : { color: over || under ? '#ce5d55' : mutedColor(theme.hasSurface) }}
       >
         {current}{max ? `/${max}` : ''}{min && !max ? ` (min ${min})` : ''}
@@ -325,6 +358,8 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
   requiredOverride,
 }) => {
   const theme = useFormTheme();
+  const lastFieldId = useContext(LastFieldContext);
+  const enterKeyHint = lastFieldId === field.id ? 'done' : 'next';
   // Absent outside a FormRenderer (builder previews); the file field then keeps picked Files.
   const uploadFile = useContext(FormResponseContext)?.uploadFile;
   // Layout containers render through GridRenderer; the fillable heuristic below would treat them as inputs
@@ -464,10 +499,12 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     id={ids.control}
                     value={cf.value ?? ''}
                     type="text"
+                    autoComplete={inferAutocomplete(fillableField?.label)}
+                    enterKeyHint={enterKeyHint}
                     prefixText={fillableField?.prefix}
                     suffixText={fillableField?.suffix}
                     invalid={hasError}
-                    placeholder={fillableField?.placeholder || 'Type your answer here…'}
+                    placeholder={fillableField?.placeholder || DEFAULT_PLACEHOLDER.shortText}
                     maxLength={v?.maxLength}
                     disabled={!isInteractive}
                     className={inputCls}
@@ -492,7 +529,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     prefixText={fillableField?.prefix}
                     suffixText={fillableField?.suffix}
                     invalid={hasError}
-                    placeholder={fillableField?.placeholder || 'Type your answer here…'}
+                    placeholder={fillableField?.placeholder || DEFAULT_PLACEHOLDER.longText}
                     maxLength={v?.maxLength}
                     disabled={!isInteractive}
                     className={textareaCls}
@@ -514,6 +551,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     value={cf.value ?? ''}
                     type="email"
                     autoComplete="email"
+                    enterKeyHint={enterKeyHint}
                     prefixText={fillableField?.prefix}
                     suffixText={fillableField?.suffix}
                     invalid={hasError}
@@ -804,6 +842,7 @@ const FieldRenderer: React.FC<FormFieldRendererProps> = ({
                     value={cf.value ?? ''}
                     type="number"
                     inputMode="decimal"
+                    enterKeyHint={enterKeyHint}
                     prefixText={fillableField?.prefix}
                     suffixText={fillableField?.suffix}
                     invalid={hasError}

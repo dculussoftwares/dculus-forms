@@ -47,6 +47,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ formId }) => {
     updateRespondentOptions,
     updateQuizSettings,
     saveQuizSettings,
+    isQuizDirty,
     updateBotProtection,
     saveBotProtectionSettings,
   } = useFormSettings({
@@ -203,6 +204,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ formId }) => {
           onUpdateRespondentOptions={updateRespondentOptions}
           onUpdateQuizSettings={updateQuizSettings}
           onSaveQuizSettings={saveQuizSettings}
+          isQuizDirty={isQuizDirty}
           onUpdateBotProtection={updateBotProtection}
           onSaveBotProtection={saveBotProtectionSettings}
         />

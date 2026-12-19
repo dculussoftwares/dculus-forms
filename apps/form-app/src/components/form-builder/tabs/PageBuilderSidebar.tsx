@@ -1,3 +1,4 @@
+import { useDeleteFieldWithUndo } from './useDeleteFieldWithUndo';
 import React, { useState, useCallback } from 'react';
 import { FormLayout } from '@dculus/types';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
@@ -35,14 +36,14 @@ export const RightSidebar: React.FC<{
     selection,
     selectedFieldId,
     updateField,
-    removeField,
     isConnected,
     pages,
     layout,
     formId,
-    setSelectedField,
     updateLayout,
   } = useFormBuilderStore();
+
+  const deleteFieldWithUndo = useDeleteFieldWithUndo();
 
   const selectedField = useFormBuilderStore((state) => {
     if (!selectedFieldId) return null;
@@ -72,8 +73,7 @@ export const RightSidebar: React.FC<{
         page.fields.some((f) => f.id === selectedFieldId)
       );
       if (pageWithField) {
-        removeField(pageWithField.id, selectedFieldId);
-        setSelectedField(null);
+        deleteFieldWithUndo(pageWithField.id, selectedFieldId);
       }
     }
   };

@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect } from 'react';
-import { ScrollArea, Button, toast, resolveFormTheme, useFormFonts, FormThemeContext, buttonTokenClass, RecallTextPreview } from '@dculus/ui';
+import { ScrollArea, Button, resolveFormTheme, useFormFonts, FormThemeContext, buttonTokenClass, RecallTextPreview } from '@dculus/ui';
 import { FormPage, FormField, FieldType, PageModeType, buildPageTree, countQuestionFields, isLayoutField, pageHasGrid, resolvePageMode } from '@dculus/types';
 import { cn } from '@dculus/utils';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Eye, EyeOff, Pencil, Plus } from 'lucide-react';
@@ -20,6 +20,7 @@ import { getFieldTypesConfig } from '../FieldTypesPanel';
 import { recordRecentFieldType } from '../field-library/fieldLibraryStorage';
 import { isTypingTarget } from '../../../utils/isTypingTarget';
 import { adjacentColumnTarget, horizontalNeighbour, verticalNeighbour, type Step } from './gridNavigation';
+import { useDeleteFieldWithUndo } from './useDeleteFieldWithUndo';
 import { useDeleteGridWithUndo } from './useDeleteGridWithUndo';
 import { buildBuilderCards, findBuilderCardIndex } from '../../../utils/builderCards';
 import { useIsCardMode } from '../../../hooks/useIsCardMode';
@@ -686,14 +687,13 @@ export const FormArea: React.FC<{
     setSelectedPage,
     setSelection,
     setSelectedField,
-    removeField,
-    restoreField,
     duplicateField,
     duplicateGrid,
     reorderFields,
     placeField,
     layout,
   } = useFormBuilderStore();
+  const deleteFieldWithUndo = useDeleteFieldWithUndo();
   // Brand tokens drive the canvas too, so Design-drawer changes show live; unbranded forms keep the legacy look.
   const tokens = useEffectiveTokens(layout?.tokens);
   useFormFonts(tokens);
@@ -773,22 +773,7 @@ export const FormArea: React.FC<{
           deleteGridWithUndo(selectedPage.id, currentField.id);
           return;
         }
-        const removed = removeField(selectedPage.id, currentField.id);
-        if (removed !== false) {
-          setSelectedField(null);
-          toast({
-            title: t('notifications.fieldDeleted', { defaultValue: 'Question deleted' }),
-            action: {
-              label: t('notifications.undo', { defaultValue: 'Undo' }),
-              onClick: () => {
-                const restored = restoreField(selectedPage.id, currentField, fieldIndex);
-                if (restored) {
-                  setSelectedField(currentField.id);
-                }
-              },
-            },
-          });
-        }
+        deleteFieldWithUndo(selectedPage.id, currentField.id);
         return;
       }
 
@@ -841,9 +826,8 @@ export const FormArea: React.FC<{
     permissions,
     selectedPage,
     selectedFieldId,
-    removeField,
+    deleteFieldWithUndo,
     setSelectedField,
-    restoreField,
     duplicateField,
     duplicateGrid,
     reorderFields,

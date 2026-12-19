@@ -11,6 +11,7 @@ import { useTranslation } from '../../../hooks/useTranslation';
 import { useReadableRecallText } from '../../../hooks/useReadableRecallText';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
 import { ConfirmationDialog } from '../ConfirmationDialog';
+import { getPageDeleteImpact, pageDeleteMessage } from '../../../lib/pageDeleteImpact';
 import { RailFieldChip } from './RailFieldChip';
 import { RecallInput } from '../recall/RecallInput';
 
@@ -141,6 +142,10 @@ export const RailPageGroup: React.FC<RailPageGroupProps> = ({
   const duplicatePage = useFormBuilderStore((state) => state.duplicatePage);
   const updatePageTitle = useFormBuilderStore((state) => state.updatePageTitle);
   const selectedFieldId = useFormBuilderStore((state) => state.selectedFieldId);
+  const conditions = useFormBuilderStore((state) => state.conditions);
+  const pageCount = useFormBuilderStore((state) => state.pages.length);
+  const isLastPage = pageCount <= 1;
+  const deleteImpact = useMemo(() => getPageDeleteImpact(page, conditions), [page, conditions]);
 
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -318,8 +323,8 @@ export const RailPageGroup: React.FC<RailPageGroupProps> = ({
                   e.stopPropagation();
                   setShowDeleteDialog(true);
                 }}
-                disabled={!isConnected}
-                title={t('actions.deletePage')}
+                disabled={!isConnected || isLastPage}
+                title={isLastPage ? tPage('deleteDialog.lastPage') : t('actions.deletePage')}
                 className="h-5 w-5 p-0 text-[var(--tf-muted)] hover:text-destructive"
               >
                 <Trash2 className="h-3 w-3" />
@@ -366,7 +371,7 @@ export const RailPageGroup: React.FC<RailPageGroupProps> = ({
       <ConfirmationDialog
         isOpen={showDeleteDialog}
         title={tPage('deleteDialog.title')}
-        message={tPage('deleteDialog.message', { values: { pageTitle: readableTitle } })}
+        message={pageDeleteMessage(tPage, readableTitle, deleteImpact)}
         confirmLabel={tPage('deleteDialog.confirmLabel')}
         cancelLabel={tPage('deleteDialog.cancelLabel')}
         variant="destructive"

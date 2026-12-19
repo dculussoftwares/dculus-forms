@@ -118,6 +118,9 @@ export const TextFieldSettings: React.FC<TextFieldSettingsProps> = ({
               disabled={!isEditable}
             />
 
+            {/* An email address is not decorated: prefix/suffix only make sense for text fields */}
+            {field.type !== 'email_field' && (
+              <>
             {/* Prefix (if supported) */}
             <FormInputField
               name="prefix"
@@ -137,6 +140,9 @@ export const TextFieldSettings: React.FC<TextFieldSettingsProps> = ({
               error={errors.suffix}
               disabled={!isEditable}
             />
+
+              </>
+            )}
 
             {/* Default Value */}
             <FormInputField

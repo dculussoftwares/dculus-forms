@@ -258,6 +258,15 @@ export const RELEASE_RESPONSE_GRADES : TypedDocumentNode<any, any> = gql`
   }
 `;
 
+export const REGRADE_RESPONSES : TypedDocumentNode<any, any> = gql`
+  mutation RegradeResponses($formId: ID!) {
+    regradeResponses(formId: $formId) {
+      regradedCount
+      failedCount
+    }
+  }
+`;
+
 export const CREATE_TAG : TypedDocumentNode<any, any> = gql`
   mutation CreateTag($formId: ID!, $name: String!, $color: String) {
     createTag(formId: $formId, name: $name, color: $color) {

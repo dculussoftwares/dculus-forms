@@ -328,7 +328,7 @@ export const formsResolvers = {
       } = responseCounts;
       const { total: totalViews, thisWeek: viewsThisWeek, lastWeek: viewsLastWeek } = viewCounts;
 
-      const responseRate = totalViews > 0 ? (totalResponses / totalViews) * 100 : 0;
+      const responseRate = totalViews > 0 ? Math.min(100, (totalResponses / totalViews) * 100) : 0;
 
       const trendResponsesToday =
         responsesYesterday === 0
@@ -340,8 +340,8 @@ export const formsResolvers = {
           ? null
           : ((responsesThisWeek - responsesLastWeek) / responsesLastWeek) * 100;
 
-      const rateThisWeek = viewsThisWeek > 0 ? (responsesThisWeek / viewsThisWeek) * 100 : 0;
-      const rateLastWeek = viewsLastWeek > 0 ? (responsesLastWeek / viewsLastWeek) * 100 : 0;
+      const rateThisWeek = viewsThisWeek > 0 ? Math.min(100, (responsesThisWeek / viewsThisWeek) * 100) : 0;
+      const rateLastWeek = viewsLastWeek > 0 ? Math.min(100, (responsesLastWeek / viewsLastWeek) * 100) : 0;
       const trendResponseRate =
         viewsThisWeek < 10 || viewsLastWeek < 10
           ? null

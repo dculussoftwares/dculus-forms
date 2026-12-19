@@ -5,7 +5,9 @@ import {
   CheckCircle2,
   EyeOff,
   PauseCircle,
+  Copy,
   Repeat,
+  SkipBack,
   Wrench,
 } from 'lucide-react';
 import { Badge } from '@dculus/ui';
@@ -29,6 +31,8 @@ const ISSUE_ICON: Record<LogicIssue['kind'], React.ElementType> = {
   brokenReference: AlertTriangle,
   circular: Repeat,
   backwardReference: ArrowRight,
+  backwardSkip: SkipBack,
+  duplicateRule: Copy,
   unreachableField: EyeOff,
 };
 
@@ -76,6 +80,10 @@ export const LogicHealthPanel: React.FC<LogicHealthPanelProps> = ({
         return t('health.circularDetail', { values: { count: issue.ruleIds.length } });
       case 'backwardReference':
         return t('card.backwardReferenceHint');
+      case 'backwardSkip':
+        return t('health.backwardSkipDetail');
+      case 'duplicateRule':
+        return t('health.duplicateDetail', { values: { count: issue.ruleIds.length } });
       case 'unreachableField': {
         const reference = resolveFieldRef(index, issue.detail.fieldId ?? '', missingLabel, t('chip.untitledField'));
         return t('health.unreachableDetail', { values: { field: reference.label } });

@@ -14,6 +14,7 @@ import {
   getCategoriesConfig,
   getFieldTypeKey,
   getPaletteFieldTypesConfig,
+  matchesFieldSearch,
   type FieldTypeConfig,
 } from '../FieldTypesPanel';
 import {
@@ -89,7 +90,7 @@ export const FieldLibrary: React.FC<FieldLibraryProps> = ({ mode }) => {
   const filtered = useMemo(
     () =>
       query
-        ? FIELD_TYPES.filter((field) => field.label.toLowerCase().includes(query))
+        ? FIELD_TYPES.filter((field) => matchesFieldSearch(field, query))
         : FIELD_TYPES,
     [FIELD_TYPES, query]
   );

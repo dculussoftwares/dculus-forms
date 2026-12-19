@@ -6,7 +6,7 @@
  * a future regrade job, and preview.
  */
 import { runInNewContext } from 'node:vm';
-import { FieldType, formatYesNoValue, hasQuantifiedAlternation, normalizeUrlValue } from '@dculus/types';
+import { FieldType, evaluateConditions, formatYesNoValue, hasQuantifiedAlternation, normalizeUrlValue } from '@dculus/types';
 import type { YesNoField } from '@dculus/types';
 import { createRecallAnswerSource, resolveRecallText } from '@dculus/utils';
 import type {
@@ -230,13 +230,44 @@ const feedbackFor = (grading: FieldGrading, correct: boolean | null): string | u
 };
 
 /**
+ * Fields the form's conditional logic hides for this answer set (including every field of a
+ * hidden page). A hidden question was never shown, so it is left out of the grade entirely.
+ * Any evaluation failure hides nothing: counting a question is the safer error.
+ */
+const hiddenFieldIdsFor = (schema: FormSchema, data: Record<string, unknown>): Set<string> => {
+  const hidden = new Set<string>();
+  if (!schema.conditions || schema.conditions.length === 0) return hidden;
+  try {
+    const byPage: Record<string, Record<string, unknown>> = {};
+    for (const page of schema.pages) {
+      byPage[page.id] = {};
+      for (const field of page.fields) {
+        if (Object.prototype.hasOwnProperty.call(data, field.id)) byPage[page.id][field.id] = data[field.id];
+      }
+    }
+    const visibility = evaluateConditions(schema.conditions, byPage, schema);
+    visibility.hiddenFieldIds.forEach((id) => hidden.add(id));
+    for (const page of schema.pages) {
+      if (visibility.hiddenPageIds.has(page.id)) page.fields.forEach((field) => hidden.add(field.id));
+    }
+  } catch {
+    hidden.clear();
+  }
+  return hidden;
+};
+
+/**
  * Grades a submitted response against a form's answer keys. Pure and
  * side-effect free: same inputs always produce the same GradeResult.
  *
- * `data` must already be conditionally-stripped by the caller (see
- * stripConditionallyHiddenValues in the submit path) — a fieldId absent from
- * `data` is treated as "the respondent never saw this question" and is
- * excluded from both scoring and the denominator, never marked wrong.
+ * maxScore is the sum of the points of every keyed question the respondent could see (not hidden
+ * by conditional logic), whether or not they answered it: a skipped question scores 0 against its
+ * full points, so skipping never shrinks the denominator. Hidden questions are excluded from both
+ * score and denominator. A skipped manually-graded question has nothing to review, so it scores 0
+ * and does not force NEEDS_REVIEW.
+ *
+ * A grade with no points available (maxScore 0) has percentage 0 and only passes when the
+ * pass threshold is 0 (an explicit "everyone passes" setting).
  */
 export function gradeResponse(
   schema: FormSchema,
@@ -249,18 +280,22 @@ export function gradeResponse(
   let needsReview = false;
   // A question quoting an earlier answer is stored as this respondent saw it
   const recall = createRecallAnswerSource(schema, data);
+  const hidden = hiddenFieldIdsFor(schema, data);
 
   for (const page of schema.pages) {
     for (const field of page.fields) {
       if (!isGradableField(field)) continue;
-      if (!Object.prototype.hasOwnProperty.call(data, field.id)) continue;
+      if (hidden.has(field.id)) continue;
 
       const grading = field.grading;
-      const value = data[field.id];
+      const answered = Object.prototype.hasOwnProperty.call(data, field.id);
+      const value = answered ? data[field.id] : undefined;
       const isUrl = field.type === FieldType.URL_FIELD;
       const isUrlText = isUrl && grading.mode === 'text' && !grading.text?.regex;
       const isUrlExact = isUrl && grading.mode === 'exact';
-      const { correct, points } = isUrlText
+      const { correct, points } = !answered && grading.mode === 'manual'
+        ? { correct: false, points: 0 }
+        : isUrlText
         ? gradeUrlText(grading, value)
         : isUrlExact
           ? gradeUrlExact(grading, value)
