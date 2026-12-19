@@ -6,8 +6,6 @@ import { FormRenderer, toastSuccess, toastError } from '@dculus/ui';
 import {
   DEFAULT_THANK_YOU_CONTENT,
   PageModeType,
-  buildFlowSteps,
-  resolvePageMode,
   type FormSchema,
 } from '@dculus/types';
 import { RendererMode } from '@dculus/utils';
@@ -25,7 +23,9 @@ interface PreviewTabProps {
 
 export const PreviewTab: React.FC<PreviewTabProps> = ({ formId }) => {
   const { t } = useTranslation('previewTab');
-  const { pages, layout, conditions, selectedPageId, selectedFieldId } = useFormBuilderStore();
+  // No initialPageId: like the live viewer, Preview opens on the welcome screen and starts at
+  // the first page or card, whatever is selected in the builder.
+  const { pages, layout, conditions } = useFormBuilderStore();
   const cdnEndpoint = getCdnEndpoint();
   const [submitCount, setSubmitCount] = useState(0);
   const [previewMode, setPreviewMode] = useState<PreviewMode>('desktop');
@@ -59,15 +59,6 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({ formId }) => {
     }),
     [pages, layout, conditions]
   );
-
-  // Card mode: land on the card holding the field selected in the builder; otherwise the page.
-  const initialPageId = React.useMemo(() => {
-    if (resolvePageMode(layout) === PageModeType.CARDS && selectedFieldId) {
-      const step = buildFlowSteps(pages || [], 'cards').find((s) => s.fieldIds.includes(selectedFieldId));
-      if (step) return step.key;
-    }
-    return selectedPageId ?? undefined;
-  }, [pages, layout, selectedFieldId, selectedPageId]);
 
   const handlePreviewSubmit = useCallback(
     async (_formId: string, data: Record<string, any>) => {
@@ -107,7 +98,6 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({ formId }) => {
       mode={RendererMode.PREVIEW}
       formId={formId}
       onFormSubmit={handlePreviewSubmit}
-      initialPageId={initialPageId}
       screenOverride={previewStep === 'finish' ? 'thankYou' : undefined}
       thankYouMessage={submittedThankYouMessage}
     />

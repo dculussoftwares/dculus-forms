@@ -109,7 +109,7 @@ export default function RespondentBadge({
             <button
               type="button"
               onClick={handleSwitch}
-              className="font-semibold underline underline-offset-2"
+              className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
               data-testid="respondent-badge-switch"
             >
               Try again
@@ -121,7 +121,7 @@ export default function RespondentBadge({
               type="button"
               onClick={handleSwitch}
               disabled={isSwitching}
-              className="font-medium text-blue-600 hover:underline disabled:no-underline disabled:opacity-60 dark:text-blue-400"
+              className="inline-flex min-h-11 items-center font-medium text-blue-600 hover:underline disabled:no-underline disabled:opacity-60 dark:text-blue-400"
               data-testid="respondent-badge-switch"
             >
               {isSwitching ? 'Switching…' : 'Switch account'}

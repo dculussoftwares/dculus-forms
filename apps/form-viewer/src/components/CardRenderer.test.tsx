@@ -184,14 +184,14 @@ describe('CardRenderer: steps', () => {
     expect(screen.getByTestId('viewer-next-button')).toHaveTextContent('Continue');
   });
 
-  it('labels the action Skip while an optional answer is empty and OK once answered or required', async () => {
+  it('labels the action Skip while an optional answer is empty and Next once answered or required', async () => {
     renderForm(schemaOf([page('p1', 0, [text('a', 'Alpha'), text('b', 'Beta', true), text('c', 'Gamma')])]));
     expect(screen.getByTestId('viewer-next-button')).toHaveTextContent('Skip');
     type('Alpha', 'x');
-    await waitFor(() => expect(screen.getByTestId('viewer-next-button')).toHaveTextContent('OK'));
+    await waitFor(() => expect(screen.getByTestId('viewer-next-button')).toHaveTextContent('Next'));
     await next();
     await waitFor(() => expect(screen.getByLabelText(/Beta/)).toBeInTheDocument());
-    expect(screen.getByTestId('viewer-next-button')).toHaveTextContent('OK');
+    expect(screen.getByTestId('viewer-next-button')).toHaveTextContent('Next');
   });
 
   it('reports step keys through onPageChange', async () => {

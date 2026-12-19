@@ -116,11 +116,18 @@ describe('card forms: layout composition', () => {
     ['L6', 'banner'], ['L7', 'plain'], ['L8', 'fullBleed'], ['L9', 'plain'],
   ])('%s uses %s on the question and thank-you screens', (code, composition) => {
     for (const screenName of ['pages', 'thankYou'] as const) {
-      const { unmount } = renderForm(cards({ code }), { screen: screenName });
+      const { unmount } = renderForm(cards({ code, backgroundImageKey: 'pic.jpg' }), { screen: screenName });
       expect(stage()).toHaveAttribute('data-composition', composition);
       expect(!!media()).toBe(composition !== 'plain');
       unmount();
     }
+  });
+
+  it('starts the form when Enter is pressed on the welcome screen', () => {
+    renderForm(cards({ code: 'L7' }), { screen: null });
+    expect(screen.getByTestId('card-welcome')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(screen.getByTestId('viewer-card')).toBeInTheDocument();
   });
 
   it('keeps one picture mounted from welcome to the first question', () => {
@@ -131,17 +138,22 @@ describe('card forms: layout composition', () => {
     expect(media()).toBe(picture);
   });
 
-  it('shows the fallback wash when there is no image (B3), and the image when there is one', () => {
+  it('shows the picture when there is one, and no empty picture side or band when there is not (B3)', () => {
+    stageWidth(1200);
     const { unmount } = renderForm(cards({ code: 'L2' }));
-    expect((media()!.firstElementChild as HTMLElement).getAttribute('style')).toContain('linear-gradient');
+    expect(media()).toBeNull();
     unmount();
+    stageWidth(390);
+    const phone = renderForm(cards({ code: 'L2' }));
+    expect(media()).toBeNull();
+    phone.unmount();
     renderForm(cards({ code: 'L2', backgroundImageKey: 'pic.jpg' }));
     expect((media()!.firstElementChild as HTMLElement).getAttribute('style')).toContain('pic.jpg');
   });
 
   it('phone width puts a short band above the question, inside the scrolling side (B4)', () => {
     stageWidth(390);
-    renderForm(cards({ code: 'L2' }));
+    renderForm(cards({ code: 'L2', backgroundImageKey: 'pic.jpg' }));
     expect(stage()).toHaveAttribute('data-narrow');
     expect(media()!.className).toContain('h-36');
     expect(screen.getByTestId('card-pane')).toContainElement(media());
@@ -157,7 +169,7 @@ describe('card forms: layout composition', () => {
 
   it('desktop keeps the picture outside the scrolling side, with a 30px question', () => {
     stageWidth(1200);
-    renderForm(cards({ code: 'L2' }));
+    renderForm(cards({ code: 'L2', backgroundImageKey: 'pic.jpg' }));
     expect(screen.getByTestId('card-pane')).not.toContainElement(media());
     expect(screen.getByText('Alpha').className).toContain('text-[30px]');
   });

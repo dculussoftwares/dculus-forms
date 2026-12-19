@@ -62,7 +62,7 @@ export const focusField = (root: HTMLElement | null, fieldId: string) => {
 
 
 export const CTA_BUTTON_CLASS =
-  'flex items-center gap-2.5 px-8 py-3.5 text-sm font-semibold text-white bg-primary hover:bg-primary/90 rounded-full shadow-md hover:shadow-lg transition-all duration-200 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed';
+  'flex items-center gap-2.5 px-8 py-3.5 text-sm font-semibold text-primary-foreground bg-primary hover:bg-primary/90 rounded-full shadow-md hover:shadow-lg transition-all duration-200 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed';
 
 export const NAV_FOOTER_CLASS =
   'sticky bottom-0 left-0 right-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur-sm border-t border-gray-100 dark:border-gray-800 mt-4 sm:mt-10 z-10';
@@ -113,7 +113,7 @@ export const SubmitErrorAlert: React.FC<{ message: string; onDismiss?: () => voi
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss"
-          className="flex-shrink-0 text-red-500 hover:text-red-700 dark:hover:text-red-300"
+          className="-m-3 flex h-11 w-11 flex-shrink-0 items-center justify-center text-red-500 hover:text-red-700 dark:hover:text-red-300"
         >
           <svg className="h-4 w-4" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor">
             <path

@@ -140,12 +140,18 @@ export const IntroEditToolbar: React.FC<{
 const INTRO_TYPO =
   '[&_.editor-heading-h1]:text-[1.9rem] [&_.editor-heading-h1]:leading-tight [&_.editor-heading-h1]:font-bold [&_.editor-heading-h1]:tracking-tight ' +
   '[&_.editor-heading-h2]:text-xl [&_.editor-heading-h2]:font-semibold ' +
-  '[&_p]:text-[0.95rem] [&_p]:leading-relaxed [&_p]:mt-2';
+  '[&_p]:text-[0.95rem] [&_p]:leading-relaxed [&_p]:mt-2 ' +
+  // A long word in a title wraps inside the card instead of being cut at its edge
+  '[&_.editor-heading-h1]:[overflow-wrap:anywhere] [&_.editor-heading-h2]:[overflow-wrap:anywhere] [&_p]:[overflow-wrap:anywhere]';
 
 type IntroEditorProps = {
   editing: IntroContentEditing;
   mode: RendererMode;
   className?: string;
+  /** Centre the brand logo (the headline is centred). */
+  centered?: boolean;
+  /** The intro is set over a dark picture or scrim. */
+  onDark?: boolean;
 };
 
 const IntroRichText: React.FC<IntroEditorProps & { value: string; placeholder?: string }> = ({
@@ -177,7 +183,7 @@ const RecalledIntroRichText: React.FC<IntroEditorProps> = (props) => (
 
 export const IntroEditor: React.FC<IntroEditorProps> = (props) => (
   <>
-    <BrandLogo />
+    <BrandLogo className={props.centered ? 'justify-center' : ''} onDark={props.onDark} />
     {props.mode !== RendererMode.BUILDER && hasRecallInHtml(props.editing.tempContent) ? (
       <RecalledIntroRichText {...props} />
     ) : (

@@ -23,42 +23,21 @@ const pages = [
 
 const lastInitialPageId = () => mockRenderer.mock.calls.at(-1)![0].initialPageId;
 
-describe('PreviewTab deep link', () => {
+describe('PreviewTab start position', () => {
   beforeEach(() => mockRenderer.mockClear());
 
-  it('passes the card step key of the selected field in card mode', () => {
+  it.each([
+    ['card forms', 'cards'],
+    ['classic forms', 'multipage'],
+  ])('opens %s on the welcome screen, not on the selected page or card', (_name, pageMode) => {
     mockState = {
       pages,
-      layout: { code: 'L1', pageMode: 'cards' },
-      conditions: [],
-      selectedPageId: 'p1',
-      selectedFieldId: 'b',
-    };
-    render(<PreviewTab formId="f1" />);
-    expect(lastInitialPageId()).toBe('p1::b');
-  });
-
-  it('falls back to the page id in card mode without a selected field', () => {
-    mockState = {
-      pages,
-      layout: { code: 'L1', pageMode: 'cards' },
+      layout: { code: 'L1', pageMode },
       conditions: [],
       selectedPageId: 'p2',
-      selectedFieldId: null,
-    };
-    render(<PreviewTab formId="f1" />);
-    expect(lastInitialPageId()).toBe('p2');
-  });
-
-  it('passes the page id in classic mode even with a selected field', () => {
-    mockState = {
-      pages,
-      layout: { code: 'L1', pageMode: 'multipage' },
-      conditions: [],
-      selectedPageId: 'p1',
       selectedFieldId: 'b',
     };
     render(<PreviewTab formId="f1" />);
-    expect(lastInitialPageId()).toBe('p1');
+    expect(lastInitialPageId()).toBeUndefined();
   });
 });

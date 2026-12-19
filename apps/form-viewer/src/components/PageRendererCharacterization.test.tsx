@@ -199,9 +199,9 @@ describe('PageRenderer characterization: Next / Prev', () => {
     expect(screen.getByTestId('viewer-prev-button')).toBeEnabled();
   });
 
-  it('shows OK (not Submit) before the last page and Submit (not OK) on it', async () => {
+  it('shows Next (not Submit) before the last page and Submit (not Next) on it', async () => {
     renderForm(threePages());
-    expect(screen.getByTestId('viewer-next-button')).toHaveTextContent('OK');
+    expect(screen.getByTestId('viewer-next-button')).toHaveTextContent('Next');
     expect(screen.queryByTestId('viewer-submit-button')).toBeNull();
 
     type(/Your name/, 'Ada');

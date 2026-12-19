@@ -8,7 +8,7 @@ import { ThankYouScreen } from './shared/ThankYouScreen';
 import { LayoutProps } from '../types';
 import { layoutShell } from './shared/embedShell';
 import { buildOuterBackgroundStyle, BackgroundLayers, HeroMedia, SURFACE } from './shared/surface';
-import { useIntroContentEditing, IntroEditToolbar, IntroEditor } from './shared/introContent';
+import { useIntroContentEditing, IntroEditToolbar, IntroEditor, IntroCta } from './shared/introContent';
 import { useResolvedColorScheme, spacingClasses, withSpacing, textColorStyle } from './shared/theme';
 import { themedSurfaceClass, useFormTheme, withTokens } from './shared/tokens';
 import { useScrollReset } from './shared/useScrollReset';
@@ -36,6 +36,7 @@ export const L6WizardLayout: React.FC<LayoutProps> = ({
   embedded,
 }) => {
   const showThankYou = screenOverride === 'thankYou';
+  const questionsRef = React.useRef<HTMLDivElement>(null);
   const scrollRef = useScrollReset<HTMLDivElement>(showThankYou);
   const paneRef = useScrollReset<HTMLDivElement>(showThankYou);
   const editing = useIntroContentEditing(
@@ -115,12 +116,23 @@ export const L6WizardLayout: React.FC<LayoutProps> = ({
 
                   <div className={`${cardBg} ${SURFACE.panel} ${spacing.cardPadding}`}>
                     <IntroEditToolbar editing={editing} mode={mode} />
-                    <div className="min-h-24">
+                    <div className="min-h-24 min-w-0 [&_.editor-input]:px-0">
                       <IntroEditor editing={editing} mode={mode} />
+                    </div>
+                    {/* One scrolling column: the button brings the questions into view */}
+                    <div className="pt-4">
+                      <IntroCta
+                        label={layout?.customCTAButtonName || 'Get Started'}
+                        onClick={() => {
+                          const target = questionsRef.current;
+                          target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+                          target?.querySelector<HTMLElement>('input, textarea, button, [tabindex]')?.focus({ preventScroll: true });
+                        }}
+                      />
                     </div>
                   </div>
 
-                  <div className={`${cardBg} ${SURFACE.panel} ${spacing.cardPadding}`}>
+                  <div ref={questionsRef} className={`${cardBg} ${SURFACE.panel} ${spacing.cardPadding}`}>
                     <PageRenderer
                       pages={pages}
                       layoutStyles={layoutStyles}

@@ -3,7 +3,7 @@ import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 export function getFormErrorMessage(code: string | undefined): string {
   switch (code) {
     case GRAPHQL_ERROR_CODES.FORM_NOT_PUBLISHED:
-      return 'This form is not yet published.';
+      return 'This form is not yet published. Please check back later, or ask the form owner to publish it.';
     case GRAPHQL_ERROR_CODES.MAX_RESPONSES_REACHED:
       return 'This form has reached its maximum number of responses and is no longer accepting submissions.';
     case GRAPHQL_ERROR_CODES.FORM_NOT_YET_OPEN:
@@ -17,6 +17,11 @@ export function getFormErrorMessage(code: string | undefined): string {
     default:
       return "The form you're looking for doesn't exist or has been removed.";
   }
+}
+
+/** The form exists but is not accepting responses: a draft, full, or outside its window. */
+export function isUnavailableError(code: string | undefined): boolean {
+  return code === GRAPHQL_ERROR_CODES.FORM_NOT_PUBLISHED || isSubmissionLimitError(code);
 }
 
 export function isSubmissionLimitError(code: string | undefined): boolean {

@@ -53,7 +53,7 @@ export default function SaveProgressPrompt({ formId, onSignedIn }: SaveProgressP
           <p className="text-sm font-medium">{saveProgressLabels.promptTitle}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400">{saveProgressLabels.promptDescription}</p>
         </div>
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)} data-testid="save-progress-sign-in">
+        <Button size="sm" variant="outline" className="min-h-11 px-4" onClick={() => setOpen(true)} data-testid="save-progress-sign-in">
           {saveProgressLabels.promptAction}
         </Button>
       </div>
