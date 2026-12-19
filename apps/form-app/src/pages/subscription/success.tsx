@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { Button, Card } from '@dculus/ui';
 import { CheckCircle2, Sparkles, TrendingUp, ArrowRight, Info } from 'lucide-react';
@@ -11,7 +11,17 @@ import { checkoutCompletion, trackCheckoutCompleted, type CheckoutSyncState } fr
 
 const POLLING_TIMEOUT_MS = 60000;
 
+/**
+ * Chargebee's hosted checkout redirects here with ?id=<hostedPageId>. Without it nobody has
+ * just paid, so the page must not claim a payment: send the visitor to their subscription settings.
+ */
 export const CheckoutSuccess = () => {
+  const [searchParams] = useSearchParams();
+  if (!searchParams.get('id')) return <Navigate to="/settings/subscription" replace />;
+  return <CheckoutSuccessContent />;
+};
+
+const CheckoutSuccessContent = () => {
   const { t } = useTranslation('checkoutSuccess');
   const { plans: tiers } = usePlanTiers();
   const limitLines = usePlanLimitLines();
@@ -206,7 +216,9 @@ export const CheckoutSuccess = () => {
     );
   }
 
-  if (loading) {
+  // "Payment Successful" is only shown once the subscription really is paid and active;
+  // until then (or on a failed sync) the visitor sees the waiting state, then the timeout notice.
+  if (loading || !upgradeConfirmed) {
     return (
       <div className="min-h-screen bg-background dark:bg-gray-900 flex items-center justify-center">
         <div className="text-center">

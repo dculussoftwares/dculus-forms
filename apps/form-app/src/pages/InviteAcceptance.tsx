@@ -121,7 +121,11 @@ const InviteAcceptance: React.FC = () => {
             <h1 className="text-base font-semibold mb-1 text-primary">{t('errors.invalid.title')}</h1>
             <p className="text-xs text-muted-foreground">{invitationError?.message || t('errors.invalid.description')}</p>
           </div>
-          <PrimaryBtn onClick={() => navigate('/signin')}>{t('buttons.goToSignIn')}</PrimaryBtn>
+          {user ? (
+            <PrimaryBtn onClick={() => navigate('/dashboard')}>{t('buttons.goToDashboard')}</PrimaryBtn>
+          ) : (
+            <PrimaryBtn onClick={() => navigate('/signin')}>{t('buttons.goToSignIn')}</PrimaryBtn>
+          )}
         </InviteCard>
       </Page>
     );

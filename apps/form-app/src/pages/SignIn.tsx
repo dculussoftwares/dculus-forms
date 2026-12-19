@@ -5,6 +5,8 @@ import { signIn, emailOtp } from "../lib/auth-client";
 import { useTranslation } from "../hooks/useTranslation";
 import { FileText, CheckCircle, BarChart3, Users, Mail } from "lucide-react";
 import { GoogleIcon } from "../components/icons/GoogleIcon";
+import { useAuth } from "../contexts/AuthContext";
+import { safeRedirectPath } from "../utils/safeRedirect";
 
 /* ── Left panel feature list ── */
 const FEATURES = [
@@ -30,6 +32,22 @@ export const SignIn = () => {
   const [magicLinkError, setMagicLinkError] = useState<MagicLinkError | null>(null);
   const navigate = useNavigate();
   const { t } = useTranslation("signIn");
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
+
+  // Where to go after signing in: a validated ?redirect= path, else the page that sent us here.
+  const getPostAuthPath = () =>
+    safeRedirectPath(searchParams.get("redirect")) ??
+    (location.state as { from?: { pathname?: string } })?.from?.pathname ??
+    "/";
+
+  // Already signed in when arriving here: nothing to do on this page. Checked once, on arrival,
+  // so a sign-in that completes on this page keeps its own navigation.
+  const arrivalCheckedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (arrivalCheckedRef.current || authLoading) return;
+    arrivalCheckedRef.current = true;
+    if (isAuthenticated) navigate(getPostAuthPath(), { replace: true });
+  }, [authLoading, isAuthenticated]);
 
   React.useEffect(() => {
     const message = searchParams.get("message");
@@ -74,8 +92,7 @@ export const SignIn = () => {
           setErrors({ submit: response.error.message || t("messages.invalidCredentials") });
         }
       } else {
-        const from = (location.state as { from?: { pathname?: string } })?.from?.pathname ?? '/';
-        navigate(from, { replace: true });
+        navigate(getPostAuthPath(), { replace: true });
       }
     } catch {
       setErrors({ submit: t("messages.unexpectedError") });
@@ -91,7 +108,7 @@ export const SignIn = () => {
     setMagicLinkError(null);
     setIsLoading(true);
     try {
-      const from = (location.state as { from?: { pathname?: string } })?.from?.pathname ?? '/';
+      const from = getPostAuthPath();
       if (from !== '/') sessionStorage.setItem('redirectAfterAuth', from);
       const callbackURL = `${window.location.origin}/magic-link/verify`;
       const response = await signIn.magicLink({ email: magicLinkEmail, callbackURL });
@@ -214,8 +231,8 @@ export const SignIn = () => {
             <button
               type="button"
               onClick={() => {
-                const from = (location.state as { from?: { pathname?: string } })?.from?.pathname;
-                if (from && from !== '/') sessionStorage.setItem('redirectAfterAuth', from);
+                const from = getPostAuthPath();
+                if (from !== '/') sessionStorage.setItem('redirectAfterAuth', from);
                 signIn.social({ provider: 'google', callbackURL: `${window.location.origin}/oauth/callback` });
               }}
               className="w-full h-10 flex items-center justify-center gap-2 text-xs font-medium rounded-lg border border-border bg-white text-foreground hover:shadow-sm transition-all mb-4"

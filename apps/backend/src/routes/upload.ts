@@ -415,13 +415,10 @@ router.post('/upload', preflight, receiveFile, async (req, res) => {
     };
     const { type, formId } = params;
 
-    if (!file) {
-      return res
-        .status(400)
-        .json({ error: 'No file provided', code: 'BAD_USER_INPUT' });
-    }
-
     if (!type) {
+      if (!callerUser) {
+        return res.status(401).json({ error: 'Authentication required', code: 'UNAUTHENTICATED' });
+      }
       return res
         .status(400)
         .json({ error: 'File type is required', code: 'BAD_USER_INPUT' });
@@ -437,6 +434,13 @@ router.post('/upload', preflight, receiveFile, async (req, res) => {
     if (!preAuthorized) {
       const rejection = await authorizeUpload(params, callerUser);
       if (rejection) return res.status(rejection.status).json(rejection.body);
+    }
+
+    // Checked after authorization so unauthenticated callers get 401/403, not a hint about the body.
+    if (!file) {
+      return res
+        .status(400)
+        .json({ error: 'No file provided', code: 'BAD_USER_INPUT' });
     }
 
     // Create a file-like object for the upload service

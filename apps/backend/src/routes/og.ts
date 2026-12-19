@@ -47,6 +47,19 @@ const sendPng = (res: Response, png: Buffer, versioned: boolean) => {
   res.type('image/png').send(png);
 };
 
+/**
+ * Forms can be unpublished or deleted at any time, so their images are never cached for
+ * long, even on ?v= URLs (the version is a content hash, not a promise the form stays public).
+ * Short enough that a withdrawn form's image disappears quickly; link-preview crawlers
+ * fetch the image within seconds of the .json meta, so previews are unaffected.
+ */
+const sendFormPng = (res: Response, png: Buffer) => {
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.type('image/png').send(png);
+};
+
 const notFound = (res: Response) => {
   res.setHeader('Cache-Control', 'public, max-age=60');
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
@@ -85,8 +98,9 @@ ogRouter.get('/og/forms/:shortUrl.png', async (req, res) => {
   const { shortUrl } = req.params;
   if (!SHORT_URL.test(shortUrl)) return notFound(res);
   try {
+    // Returns null for unpublished, deleted and unknown forms alike
     const png = await renderFormShareImage(shortUrl);
-    return png ? sendPng(res, png, Boolean(req.query.v)) : notFound(res);
+    return png ? sendFormPng(res, png) : notFound(res);
   } catch (error) {
     return fail(res, `form share ${shortUrl}`, error);
   }

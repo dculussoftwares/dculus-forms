@@ -143,7 +143,7 @@ export const formsResolvers = {
     // are reachable on the Form returned by the public `formByShortUrl`
     // query, so each one requires VIEWER+ access to the form. The public
     // viewer renders from `formSchemaPublic`, `settings`, `accessStatus` and
-    // `organization { id name slug }` only.
+    // nothing about the organization or sharing configuration.
     metadata: async (parent: any, _args: any, context: { auth: BetterAuthContext }) => {
       const formId = parent.id;
       if (!(await hasFormViewerAccess(formId, context))) return null;
@@ -279,6 +279,20 @@ export const formsResolvers = {
     createdBy: async (parent: any, _args: any, context: { auth: BetterAuthContext }) => {
       await requireFormViewerAccess(parent.id, context);
       return parent.createdBy;
+    },
+    // Internal configuration: reachable through the public `formByShortUrl`
+    // query, so only members with access to the form may read it.
+    organization: async (parent: any, _args: any, context: { auth: BetterAuthContext }) => {
+      await requireFormViewerAccess(parent.id, context);
+      return parent.organization;
+    },
+    sharingScope: async (parent: any, _args: any, context: { auth: BetterAuthContext }) => {
+      await requireFormViewerAccess(parent.id, context);
+      return parent.sharingScope;
+    },
+    defaultPermission: async (parent: any, _args: any, context: { auth: BetterAuthContext }) => {
+      await requireFormViewerAccess(parent.id, context);
+      return parent.defaultPermission;
     },
     responseCount: async (parent: any, _args: any, context: { auth: BetterAuthContext }) => {
       await requireFormViewerAccess(parent.id, context);
