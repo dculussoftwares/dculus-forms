@@ -1,7 +1,7 @@
 name: AI Evals
 
 # Live-model evals for the AI features (apps/backend/src/evals/*.live.eval.ts; see docs/ai/evals.md).
-# They call the real Azure OpenAI deployments, so they run nightly and on demand rather than
+# They call the real Azure OpenAI deployments, so they run on demand only (the nightly schedule is off to save AI credits) rather than
 # on every PR. Deterministic AI tests (wire protocol, intent routing) already run in the
 # Build Pipeline.
 #
@@ -13,8 +13,10 @@ name: AI Evals
 # allows main, so dispatch this workflow from main.
 
 on:
-  schedule:
-    - cron: '30 2 * * *' # 02:30 UTC daily
+  # The nightly schedule is switched off: each run spends dev AI credits. Re-enable by restoring
+  #   schedule:
+  #     - cron: '30 2 * * *' # 02:30 UTC daily
+  # Run it by hand from the Actions tab when needed.
   workflow_dispatch:
     inputs:
       repeat:
