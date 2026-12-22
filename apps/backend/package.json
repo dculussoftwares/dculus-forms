@@ -68,7 +68,7 @@
     "@types/ws": "8.18.2",
     "@vercel/og": "0.8.5",
     "ai": "7.0.142",
-    "better-auth": "^1.7.10",
+    "better-auth": "^1.7.16",
     "chargebee": "3.34.0",
     "cheerio": "^1.2.0",
     "client-zip": "2.5.1",

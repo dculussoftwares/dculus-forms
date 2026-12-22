@@ -19,7 +19,7 @@
     "@dculus/ui": "workspace:*",
     "@dculus/utils": "workspace:*",
     "@sentry/react": "10.70.0",
-    "better-auth": "^1.7.10",
+    "better-auth": "^1.7.16",
     "graphql": "^16.14.1",
     "graphql-ws": "6.4.1",
     "react": "^18.3.1",
