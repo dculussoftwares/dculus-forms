@@ -337,6 +337,9 @@ export const Pricing = () => {
             </div>
           </div>
         )}
+        {!loading && (
+          <p className="mt-5 text-center text-xs text-muted-foreground">{t('popupNote')}</p>
+        )}
       </div>
 
       {/* ── FAQ ── */}

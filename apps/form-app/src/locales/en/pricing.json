@@ -95,5 +95,6 @@
       "getStartedFree": "Get Started Free",
       "goToDashboard": "Go to Dashboard"
     }
-  }
+  },
+  "popupNote": "If your browser blocks a payment pop-up, choose “Always allow” for that site, then try paying again."
 }
