@@ -4,6 +4,8 @@ import {
   createAddonCheckoutHostedPage,
   getAvailableAddons,
   getSubscriptionBillingCycle,
+  isChargebeeSubscriptionMissing,
+  ensureChargebeeCustomer,
   createPortalSession,
   getAvailablePlans,
   getEnterpriseCheckoutUrl,
@@ -127,6 +129,15 @@ export const subscriptionResolvers = {
             ? null
             : subscription.chargebeeSubscriptionId;
 
+        // The stored subscription may no longer exist in Chargebee; start over then.
+        if (reusableSubscriptionId && (await isChargebeeSubscriptionMissing(reusableSubscriptionId))) {
+          logger.warn('[Subscription Resolver] Stored subscription is missing in Chargebee', {
+            organizationId: session.activeOrganizationId,
+            subscriptionId: reusableSubscriptionId,
+          });
+          reusableSubscriptionId = null;
+        }
+
         // Chargebee can't change the currency of an existing subscription. A free
         // org (every new org starts on a USD free subscription) checks out a new
         // subscription in the chosen currency instead; the old free one is
@@ -149,6 +160,15 @@ export const subscriptionResolvers = {
               );
             }
           }
+        }
+
+        if (!reusableSubscriptionId) {
+          const organization = await getOrganizationById(session.activeOrganizationId);
+          await ensureChargebeeCustomer(
+            session.activeOrganizationId,
+            organization?.name ?? '',
+            context.auth.user!.email
+          );
         }
 
         const result = await createCheckoutHostedPage(
