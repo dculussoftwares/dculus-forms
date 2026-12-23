@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@apollo/client/react';
 import { X, Check } from 'lucide-react';
 import { cn } from '@dculus/utils';
+import { useTranslation } from '../../hooks/useTranslation';
 import { toastSuccess, toastError } from '@dculus/ui';
 import { CREATE_CHECKOUT_SESSION } from '../../graphql/subscription';
 import { usePlanTiers, usePlanLimitLines } from '../../hooks/usePlanTiers';
@@ -67,6 +68,7 @@ function safeRedirect(url: string, onError: (msg: string) => void) {
 }
 
 export const UpgradeModal = ({ onClose, currentPlan, source = 'upgrade_button' }: UpgradeModalProps) => {
+  const { t } = useTranslation('upgradeModal');
   const viewTracked = useRef(false);
   useEffect(() => {
     if (viewTracked.current) return;
@@ -289,6 +291,7 @@ export const UpgradeModal = ({ onClose, currentPlan, source = 'upgrade_button' }
               <ul className="space-y-1.5 text-xs text-[#655d67]">
                 <li>• You can cancel anytime before the renewal date.</li>
                 <li>• All prices exclude applicable taxes.</li>
+                <li>• {t('popupNote')}</li>
               </ul>
             </div>
           ) : (
