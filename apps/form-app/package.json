@@ -39,7 +39,7 @@
     "@sentry/react": "10.70.0",
     "@xyflow/react": "^12.12.0",
     "ai": "7.0.142",
-    "better-auth": "^1.7.10",
+    "better-auth": "^1.7.16",
     "canvas-confetti": "1.9.4",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",

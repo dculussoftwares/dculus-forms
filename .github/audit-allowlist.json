@@ -11,6 +11,18 @@
       "package": "unzipper@0.10.14",
       "reason": "Only reachable through exceljs 4.4 when reading or extracting a workbook. The backend only writes workbooks (unifiedExportService, microsoft-sheets handler: new Workbook() + xlsx.writeBuffer), so no untrusted zip is ever parsed. The fix (unzipper 0.12.4) is outside exceljs 4.4's dependency range.",
       "expires": "2027-02-28"
+    },
+    {
+      "id": "GHSA-42h4-gpjh-8xhf",
+      "package": "domutils@3.2.2",
+      "reason": "Reached only through cheerio in brand import (signed-in users, HTML capped at 1.5 MB). A hostile page could cost CPU. The fix needs domutils 4.x, which cheerio 1.2.0 / css-select 5 cannot run.",
+      "expires": "2027-01-31"
+    },
+    {
+      "id": "GHSA-67qx-9g9r-35qr",
+      "package": "domutils@3.2.2",
+      "reason": "Only affects getFeed(), which the backend does not call. The fix needs domutils 4.x, which cheerio 1.2.0 cannot run.",
+      "expires": "2027-01-31"
     }
   ]
 }
