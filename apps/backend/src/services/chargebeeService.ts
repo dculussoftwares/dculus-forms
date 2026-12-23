@@ -141,6 +141,41 @@ export const createChargebeeCustomer = async (
   }
 };
 
+const isResourceNotFound = (error: any): boolean =>
+  (error?.api_error_code ?? error?.error_code) === 'resource_not_found';
+
+/**
+ * True when Chargebee no longer has the subscription (e.g. deleted from the dashboard
+ * and the webhook never arrived). Any other failure is rethrown.
+ */
+export const isChargebeeSubscriptionMissing = async (subscriptionId: string): Promise<boolean> => {
+  try {
+    await chargebee.subscription.retrieve(subscriptionId);
+    return false;
+  } catch (error: any) {
+    if (isResourceNotFound(error)) return true;
+    throw error;
+  }
+};
+
+/**
+ * Recreate the organization's customer if Chargebee no longer has it. Checkout would
+ * otherwise create one with a random id, and webhooks find the organization by the
+ * `org_<id>` customer id, so the payment would never reach the organization.
+ */
+export const ensureChargebeeCustomer = async (
+  organizationId: string,
+  organizationName: string,
+  email: string
+): Promise<void> => {
+  try {
+    await chargebee.customer.retrieve(`org_${organizationId}`);
+  } catch (error: any) {
+    if (!isResourceNotFound(error)) throw error;
+    await createChargebeeCustomer(organizationId, organizationName, email);
+  }
+};
+
 /**
  * Create a free subscription for an organization
  * Called when a new organization is created

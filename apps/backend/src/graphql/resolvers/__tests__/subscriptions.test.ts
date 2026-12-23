@@ -26,6 +26,8 @@ vi.mock('../../../services/chargebeeService.js', () => ({
   createAddonCheckoutHostedPage: vi.fn(),
   getAvailableAddons: vi.fn(),
   getSubscriptionBillingCycle: vi.fn(),
+  isChargebeeSubscriptionMissing: vi.fn(),
+  ensureChargebeeCustomer: vi.fn(),
   createPortalSession: vi.fn(),
   createChargebeeCustomer: vi.fn(),
   createFreeSubscription: vi.fn(),
@@ -201,6 +203,34 @@ describe('Subscription Resolvers', () => {
   });
 
   describe('Mutation: createCheckoutSession', () => {
+    it('recreates the customer and starts a new subscription when Chargebee lost the stored one', async () => {
+      vi.mocked(betterAuthMiddleware.requireOrganizationMembership).mockResolvedValue(mockMember as any);
+      vi.mocked(prisma.subscription.findUnique).mockResolvedValue(mockSubscription as any);
+      vi.mocked(prisma.organization.findUnique).mockResolvedValue({ id: 'org-123', name: 'Acme' } as any);
+      vi.mocked(chargebeeService.isChargebeeSubscriptionMissing).mockResolvedValueOnce(true);
+      vi.mocked(chargebeeService.createCheckoutHostedPage).mockResolvedValue({
+        url: 'https://chargebee.com/checkout/new',
+        id: 'hp_new',
+      });
+
+      await subscriptionResolvers.Mutation.createCheckoutSession(
+        {},
+        { itemPriceId: 'starter-monthly' },
+        mockContext
+      );
+
+      expect(chargebeeService.ensureChargebeeCustomer).toHaveBeenCalledWith(
+        'org-123',
+        'Acme',
+        'test@example.com'
+      );
+      expect(chargebeeService.createCheckoutHostedPage).toHaveBeenCalledWith(
+        'cust_123',
+        'starter-monthly',
+        null
+      );
+    });
+
     it('should create checkout session successfully', async () => {
       vi.mocked(betterAuthMiddleware.requireAuth).mockReturnValue(mockContext.auth);
       vi.mocked(betterAuthMiddleware.requireOrganizationMembership).mockResolvedValue(
