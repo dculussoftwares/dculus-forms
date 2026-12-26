@@ -31,6 +31,8 @@ module.exports = {
     '^@dculus/types/quiz(\\.js)?$': '<rootDir>/../../packages/types/src/quiz',
     // Same circular-barrel reason: sanitizeDesignTokens is read off the barrel as undefined under CJS.
     '^@dculus/types/validation(\\.js)?$': '<rootDir>/../../packages/types/src/validation',
+    // Error codes are a leaf module inside the types package too.
+    '^@dculus/types/graphql(\\.js)?$': '<rootDir>/../../packages/types/src/graphql',
     '^@dculus/(.*)$': '<rootDir>/../../packages/$1/src',
     '^@dculus/type$': '<rootDir>/../../packages/types/src/index',
     '^(\\.{1,2}/.*)\\.js$': '$1',

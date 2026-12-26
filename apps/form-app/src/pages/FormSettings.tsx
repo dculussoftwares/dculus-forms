@@ -157,7 +157,8 @@ const FormSettings: React.FC = () => {
     updateSetting('responseCopy', key as keyof typeof settings.responseCopy, value);
   };
 
-  if (formLoading) {
+  // Not on the refetch after a save: that would blank the page and reset it.
+  if (formLoading && !formData) {
     return (
       <MainLayout
         title={t('layout.title')}
