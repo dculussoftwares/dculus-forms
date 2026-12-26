@@ -12,14 +12,22 @@
  * @see docs/form-embed-v1-spec.md §10.1
  */
 
+/** Which bottom corner a floating button sits in. */
+export type EmbedPosition = 'left' | 'right';
+
 /**
- * The five ways a form can be put in front of respondents.
+ * The six ways a form can be put in front of respondents.
  * `link` and `button` are plain anchors; `iframe` is the no-JS embed;
- * `inline` and `lightbox` are driven by `embed.js`.
+ * `inline`, `lightbox` and `floating` (a popup whose button stays in a corner of
+ * the screen) are driven by `embed.js`.
  *
  * @see docs/form-embed-v1-spec.md §1
  */
-export type EmbedType = 'link' | 'button' | 'iframe' | 'inline' | 'lightbox';
+export type EmbedType = 'link' | 'button' | 'iframe' | 'inline' | 'lightbox' | 'floating';
+
+/** How a floating button draws the eye. */
+export const BUTTON_EFFECTS = ['none', 'glow', 'pulse', 'bounce', 'wiggle'] as const;
+export type ButtonEffect = (typeof BUTTON_EFFECTS)[number];
 
 export interface EmbedSettings {
   /** false = `/embed/:shortUrl` refuses to render. Absent is treated as true. */
@@ -41,9 +49,15 @@ export interface EmbedSettings {
   /** Frame height in px when `heightMode === 'fixed'`. Always set for `iframe`. */
   heightPx?: number;
   transparentBackground?: boolean;
-  /** Trigger label for the `button` and `lightbox` types. */
+  /** Trigger label for the `button`, `lightbox` and `floating` types. */
   buttonLabel?: string;
-  /** Lightbox only — dismiss the overlay a few seconds after submission. */
+  /** Floating only. */
+  position?: EmbedPosition;
+  /** Floating only — button background as `#rrggbb`. */
+  buttonColor?: string;
+  /** Floating only. */
+  buttonEffect?: ButtonEffect;
+  /** Popup types only — dismiss the overlay a few seconds after submission. */
   closeOnSubmit?: boolean;
 }
 
@@ -55,7 +69,7 @@ export interface EmbedSettings {
 export const DEFAULT_EMBED_SETTINGS: Required<
   Pick<
     EmbedSettings,
-    'enabled' | 'type' | 'width' | 'heightMode' | 'heightPx' | 'transparentBackground' | 'closeOnSubmit'
+    'enabled' | 'type' | 'width' | 'heightMode' | 'heightPx' | 'transparentBackground' | 'closeOnSubmit' | 'position' | 'buttonColor' | 'buttonEffect'
   >
 > = {
   enabled: true,
@@ -66,13 +80,16 @@ export const DEFAULT_EMBED_SETTINGS: Required<
   heightPx: 600,
   transparentBackground: true,
   closeOnSubmit: true,
+  position: 'right',
+  buttonColor: '#0f172a',
+  buttonEffect: 'none',
 };
 
 /**
  * Embed types that put the form inside a frame on someone else's page, as
  * opposed to sending the respondent to the hosted page.
  */
-export const FRAMED_EMBED_TYPES: readonly EmbedType[] = ['iframe', 'inline', 'lightbox'];
+export const FRAMED_EMBED_TYPES: readonly EmbedType[] = ['iframe', 'inline', 'lightbox', 'floating'];
 
 export function isFramedEmbedType(type: EmbedType): boolean {
   return FRAMED_EMBED_TYPES.includes(type);

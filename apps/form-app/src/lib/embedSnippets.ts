@@ -2,6 +2,7 @@
 // re-exports import back from its index, and that cycle leaves runtime
 // constants undefined under CommonJS test runners.
 import {
+  BUTTON_EFFECTS,
   DEFAULT_EMBED_SETTINGS,
   type EmbedSettings,
   type EmbedType,
@@ -32,7 +33,7 @@ export interface SnippetContext {
 export type ResolvedEmbedSettings = Required<
   Pick<
     EmbedSettings,
-    'type' | 'width' | 'heightMode' | 'heightPx' | 'transparentBackground' | 'closeOnSubmit'
+    'type' | 'width' | 'heightMode' | 'heightPx' | 'transparentBackground' | 'closeOnSubmit' | 'position' | 'buttonColor' | 'buttonEffect'
   >
 > & { buttonLabel: string };
 
@@ -71,6 +72,14 @@ export function resolveEmbedSettings(settings?: EmbedSettings | null): ResolvedE
       settings?.transparentBackground ?? DEFAULT_EMBED_SETTINGS.transparentBackground,
     closeOnSubmit: settings?.closeOnSubmit ?? DEFAULT_EMBED_SETTINGS.closeOnSubmit,
     buttonLabel: settings?.buttonLabel?.trim() || DEFAULT_BUTTON_LABEL,
+    position: settings?.position === 'left' ? 'left' : DEFAULT_EMBED_SETTINGS.position,
+    // Anything but a full hex colour falls back: the value lands in a style.
+    buttonColor: /^#[0-9a-f]{6}$/i.test(settings?.buttonColor ?? '')
+      ? (settings?.buttonColor as string)
+      : DEFAULT_EMBED_SETTINGS.buttonColor,
+    buttonEffect:
+      BUTTON_EFFECTS.find((effect) => effect === settings?.buttonEffect) ??
+      DEFAULT_EMBED_SETTINGS.buttonEffect,
   };
 }
 
@@ -134,7 +143,11 @@ interface DataAttribute {
  * Only non-default values are emitted: a snippet that spells out every default
  * is longer, harder to read, and pins settings the owner never chose.
  */
-function dataAttributes(ctx: SnippetContext, mode: 'inline' | 'lightbox'): DataAttribute[] {
+function dataAttributes(
+  ctx: SnippetContext,
+  mode: 'inline' | 'lightbox',
+  floating = false
+): DataAttribute[] {
   const { settings } = ctx;
   const attrs: DataAttribute[] = [
     { name: 'data-dculus-form', value: ctx.shortUrl },
@@ -149,6 +162,16 @@ function dataAttributes(ctx: SnippetContext, mode: 'inline' | 'lightbox'): DataA
   }
   if (!settings.transparentBackground) {
     attrs.push({ name: 'data-dculus-bg', value: 'white' });
+  }
+  if (floating) {
+    // A floating button is the popup mode with a fixed trigger.
+    attrs.push({ name: 'data-dculus-position', value: `bottom-${settings.position}` });
+    if (settings.buttonColor !== DEFAULT_EMBED_SETTINGS.buttonColor) {
+      attrs.push({ name: 'data-dculus-color', value: settings.buttonColor });
+    }
+    if (settings.buttonEffect !== DEFAULT_EMBED_SETTINGS.buttonEffect) {
+      attrs.push({ name: 'data-dculus-effect', value: settings.buttonEffect });
+    }
   }
   if (mode === 'lightbox') {
     attrs.push({ name: 'data-dculus-label', value: settings.buttonLabel });
@@ -194,8 +217,12 @@ function buildIframe(ctx: SnippetContext): string {
   ].join('\n');
 }
 
-function buildJsEmbed(ctx: SnippetContext, mode: 'inline' | 'lightbox'): string {
-  const attrs = dataAttributes(ctx, mode).map(renderHtmlAttribute);
+function buildJsEmbed(
+  ctx: SnippetContext,
+  mode: 'inline' | 'lightbox',
+  floating = false
+): string {
+  const attrs = dataAttributes(ctx, mode, floating).map(renderHtmlAttribute);
   // Two attributes fit on one line; more get their own, so a long label
   // doesn't produce a snippet nobody can read.
   const div =
@@ -217,6 +244,8 @@ export function buildSnippet(ctx: SnippetContext, type: EmbedType = ctx.settings
       return buildIframe(ctx);
     case 'lightbox':
       return buildJsEmbed(ctx, 'lightbox');
+    case 'floating':
+      return buildJsEmbed(ctx, 'lightbox', true);
     case 'inline':
     default:
       return buildJsEmbed(ctx, 'inline');
@@ -229,8 +258,9 @@ export function buildSnippet(ctx: SnippetContext, type: EmbedType = ctx.settings
  * its container after the script has already scanned the document.
  */
 function buildReactSnippet(ctx: SnippetContext, type: EmbedType): string {
-  const mode = type === 'lightbox' ? 'lightbox' : 'inline';
-  const attrs = dataAttributes(ctx, mode)
+  const floating = type === 'floating';
+  const mode = type === 'lightbox' || floating ? 'lightbox' : 'inline';
+  const attrs = dataAttributes(ctx, mode, floating)
     .map((attr) => `      ${attr.name}={${JSON.stringify(attr.value)}}`)
     .join('\n');
 

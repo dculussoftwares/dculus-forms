@@ -1,0 +1,94 @@
+{
+  "toolbar": {
+    "label": "Embed preview",
+    "back": "Back to form",
+    "desktop": "Desktop",
+    "mobile": "Mobile",
+    "showCode": "Code on this page",
+    "realResponses": "Views are not counted here, but anything you submit is saved as a real response.",
+    "subtitle": "Try your form on a sample website before adding it to yours.",
+    "typeHeading": "Embed type",
+    "screenHeading": "Screen size",
+    "optionsHeading": "Options",
+    "desktopSub": "Full width",
+    "mobileSub": "Phone width",
+    "corner": {
+      "left": "Left",
+      "right": "Right",
+      "sub": "Bottom corner"
+    }
+  },
+  "warnings": {
+    "draft": "This form is a draft, so visitors cannot open it until you publish it."
+  },
+  "error": {
+    "title": "Couldn't load this form",
+    "description": "Check that you have access to it and try again."
+  },
+  "site": {
+    "name": "Maple Street Bakery",
+    "nav": {
+      "home": "Home",
+      "about": "About",
+      "contact": "Contact"
+    },
+    "home": {
+      "title": "Bread worth waking up for",
+      "body": "Sourdough, cardamom buns and good coffee, baked fresh every morning.",
+      "cta": "Get in touch",
+      "menu": "Fresh this morning",
+      "quote": "“The cardamom buns are worth crossing town for.”",
+      "quoteBy": "Priya, a Saturday regular"
+    },
+    "about": {
+      "title": "Our story",
+      "body": "We started with one oven and a sourdough starter. This page has no form: go back to Contact and it appears again without a reload."
+    },
+    "contact": {
+      "title": "Contact us",
+      "body": "Questions about an order, or a cake for the weekend? Send us a note.",
+      "after": "We usually reply within a day."
+    },
+    "visit": "Visit us",
+    "address": "12 Maple Street",
+    "hours": "Tuesday to Sunday, 7am to 3pm",
+    "footer": "A sample website for previewing your form.",
+    "announcement": "Weekend cake orders close every Thursday at 6pm",
+    "since": "Baking since 2014",
+    "tagline": "Slow bread and good coffee on the corner.",
+    "hoursTitle": "Opening hours",
+    "products": {
+      "bread": {
+        "name": "Country sourdough",
+        "note": "36-hour ferment, crackling crust.",
+        "price": "$8"
+      },
+      "bun": {
+        "name": "Butter croissant",
+        "note": "Laminated by hand before dawn.",
+        "price": "$4"
+      },
+      "cake": {
+        "name": "Celebration cake",
+        "note": "Order three days ahead.",
+        "price": "$32"
+      }
+    },
+    "values": {
+      "flour": {
+        "title": "Stone-milled flour",
+        "body": "We buy from two small mills and know which field it came from."
+      },
+      "slow": {
+        "title": "Slow fermentation",
+        "body": "No shortcuts and no improvers. The dough sets the pace."
+      },
+      "local": {
+        "title": "Local first",
+        "body": "Eggs, fruit and honey come from farms within an hour of us."
+      }
+    },
+    "phone": "(555) 010-0142",
+    "email": "hello@maplestreet.example"
+  }
+}

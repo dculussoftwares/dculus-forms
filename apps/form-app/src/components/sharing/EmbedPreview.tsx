@@ -4,11 +4,18 @@ import { Monitor, Smartphone, ExternalLink } from 'lucide-react';
 import type { EmbedType } from '@dculus/types/embed.js';
 import { useTranslation } from '../../hooks/useTranslation';
 import type { ResolvedEmbedSettings } from '../../lib/embedSnippets';
+import { ButtonEffectStyles } from './ButtonEffects';
 
 export type PreviewDevice = 'desktop' | 'mobile';
 
 /** Frame width used for the mobile preview — the narrowest phone worth designing for. */
 const MOBILE_WIDTH_PX = 375;
+
+/** Mirrors embed.js: dark text on a light button colour. */
+function textOn(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? '#0f172a' : '#fff';
+}
 
 interface EmbedPreviewProps {
   viewerOrigin: string;
@@ -104,7 +111,27 @@ export const EmbedPreview: React.FC<EmbedPreviewProps> = ({
         }}
         data-testid="embed-preview-surface"
       >
-        {isFramed ? (
+        {type === 'floating' ? (
+          <div className="relative h-48 rounded-lg bg-white dark:bg-card shadow-sm">
+            <ButtonEffectStyles />
+            <span
+              className="absolute bottom-3"
+              style={{
+                [settings.position]: 12,
+                padding: '12px 24px',
+                borderRadius: 999,
+                background: settings.buttonColor,
+                color: textOn(settings.buttonColor),
+                ['--df-fx' as string]: settings.buttonColor,
+                font: '600 15px/1 system-ui, sans-serif',
+              }}
+              data-testid="embed-preview-floating"
+              data-df-effect={settings.buttonEffect}
+            >
+              {settings.buttonLabel}
+            </span>
+          </div>
+        ) : isFramed ? (
           <div
             className="mx-auto bg-white dark:bg-card rounded-lg overflow-hidden shadow-sm transition-all"
             style={{
@@ -162,6 +189,9 @@ export const EmbedPreview: React.FC<EmbedPreviewProps> = ({
       {/* Every note here describes frame behaviour, so link and button — which
           have no frame — get none rather than a note about a frame that does
           not exist. Their card hint already says they open in a new tab. */}
+      {type === 'floating' && (
+        <p className="text-xs text-muted-foreground">{t('preview.noteFloating')}</p>
+      )}
       {isFramed && (
         <p className="text-xs text-muted-foreground">
           {type === 'lightbox'

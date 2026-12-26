@@ -392,6 +392,10 @@ https://forms.dculus.com/f/aB3xY9
 | `data-dculus-height` | `auto` \| px number | `auto` |
 | `data-dculus-width` | CSS width | `100%` |
 | `data-dculus-bg` | `transparent` \| `white` | `transparent` |
+| `data-dculus-position` | `bottom-left` \| `bottom-right` (lightbox only: a floating button) | — (button sits in the page) |
+| `data-dculus-color` | `#rrggbb`, floating button background | `#0f172a` |
+| `data-dculus-effect` | `glow` \| `pulse` \| `bounce` \| `wiggle`, floating button only; off with reduced motion | — |
+| `data-dculus-preview` | `true` = no view is recorded (used by the in-app sample website) | — |
 | `data-dculus-label` | button text (lightbox only) | `Open form` |
 | `data-dculus-params` | query string of prefill / hidden-field values, e.g. `utm_source=site&plan=pro` | — |
 | `data-dculus-forward-params` | comma-separated names to copy from the host page's URL, or `*` for all | — (nothing is forwarded) |
@@ -402,7 +406,7 @@ Prefill values never override the frame's own keys (`mode`, `bg`, `h`, `i`, `ori
 
 - Idempotent: guards on `window.__dculusEmbedLoaded` — including the script twice does nothing twice.
 - Multi-instance: `querySelectorAll`, each instance gets its own id; every message carries `{ formId, instanceId }`.
-- Late-added DOM: exposes `window.dculusForms.refresh()` for SPA hosts that inject the div after load.
+- Late-added DOM: a `MutationObserver` mounts containers added after load and tears down removed ones, so client-side routers need no extra code. `window.dculusForms.refresh()` remains for manual re-scans.
 - Never touches globals other than `window.dculusForms`, never injects page-wide CSS (all styles inline or in a scoped `<style>` it owns).
 - Optional host hook: `window.dculusForms.onSubmit = (formId) => {…}`.
 

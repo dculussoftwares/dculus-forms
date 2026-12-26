@@ -159,6 +159,9 @@ export const typeDefs = gql`
     transparentBackground: Boolean
     buttonLabel: String
     closeOnSubmit: Boolean
+    position: String
+    buttonColor: String
+    buttonEffect: String
   }
 
   type FormSettings {
@@ -697,6 +700,9 @@ export const typeDefs = gql`
     transparentBackground: Boolean
     buttonLabel: String
     closeOnSubmit: Boolean
+    position: String
+    buttonColor: String
+    buttonEffect: String
   }
 
   input FormSettingsInput {

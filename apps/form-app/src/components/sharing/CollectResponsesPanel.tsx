@@ -286,6 +286,7 @@ export const CollectResponsesPanel: React.FC<CollectResponsesPanelProps> = ({
                   of the form. */}
               {tab === 'embed' && (
                 <EmbedTab
+                  formId={formId}
                   viewerOrigin={getFormViewerBaseUrl()}
                   shortUrl={shortUrl}
                   formTitle={formTitle}

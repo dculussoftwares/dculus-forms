@@ -61,6 +61,7 @@ jest.mock('../EmbedPreview', () => ({
 }));
 
 const baseProps = {
+  formId: 'form-1',
   viewerOrigin: 'https://forms.dculus.com',
   shortUrl: 'aB3xY9',
   formTitle: 'Customer feedback',

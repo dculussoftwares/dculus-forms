@@ -124,6 +124,8 @@
       // forged value simply means the browser drops the message.
       '&origin=' + encodeURIComponent(window.location.origin);
     if (config.mode === 'lightbox' && config.closeOnSubmit) query += '&close=1';
+    // The owner's sample-site preview: no view is recorded.
+    if (config.preview) query += '&preview=1';
     query += prefillQuery(config);
     return VIEWER_ORIGIN + '/embed/' + encodeURIComponent(config.formId) + '?' + query;
   }
@@ -163,8 +165,12 @@
       label: attr(el, 'label', 'Open form'),
       title: attr(el, 'title', 'Form'),
       closeOnSubmit: attr(el, 'close-on-submit', 'true') !== 'false',
+      position: attr(el, 'position', ''),
+      color: attr(el, 'color', ''),
+      effect: attr(el, 'effect', ''),
       params: attr(el, 'params', ''),
       forwardParams: attr(el, 'forward-params', ''),
+      preview: attr(el, 'preview', 'false') === 'true',
       instanceId: nextInstanceId(),
     };
   }
@@ -212,6 +218,29 @@
     };
   }
 
+  /** Pins the popup's button to a bottom corner of the screen. */
+  function float(trigger, config) {
+    var style = trigger.style;
+    if (config.effect) {
+      trigger.setAttribute('data-dculus-effect', config.effect);
+      style.setProperty('--dculus-color', config.color || '#0f172a');
+    }
+    style.position = 'fixed';
+    style[config.position === 'bottom-left' ? 'left' : 'right'] = '20px';
+    style.bottom = '20px';
+    // Under the overlay (2147483000), over everything a host is likely to have.
+    style.zIndex = '2147482999';
+    style.borderRadius = '999px';
+    style.boxShadow = '0 8px 24px rgba(0,0,0,.25)';
+    var hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(config.color);
+    if (!hex) return;
+    style.background = config.color;
+    // Dark text on a light colour, so the label stays readable.
+    var light =
+      0.299 * parseInt(hex[1], 16) + 0.587 * parseInt(hex[2], 16) + 0.114 * parseInt(hex[3], 16);
+    style.color = light > 160 ? '#0f172a' : '#fff';
+  }
+
   function mountLightbox(config) {
     // A real <button>, not a styled div: it is focusable, activates on Enter
     // and Space, and announces itself correctly, all for free.
@@ -222,12 +251,14 @@
     trigger.style.cssText =
       'display:inline-block;padding:12px 24px;background:#0f172a;color:#fff;' +
       'border:0;border-radius:8px;cursor:pointer;font:600 15px/1 inherit;font-family:inherit';
+    if (config.position) float(trigger, config);
     config.el.appendChild(trigger);
 
     var record = {
       config: config,
       iframe: null,
       mode: 'lightbox',
+      trigger: trigger,
       overlay: null,
       restoreScroll: null,
       setHeight: function (height) {
@@ -338,8 +369,24 @@
     if (document.getElementById('dculus-embed-style')) return;
     var style = document.createElement('style');
     style.id = 'dculus-embed-style';
-    // Scoped to one animation name we own; nothing here selects host elements.
-    style.textContent = '@keyframes dculus-fade{from{opacity:0}to{opacity:1}}';
+    // Names and selectors we own; nothing here selects host elements. The
+    // attention effects only run for visitors who have not asked for less motion.
+    var effect = '[data-dculus-trigger][data-dculus-effect=';
+    style.textContent =
+      '@keyframes dculus-fade{from{opacity:0}to{opacity:1}}' +
+      '@keyframes dculus-glow{0%,100%{box-shadow:0 0 6px 1px var(--dculus-color)}' +
+      '50%{box-shadow:0 0 22px 9px var(--dculus-color)}}' +
+      '@keyframes dculus-pulse{0%{box-shadow:0 0 0 0 var(--dculus-color)}' +
+      '70%,100%{box-shadow:0 0 0 16px transparent}}' +
+      '@keyframes dculus-bounce{0%,60%,100%{transform:translateY(0)}' +
+      '70%{transform:translateY(-12px)}80%{transform:translateY(0)}90%{transform:translateY(-5px)}}' +
+      '@keyframes dculus-wiggle{0%,70%,100%{transform:rotate(0)}' +
+      '75%,85%{transform:rotate(-6deg)}80%,90%{transform:rotate(6deg)}}' +
+      '@media (prefers-reduced-motion:no-preference){' +
+      effect + 'glow]{animation:dculus-glow 2s ease-in-out infinite}' +
+      effect + 'pulse]{animation:dculus-pulse 1.6s ease-out infinite}' +
+      effect + 'bounce]{animation:dculus-bounce 2.4s ease infinite}' +
+      effect + 'wiggle]{animation:dculus-wiggle 2.6s ease infinite}}';
     document.head.appendChild(style);
   }
 
@@ -420,6 +467,10 @@
       var stale = instances[id];
       if (document.contains(stale.config.el)) continue;
       if (stale.close) stale.close();
+      // Hosts may put the same element back later: leave it as we found it.
+      var added = stale.trigger || stale.iframe;
+      if (added && added.parentNode === stale.config.el) stale.config.el.removeChild(added);
+      stale.config.el.removeAttribute('data-dculus-mounted');
       delete instances[id];
     }
 
@@ -439,15 +490,55 @@
     }
   }
 
+  /* --------------------------------------------------------------- watching */
+
+  function holdsForm(node) {
+    return (
+      node.nodeType === 1 &&
+      (node.hasAttribute('data-dculus-form') || node.querySelector('[data-dculus-form]') !== null)
+    );
+  }
+
+  /**
+   * Re-scans when a form container enters or leaves the page, so hosts that
+   * swap content without a reload (client-side routers, tabs, modals) need no
+   * code of their own. Observes <html> because some routers replace <body>.
+   */
+  function watch() {
+    if (!window.MutationObserver) return;
+    var scheduled = false;
+    new MutationObserver(function (mutations) {
+      if (scheduled) return;
+      for (var i = 0; i < mutations.length; i++) {
+        var changed = [mutations[i].addedNodes, mutations[i].removedNodes];
+        for (var j = 0; j < changed.length; j++) {
+          if (!Array.prototype.some.call(changed[j], holdsForm)) continue;
+          scheduled = true;
+          // Deferred so one page swap is one scan, after it has finished.
+          setTimeout(function () {
+            scheduled = false;
+            mountAll();
+          }, 0);
+          return;
+        }
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  function start() {
+    mountAll();
+    watch();
+  }
+
   window.dculusForms = window.dculusForms || {};
-  /** Re-scan the DOM. For SPA hosts that inject the container after load. */
+  /** Re-scan the DOM by hand. Rarely needed: added containers mount on their own. */
   window.dculusForms.refresh = mountAll;
 
   window.addEventListener('message', onMessage);
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountAll);
+    document.addEventListener('DOMContentLoaded', start);
   } else {
-    mountAll();
+    start();
   }
 })();

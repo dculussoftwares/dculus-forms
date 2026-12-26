@@ -120,6 +120,9 @@ export const UPDATE_FORM : TypedDocumentNode<any, any> = gql`
           transparentBackground
           buttonLabel
           closeOnSubmit
+          position
+          buttonColor
+          buttonEffect
         }
       }
       isPublished
