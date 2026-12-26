@@ -1,6 +1,6 @@
 import React, { useEffect, useCallback, useMemo, useState, useRef } from 'react';
 import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router';
-import { useQuery, useMutation } from '@apollo/client/react';
+import { useMutation } from '@apollo/client/react';
 import { z } from 'zod';
 import { useAuthContext } from '../contexts/AuthContext';
 import { AlertTriangle, X } from 'lucide-react';
@@ -27,8 +27,6 @@ import {
 import { FormField, countQuestionFields, isBotProtectionEnabled, resolveLabelForDisplay } from '@dculus/types';
 import { FormBuilderHeader, CompactFieldCard } from '@/components/form-builder';
 import { LoadingState } from '../components/form-builder/LoadingState';
-import { extractGraphQLErrorCode } from '../utils/graphqlErrors';
-import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql';
 import { ErrorState } from '../components/form-builder/ErrorState';
 import {
   TabNavigation,
@@ -48,7 +46,7 @@ import { useDragAndDrop } from '../hooks/useDragAndDrop';
 import { useCollisionDetection } from '../hooks/useCollisionDetection';
 import { useFieldCreation } from '../hooks/useFieldCreation';
 import { useConditionCycles } from '../hooks/useConditionCycles';
-import { GET_FORM_BY_ID } from '../graphql/queries';
+import { useBuilderForm } from '../hooks/useBuilderForm';
 import { UPDATE_FORM } from '../graphql/mutations';
 import AIEditDrawer from '../components/form-builder/AIEditDrawer';
 import { isTypingTarget } from '../utils/isTypingTarget';
@@ -85,9 +83,6 @@ const pendingBackgroundStateSchema = z
   .refine((value) => !(value.pendingBackgroundKey && value.pendingBackgroundVideoKey), {
     message: 'pendingBackgroundKey and pendingBackgroundVideoKey are mutually exclusive',
   });
-
-// How often an open builder re-checks that its form still exists and is accessible
-const FORM_AVAILABILITY_POLL_MS = 30_000;
 
 const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
   className,
@@ -130,22 +125,7 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
     [automationId, location.pathname]
   );
 
-  const {
-    data: formData,
-    loading: formLoading,
-    error: formError,
-  } = useQuery(GET_FORM_BY_ID, {
-    variables: { id: formId },
-    skip: !formId,
-    errorPolicy: 'all',
-    // The collaboration socket keeps working after the form is deleted (or access
-    // is revoked), so poll to notice it and show a closed state instead of "Live"
-    pollInterval: FORM_AVAILABILITY_POLL_MS,
-  });
-  const formErrorCode = extractGraphQLErrorCode(formError);
-  const isFormClosed =
-    formErrorCode === GRAPHQL_ERROR_CODES.FORM_NOT_FOUND ||
-    formErrorCode === GRAPHQL_ERROR_CODES.NO_ACCESS;
+  const { formData, formLoading, formError, isFormClosed } = useBuilderForm(formId);
 
   const [updateForm, { loading: updateLoading }] = useMutation(UPDATE_FORM);
 
@@ -613,7 +593,9 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
     );
   }
 
-  if (isLoading || formLoading) {
+  // Only before the first result: swapping in the loading screen later would remount
+  // the whole builder and drop unsaved panel input.
+  if (isLoading || (formLoading && !formData)) {
     const statusTitle = isConnected
       ? t('loading.loadingFormData')
       : t('loading.connectingCollaboration');
