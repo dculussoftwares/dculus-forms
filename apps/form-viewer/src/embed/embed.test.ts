@@ -118,4 +118,20 @@ describe('embed.js', () => {
     expect(button.style.getPropertyValue('--dculus-color')).toBe('#ff0000');
     expect(document.getElementById('dculus-embed-style')!.textContent).toContain('dculus-glow');
   });
+
+  it.each([
+    ['inline', 'iframe'],
+    ['lightbox', '[data-dculus-trigger]'],
+  ])('mounts the same %s element again after it was detached', async (mode, child) => {
+    document.body.innerHTML = container(mode);
+    loadEmbedScript();
+    const element = document.querySelector('main')!;
+
+    element.remove();
+    await settle();
+    document.body.appendChild(element);
+    await settle();
+
+    expect(element.querySelectorAll(child)).toHaveLength(1);
+  });
 });

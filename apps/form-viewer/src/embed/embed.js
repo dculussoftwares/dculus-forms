@@ -258,6 +258,7 @@
       config: config,
       iframe: null,
       mode: 'lightbox',
+      trigger: trigger,
       overlay: null,
       restoreScroll: null,
       setHeight: function (height) {
@@ -466,6 +467,10 @@
       var stale = instances[id];
       if (document.contains(stale.config.el)) continue;
       if (stale.close) stale.close();
+      // Hosts may put the same element back later: leave it as we found it.
+      var added = stale.trigger || stale.iframe;
+      if (added && added.parentNode === stale.config.el) stale.config.el.removeChild(added);
+      stale.config.el.removeAttribute('data-dculus-mounted');
       delete instances[id];
     }
 

@@ -60,15 +60,18 @@
     "products": {
       "bread": {
         "name": "Country sourdough",
-        "note": "36-hour ferment, crackling crust."
+        "note": "36-hour ferment, crackling crust.",
+        "price": "$8"
       },
       "bun": {
         "name": "Butter croissant",
-        "note": "Laminated by hand before dawn."
+        "note": "Laminated by hand before dawn.",
+        "price": "$4"
       },
       "cake": {
         "name": "Celebration cake",
-        "note": "Order three days ahead."
+        "note": "Order three days ahead.",
+        "price": "$32"
       }
     },
     "values": {
@@ -84,6 +87,8 @@
         "title": "Local first",
         "body": "Eggs, fruit and honey come from farms within an hour of us."
       }
-    }
+    },
+    "phone": "(555) 010-0142",
+    "email": "hello@maplestreet.example"
   }
 }

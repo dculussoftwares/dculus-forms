@@ -35,11 +35,21 @@ export const ButtonEffectPicker: React.FC<ButtonEffectPickerProps> = ({
   onChange,
 }) => {
   const { t } = useTranslation('embed');
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const count = BUTTON_EFFECTS.length;
+    const next = BUTTON_EFFECTS[(BUTTON_EFFECTS.indexOf(value) + step + count) % count];
+    onChange(next);
+    event.currentTarget.querySelector<HTMLElement>(`[data-testid="embed-effect-${next}"]`)?.focus();
+  };
   return (
     <div
       className="grid grid-cols-2 gap-2"
       role="radiogroup"
       aria-label={t('options.effect')}
+      onKeyDown={onKeyDown}
     >
       <ButtonEffectStyles />
       {BUTTON_EFFECTS.map((effect) => (
@@ -48,6 +58,7 @@ export const ButtonEffectPicker: React.FC<ButtonEffectPickerProps> = ({
           type="button"
           role="radio"
           aria-checked={value === effect}
+          tabIndex={value === effect ? 0 : -1}
           onClick={() => onChange(effect)}
           className={`flex h-20 flex-col items-center justify-center gap-3 rounded-xl border-2 text-xs ${
             value === effect

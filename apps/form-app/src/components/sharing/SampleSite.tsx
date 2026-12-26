@@ -5,9 +5,9 @@ export const PAGES = ['home', 'about', 'contact'] as const;
 export type SitePage = (typeof PAGES)[number];
 
 const PRODUCTS = [
-  { key: 'bread', price: '$8', art: '🍞', tint: 'from-[#fde7c3] to-[#f6c98a]' },
-  { key: 'bun', price: '$4', art: '🥐', tint: 'from-[#fbe0d0] to-[#f0b394]' },
-  { key: 'cake', price: '$32', art: '🎂', tint: 'from-[#f7dce4] to-[#e9aebf]' },
+  { key: 'bread', art: '🍞', tint: 'from-[#fde7c3] to-[#f6c98a]' },
+  { key: 'bun', art: '🥐', tint: 'from-[#fbe0d0] to-[#f0b394]' },
+  { key: 'cake', art: '🎂', tint: 'from-[#f7dce4] to-[#e9aebf]' },
 ] as const;
 
 interface SampleSiteProps {
@@ -116,7 +116,7 @@ export const SampleSite: React.FC<SampleSiteProps> = ({
                     <div className="p-4">
                       <div className="flex justify-between gap-2 font-semibold">
                         <h3>{t(`site.products.${item.key}.name`)}</h3>
-                        <span className="text-[#9a3412]">{item.price}</span>
+                        <span className="text-[#9a3412]">{t(`site.products.${item.key}.price`)}</span>
                       </div>
                       <p className="mt-1 text-sm text-[#6b5d4f]">
                         {t(`site.products.${item.key}.note`)}
@@ -176,8 +176,8 @@ export const SampleSite: React.FC<SampleSiteProps> = ({
                   <p className="mt-1 text-[#6b5d4f]">{t('site.hours')}</p>
                 </div>
                 <div className="break-all text-[#6b5d4f]">
-                  <p>(555) 010-0142</p>
-                  <p>hello@maplestreet.example</p>
+                  <p>{t('site.phone')}</p>
+                  <p>{t('site.email')}</p>
                 </div>
               </aside>
             </div>

@@ -39,6 +39,8 @@ function loadEmbedScript(viewerOrigin: string) {
   script.src = `${viewerOrigin}/embed.js`;
   script.async = true;
   script.dataset.embedPreview = 'true';
+  // A failed load must not block the next attempt.
+  script.onerror = () => script.remove();
   document.body.appendChild(script);
 }
 
