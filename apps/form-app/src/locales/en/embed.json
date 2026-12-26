@@ -17,6 +17,10 @@
       "button": {
         "label": "Button",
         "hint": "A link styled as a button. Opens the form in a new tab."
+      },
+      "floating": {
+        "label": "Floating button",
+        "hint": "A button that stays in a corner and opens the form."
       }
     }
   },
@@ -30,7 +34,21 @@
     "transparentHint": "Let your page's own background show through around the form.",
     "buttonLabel": "Button text",
     "closeOnSubmit": "Close after submitting",
-    "closeOnSubmitHint": "Dismiss the popup a few seconds after the respondent submits."
+    "closeOnSubmitHint": "Dismiss the popup a few seconds after the respondent submits.",
+    "position": "Position",
+    "positions": {
+      "left": "Bottom left",
+      "right": "Bottom right"
+    },
+    "buttonColor": "Button colour",
+    "effect": "Attention effect",
+    "effects": {
+      "none": "None",
+      "glow": "Glow",
+      "pulse": "Pulse",
+      "bounce": "Bounce",
+      "wiggle": "Wiggle"
+    }
   },
   "preview": {
     "label": "Preview",
@@ -39,7 +57,9 @@
     "frameTitle": "Preview of {{title}}",
     "noteAutoHeight": "On your page the height follows the form's content as the respondent moves through it.",
     "noteFixedHeight": "The frame stays at this height. Content taller than it will scroll inside the frame.",
-    "noteLightbox": "On your page this opens over your content when the button is clicked."
+    "noteLightbox": "On your page this opens over your content when the button is clicked.",
+    "sampleSite": "Preview on a sample website",
+    "noteFloating": "The button stays in this corner while visitors scroll. Add the code to every page that should show it."
   },
   "snippet": {
     "label": "Paste this into your site",

@@ -303,9 +303,11 @@ import enPluginDashboard from './en/pluginDashboard.json';
 import taPluginDashboard from './ta/pluginDashboard.json';
 import enCollectResponses from './en/collectResponses.json';
 import enEmbed from './en/embed.json';
+import enEmbedPreviewSite from './en/embedPreviewSite.json';
 import enAutomations from './en/automations.json';
 import taCollectResponses from './ta/collectResponses.json';
 import taEmbed from './ta/embed.json';
+import taEmbedPreviewSite from './ta/embedPreviewSite.json';
 import taAutomations from './ta/automations.json';
 import enIntroSettings from './en/introSettings.json';
 import taIntroSettings from './ta/introSettings.json';
@@ -470,6 +472,7 @@ const enTranslations = {
   automations: enAutomations,
   collectResponses: enCollectResponses,
   embed: enEmbed,
+  embedPreviewSite: enEmbedPreviewSite,
 } as const;
 
 const taTranslations = {
@@ -630,6 +633,7 @@ const taTranslations = {
   automations: taAutomations,
   collectResponses: taCollectResponses,
   embed: taEmbed,
+  embedPreviewSite: taEmbedPreviewSite,
 } as const;
 
 export const translations = {

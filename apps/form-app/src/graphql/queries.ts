@@ -152,6 +152,9 @@ export const GET_FORM_BY_ID : TypedDocumentNode<any, any> = gql`
           transparentBackground
           buttonLabel
           closeOnSubmit
+          position
+          buttonColor
+          buttonEffect
         }
       }
       organization {

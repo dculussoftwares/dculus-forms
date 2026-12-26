@@ -34,6 +34,9 @@ describe('resolveEmbedSettings', () => {
       heightPx: 600,
       transparentBackground: true,
       closeOnSubmit: true,
+      position: 'right',
+      buttonColor: '#0f172a',
+      buttonEffect: 'none',
       buttonLabel: DEFAULT_BUTTON_LABEL,
     });
   });
@@ -181,5 +184,31 @@ describe('platform variants', () => {
     expect(platformsForType('link')).toEqual([]);
     expect(platformsForType('iframe')).toEqual(['html', 'wordpress', 'webflow']);
     expect(platformsForType('inline')).toEqual(['html', 'wordpress', 'react', 'webflow']);
+  });
+});
+
+describe('floating button', () => {
+  const ctx = (buttonColor: string) => ({
+    viewerOrigin: 'https://viewer.example.test',
+    shortUrl: 'abc123',
+    formTitle: 'Contact',
+    settings: resolveEmbedSettings({ type: 'floating', position: 'left', buttonColor }),
+  });
+
+  it('is the popup mode with a corner and a colour', () => {
+    const snippet = buildSnippet(ctx('#ff0000'));
+    expect(snippet).toContain('data-dculus-mode="lightbox"');
+    expect(snippet).toContain('data-dculus-position="bottom-left"');
+    expect(snippet).toContain('data-dculus-color="#ff0000"');
+  });
+
+  it('adds an attention effect only when one is chosen', () => {
+    const settings = resolveEmbedSettings({ type: 'floating', buttonEffect: 'glow' });
+    expect(buildSnippet({ ...ctx('#ff0000'), settings })).toContain('data-dculus-effect="glow"');
+    expect(buildSnippet(ctx('#ff0000'))).not.toContain('data-dculus-effect');
+  });
+
+  it('ignores a colour that is not a full hex value', () => {
+    expect(buildSnippet(ctx('red;background:url(x)'))).not.toContain('data-dculus-color');
   });
 });

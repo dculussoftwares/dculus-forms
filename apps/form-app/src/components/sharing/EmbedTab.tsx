@@ -16,7 +16,7 @@ import {
   toastError,
   toastSuccess,
 } from '@dculus/ui';
-import { Check, Copy, Code2, Layers, MousePointerClick, Square } from 'lucide-react';
+import { Check, CircleDot, Copy, Code2, ExternalLink, Layers, MousePointerClick, Square } from 'lucide-react';
 import type { EmbedSettings, EmbedType } from '@dculus/types/embed.js';
 import { canFrameEmbed, isFramedEmbedType } from '@dculus/types/embed.js';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -28,11 +28,13 @@ import {
   type SnippetPlatform,
 } from '../../lib/embedSnippets';
 import { EmbedPreview } from './EmbedPreview';
+import { ButtonEffectPicker } from './ButtonEffects';
 
 /** Order matters: this is reading order in the picker, most-recommended first. */
 const EMBED_TYPES: { type: EmbedType; icon: React.ComponentType<{ className?: string }> }[] = [
   { type: 'inline', icon: Layers },
   { type: 'lightbox', icon: Square },
+  { type: 'floating', icon: CircleDot },
   { type: 'iframe', icon: Code2 },
   { type: 'button', icon: MousePointerClick },
 ];
@@ -41,6 +43,7 @@ const EMBED_TYPES: { type: EmbedType; icon: React.ComponentType<{ className?: st
 const WIDTH_PRESETS = ['100%', '800px', '640px', '480px'];
 
 interface EmbedTabProps {
+  formId: string;
   viewerOrigin: string;
   shortUrl: string;
   formTitle: string;
@@ -57,6 +60,7 @@ interface EmbedTabProps {
 }
 
 export const EmbedTab: React.FC<EmbedTabProps> = ({
+  formId,
   viewerOrigin,
   shortUrl,
   formTitle,
@@ -84,6 +88,9 @@ export const EmbedTab: React.FC<EmbedTabProps> = ({
   const [transparent, setTransparent] = useState(stored.transparentBackground);
   const [buttonLabel, setButtonLabel] = useState(stored.buttonLabel);
   const [closeOnSubmit, setCloseOnSubmit] = useState(stored.closeOnSubmit);
+  const [position, setPosition] = useState(stored.position);
+  const [buttonColor, setButtonColor] = useState(stored.buttonColor);
+  const [buttonEffect, setButtonEffect] = useState(stored.buttonEffect);
   const [platform, setPlatform] = useState<SnippetPlatform>('html');
   const [copied, setCopied] = useState(false);
 
@@ -105,8 +112,11 @@ export const EmbedTab: React.FC<EmbedTabProps> = ({
         transparentBackground: transparent,
         buttonLabel,
         closeOnSubmit,
+        position,
+        buttonColor,
+        buttonEffect,
       }),
-    [type, width, heightMode, heightPx, transparent, buttonLabel, closeOnSubmit]
+    [type, width, heightMode, heightPx, transparent, buttonLabel, closeOnSubmit, position, buttonColor, buttonEffect]
   );
 
   const ctx: SnippetContext = useMemo(
@@ -121,11 +131,17 @@ export const EmbedTab: React.FC<EmbedTabProps> = ({
     [ctx, activePlatform, type]
   );
 
-  const showsLabelField = type === 'button' || type === 'lightbox';
+  const isPopup = type === 'lightbox' || type === 'floating';
+  const showsLabelField = type === 'button' || isPopup;
   const showsFrameOptions = isFramedEmbedType(type);
   // The plain iframe has no script to resize it, so "fit content" is not on
   // offer there — the owner has to choose a height.
-  const showsHeightChoice = type === 'inline' || type === 'lightbox';
+  const showsHeightChoice = type === 'inline' || isPopup;
+
+  // The current choices travel in the URL: they are only saved on copy.
+  const sampleSiteUrl = `/dashboard/form/${formId}/embed-preview?${new URLSearchParams(
+    Object.entries(settings).map(([key, value]) => [key, String(value)])
+  )}`;
 
   const handleCopy = async () => {
     // Persisting here rather than on every change matches the mental model:
@@ -183,7 +199,7 @@ export const EmbedTab: React.FC<EmbedTabProps> = ({
           {t('type.label')}
         </p>
         <TooltipProvider>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="radiogroup" aria-label={t('type.label')}>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2" role="radiogroup" aria-label={t('type.label')}>
             {EMBED_TYPES.map(({ type: option, icon: Icon }) => {
               const disabled = !framingAllowed && isFramedEmbedType(option);
               const selected = type === option;
@@ -233,6 +249,17 @@ export const EmbedTab: React.FC<EmbedTabProps> = ({
             })}
           </div>
         </TooltipProvider>
+        <a
+          href={sampleSiteUrl}
+          target="_blank"
+          rel="noopener"
+          className="inline-flex items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline"
+          style={{ color: 'var(--tf-green)' }}
+          data-testid="embed-sample-site-link"
+        >
+          <ExternalLink className="h-4 w-4" />
+          {t('preview.sampleSite')}
+        </a>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2 min-w-0">
@@ -253,8 +280,53 @@ export const EmbedTab: React.FC<EmbedTabProps> = ({
             </div>
           )}
 
+          {type === 'floating' && (
+            <>
+              <div className="space-y-1.5">
+                <Label className="text-sm">{t('options.position')}</Label>
+                <div className="flex gap-1.5">
+                  {(['left', 'right'] as const).map((corner) => (
+                    <Button
+                      key={corner}
+                      type="button"
+                      size="sm"
+                      variant={position === corner ? 'secondary' : 'outline'}
+                      aria-pressed={position === corner}
+                      onClick={() => setPosition(corner)}
+                      data-testid={`embed-position-${corner}`}
+                    >
+                      {t(`options.positions.${corner}`)}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="embed-button-color" className="text-sm">
+                  {t('options.buttonColor')}
+                </Label>
+                <input
+                  id="embed-button-color"
+                  type="color"
+                  value={buttonColor}
+                  onChange={(e) => setButtonColor(e.target.value)}
+                  className="block h-9 w-16 cursor-pointer rounded-md border bg-transparent p-1"
+                  data-testid="embed-button-color"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-sm">{t('options.effect')}</Label>
+                <ButtonEffectPicker
+                  value={buttonEffect}
+                  color={buttonColor}
+                  onChange={setButtonEffect}
+                />
+              </div>
+            </>
+          )}
+
           {showsFrameOptions && (
             <>
+              {type !== 'floating' && (
               <div className="space-y-1.5">
                 <Label htmlFor="embed-width" className="text-sm">
                   {t('options.width')}
@@ -282,6 +354,7 @@ export const EmbedTab: React.FC<EmbedTabProps> = ({
                   data-testid="embed-width-custom"
                 />
               </div>
+              )}
 
               <div className="space-y-2">
                 <Label className="text-sm">{t('options.height')}</Label>
@@ -357,7 +430,7 @@ export const EmbedTab: React.FC<EmbedTabProps> = ({
                 />
               </div>
 
-              {type === 'lightbox' && (
+              {isPopup && (
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <Label htmlFor="embed-close-on-submit" className="text-sm">

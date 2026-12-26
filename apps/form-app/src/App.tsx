@@ -35,6 +35,7 @@ const ResponseEdit = lazy(() => import('./pages/ResponseEdit'));
 const CreateFormWizard = lazy(() => import('./pages/CreateFormWizard'));
 const FormDashboard = lazy(() => import('./pages/FormDashboard'));
 const Responses = lazy(() => import('./pages/Responses'));
+const EmbedPreviewSite = lazy(() => import('./pages/EmbedPreviewSite'));
 const PdfTemplates = lazy(() => import('./pages/PdfTemplates'));
 const PdfTemplateDesigner = lazy(() => import('./pages/PdfTemplateDesigner'));
 // Billing pages — cloud edition only, so keep them out of the entry chunk.
@@ -94,6 +95,10 @@ function App() {
           } />
           <Route path="/dashboard/form/:formId" element={
             <ProtectedRoute><PageErrorBoundary><Suspense fallback={<RouteSpinner />}><FormDashboard /></Suspense></PageErrorBoundary></ProtectedRoute>
+          } />
+          {/* Sample website for trying a form's embed code, opened from the Embed tab. */}
+          <Route path="/dashboard/form/:formId/embed-preview" element={
+            <ProtectedRoute><PageErrorBoundary><Suspense fallback={<RouteSpinner />}><EmbedPreviewSite /></Suspense></PageErrorBoundary></ProtectedRoute>
           } />
           <Route path="/dashboard/form/:formId/builder/:tab?" element={
             <ProtectedRoute><PageErrorBoundary><Suspense fallback={<RouteSpinner />}><CollaborativeFormBuilder /></Suspense></PageErrorBoundary></ProtectedRoute>
