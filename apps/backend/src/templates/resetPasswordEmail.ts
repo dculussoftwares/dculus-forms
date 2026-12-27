@@ -1,3 +1,4 @@
+import { vendorLines } from './instanceLinks.js';
 import {
   renderEmailLayout,
   renderParagraph,
@@ -25,7 +26,7 @@ export function generateResetPasswordEmailHtml(data: ResetPasswordEmailData): st
     ${renderParagraph('For security reasons, this link can only be used once. If you need to reset your password again, please request a new reset link.')}
     <p style="margin:24px 0 6px 0; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size:13px; line-height:1.5; color:${EMAIL_THEME.muted};">If you're having trouble with the button above, copy and paste the following link into your web browser:</p>
     <p style="margin:0 0 4px 0; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size:13px; line-height:1.5; word-break:break-all;"><a href="${resetUrl}" style="color:${EMAIL_THEME.green}; text-decoration:none;">${resetUrl}</a></p>
-    ${renderParagraph(`Need help? <a href="https://dculus.com/support" style="color:${EMAIL_THEME.green}; text-decoration:none;">Contact our support team</a>.`)}
+    ${vendorLines(renderParagraph(`Need help? <a href="https://dculus.com/support" style="color:${EMAIL_THEME.green}; text-decoration:none;">Contact our support team</a>.`))}
   `;
 
   return renderEmailLayout({
@@ -56,8 +57,7 @@ If you didn't request a password reset, you can safely ignore this email. Your p
 
 For security reasons, this link can only be used once. If you need to reset your password again, please request a new reset link.
 
-Need help? Contact our support team: https://dculus.com/support
-Visit Dculus Forms: https://dculus.com
+${vendorLines('Need help? Contact our support team: https://dculus.com/support\nVisit Dculus Forms: https://dculus.com')}
 
 This email was sent from Dculus Forms.
   `.trim();

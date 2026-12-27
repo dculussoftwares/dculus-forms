@@ -68,7 +68,7 @@ const isSameTarget = (a: InspectorState, b: InspectorState): boolean =>
  * the Logic tab was explicitly deferred when Content was redesigned, which is why
  * it was the last surface still on raw gray styling.
  */
-export const ConditionsTab: React.FC<{ onDescribeWithAI: (description: string) => void }> = ({
+export const ConditionsTab: React.FC<{ onDescribeWithAI?: (description: string) => void }> = ({
   onDescribeWithAI,
 }) => {
   const { t } = useTranslation('conditions');
@@ -336,7 +336,7 @@ export const ConditionsTab: React.FC<{ onDescribeWithAI: (description: string) =
     const value = description.trim();
     if (!value) return;
     setDescription('');
-    onDescribeWithAI(value);
+    onDescribeWithAI?.(value);
   };
 
   const selectRuleById = useCallback(
@@ -439,7 +439,7 @@ export const ConditionsTab: React.FC<{ onDescribeWithAI: (description: string) =
             </div>
           </div>
 
-          {canEdit && (
+          {canEdit && onDescribeWithAI && (
             <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-900 dark:bg-violet-950/20">
               <div className="mb-2 flex items-center gap-2 text-xs font-medium text-violet-950 dark:text-violet-100">
                 <Sparkles className="h-3.5 w-3.5" />

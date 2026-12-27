@@ -1,3 +1,4 @@
+import { vendorLines } from './instanceLinks.js';
 import {
   renderEmailLayout,
   renderOtpCode,
@@ -88,8 +89,6 @@ This code will expire in ${expiresInMinutes} minutes.
 Security Notice: Never share this code with anyone. If you didn't request this code, please ignore this email or contact our support team.
 
 ---
-Dculus Forms
-https://dculus.com
-support@dculus.com
+Dculus Forms${vendorLines('\nhttps://dculus.com\nsupport@dculus.com')}
   `.trim();
 }

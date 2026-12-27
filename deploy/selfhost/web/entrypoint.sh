@@ -14,7 +14,12 @@ json_string() {
 
 api=$(json_string "$API_URL")
 viewer=$(json_string "$VIEWER_URL")
-cdn=$(json_string "$STORAGE_URL/dculus-public")
+cdn=$(json_string "${PUBLIC_S3_CDN_URL:-$STORAGE_URL/dculus-public}")
+
+# "true" when the feature has its keys in .env, otherwise "false" (the apps then hide it).
+feature() {
+  if [ "${1:-}" = "true" ]; then printf 'true'; else printf 'false'; fi
+}
 
 cat > /srv/form-app/config.js <<EOF
 window.__APP_CONFIG__ = {
@@ -22,7 +27,19 @@ window.__APP_CONFIG__ = {
   "VITE_API_URL": "$api",
   "VITE_GRAPHQL_URL": "$api/graphql",
   "VITE_FORM_VIEWER_URL": "$viewer",
-  "VITE_CDN_ENDPOINT": "$cdn"
+  "VITE_CDN_ENDPOINT": "$cdn",
+  "VITE_ENABLE_CARD_FORMS": "true",
+  "VITE_ENABLE_GRID_LAYOUT": "true",
+  "VITE_FEATURE_AI": "$(feature "${FEATURE_AI:-}")",
+  "VITE_FEATURE_GOOGLE_SIGN_IN": "$(feature "${FEATURE_GOOGLE:-}")",
+  "VITE_FEATURE_GOOGLE_SHEETS": "$(feature "${FEATURE_GOOGLE:-}")",
+  "VITE_FEATURE_MICROSOFT": "$(feature "${FEATURE_MICROSOFT:-}")",
+  "VITE_FEATURE_PEXELS": "$(feature "${FEATURE_PEXELS:-}")",
+  "VITE_FEATURE_PIXABAY": "$(feature "${FEATURE_PIXABAY:-}")",
+  "VITE_FEATURE_BOT_PROTECTION": "$(feature "${FEATURE_BOT_PROTECTION:-}")",
+  "VITE_GOOGLE_PICKER_API_KEY": "$(json_string "${GOOGLE_PICKER_API_KEY:-}")",
+  "VITE_GOOGLE_APP_ID": "$(json_string "${GOOGLE_APP_ID:-}")",
+  "VITE_MICROSOFT_CLIENT_ID": "$(json_string "${MICROSOFT_CLIENT_ID:-}")"
 };
 EOF
 
@@ -31,7 +48,9 @@ window.__APP_CONFIG__ = {
   "VITE_DCULUS_EDITION": "selfhosted",
   "VITE_API_URL": "$api",
   "VITE_GRAPHQL_URL": "$api/graphql",
-  "VITE_CDN_ENDPOINT": "$cdn"
+  "VITE_CDN_ENDPOINT": "$cdn",
+  "VITE_FEATURE_GOOGLE_SIGN_IN": "$(feature "${FEATURE_GOOGLE:-}")",
+  "VITE_TURNSTILE_SITE_KEY": "$(json_string "${TURNSTILE_SITE_KEY:-}")"
 };
 EOF
 

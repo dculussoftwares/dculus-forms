@@ -46,3 +46,8 @@ export function getOpenPanelApiUrl(): string {
 export function getTurnstileSiteKey(): string {
   return getRuntimeConfig('VITE_TURNSTILE_SITE_KEY', import.meta.env.VITE_TURNSTILE_SITE_KEY) || '';
 }
+
+/** False only when a self-hosted instance has no Google credentials (written to /config.js). */
+export function isGoogleSignInAvailable(): boolean {
+  return getRuntimeConfig('VITE_FEATURE_GOOGLE_SIGN_IN') !== 'false';
+}

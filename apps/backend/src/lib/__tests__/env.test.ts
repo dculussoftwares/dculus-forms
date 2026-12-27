@@ -118,6 +118,7 @@ describe('env config', () => {
       user: 'mailer',
       password: 'super-secret',
       from: 'no-reply@example.com',
+      allowInsecure: false,
     });
   });
 

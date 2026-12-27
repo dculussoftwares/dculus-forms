@@ -39,6 +39,7 @@ import { useTranslation } from '../hooks/useTranslation';
 import { getErrorDetails } from '../utils/graphqlErrors';
 import { extractSearchKeyword } from '../utils/mediaSearch';
 import { getCdnEndpoint, isCardFormsEnabled } from '../lib/config';
+import { availableImageSearchProviders, isAiAvailable } from '../lib/edition';
 import { isUsableTemplate } from '../lib/templateQuality';
 import { wizardFormStyleOf, type WizardFormStyle } from '../components/wizard/FormStylePicker';
 import { buildFormSchema, type AIField, type AIPageMode } from '../lib/aiFormSchema';
@@ -245,7 +246,8 @@ const CreateFormWizard: React.FC = () => {
   }, [orgDefaultKit, orgBrandLocked]);
   const [selectedMedia, setSelectedMedia] = useState<SelectedMedia | null>(null);
   const [mediaType, setMediaType] = useState<MediaType>('photo');
-  const [imageTab, setImageTab] = useState<'pexels' | 'pixabay'>('pexels');
+  const [imageProviders] = useState(availableImageSearchProviders);
+  const [imageTab, setImageTab] = useState<'pexels' | 'pixabay'>(imageProviders[0] ?? 'pexels');
   const [pexelsImages, setPexelsImages] = useState<PexelsPhoto[]>([]);
   const [pixabayImages, setPixabayImages] = useState<PixabayImage[]>([]);
   const [pexelsVideos, setPexelsVideos] = useState<PexelsVideo[]>([]);
@@ -947,8 +949,8 @@ const CreateFormWizard: React.FC = () => {
                 />
               </div>
 
-              {/* ── Media picker ─────────────────────────────────────── */}
-              <div>
+              {/* ── Media picker (hidden when no stock photo source is configured) ── */}
+              <div className={cn(imageProviders.length === 0 && 'hidden')}>
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
                     {mediaType === 'video' ? (
@@ -996,7 +998,7 @@ const CreateFormWizard: React.FC = () => {
 
                 {/* Source tabs */}
                 <div className="flex gap-0 mb-3 border-b border-border">
-                  {(['pexels', 'pixabay'] as const).map(tab => (
+                  {imageProviders.map(tab => (
                     <button
                       key={tab}
                       type="button"
@@ -1201,7 +1203,7 @@ const CreateFormWizard: React.FC = () => {
                     )}
                   </span>
                 ) : (
-                  t('appearance.noMediaSelected')
+                  imageProviders.length > 0 && t('appearance.noMediaSelected')
                 )}
               </div>
               <Button
@@ -1272,7 +1274,9 @@ const CreateFormWizard: React.FC = () => {
                   {t(formType === 'quiz' ? 'template.noQuizTemplates' : 'template.noTemplates')}
                 </p>
                 <p className="text-sm mt-1">
-                  {t(formType === 'quiz' ? 'template.noQuizTemplatesDesc' : 'template.noTemplatesDesc')}
+                  {!isAiAvailable()
+                    ? t('template.noTemplatesNoAiDesc')
+                    : t(formType === 'quiz' ? 'template.noQuizTemplatesDesc' : 'template.noTemplatesDesc')}
                 </p>
               </div>
             )}

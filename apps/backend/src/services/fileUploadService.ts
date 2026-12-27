@@ -40,7 +40,7 @@ export interface UploadFileInput {
 
 // Initialize S3 client for Cloudflare R2
 const s3Client = new S3Client({
-  region: 'auto',
+  region: s3Config.region,
   endpoint: s3Config.endpoint,
   forcePathStyle: s3Config.forcePathStyle,
   credentials: {
@@ -48,6 +48,9 @@ const s3Client = new S3Client({
     secretAccessKey: s3Config.secretKey,
   },
 });
+
+/** The bucket policy makes files public instead when ACLs are disabled. */
+const publicAcl = (): { ACL?: 'public-read' } => (s3Config.usePublicAcl ? { ACL: 'public-read' } : {});
 
 const ALLOWED_IMAGE_TYPES = [
   'image/jpeg',
@@ -339,7 +342,7 @@ export async function uploadFile(
       ContentType: storedMimetype,
       ContentLength: buffer.length,
       // Only set public-read ACL for public-bucket uploads
-      ...(mode === 'PUBLIC' ? { ACL: 'public-read' } : {}),
+      ...(mode === 'PUBLIC' ? publicAcl() : {}),
     });
 
     await s3Client.send(putObjectCommand);
@@ -552,7 +555,7 @@ export async function copyFileForForm(
       Bucket: s3Config.publicBucketName,
       CopySource: `${s3Config.publicBucketName}/${sourceKey}`,
       Key: newKey,
-      ACL: 'public-read',
+      ...publicAcl(),
     });
 
     await s3Client.send(copyObjectCommand);
@@ -600,7 +603,7 @@ export async function copyFileForTemplate(
         Bucket: s3Config.publicBucketName,
         CopySource: `${s3Config.publicBucketName}/${sourceKey}`,
         Key: newKey,
-        ACL: 'public-read',
+        ...publicAcl(),
       })
     );
   } catch (error) {
@@ -673,7 +676,7 @@ export async function putPublicObject(key: string, body: Buffer, contentType: st
       Body: body,
       ContentType: contentType,
       CacheControl: 'public, max-age=31536000, immutable',
-      ACL: 'public-read',
+      ...publicAcl(),
     })
   );
   return key;

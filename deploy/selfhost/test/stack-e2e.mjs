@@ -36,11 +36,11 @@ const viewerCfg = await (await fetch(`${VIEWER}/config.js`)).text();
 check('form-viewer served on :3001 with config', viewerCfg.includes('selfhosted'));
 
 // 2. API through Caddy
-const gql = async (query, token) => {
+const gql = async (query, token, variables) => {
   const r = await fetch(`${API}/graphql`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'apollo-require-preflight': 'true', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query, variables }),
   });
   return r.json();
 };
@@ -113,6 +113,41 @@ const corsApp = await fetch(browserUrl, { headers: { Origin: APP } });
 check('storage allows the app origin (CORS)', corsApp.headers.get('access-control-allow-origin') === APP, `got ${corsApp.headers.get('access-control-allow-origin')}`);
 const corsOther = await fetch(browserUrl, { headers: { Origin: 'https://other.example' } });
 check('storage does not allow other origins', !corsOther.headers.get('access-control-allow-origin'));
+
+// 5. What people use it for: template -> form -> upload -> response -> export
+const templates = (await gql('{ templates { id slug } }', owner.token)).data?.templates ?? [];
+check('built-in templates are available', templates.length > 10, `${templates.length} templates`);
+const formSchema = {
+  layout: { theme: 'light', textColor: '#000000', spacing: 'normal', code: 'L1', content: '', customBackGroundColor: '#ffffff', backgroundImageKey: '', pageMode: 'multipage' },
+  isShuffleEnabled: false,
+  pages: [{ id: 'p1', title: 'Page 1', order: 0, fields: [
+    { id: 'name', type: 'text_input_field', label: 'Name', validation: { required: true, type: 'text_field_validation' } },
+    { id: 'cv', type: 'file_upload_field', label: 'CV', maxFiles: 1, validation: { required: false } },
+  ] }],
+};
+const CREATE = 'mutation($input: CreateFormInput!) { createForm(input: $input) { id } }';
+const fromTemplate = await gql(CREATE, owner.token, { input: { title: 'From template', organizationId: org.id, templateId: templates[0]?.id } });
+check('form created from a template', !!fromTemplate.data?.createForm?.id, JSON.stringify(fromTemplate.errors?.[0]?.message ?? ''));
+const formId = (await gql(CREATE, owner.token, { input: { title: 'Job application', organizationId: org.id, formSchema } })).data?.createForm?.id;
+const published = await gql('mutation($id: ID!) { updateForm(id: $id, input: { isPublished: true }) { isPublished } }', owner.token, { id: formId });
+check('form created and published', published.data?.updateForm?.isPublished === true, JSON.stringify(published.errors?.[0]?.message ?? ''));
+const upload = new FormData();
+upload.append('type', 'FormResponse');
+upload.append('formId', formId);
+upload.append('file', new Blob(['my cv'], { type: 'text/plain' }), 'cv.txt');
+const uploaded = await fetch(`${API}/upload`, { method: 'POST', body: upload });
+const file = await uploaded.json();
+check('respondent uploads a file without an account', uploaded.ok && !!file.key, `status ${uploaded.status}`);
+const submitted = await gql('mutation($input: SubmitResponseInput!) { submitResponse(input: $input) { id } }', undefined, { input: { formId, data: { name: 'Asha', cv: [file.key] } } });
+check('respondent submits the form', !!submitted.data?.submitResponse?.id, JSON.stringify(submitted.errors?.[0]?.message ?? ''));
+const exported = await gql('mutation($id: ID!) { generateFormResponseReport(formId: $id, format: CSV) { downloadUrl } }', owner.token, { id: formId });
+const csv = await fetch(exported.data?.generateFormResponseReport?.downloadUrl ?? 'http://localhost:1').catch(() => null);
+check('owner downloads the CSV export', !!csv?.ok && (await csv.text()).includes('Asha'), `status ${csv?.status}`);
+
+// 6. Features without keys are off, say so, and are hidden in the apps
+const ai = await gql('mutation($org: ID!) { generateFormWithAI(prompt: "contact form", organizationId: $org) { suggestedTitle } }', owner.token, { org: org.id });
+check('AI without keys gives a clear error', ai.errors?.[0]?.extensions?.code === 'AI_NOT_CONFIGURED', ai.errors?.[0]?.message);
+check('the app hides features without keys', ['AI', 'GOOGLE_SIGN_IN', 'PEXELS', 'BOT_PROTECTION'].every((f) => appCfg.includes(`"VITE_FEATURE_${f}": "false"`)));
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nALL CHECKS PASSED');
 process.exit(failures ? 1 : 0);

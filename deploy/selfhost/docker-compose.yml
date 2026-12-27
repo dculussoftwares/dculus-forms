@@ -1,5 +1,6 @@
 # Dculus Forms — self-hosted (single organization, no billing).
 #
+#   ./setup.sh              # writes .env and starts the stack, or by hand:
 #   cp .env.example .env    # then fill it in
 #   docker compose up -d
 #
@@ -115,29 +116,67 @@ services:
       FORM_VIEWER_URL: ${VIEWER_URL:?set VIEWER_URL in .env}
       CORS_ORIGINS: ${APP_URL},${VIEWER_URL}
       # Caddy is the only proxy in front of the backend.
-      TRUST_PROXY_HOPS: "1"
-      # Storage (the bundled RustFS)
-      PUBLIC_S3_ENDPOINT: http://storage:9000
-      PUBLIC_S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-      PUBLIC_S3_SECRET_KEY: ${S3_SECRET_KEY}
-      PUBLIC_S3_BUCKET_NAME: dculus-public
-      PRIVATE_S3_BUCKET_NAME: dculus-private
-      PUBLIC_S3_CDN_URL: ${STORAGE_URL:?set STORAGE_URL in .env}/dculus-public
-      S3_FORCE_PATH_STYLE: "true"
+      # Add one for each further proxy in front of Caddy (a load balancer, Cloudflare).
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      # Storage: the bundled RustFS unless .env names another S3 service.
+      PUBLIC_S3_ENDPOINT: ${PUBLIC_S3_ENDPOINT:-http://storage:9000}
+      PUBLIC_S3_ACCESS_KEY: ${PUBLIC_S3_ACCESS_KEY:-${S3_ACCESS_KEY}}
+      PUBLIC_S3_SECRET_KEY: ${PUBLIC_S3_SECRET_KEY:-${S3_SECRET_KEY}}
+      PUBLIC_S3_BUCKET_NAME: ${PUBLIC_S3_BUCKET_NAME:-dculus-public}
+      PRIVATE_S3_BUCKET_NAME: ${PRIVATE_S3_BUCKET_NAME:-dculus-private}
+      PUBLIC_S3_CDN_URL: ${PUBLIC_S3_CDN_URL:-${STORAGE_URL:?set STORAGE_URL in .env}/dculus-public}
+      S3_REGION: ${S3_REGION:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      S3_DISABLE_ACL: ${S3_DISABLE_ACL:-}
       # Signed download links are issued for storage:9000; browsers fetch them via Caddy.
-      S3_PRESIGNED_URL_ORIGIN: ${STORAGE_URL}
+      # Set it empty in .env when browsers reach another S3 service directly.
+      S3_PRESIGNED_URL_ORIGIN: ${S3_PRESIGNED_URL_ORIGIN-${STORAGE_URL}}
       # Email (SMTP) — required: sign-up and sign-in codes, invitations, password resets.
-      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_HOST: ${EMAIL_HOST:?set EMAIL_HOST in .env (or run ./setup.sh --trial)}
       EMAIL_PORT: ${EMAIL_PORT:-587}
       EMAIL_USER: ${EMAIL_USER:-}
       EMAIL_PASSWORD: ${EMAIL_PASSWORD:-}
-      EMAIL_FROM: ${EMAIL_FROM:-}
+      EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM in .env}
+      EMAIL_ALLOW_INSECURE: ${EMAIL_ALLOW_INSECURE:-}
       # One machine, one backend process, no Redis (the default). To run several backend
       # replicas, enable the "redis" profile and set REDIS_URL and DCULUS_SINGLE_NODE=false in .env.
       DCULUS_SINGLE_NODE: ${DCULUS_SINGLE_NODE:-true}
       REDIS_URL: ${REDIS_URL:-}
       # Single-organization options (see docs/self-hosting.md)
       SELF_HOSTED_AUTO_JOIN_DOMAINS: ${SELF_HOSTED_AUTO_JOIN_DOMAINS:-}
+      # Encrypts integration credentials (webhook secrets, OAuth tokens) in the database.
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-}
+      # Optional features: each is off, and hidden in the apps, until its keys are in .env.
+      AI_PRIMARY_API_KEY: ${AI_PRIMARY_API_KEY:-}
+      AI_PRIMARY_BASE_URL: ${AI_PRIMARY_BASE_URL:-https://api.openai.com/v1}
+      AI_PRIMARY_MODEL: ${AI_PRIMARY_MODEL:-}
+      AI_FAST_API_KEY: ${AI_FAST_API_KEY:-}
+      AI_FAST_BASE_URL: ${AI_FAST_BASE_URL:-}
+      AI_FAST_MODEL: ${AI_FAST_MODEL:-}
+      AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${API_URL}/api/integrations/google/callback
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_REDIRECT_URI: ${API_URL}/api/integrations/microsoft/callback
+      PEXELS_API_KEY: ${PEXELS_API_KEY:-}
+      PIXABAY_API_KEY: ${PIXABAY_API_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      OUTBOUND_ALLOW_PRIVATE_NETWORK: ${OUTBOUND_ALLOW_PRIVATE_NETWORK:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # GeoLite2-City.mmdb placed in ./geoip adds visitor locations to analytics.
+      MAXMIND_DB_PATH: /geoip/GeoLite2-City.mmdb
+    volumes:
+      - ./geoip:/geoip:ro
+
+  # Trial only (compose profile "trial-mail", set by ./setup.sh --trial): catches every email
+  # so the instance can be tried without an SMTP account. Read them at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    profiles: ["trial-mail"]
+    restart: unless-stopped
 
   web:
     build:
@@ -159,6 +198,19 @@ services:
       API_URL: ${API_URL}
       VIEWER_URL: ${VIEWER_URL}
       STORAGE_URL: ${STORAGE_URL}
+      PUBLIC_S3_CDN_URL: ${PUBLIC_S3_CDN_URL:-${STORAGE_URL}/dculus-public}
+      # Which optional features have keys: only "true" or empty, never the secrets.
+      FEATURE_AI: ${AI_PRIMARY_API_KEY:+true}
+      FEATURE_GOOGLE: ${GOOGLE_CLIENT_ID:+true}
+      FEATURE_MICROSOFT: ${MICROSOFT_CLIENT_ID:+true}
+      FEATURE_PEXELS: ${PEXELS_API_KEY:+true}
+      FEATURE_PIXABAY: ${PIXABAY_API_KEY:+true}
+      FEATURE_BOT_PROTECTION: ${TURNSTILE_SECRET_KEY:+${TURNSTILE_SITE_KEY:+true}}
+      # Public browser-side ids for the optional features above.
+      GOOGLE_PICKER_API_KEY: ${GOOGLE_PICKER_API_KEY:-}
+      GOOGLE_APP_ID: ${GOOGLE_APP_ID:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
     volumes:
       - caddy_data:/data
       - caddy_config:/config

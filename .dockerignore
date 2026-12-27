@@ -1,3 +1,20 @@
-# Seed data for public templates: loaded by `pnpm db:seed-public-templates` from a
-# checkout, never by the running app, so it stays out of the image.
-apps/backend/seed-data
+# The backend image copies the whole build context (COPY . .), so anything a working
+# checkout has beyond the source must be listed here: secrets first, then bulk.
+# No "!" exceptions: one makes Docker walk every ignored folder (minutes with worktrees).
+**/.env
+**/.env.*
+**/*.env.bak*
+.git
+.claude
+**/node_modules
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+**/*.log
+**/.DS_Store
+apps/backend/eval-results
+apps/backend/src/generated
+deploy/selfhost/backups
+deploy/selfhost/geoip
+deploy/selfhost/test/srv

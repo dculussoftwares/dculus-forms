@@ -8,6 +8,7 @@ import {
   LayoutTemplate,
 } from 'lucide-react';
 import { isCardFormsEnabled } from '../../lib/config';
+import { isAiAvailable } from '../../lib/edition';
 import { useTranslation } from '../../hooks/useTranslation';
 import AIIcon from '../icons/AIIcon';
 import { ChoiceTiles } from './ChoiceTiles';
@@ -62,6 +63,7 @@ export const ChoiceStep: React.FC<ChoiceStepProps> = ({
   const { t } = useTranslation('createFormWizard');
   // With card forms off there is no style question, so the numbering closes the gap
   const showStyle = isCardFormsEnabled();
+  const startModes = isAiAvailable() ? START_MODES : START_MODES.filter((mode) => mode !== 'ai');
 
   // The start cards are one radio group: arrows move and select, like the tiles above
   const onStartKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -69,10 +71,10 @@ export const ChoiceStep: React.FC<ChoiceStepProps> = ({
     const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
     if (!forward && !back) return;
     event.preventDefault();
-    const index = startMode ? START_MODES.indexOf(startMode) : forward ? -1 : 0;
+    const index = startMode ? startModes.indexOf(startMode) : forward ? -1 : 0;
     const next =
-      START_MODES[
-        (index + (forward ? 1 : -1) + START_MODES.length) % START_MODES.length
+      startModes[
+        (index + (forward ? 1 : -1) + startModes.length) % startModes.length
       ];
     onStartModeChange(next);
     (
@@ -126,9 +128,9 @@ export const ChoiceStep: React.FC<ChoiceStepProps> = ({
             role="radiogroup"
             aria-label={t('choice.heading')}
             onKeyDown={onStartKeyDown}
-            className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+            className={cn('grid grid-cols-1 gap-3', startModes.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}
           >
-            {START_MODES.map((mode) => {
+            {startModes.map((mode) => {
               const selected = startMode === mode;
               return (
                 <Button
@@ -137,7 +139,7 @@ export const ChoiceStep: React.FC<ChoiceStepProps> = ({
                   variant="ghost"
                   role="radio"
                   aria-checked={selected}
-                  tabIndex={selected || (startMode === null && mode === START_MODES[0]) ? 0 : -1}
+                  tabIndex={selected || (startMode === null && mode === startModes[0]) ? 0 : -1}
                   data-testid={`wizard-start-${mode}`}
                   onClick={() => onStartModeChange(mode)}
                   className={cn(

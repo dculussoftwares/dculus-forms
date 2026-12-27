@@ -19,6 +19,9 @@ sed \
   -e "s|^EMAIL_FROM=.*|EMAIL_FROM=forms@example.com|" \
   .env.example > .env
 
+# Starts the mailpit service (a profile in docker-compose.yml).
+echo 'COMPOSE_PROFILES=trial-mail' >> .env
+
 # Every line above must have matched.
 for key in DCULUS_VERSION POSTGRES_PASSWORD BETTER_AUTH_SECRET S3_SECRET_KEY COMPOSE_FILE EMAIL_HOST; do
   grep -q "^${key}=." .env || { echo "make-env: ${key} not set (did .env.example change?)" >&2; exit 1; }

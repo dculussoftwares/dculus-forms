@@ -2,6 +2,10 @@
 
 This guide explains how to use the build artifacts from GitHub Releases to deploy Dculus Forms to any cloud provider.
 
+> **Hosting Dculus Forms for one organization?** Use the Docker Compose setup in
+> [docs/self-hosting.md](../self-hosting.md) instead: one script sets up the database, file storage, web apps and HTTPS.
+> This page is for deploying the pieces separately.
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -57,7 +61,7 @@ To redeploy or roll back, run **Multi-Cloud Deployment** manually with the envir
 
 ## Downloading Build Artifacts
 
-1. Go to the [Releases page](https://github.com/your-org/dculus-forms/releases)
+1. Go to the [Releases page](https://github.com/dculussoftwares/dculus-forms/releases)
 2. Find the desired release version
 3. Download the ZIP file(s) for the application(s) you want to deploy:
    - `backend-build-v{version}.zip` - Backend API (Node.js)
@@ -75,20 +79,21 @@ Docker provides the most consistent and reliable deployment experience.
 
 **Prerequisites:**
 - Docker Engine 20.10+ or Docker Desktop
-- MongoDB 5.0+ (local, Atlas, or managed service)
+- PostgreSQL 16 (local or managed)
 - S3-compatible storage
 
 **Step 1: Pull the Docker image**
 ```bash
-docker pull dculus/forms-backend:v1.0.0
+docker pull ghcr.io/dculussoftwares/dculus-forms-backend:v1.13.1
 # Or for latest:
-docker pull dculus/forms-backend:latest
+docker pull ghcr.io/dculussoftwares/dculus-forms-backend:latest
 ```
 
 **Step 2: Create environment file**
 ```bash
 cat > .env << 'EOF'
-DATABASE_URL=mongodb+srv://user:pass@cluster.mongodb.net/dculus_forms
+DATABASE_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
+DIRECT_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 BETTER_AUTH_URL=https://api.yourdomain.com
 CORS_ORIGINS=https://app.yourdomain.com,https://admin.yourdomain.com
@@ -98,6 +103,7 @@ PUBLIC_S3_ENDPOINT=https://s3.amazonaws.com
 S3_REGION=us-east-1
 PRIVATE_S3_BUCKET_NAME=dculus-private
 PUBLIC_S3_BUCKET_NAME=dculus-public
+PUBLIC_S3_CDN_URL=https://files.example.com
 EOF
 ```
 
@@ -108,7 +114,7 @@ docker run -d \
   -p 4000:4000 \
   --env-file .env \
   --restart unless-stopped \
-  dculus/forms-backend:v1.0.0
+  ghcr.io/dculussoftwares/dculus-forms-backend:v1.13.1
 ```
 
 **Step 4: Verify deployment**
@@ -129,7 +135,7 @@ curl http://localhost:4000/health
 version: '3.8'
 services:
   backend:
-    image: dculus/forms-backend:v1.0.0
+    image: ghcr.io/dculussoftwares/dculus-forms-backend:v1.13.1
     ports:
       - "4000:4000"
     env_file: .env
@@ -149,17 +155,17 @@ Deploy from the ZIP artifact when you prefer running Node.js directly or have re
 
 **Prerequisites:**
 - Node.js 18.x or higher
-- MongoDB 5.0+
+- PostgreSQL 16 (local or managed)
 - S3-compatible storage
 
 **Step 1: Download and extract**
 ```bash
 # Download backend ZIP from GitHub Releases
-wget https://github.com/your-org/dculus-forms/releases/download/v1.0.0/backend-build-v1.0.0.zip
+wget https://github.com/dculussoftwares/dculus-forms/releases/download/v1.13.1/backend-build-v1.13.1.zip
 
 # Extract
-unzip backend-build-v1.0.0.zip
-cd backend-build-v1.0.0
+unzip backend-build-v1.13.1.zip -d backend-build-v1.13.1
+cd backend-build-v1.13.1
 ```
 
 **Step 2: Configure environment**
@@ -173,7 +179,8 @@ nano .env  # or vim, code, etc.
 
 **Required environment variables:**
 ```bash
-DATABASE_URL=mongodb+srv://user:pass@cluster.mongodb.net/dculus_forms
+DATABASE_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
+DIRECT_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 BETTER_AUTH_URL=https://api.yourdomain.com
 CORS_ORIGINS=https://app.yourdomain.com,https://admin.yourdomain.com
@@ -183,6 +190,7 @@ PUBLIC_S3_ENDPOINT=https://s3.amazonaws.com
 S3_REGION=us-east-1
 PRIVATE_S3_BUCKET_NAME=dculus-forms-private
 PUBLIC_S3_BUCKET_NAME=dculus-forms-public
+PUBLIC_S3_CDN_URL=https://files.example.com
 ```
 
 **Step 3: Run the application**
@@ -607,11 +615,11 @@ Serve `config.js` with `Cache-Control: no-cache` so configuration changes take e
 
 ## Backend Deployment
 
-The backend is distributed as a Docker image on Docker Hub: `dculus/forms-backend:{version}`
+The backend is distributed as a Docker image on Docker Hub: `ghcr.io/dculussoftwares/dculus-forms-backend:{version}`
 
 **Pull the image:**
 ```bash
-docker pull dculus/forms-backend:v1.0.0
+docker pull ghcr.io/dculussoftwares/dculus-forms-backend:v1.13.1
 ```
 
 **Run with Docker:**
@@ -619,15 +627,17 @@ docker pull dculus/forms-backend:v1.0.0
 docker run -d \
   -p 4000:4000 \
   --name dculus-backend \
-  -e DATABASE_URL='your-mongodb-connection-string' \
+  -e DATABASE_URL='your-postgresql-connection-string' \
+  -e DIRECT_URL='your-direct-postgresql-connection-string' \
   -e BETTER_AUTH_SECRET='your-auth-secret' \
   -e PUBLIC_S3_ACCESS_KEY='your-s3-access-key' \
   -e PUBLIC_S3_SECRET_KEY='your-s3-secret-key' \
   -e PUBLIC_S3_ENDPOINT='your-s3-endpoint' \
   -e PRIVATE_S3_BUCKET_NAME='your-private-bucket' \
   -e PUBLIC_S3_BUCKET_NAME='your-public-bucket' \
+  -e PUBLIC_S3_CDN_URL='your-public-bucket-url' \
   -e CORS_ORIGINS='https://your-frontend-domain.com' \
-  dculus/forms-backend:v1.0.0
+  ghcr.io/dculussoftwares/dculus-forms-backend:v1.13.1
 ```
 
 **Deploy with Docker Compose:**
@@ -635,17 +645,19 @@ docker run -d \
 version: '3.8'
 services:
   backend:
-    image: dculus/forms-backend:v1.0.0
+    image: ghcr.io/dculussoftwares/dculus-forms-backend:v1.13.1
     ports:
       - "4000:4000"
     environment:
       - DATABASE_URL=${DATABASE_URL}
+      - DIRECT_URL=${DIRECT_URL}
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
       - PUBLIC_S3_ACCESS_KEY=${PUBLIC_S3_ACCESS_KEY}
       - PUBLIC_S3_SECRET_KEY=${PUBLIC_S3_SECRET_KEY}
       - PUBLIC_S3_ENDPOINT=${PUBLIC_S3_ENDPOINT}
       - PRIVATE_S3_BUCKET_NAME=${PRIVATE_S3_BUCKET_NAME}
       - PUBLIC_S3_BUCKET_NAME=${PUBLIC_S3_BUCKET_NAME}
+      - PUBLIC_S3_CDN_URL=${PUBLIC_S3_CDN_URL}
       - CORS_ORIGINS=${CORS_ORIGINS}
     restart: unless-stopped
     healthcheck:
@@ -656,13 +668,15 @@ services:
 ```
 
 **Required environment variables:**
-- `DATABASE_URL` - MongoDB connection string
+- `DATABASE_URL` - PostgreSQL connection string
+- `DIRECT_URL` - Direct PostgreSQL connection (migrations, automation queue)
 - `BETTER_AUTH_SECRET` - Secret for authentication (generate with `openssl rand -hex 32`)
 - `PUBLIC_S3_ACCESS_KEY` - S3-compatible storage access key
 - `PUBLIC_S3_SECRET_KEY` - S3-compatible storage secret key
 - `PUBLIC_S3_ENDPOINT` - S3-compatible storage endpoint
 - `PRIVATE_S3_BUCKET_NAME` - Private S3 bucket name
 - `PUBLIC_S3_BUCKET_NAME` - Public S3 bucket name
+- `PUBLIC_S3_CDN_URL` - Where the public bucket is readable
 - `CORS_ORIGINS` - Comma-separated list of allowed origins
 
 ## Troubleshooting
@@ -714,6 +728,6 @@ services:
 ## Support
 
 For issues, questions, or contributions:
-- GitHub Issues: https://github.com/your-org/dculus-forms/issues
+- GitHub Issues: https://github.com/dculussoftwares/dculus-forms/issues
 - Documentation: See repository README.md
 - Contact: support@dculus.com

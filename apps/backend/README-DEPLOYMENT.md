@@ -2,6 +2,10 @@
 
 This guide covers deploying the Dculus Forms backend using either **Docker** (recommended) or **Node.js directly** from the ZIP artifact.
 
+> **Hosting Dculus Forms for one organization?** Use the Docker Compose setup in
+> [docs/self-hosting.md](https://github.com/dculussoftwares/dculus-forms/blob/main/docs/self-hosting.md) instead: one script sets up the database, file storage, web apps and HTTPS.
+> This page is for deploying the pieces separately.
+
 ## Table of Contents
 
 - [Prerequisites](#prerequisites)
@@ -26,7 +30,7 @@ This guide covers deploying the Dculus Forms backend using either **Docker** (re
 - Linux/macOS/Windows with bash support
 
 **Common requirements:**
-- MongoDB 5.0+ (local, MongoDB Atlas, or managed service)
+- PostgreSQL 16 (local or managed)
 - S3-compatible storage (AWS S3, MinIO, DigitalOcean Spaces, etc.)
 - Minimum 512MB RAM, 1GB+ recommended
 - Port 4000 available (or configure PORT environment variable)
@@ -39,16 +43,17 @@ Docker deployment provides the most consistent and reliable experience across al
 
 **Step 1: Pull the image**
 ```bash
-docker pull dculus/forms-backend:v1.0.0
+docker pull ghcr.io/dculussoftwares/dculus-forms-backend:v1.13.1
 # Or for latest:
-docker pull dculus/forms-backend:latest
+docker pull ghcr.io/dculussoftwares/dculus-forms-backend:latest
 ```
 
 **Step 2: Create environment file**
 ```bash
 # Create .env file with your configuration
 cat > .env << 'EOF'
-DATABASE_URL=mongodb+srv://user:pass@cluster.mongodb.net/dculus_forms
+DATABASE_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
+DIRECT_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
 BETTER_AUTH_SECRET=your-secret-min-32-characters
 BETTER_AUTH_URL=https://api.yourdomain.com
 CORS_ORIGINS=https://app.yourdomain.com,https://admin.yourdomain.com
@@ -58,6 +63,7 @@ PUBLIC_S3_ENDPOINT=https://s3.amazonaws.com
 S3_REGION=us-east-1
 PRIVATE_S3_BUCKET_NAME=dculus-private
 PUBLIC_S3_BUCKET_NAME=dculus-public
+PUBLIC_S3_CDN_URL=https://files.example.com
 EOF
 ```
 
@@ -68,7 +74,7 @@ docker run -d \
   -p 4000:4000 \
   --env-file .env \
   --restart unless-stopped \
-  dculus/forms-backend:v1.0.0
+  ghcr.io/dculussoftwares/dculus-forms-backend:v1.13.1
 ```
 
 **Step 4: Verify deployment**
@@ -91,12 +97,13 @@ version: '3.8'
 
 services:
   backend:
-    image: dculus/forms-backend:v1.0.0
+    image: ghcr.io/dculussoftwares/dculus-forms-backend:v1.13.1
     container_name: dculus-backend
     ports:
       - "4000:4000"
     environment:
       - DATABASE_URL=${DATABASE_URL}
+      - DIRECT_URL=${DIRECT_URL}
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
       - BETTER_AUTH_URL=${BETTER_AUTH_URL}
       - CORS_ORIGINS=${CORS_ORIGINS}
@@ -106,6 +113,7 @@ services:
       - S3_REGION=${S3_REGION}
       - PRIVATE_S3_BUCKET_NAME=${PRIVATE_S3_BUCKET_NAME}
       - PUBLIC_S3_BUCKET_NAME=${PUBLIC_S3_BUCKET_NAME}
+      - PUBLIC_S3_CDN_URL=${PUBLIC_S3_CDN_URL}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:4000/health"]
@@ -152,11 +160,11 @@ Deploy from the ZIP artifact when you prefer running Node.js directly or have re
 
 ```bash
 # Download the backend ZIP from GitHub Releases
-wget https://github.com/your-org/dculus-forms/releases/download/v1.0.0/backend-build-v1.0.0.zip
+wget https://github.com/dculussoftwares/dculus-forms/releases/download/v1.13.1/backend-build-v1.13.1.zip
 
 # Extract
-unzip backend-build-v1.0.0.zip
-cd backend-build-v1.0.0
+unzip backend-build-v1.13.1.zip -d backend-build-v1.13.1
+cd backend-build-v1.13.1
 ```
 
 ### Step 2: Configure Environment
@@ -171,7 +179,8 @@ nano .env  # or vim, vi, etc.
 
 **Required environment variables:**
 ```bash
-DATABASE_URL=mongodb+srv://user:pass@cluster.mongodb.net/dculus_forms
+DATABASE_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
+DIRECT_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 BETTER_AUTH_URL=https://api.yourdomain.com
 CORS_ORIGINS=https://app.yourdomain.com,https://admin.yourdomain.com
@@ -181,6 +190,7 @@ PUBLIC_S3_ENDPOINT=https://s3.amazonaws.com
 S3_REGION=us-east-1
 PRIVATE_S3_BUCKET_NAME=dculus-private
 PUBLIC_S3_BUCKET_NAME=dculus-public
+PUBLIC_S3_CDN_URL=https://files.example.com
 ```
 
 ### Step 3: Install Dependencies (if not included)
@@ -259,7 +269,8 @@ sudo systemctl status dculus-backend
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `DATABASE_URL` | MongoDB connection string | `mongodb+srv://user:pass@cluster.mongodb.net/dculus_forms` |
+| `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require` |
+| `DIRECT_URL` | Direct PostgreSQL connection for migrations | same as `DATABASE_URL` without a pooler |
 | `BETTER_AUTH_SECRET` | Authentication secret (min 32 chars) | Generate with `openssl rand -hex 32` |
 | `BETTER_AUTH_URL` | Public API URL | `https://api.yourdomain.com` |
 | `CORS_ORIGINS` | Allowed frontend origins (comma-separated) | `https://app.example.com,https://admin.example.com` |
@@ -269,6 +280,7 @@ sudo systemctl status dculus-backend
 | `S3_REGION` | S3 region | `us-east-1` |
 | `PRIVATE_S3_BUCKET_NAME` | Private files bucket | `dculus-forms-private` |
 | `PUBLIC_S3_BUCKET_NAME` | Public files bucket | `dculus-forms-public` |
+| `PUBLIC_S3_CDN_URL` | Where the public bucket is readable | `https://files.example.com` |
 
 ### Optional Variables
 
@@ -276,43 +288,16 @@ sudo systemctl status dculus-backend
 |----------|-------------|---------|
 | `NODE_ENV` | Environment mode | `production` |
 | `PORT` | Server port | `4000` |
-| `PUBLIC_S3_CDN_URL` | CDN URL for public files | S3 endpoint |
 | `ADMIN_EMAIL` | Initial admin email | - |
 | `ADMIN_PASSWORD` | Initial admin password | - |
 | `ADMIN_NAME` | Initial admin name | - |
 
 ## Database Setup
 
-### Using MongoDB Atlas (Recommended for Cloud)
-
-1. Create a free cluster at [mongodb.com/atlas](https://www.mongodb.com/atlas)
-2. Create a database user with read/write permissions
-3. Whitelist your server's IP address (or 0.0.0.0/0 for testing)
-4. Get the connection string from "Connect" → "Connect your application"
-5. Set `DATABASE_URL` in your `.env` file
-
-### Using Self-Hosted MongoDB
-
-```bash
-# Install MongoDB (Ubuntu/Debian)
-sudo apt-get install -y mongodb-org
-
-# Start MongoDB
-sudo systemctl start mongod
-sudo systemctl enable mongod
-
-# Create admin user
-mongo
-> use admin
-> db.createUser({
-    user: "admin",
-    pwd: "your-password",
-    roles: ["root"]
-  })
-
-# Update DATABASE_URL
-DATABASE_URL="mongodb://admin:your-password@localhost:27017/dculus_forms?authSource=admin"
-```
+Any PostgreSQL 16 server works. Set `DATABASE_URL` (it may go through a pooler such as PgBouncer)
+and `DIRECT_URL` (a direct connection, needed for migrations and the automation queue). Apply the
+migrations with `npx prisma migrate deploy` from the unpacked release (`pnpm db:migrate:deploy` in a
+source checkout); the Docker image does this on start.
 
 ## Production Best Practices
 
@@ -344,17 +329,7 @@ DATABASE_URL="mongodb://admin:your-password@localhost:27017/dculus_forms?authSou
 
 ### Performance
 
-1. **Enable MongoDB indexes:**
-   ```javascript
-   // Prisma automatically creates indexes from schema.prisma
-   // Verify with: db.collection.getIndexes()
-   ```
-
-2. **Configure connection pooling:**
-   ```bash
-   # Add to DATABASE_URL
-   ?maxPoolSize=10&minPoolSize=2
-   ```
+1. **Configure connection pooling:** set `DB_POOL_MAX` (see `.env.example`)
 
 3. **Use a reverse proxy:**
    ```nginx
@@ -385,7 +360,7 @@ DATABASE_URL="mongodb://admin:your-password@localhost:27017/dculus_forms?authSou
 1. **Use process manager (PM2 or systemd)** - Auto-restart on crashes
 2. **Configure health checks** - Monitor `/health` endpoint
 3. **Set up logging** - Use centralized logging (ELK, CloudWatch, etc.)
-4. **Regular backups** - Backup MongoDB data daily
+4. **Regular backups** - Back up PostgreSQL daily
 
 ## Process Management
 
@@ -486,20 +461,15 @@ sudo lsof -i :4000
 
 # 2. Database connection failed
 # Verify DATABASE_URL is correct
-# Check MongoDB is running
+# Check PostgreSQL is running
 # Verify network/firewall rules
 ```
 
 ### Database connection errors
 
 ```bash
-# Test MongoDB connection
-mongo "$DATABASE_URL"
-
-# For MongoDB Atlas:
-# - Check IP whitelist
-# - Verify username/password
-# - Ensure database user has correct permissions
+# Test the PostgreSQL connection
+psql "$DATABASE_URL" -c 'select 1'
 ```
 
 ### File upload errors
@@ -539,7 +509,7 @@ pm2 monit
 ## Support
 
 For issues, questions, or contributions:
-- **GitHub Issues**: https://github.com/your-org/dculus-forms/issues
+- **GitHub Issues**: https://github.com/dculussoftwares/dculus-forms/issues
 - **Documentation**: See main README.md and DEPLOYMENT_GUIDE.md
 - **Health Check**: Always test `http://your-api-url/health` first
 

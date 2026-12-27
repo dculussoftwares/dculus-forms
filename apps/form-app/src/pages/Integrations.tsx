@@ -9,7 +9,8 @@ import { GET_FORM_BY_ID } from '../graphql/queries';
 import { GET_FORM_PLUGINS } from '../graphql/plugins';
 import { Search, X } from 'lucide-react';
 import { PluginCard } from '../components/plugins/shared/PluginCard';
-import { AVAILABLE_PLUGIN_TYPES, PLUGIN_ICON_MAP } from '../components/plugins/shared/PluginGallery';
+import { AVAILABLE_PLUGIN_TYPES as ALL_PLUGIN_TYPES, PLUGIN_ICON_MAP } from '../components/plugins/shared/PluginGallery';
+import { isIntegrationAvailable } from '../lib/edition';
 
 const Integrations: React.FC = () => {
   const { formId } = useParams<{ formId: string }>();
@@ -32,6 +33,9 @@ const Integrations: React.FC = () => {
 
   const handleConnect = (pluginTypeId: string) =>
     navigate(`/dashboard/form/${formId}/integrations/configure/${pluginTypeId}`);
+
+  // Integrations this instance has no credentials for (self-hosted) cannot be connected
+  const AVAILABLE_PLUGIN_TYPES = ALL_PLUGIN_TYPES.filter((plugin) => isIntegrationAvailable(plugin.id));
 
   // Build category list
   const allCategoryIds = Array.from(new Set(AVAILABLE_PLUGIN_TYPES.map((p) => p.category)));

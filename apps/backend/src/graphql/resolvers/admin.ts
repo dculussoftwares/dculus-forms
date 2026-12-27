@@ -134,7 +134,7 @@ export function _clearStatsCacheForTests() {
 
 // Initialize S3 client for storage stats
 const s3Client = new S3Client({
-  region: 'auto',
+  region: s3Config.region,
   endpoint: s3Config.endpoint,
   forcePathStyle: s3Config.forcePathStyle,
   credentials: {

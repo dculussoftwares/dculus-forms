@@ -14,6 +14,8 @@ function optionalEnv(name: string, fallback?: string): string | undefined {
 
 export interface S3Config {
   endpoint: string;
+  /** `auto` suits Cloudflare R2 and most self-hosted servers; AWS S3 needs the bucket's real region. */
+  region: string;
   accessKey: string;
   secretKey: string;
   publicBucketName: string;
@@ -21,6 +23,8 @@ export interface S3Config {
   publicCdnUrl: string;
   /** Path-style bucket URLs, needed by MinIO and most self-hosted S3 servers. R2 does not need it. */
   forcePathStyle: boolean;
+  /** Mark public files `public-read`. S3_DISABLE_ACL=true for AWS buckets, which refuse ACLs by default. */
+  usePublicAcl: boolean;
   /**
    * Origin browsers use for signed download URLs, when it differs from `endpoint`
    * (self-hosted: the backend signs for http://storage:9000, browsers reach the same
@@ -62,6 +66,8 @@ export interface EmailConfig {
   user: string;
   password: string;
   from: string;
+  /** EMAIL_ALLOW_INSECURE=true: do not require TLS (a relay on a trusted private network). */
+  allowInsecure: boolean;
 }
 
 export interface ChargebeeConfig {
@@ -118,6 +124,7 @@ export function assertTestModeIsLocal(baseUrl: string, databaseUrl: string | und
 }
 
 export const s3Config: S3Config = {
+  region: optionalEnv('S3_REGION')?.trim() || 'auto',
   endpoint: isTest ? optionalEnv('PUBLIC_S3_ENDPOINT', 'http://localhost:9000')! : requireEnv('PUBLIC_S3_ENDPOINT'),
   accessKey: isTest ? optionalEnv('PUBLIC_S3_ACCESS_KEY', 'test-access-key')! : requireEnv('PUBLIC_S3_ACCESS_KEY'),
   secretKey: isTest ? optionalEnv('PUBLIC_S3_SECRET_KEY', 'test-secret-key')! : requireEnv('PUBLIC_S3_SECRET_KEY'),
@@ -125,6 +132,7 @@ export const s3Config: S3Config = {
   privateBucketName: isTest ? optionalEnv('PRIVATE_S3_BUCKET_NAME', 'test-private-bucket')! : requireEnv('PRIVATE_S3_BUCKET_NAME'),
   publicCdnUrl: isTest ? optionalEnv('PUBLIC_S3_CDN_URL', 'http://localhost:9000')! : requireEnv('PUBLIC_S3_CDN_URL'),
   forcePathStyle: optionalEnv('S3_FORCE_PATH_STYLE') === 'true',
+  usePublicAcl: optionalEnv('S3_DISABLE_ACL') !== 'true',
   presignedUrlOrigin: parsePresignedUrlOrigin(optionalEnv('S3_PRESIGNED_URL_ORIGIN')),
 };
 
@@ -172,6 +180,7 @@ export const emailConfig: EmailConfig = {
   user: optionalEnv('EMAIL_USER', 'some-user')!,
   password: optionalEnv('EMAIL_PASSWORD', 'some-password')!,
   from: optionalEnv('EMAIL_FROM', 'no-reply@dculus.com')!,
+  allowInsecure: optionalEnv('EMAIL_ALLOW_INSECURE') === 'true',
 };
 
 export const chargebeeConfig: ChargebeeConfig = {

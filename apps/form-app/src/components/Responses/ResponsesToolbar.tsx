@@ -43,6 +43,7 @@ import {
 import { FilterState } from '../Filters';
 import { FillableFormField } from '@dculus/types';
 import { GoogleSheetsIcon, MicrosoftExcelIcon } from './SheetsBrandIcons';
+import { isAiAvailable, isIntegrationAvailable } from '../../lib/edition';
 
 interface SortableColumnItemProps {
   columnId: string;
@@ -438,6 +439,7 @@ export const ResponsesToolbar: React.FC<ResponsesToolbarProps> = ({
           </DropdownMenu>
 
           {/* Fake Response (AI) */}
+          {isAiAvailable() && (
           <Button
             variant="outline"
             size="sm"
@@ -467,6 +469,7 @@ export const ResponsesToolbar: React.FC<ResponsesToolbarProps> = ({
                 : t('toolbar.fakeResponses.buttonLabel')}
             </span>
           </Button>
+          )}
 
           {/* Export */}
           <DropdownMenu>
@@ -508,7 +511,7 @@ export const ResponsesToolbar: React.FC<ResponsesToolbarProps> = ({
                 { type: 'google-sheets', key: 'googleSheets', Icon: GoogleSheetsIcon },
                 { type: 'microsoft-sheets', key: 'microsoftExcel', Icon: MicrosoftExcelIcon },
               ] as const
-            ).map(({ type, key, Icon }) => (
+            ).filter(({ type }) => isIntegrationAvailable(type)).map(({ type, key, Icon }) => (
               <Tooltip key={type}>
                 <TooltipTrigger asChild>
                   <Button

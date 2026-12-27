@@ -37,7 +37,14 @@ export const withDefaultReasoningNone: typeof fetch = async (input, init) => {
   return fetch(input, init);
 };
 
+/**
+ * AI_REASONING_EFFORT=omit stops sending `reasoning_effort`, for self-hosted setups whose
+ * provider or model rejects the parameter (many non-reasoning models do). Unset keeps 'none'.
+ */
+const omitsReasoningEffort = (): boolean => env('AI_REASONING_EFFORT')?.trim().toLowerCase() === 'omit';
+
 function buildModel(baseUrl: string, apiKey: string, model: string): LanguageModel {
+  if (omitsReasoningEffort()) return createOpenAI({ baseURL: baseUrl, apiKey }).chat(model);
   return wrapLanguageModel({
     model: createOpenAI({ baseURL: baseUrl, apiKey, fetch: withDefaultReasoningNone }).chat(model),
     middleware: defaultSettingsMiddleware({
@@ -57,13 +64,26 @@ export function getPrimaryModel(): LanguageModel {
   );
 }
 
+/** True when a model can be called: the primary deployment has an API key. */
+export function isAiConfigured(): boolean {
+  return env('AI_PRIMARY_API_KEY') !== undefined;
+}
+
+// Fast tier settings fall back to the primary deployment, so a self-hosted instance only has to
+// configure one model. Never to the SDK's default endpoint: that would send prompts to OpenAI.
+function getFastModelId(): string {
+  const model = env('AI_FAST_MODEL');
+  if (model) return model;
+  return env('AI_FAST_API_KEY') ? 'gpt-6-luna-fast' : (env('AI_PRIMARY_MODEL') ?? 'gpt-6-luna');
+}
+
 // Fast model — lightweight fire-and-forget tasks (auto-title generation).
 // Configured via AI_FAST_BASE_URL / AI_FAST_API_KEY / AI_FAST_MODEL.
 export function getFastModel(): LanguageModel {
   return buildModel(
-    env('AI_FAST_BASE_URL')!,
-    env('AI_FAST_API_KEY')!,
-    env('AI_FAST_MODEL') ?? 'gpt-6-luna-fast',
+    (env('AI_FAST_BASE_URL') ?? env('AI_PRIMARY_BASE_URL'))!,
+    (env('AI_FAST_API_KEY') ?? env('AI_PRIMARY_API_KEY'))!,
+    getFastModelId(),
   );
 }
 
@@ -89,7 +109,7 @@ export function getRoutedModel(tier: 'nano' | 'mini'): LanguageModel {
 
 /** Returns the model ID string for the given tier — used for telemetry logging. */
 export function getRoutedModelId(tier: 'nano' | 'mini'): string {
-  if (tier === 'nano') return env('AI_FAST_MODEL') ?? 'gpt-6-luna-fast';
+  if (tier === 'nano') return getFastModelId();
   return env('AI_PRIMARY_MODEL') ?? 'gpt-6-luna';
 }
 
@@ -104,7 +124,7 @@ export function getModelForIntent(intent: IntentTier): LanguageModel {
 export function getModelIdForIntent(intent: IntentTier): string {
   return intent === 'complex'
     ? (env('AI_PRIMARY_MODEL') ?? 'gpt-6-luna')
-    : (env('AI_FAST_MODEL') ?? 'gpt-6-luna-fast');
+    : getFastModelId();
 }
 
 // GPT models on Azure AI Services use automatic prompt caching — no explicit

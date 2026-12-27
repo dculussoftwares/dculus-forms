@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { FormNotFoundState } from '../components/FormNotFoundState';
+import { isIntegrationAvailable } from '../lib/edition';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { LoadingSpinner, Button, toastSuccess, toastError } from '@dculus/ui';
@@ -116,7 +117,9 @@ const PluginConfiguration: React.FC = () => {
 
   const form = formData.form;
   const existingPlugin = pluginData?.formPlugin;
-  const plugin = getFrontendPlugin(currentPluginType);
+  // A new integration this instance has no credentials for is treated as unknown (self-hosted)
+  const canConfigure = mode === 'edit' || !currentPluginType || isIntegrationAvailable(currentPluginType);
+  const plugin = canConfigure ? getFrontendPlugin(currentPluginType) : undefined;
   const manifest = allPluginManifests.find((m) => m.id === currentPluginType);
   const isDeprecated = manifest?.deprecated === true;
   const goToQuizSettings = () => navigate(`/dashboard/form/${formId}/settings?section=quiz`);

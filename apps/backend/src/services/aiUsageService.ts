@@ -1,4 +1,6 @@
-import { tokensToMilliCredits, type AIModelTier } from '../lib/ai.js';
+import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
+import { isAiConfigured, tokensToMilliCredits, type AIModelTier } from '../lib/ai.js';
+import { createGraphQLError } from '../lib/graphqlErrors.js';
 import { logger } from '../lib/logger.js';
 import { trackServerEvent } from '../lib/productAnalytics.js';
 import { trackOrgEvent } from '../lib/productAnalyticsContext.js';
@@ -6,7 +8,7 @@ import { usageThresholdCrossed } from '../lib/productAnalyticsEvents.js';
 import { emitUsageLimitReached, emitUsageLimitExceeded } from '../subscriptions/events.js';
 import { aiUsageRepository } from '../repositories/aiUsageRepository.js';
 import { subscriptionRepository } from '../repositories/subscriptionRepository.js';
-import { isBillingEnabled } from '../lib/edition.js';
+import { isBillingEnabled, isSelfHosted } from '../lib/edition.js';
 
 /**
  * Design decision (issue #83 — check-then-record race on AI credit budget):
@@ -218,6 +220,19 @@ export function invalidateAIBudgetCache(organizationId: string): void {
 }
 
 /**
+ * Self-hosted: refuses AI work when no model is configured, with an error that says so
+ * instead of a generic "please try again". Every AI entry point runs the budget check first.
+ */
+export function assertAiConfigured(): void {
+  if (isSelfHosted() && !isAiConfigured()) {
+    throw createGraphQLError(
+      'AI is not configured on this instance. Set AI_PRIMARY_API_KEY to enable it.',
+      GRAPHQL_ERROR_CODES.AI_NOT_CONFIGURED
+    );
+  }
+}
+
+/**
  * Checks whether an org is within its monthly AI-credit budget.
  * `used`/`limit` are both in **credits** (not raw tokens) — 1 credit = 1,000 milli-credits.
  *
@@ -230,6 +245,7 @@ export async function checkAITokenBudget(organizationId: string): Promise<{
   used: number;
   limit: number;
 }> {
+  assertAiConfigured();
   const hit = budgetCache.get(organizationId);
   if (
     hit &&

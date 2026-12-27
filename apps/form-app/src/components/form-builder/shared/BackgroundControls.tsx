@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useState } from 'react';
 import { Image, Search } from 'lucide-react';
 import { FormLayout } from '@dculus/types';
+import { cn } from '@dculus/utils';
 import {
   Tabs,
   TabsList,
@@ -14,10 +15,14 @@ import {
 import { useQuery } from '@apollo/client/react';
 import { BackgroundImageUpload } from '../tabs/layout/BackgroundImageUpload';
 import { BackgroundImageGallery } from '../tabs/layout/BackgroundImageGallery';
+import { availableImageSearchProviders } from '../../../lib/edition';
 import { PixabayModal } from '../tabs/layout/PixabayModal';
 import { PexelsModal } from '../tabs/layout/PexelsModal';
 import { GET_FORM_FILES } from '../../../graphql/templates';
 import { GET_FORM_BY_ID } from '../../../graphql/queries';
+
+/** Columns for the upload tab plus one tab per stock photo source. */
+const BACKGROUND_TAB_COLUMNS = ['grid-cols-1', 'grid-cols-2', 'grid-cols-3'];
 
 type Translate = (key: string, options?: { values?: Record<string, string | number> }) => string;
 
@@ -54,6 +59,7 @@ export const BackgroundControls: React.FC<BackgroundControlsProps> = ({
   const [selectedImageKey, setSelectedImageKey] = useState<string | null>(
     layout.backgroundImageKey || null
   );
+  const imageProviders = availableImageSearchProviders();
   const [isPixabayModalOpen, setIsPixabayModalOpen] = useState(false);
   const [isPexelsModalOpen, setIsPexelsModalOpen] = useState(false);
 
@@ -188,16 +194,20 @@ export const BackgroundControls: React.FC<BackgroundControlsProps> = ({
         </div>
 
         <Tabs defaultValue="custom" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className={cn('grid w-full', BACKGROUND_TAB_COLUMNS[imageProviders.length])}>
             <TabsTrigger value="custom" className="text-xs">
               {t('backgroundImages.tabs.custom')}
             </TabsTrigger>
+            {imageProviders.includes('pexels') && (
             <TabsTrigger value="pexels" className="text-xs">
               {t('backgroundImages.tabs.pexels')}
             </TabsTrigger>
+            )}
+            {imageProviders.includes('pixabay') && (
             <TabsTrigger value="pixabay" className="text-xs">
               {t('backgroundImages.tabs.pixabay')}
             </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="custom" className="mt-3 space-y-3">

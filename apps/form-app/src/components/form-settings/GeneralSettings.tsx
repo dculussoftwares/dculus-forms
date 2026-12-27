@@ -8,6 +8,8 @@ import {
 } from '@dculus/ui';
 import { Globe, RefreshCw, Save, CheckCircle2 } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
+import { getFormViewerUrl } from '../../lib/config';
+import { isSelfHostedEdition } from '../../lib/edition';
 
 interface GeneralSettingsProps {
   form: any;
@@ -64,7 +66,9 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({
           <Label htmlFor="form-short-url">{t('generalSettings.shortUrl')}</Label>
           <div className="flex items-center space-x-2">
             <span className="text-sm text-muted-foreground">
-              {t('generalSettings.shortUrlPrefix')}
+              {isSelfHostedEdition()
+                ? `${getFormViewerUrl().replace(/^https?:\/\//, '')}/f/`
+                : t('generalSettings.shortUrlPrefix')}
             </span>
             <Input
               id="form-short-url"

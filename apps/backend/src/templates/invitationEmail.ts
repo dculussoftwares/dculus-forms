@@ -1,3 +1,4 @@
+import { vendorLines } from './instanceLinks.js';
 import { escapeHtml } from '@dculus/utils';
 import {
   renderEmailLayout,
@@ -61,8 +62,7 @@ ${invitationUrl}
 🔒 Security Notice: This invitation was sent to ${data.to}. If you weren't expecting this invitation, you can safely ignore this email.
 
 ---
-© 2024 Dculus Forms. All rights reserved.
-Visit us at: https://dculus.com
+© 2024 Dculus Forms. All rights reserved.${vendorLines('\nVisit us at: https://dculus.com')}
 
 Having trouble? Copy and paste this link into your browser:
 ${invitationUrl}

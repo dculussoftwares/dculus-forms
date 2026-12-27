@@ -132,11 +132,11 @@ const createTransporter = () => {
     host: emailConfig.host,
     port,
     secure: port === 465,
-    requireTLS: port !== 465,
-    auth: {
-      user: emailConfig.user,
-      pass: emailConfig.password,
-    },
+    requireTLS: port !== 465 && !emailConfig.allowInsecure,
+    // A private relay that offers TLS usually has a self-signed certificate.
+    ...(emailConfig.allowInsecure ? { tls: { rejectUnauthorized: false } } : {}),
+    // An internal relay may take mail without a login; an empty user means "no login".
+    ...(emailConfig.user ? { auth: { user: emailConfig.user, pass: emailConfig.password } } : {}),
   });
 };
 

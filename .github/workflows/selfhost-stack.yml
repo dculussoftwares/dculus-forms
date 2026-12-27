@@ -14,6 +14,7 @@ on:
       - 'apps/backend/src/lib/edition.ts'
       - 'apps/backend/src/lib/selfHostedOrganization.ts'
       - 'apps/backend/src/lib/env.ts'
+      - 'apps/backend/src/services/selfHostedTemplates.ts'
       - 'apps/form-app/src/lib/edition.ts'
       - '.github/workflows/selfhost-stack.yml'
   schedule:
@@ -76,6 +77,9 @@ jobs:
           push: false
           tags: ${{ env.BACKEND_IMAGE }}:stack-test
           cache-from: type=gha
+
+      - name: Check setup.sh
+        run: shellcheck --exclude=SC2034,SC2154 setup.sh
 
       - name: Write the test configuration
         run: sh test/make-env.sh stack-test
