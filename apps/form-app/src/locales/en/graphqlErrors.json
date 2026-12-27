@@ -1,5 +1,9 @@
 {
     "codes": {
+        "AI_NOT_CONFIGURED": {
+            "title": "AI is not set up",
+            "message": "AI is not set up on this instance. Ask your administrator to add an AI provider."
+        },
         "AUTHENTICATION_REQUIRED": {
             "title": "Authentication Required",
             "message": "You need to sign in to access this resource."

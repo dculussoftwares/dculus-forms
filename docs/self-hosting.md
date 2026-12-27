@@ -14,8 +14,9 @@ edition is the same code as dculus.com, started with `DCULUS_EDITION=selfhosted`
 ## Requirements
 
 - A Linux server with Docker and Docker Compose (2 CPU, 4 GB RAM is plenty to start).
-- An SMTP account for email. **Email is required**: sign-up and sign-in send a
-  one-time code, and invitations and password resets are emailed.
+- For production, an SMTP account. **Email is required**: sign-up and sign-in send a
+  one-time code, and invitations and password resets are emailed. The local trial
+  needs none: it comes with its own mailbox.
 - For production: four DNS names pointing at the server, on one parent domain,
   for example `forms.example.com`, `f.example.com`, `api.forms.example.com` and
   `files.example.com`. Ports 80 and 443 must be reachable so Caddy can get
@@ -26,29 +27,51 @@ edition is the same code as dculus.com, started with `DCULUS_EDITION=selfhosted`
 ```bash
 git clone https://github.com/dculussoftwares/dculus-forms.git
 cd dculus-forms/deploy/selfhost
-cp .env.example .env
+./setup.sh
 ```
 
-Edit `.env`:
+`setup.sh` asks a few questions, generates the secrets, writes `.env`, starts the
+stack and waits until it is ready. You can skip the questions:
 
-1. Set `DCULUS_VERSION` to a release tag (self-hosting needs v1.6.0 or later).
-2. Generate the secrets: `openssl rand -hex 32` for each of `POSTGRES_PASSWORD`,
-   `BETTER_AUTH_SECRET` and `S3_SECRET_KEY`.
-3. Fill in the SMTP settings.
-4. Keep the `localhost` addresses for a first try, or set your domains (the
-   file shows how).
+| Command | Result |
+|---|---|
+| `./setup.sh --trial` | Try it on this machine: `http://localhost:3000`, no domain or email account. Emails, sign-in codes included, are caught at `http://localhost:8025`. Needs a release newer than v1.13.1. |
+| `./setup.sh --domain example.com` | Production with HTTPS on `forms.`, `f.`, `api.forms.` and `files.example.com`. SMTP settings are asked for, or read from `EMAIL_*` in the environment. |
 
-Then start it:
-
-```bash
-docker compose up -d
-docker compose logs -f backend   # wait for "Edition: selfhosted (billing disabled)"
-```
-
-Open the app address (`http://localhost:3000` by default), sign up, and name
-your organization. That first account owns it. (For the plain-HTTP localhost
-trial use Chrome or Firefox; sign-in cookies are marked secure, which Safari
+Then open the address it prints, sign up and name your organization. **That first
+account owns the instance**, so sign up right after installing. (For the plain-HTTP
+localhost trial use Chrome or Firefox; sign-in cookies are marked secure, which Safari
 does not accept over HTTP. Real domains use HTTPS and work everywhere.)
+
+Keep a copy of `.env`: it holds the instance's secrets.
+
+### By hand
+
+Copy `.env.example` to `.env`, set `DCULUS_VERSION` to a release tag, generate
+`POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `S3_SECRET_KEY` and
+`CREDENTIAL_ENCRYPTION_KEY` with `openssl rand -hex 32` each, fill in the SMTP settings
+and addresses, and run `docker compose up -d`.
+
+An instance installed before `CREDENTIAL_ENCRYPTION_KEY` existed can add it at any time:
+stored credentials are encrypted the next time they are saved.
+
+## Optional features
+
+These are off, and hidden in the apps, until you set their keys in `.env` and run
+`docker compose up -d`.
+
+| Feature | Variables | Notes |
+|---|---|---|
+| AI form builder, AI chat, AI tagger | `AI_PRIMARY_API_KEY`, `AI_PRIMARY_BASE_URL`, `AI_PRIMARY_MODEL` | Any OpenAI-compatible API: OpenAI, Azure OpenAI (`https://<resource>.openai.azure.com/openai/v1`), or a local server. The model must support tool calls and structured output. Prompts go to the provider you choose. Set `AI_REASONING_EFFORT=omit` if it rejects `reasoning_effort`. `AI_FAST_*` optionally sends small tasks to a cheaper model. |
+| Google sign-in and Google Sheets | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Redirect URIs: `<API_URL>/api/auth/callback/google` and `<API_URL>/api/integrations/google/callback`. `GOOGLE_PICKER_API_KEY` and `GOOGLE_APP_ID` add the file picker. |
+| Microsoft Excel | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Redirect URI: `<API_URL>/api/integrations/microsoft/callback` |
+| Stock photos | `PEXELS_API_KEY`, `PIXABAY_API_KEY` | Free keys. Uploading your own images always works. |
+| Bot protection | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile |
+| Visitor locations in analytics | none | Put `GeoLite2-City.mmdb` (free from MaxMind) in `deploy/selfhost/geoip/` and restart the backend |
+| Webhooks to your private network | `OUTBOUND_ALLOW_PRIVATE_NETWORK=true` | Blocked by default |
+
+For an SMTP relay on your private network without TLS or a login, set
+`EMAIL_ALLOW_INSECURE=true` and leave `EMAIL_USER` empty.
 
 ## Adding people
 
@@ -97,15 +120,15 @@ If Redis is unreachable, the backend keeps serving requests; features that need 
 
 ## Upgrading
 
-Change `DCULUS_VERSION` in `.env`, then:
-
 ```bash
-docker compose pull backend
-docker compose build web
-docker compose up -d
+git pull
+./setup.sh upgrade          # or: ./setup.sh upgrade vX.Y.Z
 ```
 
-Migrations run automatically when the backend starts. Back up first.
+This saves a database backup in `backups/`, sets `DCULUS_VERSION` and restarts the stack.
+Migrations run when the backend starts. By hand: change `DCULUS_VERSION` in `.env`, then
+`docker compose pull backend && docker compose build web && docker compose up -d`.
+New settings appear in `.env.example`; everything optional may be missing from your `.env`.
 
 ## Backups
 
@@ -119,21 +142,25 @@ docker run --rm -v dculus-forms_storage_data:/data -v "$PWD":/backup alpine \
 
 ## Using another S3 service
 
-Point the backend at it instead of the bundled storage: set `PUBLIC_S3_ENDPOINT`,
-`PUBLIC_S3_ACCESS_KEY`, `PUBLIC_S3_SECRET_KEY`, the two bucket names and
-`PUBLIC_S3_CDN_URL` (where the public bucket is readable). Keep
-`S3_FORCE_PATH_STYLE=true` unless the service supports virtual-hosted buckets,
-and remove `S3_PRESIGNED_URL_ORIGIN` when browsers reach the endpoint directly.
+Add these to `.env`: `PUBLIC_S3_ENDPOINT`, `PUBLIC_S3_ACCESS_KEY`, `PUBLIC_S3_SECRET_KEY`,
+`PUBLIC_S3_BUCKET_NAME`, `PRIVATE_S3_BUCKET_NAME`, `PUBLIC_S3_CDN_URL` (where the public
+bucket is readable), and `S3_PRESIGNED_URL_ORIGIN=` (empty) when browsers reach the
+endpoint directly. AWS S3 also needs `S3_REGION` (the bucket's region); Cloudflare R2 and
+most others do not. Set `S3_FORCE_PATH_STYLE=false` if the service needs virtual-hosted
+bucket addresses. Allow your app and viewer addresses in the buckets' CORS rules. The
+bundled storage container keeps running but is not used.
 
 ## Not included in the self-hosted edition
 
 - Billing, plans and the pricing page.
 - The admin app (`admin-app`): it manages many organizations, which a
   single-organization instance does not need.
-- The public template gallery and its generated share images.
+- The public template gallery. Its templates are built in for creating forms, without the photos.
 - Rich link previews for shared form links (a Cloudflare-only worker on dculus.com).
-- Product analytics (OpenPanel), error reporting (Sentry) and bot protection
-  (Turnstile) are off unless you configure them.
+- Product analytics (OpenPanel). Nothing is reported to dculus.com.
+
+The apps load web fonts from Google Fonts, and new passwords are checked against Have I Been
+Pwned (only a partial hash is sent), so the server and browsers need internet access.
 
 ## Configuration reference
 
@@ -148,5 +175,9 @@ Edition-specific variables (all other backend variables are described in
 | `REDIS_URL` | backend | Unset: single-node mode (default). Set: cluster mode, replicas coordinate through Redis. |
 | `DCULUS_SINGLE_NODE` | backend | `true` declares one machine and one backend process (the compose default). Set `false` with Redis. |
 | `REDIS_PASSWORD` | `redis` profile | Password for the optional bundled Redis. |
+| `S3_REGION` | backend | `auto` when unset. AWS S3 needs the bucket's region. |
 | `S3_FORCE_PATH_STYLE` | backend | `true` for RustFS, MinIO and most self-hosted S3 servers. |
+| `EMAIL_ALLOW_INSECURE` | backend | `true` stops requiring TLS and a valid certificate for SMTP. |
+| `AI_REASONING_EFFORT` | backend | `omit` stops sending `reasoning_effort` to the AI provider. |
+| `VITE_FEATURE_*` | web `/config.js` | `false` hides a feature without keys. Written by the `web` container. |
 | `S3_PRESIGNED_URL_ORIGIN` | backend | Origin browsers use for signed download links when it differs from `PUBLIC_S3_ENDPOINT`. |

@@ -10,6 +10,8 @@
  * `renderEmailLayout()` so headers, footers, buttons, and spacing stay consistent.
  */
 
+import { vendorLines } from './instanceLinks.js';
+
 /** Brand design tokens — kept in sync with the `--tf-*` tokens in index.css. */
 export const EMAIL_THEME = {
   // Surfaces
@@ -182,11 +184,11 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
                     : `This email was sent from <strong style="color:${EMAIL_THEME.body};">Dculus Forms</strong>.`
                 }
               </p>
-              <p style="margin:0; font-family:${FONT_STACK}; font-size:13px; line-height:1.6; color:${EMAIL_THEME.muted}; text-align:center;">
+              ${vendorLines(`<p style="margin:0; font-family:${FONT_STACK}; font-size:13px; line-height:1.6; color:${EMAIL_THEME.muted}; text-align:center;">
                 <a href="https://dculus.com" style="color:${EMAIL_THEME.green}; text-decoration:none;">Visit Dculus.com</a>
                 &nbsp;&middot;&nbsp;
                 <a href="mailto:support@dculus.com" style="color:${EMAIL_THEME.green}; text-decoration:none;">support@dculus.com</a>
-              </p>
+              </p>`)}
             </td>
           </tr>
         </table>

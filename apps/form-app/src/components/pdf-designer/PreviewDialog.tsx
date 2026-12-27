@@ -19,6 +19,7 @@ import { useTranslation } from '../../hooks/useTranslation';
 import { GET_FORM_RESPONSES } from '../../graphql/queries';
 import { PREVIEW_PDF_TEMPLATE } from '../../graphql/pdfTemplates';
 import type { FormFieldEntry } from './fieldBinding';
+import { isAiAvailable } from '../../lib/edition';
 
 const SAMPLE_OPTION = '__sample__';
 const AI_SAMPLE_OPTION = '__ai_sample__';
@@ -175,12 +176,14 @@ export const PreviewDialog: React.FC<PreviewDialogProps> = ({
               <SelectItem value={SAMPLE_OPTION} className="text-xs">
                 {t('preview.sampleData')}
               </SelectItem>
+              {isAiAvailable() && (
               <SelectItem value={AI_SAMPLE_OPTION} className="text-xs">
                 <span className="flex items-center gap-1.5">
                   <Sparkles className="h-3 w-3 text-[#5c2e6b]" />
                   {t('preview.aiSampleData')}
                 </span>
               </SelectItem>
+              )}
               {responses.map((response) => (
                 <SelectItem key={response.id} value={response.id} className="text-xs">
                   {responseLabel(response)}

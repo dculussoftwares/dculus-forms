@@ -51,6 +51,7 @@ import { UPDATE_FORM } from '../graphql/mutations';
 import AIEditDrawer from '../components/form-builder/AIEditDrawer';
 import { isTypingTarget } from '../utils/isTypingTarget';
 import { useBuilderUndoRedoShortcuts } from '../hooks/useBuilderUndoRedoShortcuts';
+import { isAiAvailable } from '../lib/edition';
 import { AskAIPill } from '../components/form-builder/AskAIPill';
 import { getFieldLabel } from '../components/form-builder/utils';
 import type { AskAIBuilderContext } from '../lib/askAIContext';
@@ -143,18 +144,19 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
       ? 'VIEWER'
       : actualPermission;
   const canEdit = userPermission === 'OWNER' || userPermission === 'EDITOR';
+  const canUseAI = canEdit && isAiAvailable();
 
   // Single permission-checked path for opening the AI drawer — AI edits require edit
   // permission, so every entry point (pill, Cmd+K, ConditionsTab's describe-with-AI,
   // the ?aiMessage= deep link) routes through one of these two instead of calling
   // setIsAIDrawerOpen directly. See #232.
   const openAIDrawer = useCallback(() => {
-    if (canEdit) setIsAIDrawerOpen(true);
-  }, [canEdit]);
+    if (canUseAI) setIsAIDrawerOpen(true);
+  }, [canUseAI]);
 
   const toggleAIDrawer = useCallback(() => {
-    setIsAIDrawerOpen((prev) => (prev ? false : canEdit));
-  }, [canEdit]);
+    setIsAIDrawerOpen((prev) => (prev ? false : canUseAI));
+  }, [canUseAI]);
 
   const {
     isConnected,
@@ -541,7 +543,7 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
       case 'content':
         return <PageBuilderTab onOpenPreview={() => setIsPreviewOpen(true)} />;
       case 'logic':
-        return <ConditionsTab onDescribeWithAI={(description) => {
+        return <ConditionsTab onDescribeWithAI={!isAiAvailable() ? undefined : (description) => {
           setAIInitialMessage(`Create a condition rule from this request: ${description}. Use upsertConditionRule only. This must remain a pending suggestion for the user to review.`);
           openAIDrawer();
         }} />;
@@ -761,7 +763,7 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
                 <TabKeyboardShortcuts onTabChange={handleKeyboardTabChange} />
                 {/* Unified Ask-AI pill — all three tabs, hidden for VIEWER (AI edits
                     require edit permission). See epic #226 / ticket #232. */}
-                {canEdit && (
+                {canUseAI && (
                   <AskAIPill isOpen={isAIDrawerOpen} onClick={toggleAIDrawer} />
                 )}
               </main>

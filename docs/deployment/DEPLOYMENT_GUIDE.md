@@ -2,6 +2,10 @@
 
 This guide explains how to use the build artifacts from GitHub Releases to deploy Dculus Forms to any cloud provider.
 
+> **Hosting Dculus Forms for one organization?** Use the Docker Compose setup in
+> [docs/self-hosting.md](../self-hosting.md) instead: one script sets up the database, file storage, web apps and HTTPS.
+> This page is for deploying the pieces separately.
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -75,20 +79,21 @@ Docker provides the most consistent and reliable deployment experience.
 
 **Prerequisites:**
 - Docker Engine 20.10+ or Docker Desktop
-- MongoDB 5.0+ (local, Atlas, or managed service)
+- PostgreSQL 16 (local or managed)
 - S3-compatible storage
 
 **Step 1: Pull the Docker image**
 ```bash
-docker pull dculus/forms-backend:v1.0.0
+docker pull ghcr.io/dculussoftwares/dculus-forms-backend:v1.0.0
 # Or for latest:
-docker pull dculus/forms-backend:latest
+docker pull ghcr.io/dculussoftwares/dculus-forms-backend:latest
 ```
 
 **Step 2: Create environment file**
 ```bash
 cat > .env << 'EOF'
-DATABASE_URL=mongodb+srv://user:pass@cluster.mongodb.net/dculus_forms
+DATABASE_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
+DIRECT_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 BETTER_AUTH_URL=https://api.yourdomain.com
 CORS_ORIGINS=https://app.yourdomain.com,https://admin.yourdomain.com
@@ -108,7 +113,7 @@ docker run -d \
   -p 4000:4000 \
   --env-file .env \
   --restart unless-stopped \
-  dculus/forms-backend:v1.0.0
+  ghcr.io/dculussoftwares/dculus-forms-backend:v1.0.0
 ```
 
 **Step 4: Verify deployment**
@@ -129,7 +134,7 @@ curl http://localhost:4000/health
 version: '3.8'
 services:
   backend:
-    image: dculus/forms-backend:v1.0.0
+    image: ghcr.io/dculussoftwares/dculus-forms-backend:v1.0.0
     ports:
       - "4000:4000"
     env_file: .env
@@ -149,7 +154,7 @@ Deploy from the ZIP artifact when you prefer running Node.js directly or have re
 
 **Prerequisites:**
 - Node.js 18.x or higher
-- MongoDB 5.0+
+- PostgreSQL 16 (local or managed)
 - S3-compatible storage
 
 **Step 1: Download and extract**
@@ -173,7 +178,8 @@ nano .env  # or vim, code, etc.
 
 **Required environment variables:**
 ```bash
-DATABASE_URL=mongodb+srv://user:pass@cluster.mongodb.net/dculus_forms
+DATABASE_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
+DIRECT_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 BETTER_AUTH_URL=https://api.yourdomain.com
 CORS_ORIGINS=https://app.yourdomain.com,https://admin.yourdomain.com
@@ -607,11 +613,11 @@ Serve `config.js` with `Cache-Control: no-cache` so configuration changes take e
 
 ## Backend Deployment
 
-The backend is distributed as a Docker image on Docker Hub: `dculus/forms-backend:{version}`
+The backend is distributed as a Docker image on Docker Hub: `ghcr.io/dculussoftwares/dculus-forms-backend:{version}`
 
 **Pull the image:**
 ```bash
-docker pull dculus/forms-backend:v1.0.0
+docker pull ghcr.io/dculussoftwares/dculus-forms-backend:v1.0.0
 ```
 
 **Run with Docker:**
@@ -619,7 +625,7 @@ docker pull dculus/forms-backend:v1.0.0
 docker run -d \
   -p 4000:4000 \
   --name dculus-backend \
-  -e DATABASE_URL='your-mongodb-connection-string' \
+  -e DATABASE_URL='your-postgresql-connection-string' \
   -e BETTER_AUTH_SECRET='your-auth-secret' \
   -e PUBLIC_S3_ACCESS_KEY='your-s3-access-key' \
   -e PUBLIC_S3_SECRET_KEY='your-s3-secret-key' \
@@ -627,7 +633,7 @@ docker run -d \
   -e PRIVATE_S3_BUCKET_NAME='your-private-bucket' \
   -e PUBLIC_S3_BUCKET_NAME='your-public-bucket' \
   -e CORS_ORIGINS='https://your-frontend-domain.com' \
-  dculus/forms-backend:v1.0.0
+  ghcr.io/dculussoftwares/dculus-forms-backend:v1.0.0
 ```
 
 **Deploy with Docker Compose:**
@@ -635,7 +641,7 @@ docker run -d \
 version: '3.8'
 services:
   backend:
-    image: dculus/forms-backend:v1.0.0
+    image: ghcr.io/dculussoftwares/dculus-forms-backend:v1.0.0
     ports:
       - "4000:4000"
     environment:
@@ -656,7 +662,7 @@ services:
 ```
 
 **Required environment variables:**
-- `DATABASE_URL` - MongoDB connection string
+- `DATABASE_URL` - PostgreSQL connection string
 - `BETTER_AUTH_SECRET` - Secret for authentication (generate with `openssl rand -hex 32`)
 - `PUBLIC_S3_ACCESS_KEY` - S3-compatible storage access key
 - `PUBLIC_S3_SECRET_KEY` - S3-compatible storage secret key

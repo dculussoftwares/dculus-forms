@@ -14,6 +14,8 @@ function optionalEnv(name: string, fallback?: string): string | undefined {
 
 export interface S3Config {
   endpoint: string;
+  /** `auto` suits Cloudflare R2 and most self-hosted servers; AWS S3 needs the bucket's real region. */
+  region: string;
   accessKey: string;
   secretKey: string;
   publicBucketName: string;
@@ -62,6 +64,8 @@ export interface EmailConfig {
   user: string;
   password: string;
   from: string;
+  /** EMAIL_ALLOW_INSECURE=true: do not require TLS (a relay on a trusted private network). */
+  allowInsecure: boolean;
 }
 
 export interface ChargebeeConfig {
@@ -118,6 +122,7 @@ export function assertTestModeIsLocal(baseUrl: string, databaseUrl: string | und
 }
 
 export const s3Config: S3Config = {
+  region: optionalEnv('S3_REGION')?.trim() || 'auto',
   endpoint: isTest ? optionalEnv('PUBLIC_S3_ENDPOINT', 'http://localhost:9000')! : requireEnv('PUBLIC_S3_ENDPOINT'),
   accessKey: isTest ? optionalEnv('PUBLIC_S3_ACCESS_KEY', 'test-access-key')! : requireEnv('PUBLIC_S3_ACCESS_KEY'),
   secretKey: isTest ? optionalEnv('PUBLIC_S3_SECRET_KEY', 'test-secret-key')! : requireEnv('PUBLIC_S3_SECRET_KEY'),
@@ -172,6 +177,7 @@ export const emailConfig: EmailConfig = {
   user: optionalEnv('EMAIL_USER', 'some-user')!,
   password: optionalEnv('EMAIL_PASSWORD', 'some-password')!,
   from: optionalEnv('EMAIL_FROM', 'no-reply@dculus.com')!,
+  allowInsecure: optionalEnv('EMAIL_ALLOW_INSECURE') === 'true',
 };
 
 export const chargebeeConfig: ChargebeeConfig = {

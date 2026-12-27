@@ -275,7 +275,7 @@ Form sharing scopes control the default access:
 
 ## Public Templates (SEO gallery)
 
-Public templates for dculus.com/forms/templates are seed data — one JSON per template in `apps/backend/seed-data/public-templates/` (outside `src/`, excluded from the Docker image; the app reads templates from the DB only). `pnpm db:seed-public-templates` (dry run by default, `--confirm` to write) upserts them by slug into the DB `DATABASE_URL` points at; `pnpm templates:preview` renders their images locally. The landing repo syncs the public catalog daily. Full guide: `docs/templates/TEMPLATE_AUTHORING.md`; agent: `template-author`.
+Public templates for dculus.com/forms/templates are seed data — one JSON per template in `apps/backend/seed-data/public-templates/` (outside `src/`; shipped in the Docker image only for self-hosted startup seeding; the app reads templates from the DB only). `pnpm db:seed-public-templates` (dry run by default, `--confirm` to write) upserts them by slug into the DB `DATABASE_URL` points at; `pnpm templates:preview` renders their images locally. The landing repo syncs the public catalog daily. Full guide: `docs/templates/TEMPLATE_AUTHORING.md`; agent: `template-author`.
 
 ---
 
@@ -317,7 +317,9 @@ Temporary export files expire after 5 hours and use the key pattern `temp-export
 - Billing resolvers are wrapped by `graphql/billingGuard.ts` (catalogs return `[]`, mutations throw `BILLING_DISABLED`). A new Chargebee-backed operation must be added to its lists.
 - New organizations get their subscription row from `services/subscriptionProvisioning.ts` (Chargebee free plan in cloud, unlimited local `selfhosted` plan otherwise); never call `createFreeSubscription` directly.
 - Single-org rules (first account creates the org, then invitation or `SELF_HOSTED_AUTO_JOIN_DOMAINS`) live in `lib/selfHostedOrganization.ts`.
-- Cloud behaviour must stay unchanged when the variable is unset. CI runs `scripts/selfhost-smoke.mjs` against the backend in self-hosted mode. `.github/workflows/selfhost-stack.yml` starts the whole Docker stack (`deploy/selfhost`) and runs `deploy/selfhost/test/stack-e2e.mjs` on PRs touching it and weekly (third-party images can disappear, as MinIO's did). Packaging: `deploy/selfhost/`; guide: `docs/self-hosting.md`.
+- Cloud behaviour must stay unchanged when the variable is unset. CI runs `scripts/selfhost-smoke.mjs` against the backend in self-hosted mode. `.github/workflows/selfhost-stack.yml` starts the whole Docker stack (`deploy/selfhost`) and runs `deploy/selfhost/test/stack-e2e.mjs` on PRs touching it and weekly (third-party images can disappear, as MinIO's did). Packaging: `deploy/selfhost/` (`setup.sh` installs and upgrades); guide: `docs/self-hosting.md`.
+- A feature that needs server keys must be passed through `deploy/selfhost/docker-compose.yml`, listed in its `.env.example`, and hidden when unset: the `web` entrypoint writes `VITE_FEATURE_*` to `/config.js`, read through `isAiAvailable()` and friends in `apps/form-app/src/lib/edition.ts` (absent = available, so cloud is unchanged).
+- Built-in templates are added at startup from the seed JSON by `services/selfHostedTemplates.ts` (self-hosted only).
 
 ## Replicas: single-node vs cluster
 

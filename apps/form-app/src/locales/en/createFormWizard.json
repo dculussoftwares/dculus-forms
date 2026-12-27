@@ -124,6 +124,7 @@
       "all": "All"
     },
     "noTemplates": "No templates found",
+    "noTemplatesNoAiDesc": "Try a different category or start with a blank form",
     "noTemplatesDesc": "Try a different category or create with AI instead",
     "select": "Use Template",
     "confirmTitle": "Form title",

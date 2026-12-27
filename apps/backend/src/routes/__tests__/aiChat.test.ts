@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
@@ -360,6 +361,20 @@ describe('POST /chat', () => {
     });
     expect(res.status).toBe(402);
     expect(res.body.error).toMatch(/token limit/i);
+  });
+
+  it('returns 503 with the reason when no AI model is configured (self-hosted)', async () => {
+    (checkAITokenBudget as any).mockRejectedValueOnce(
+      new GraphQLError('AI is not configured on this instance.', { extensions: { code: 'AI_NOT_CONFIGURED' } })
+    );
+
+    const res = await request(app).post('/chat').send({
+      message: { id: 'm1', role: 'user', content: 'Hi', parts: [] },
+      conversationId: 'conv-1',
+      organizationId: 'org-1',
+    });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatch(/not configured/);
   });
 
   it('returns 404 when conversation not found', async () => {

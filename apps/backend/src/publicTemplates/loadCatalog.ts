@@ -1,7 +1,7 @@
 /**
- * Reads the public template seed data (JSON, outside src/ so it is never compiled into
- * the app or shipped in the image — see /.dockerignore). The running backend never reads
- * these files: templates are served from the database.
+ * Reads the public template seed data (JSON, outside src/ so it is never compiled into the
+ * app). Templates are always served from the database: the cloud seeds it from a checkout, a
+ * self-hosted instance at startup (services/selfHostedTemplates.ts).
  */
 import { readdirSync, readFileSync } from 'fs';
 import path from 'path';

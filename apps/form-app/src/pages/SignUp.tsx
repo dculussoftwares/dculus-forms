@@ -6,6 +6,7 @@ import { Button, Input, Label, Logo, OTPInput } from '@dculus/ui';
 import { authClient, signUp, emailOtp, signIn, organization } from '../lib/auth-client';
 import { ensureOrganization } from '../lib/ensureOrganization';
 import { ArrowLeft, Timer } from 'lucide-react';
+import { isGoogleSignInAvailable } from '../lib/edition';
 import { GoogleIcon } from '../components/icons/GoogleIcon';
 import { INITIALIZE_ORGANIZATION_SUBSCRIPTION } from '../graphql/subscription';
 import { SET_ACCOUNT_PASSWORD } from '../graphql/mutations';
@@ -459,6 +460,8 @@ export const SignUp = () => {
 
             {step === 'form' ? (
               <form onSubmit={handleSubmit} className="space-y-4">
+                {isGoogleSignInAvailable() && (
+                <>
                 {/* Google sign-up */}
                 <button
                   type="button"
@@ -479,6 +482,8 @@ export const SignUp = () => {
                   <span className="text-xs text-muted-foreground">{t('google.divider')}</span>
                   <div className="flex-1 h-px bg-border" />
                 </div>
+                </>
+                )}
 
                 <Field id="name" label={t('form.fields.name.label')} error={errors.name}>
                   <Input id="name" name="name" type="text" placeholder={t('form.fields.name.placeholder')} value={formData.name} onChange={handleInputChange} disabled={isLoading} className={errors.name ? 'border-destructive' : ''} />

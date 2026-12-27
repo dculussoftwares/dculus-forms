@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Input, Label, OTPInput } from '@dculus/ui';
 import { GoogleIcon } from './icons/GoogleIcon';
 import { authClient } from '../lib/auth-client';
-import { getApiBaseUrl } from '../lib/config';
+import { getApiBaseUrl, isGoogleSignInAvailable } from '../lib/config';
 import { startOAuthNonce } from '../lib/oauthNonce';
 
 interface SignInOptionsProps {
@@ -98,6 +98,8 @@ export default function SignInOptions({ allowedDomains, onSignedIn, onBeforeGoog
     <div className="space-y-4">
       {step === 'choose' && (
         <>
+          {isGoogleSignInAvailable() && (
+          <>
           <Button variant="outline" className="w-full gap-2" onClick={handleGoogleSignIn} disabled={isSubmitting}>
             <GoogleIcon size={16} />
             Continue with Google
@@ -107,6 +109,8 @@ export default function SignInOptions({ allowedDomains, onSignedIn, onBeforeGoog
             <span>or continue with email</span>
             <div className="flex-1 border-t" />
           </div>
+          </>
+          )}
           <div className="space-y-2">
             <Label htmlFor="respondent-email">Email</Label>
             <Input

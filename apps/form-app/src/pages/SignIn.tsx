@@ -4,6 +4,7 @@ import { Button, Input, Label, Logo } from "@dculus/ui";
 import { signIn, emailOtp } from "../lib/auth-client";
 import { useTranslation } from "../hooks/useTranslation";
 import { FileText, CheckCircle, BarChart3, Users, Mail } from "lucide-react";
+import { isGoogleSignInAvailable } from '../lib/edition';
 import { GoogleIcon } from "../components/icons/GoogleIcon";
 import { useAuth } from "../contexts/AuthContext";
 import { safeRedirectPath } from "../utils/safeRedirect";
@@ -227,6 +228,8 @@ export const SignIn = () => {
               </button>
             </div>
 
+            {isGoogleSignInAvailable() && (
+            <>
             {/* Google sign-in */}
             <button
               type="button"
@@ -247,6 +250,8 @@ export const SignIn = () => {
               <span className="text-xs text-muted-foreground">{t('google.divider')}</span>
               <div className="flex-1 h-px bg-border" />
             </div>
+            </>
+            )}
 
             {/* Password sign-in form */}
             {authMode === 'password' && (

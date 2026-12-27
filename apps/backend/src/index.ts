@@ -33,6 +33,7 @@ import { uploadRouter } from './routes/upload.js';
 import { chargebeeWebhookRouter } from './routes/chargebee-webhooks.js';
 import { getEdition, isBillingEnabled } from './lib/edition.js';
 import { ensureSingleOrganizationIndex, organizationCreationLockMiddleware } from './lib/selfHostedOrganization.js';
+import { ensureSelfHostedTemplates } from './services/selfHostedTemplates.js';
 import { pixabayRouter } from './routes/pixabay.js';
 import { pexelsRouter } from './routes/pexels.js';
 import { ogRouter } from './routes/og.js';
@@ -410,6 +411,7 @@ async function startServer() {
 
   logger.info(`🏷️  Edition: ${getEdition()}${isBillingEnabled() ? '' : ' (billing disabled)'}`);
   await ensureSingleOrganizationIndex();
+  await ensureSelfHostedTemplates();
 
   // email_sent product events (emailService stays free of the database layer).
   setEmailSentObserver(trackEmailSentEvent);

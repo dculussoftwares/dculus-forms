@@ -19,3 +19,38 @@ export function isSelfHostedEdition(): boolean {
 export function isBillingUiEnabled(): boolean {
   return !isSelfHostedEdition();
 }
+
+/**
+ * Optional features an operator may leave unconfigured on a self-hosted instance. The `web`
+ * container writes "true"/"false" for each from the instance's .env; a missing value means
+ * available, so the cloud (which sets none of them) is unchanged.
+ */
+const isFeatureAvailable = (key: string): boolean =>
+  (getRuntimeConfig(key) ?? '').trim().toLowerCase() !== 'false';
+
+/** AI form generation, the builder's AI chat, AI sample data and the AI tagger. */
+export const isAiAvailable = (): boolean => isFeatureAvailable('VITE_FEATURE_AI');
+
+export const isGoogleSignInAvailable = (): boolean => isFeatureAvailable('VITE_FEATURE_GOOGLE_SIGN_IN');
+
+export type ImageSearchProvider = 'pexels' | 'pixabay';
+
+/** Stock photo/video sources the backend has an API key for. */
+export function availableImageSearchProviders(): ImageSearchProvider[] {
+  const providers: ImageSearchProvider[] = [];
+  if (isFeatureAvailable('VITE_FEATURE_PEXELS')) providers.push('pexels');
+  if (isFeatureAvailable('VITE_FEATURE_PIXABAY')) providers.push('pixabay');
+  return providers;
+}
+
+const INTEGRATION_FEATURES: Record<string, string> = {
+  'ai-tagger': 'VITE_FEATURE_AI',
+  'google-sheets': 'VITE_FEATURE_GOOGLE_SHEETS',
+  'microsoft-sheets': 'VITE_FEATURE_MICROSOFT',
+};
+
+/** Whether an integration can be connected here; types without server-side credentials always can. */
+export function isIntegrationAvailable(pluginType: string): boolean {
+  const key = INTEGRATION_FEATURES[pluginType];
+  return !key || isFeatureAvailable(key);
+}

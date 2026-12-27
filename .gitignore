@@ -198,3 +198,4 @@ quiz-migration-snapshots/
 
 # Self-hosted stack test: staged web builds and the generated .env
 deploy/selfhost/test/srv/
+deploy/selfhost/backups/

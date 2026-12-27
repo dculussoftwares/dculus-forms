@@ -9,3 +9,7 @@ services:
       - "127.0.0.1:3001:3001"
       - "127.0.0.1:4000:4000"
       - "127.0.0.1:9000:9000"
+  # Only started with the "trial-mail" profile (./setup.sh --trial).
+  mailpit:
+    ports:
+      - "127.0.0.1:8025:8025"

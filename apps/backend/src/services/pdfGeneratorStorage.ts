@@ -16,7 +16,7 @@ import { logger } from '../lib/logger.js';
  */
 
 const s3Client = new S3Client({
-  region: 'auto',
+  region: s3Config.region,
   endpoint: s3Config.endpoint,
   forcePathStyle: s3Config.forcePathStyle,
   credentials: {

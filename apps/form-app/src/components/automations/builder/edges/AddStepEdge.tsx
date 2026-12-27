@@ -11,6 +11,7 @@ import { Plus, Clock, GitBranch, Webhook, Filter, type LucideIcon } from 'lucide
 import { getNodeLabel } from '../nodeLabel';
 import { useTranslation } from '../../../../hooks/useTranslation';
 import { useAutomationBuilderStore } from '../../../../store/useAutomationBuilderStore';
+import { isIntegrationAvailable } from '../../../../lib/edition';
 import { automationActionManifests, ACTION_ICON_MAP } from '../actionCatalog';
 
 interface CatalogItemProps {
@@ -239,7 +240,7 @@ export const AddStepEdge: React.FC<EdgeProps> = ({
                     {t('builder.addStep.actionsHeading')}
                   </p>
                 </div>
-                {automationActionManifests.map((manifest) => {
+                {automationActionManifests.filter((m) => isIntegrationAvailable(m.id)).map((manifest) => {
                   const Icon: LucideIcon = ACTION_ICON_MAP[manifest.icon] ?? Webhook;
                   return (
                     <CatalogItem

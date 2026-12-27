@@ -1,3 +1,4 @@
+import { vendorLines } from './instanceLinks.js';
 import {
   renderEmailLayout,
   renderParagraph,
@@ -49,8 +50,7 @@ IMPORTANT: This link expires in ${expiresInMinutes} minutes and can only be used
 
 If you didn't request this, you can safely ignore this email. Your account remains secure.
 
-Need help? Contact our support team: https://dculus.com/support
-Visit Dculus Forms: https://dculus.com
+${vendorLines('Need help? Contact our support team: https://dculus.com/support\nVisit Dculus Forms: https://dculus.com')}
 
 This email was sent from Dculus Forms.
   `.trim();

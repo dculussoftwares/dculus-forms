@@ -34,6 +34,8 @@ import {
   checkAITokenBudget,
   recordAITokenUsage,
 } from '../services/aiUsageService.js';
+import { GraphQLError } from 'graphql';
+import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { createFormEditAgent } from '../lib/formEditAgent.js';
 import { getModelForIntent, getModelIdForIntent } from '../lib/ai.js';
 import { countLayoutBlocks, formatPageEntries, isRichTextField } from '../lib/aiLayoutTools.js';
@@ -456,8 +458,17 @@ aiChatRouter.post('/chat', async (req, res) => {
     return;
   }
 
-  // Check token budget
-  const budget = await checkAITokenBudget(organizationId);
+  // Check token budget (a self-hosted instance without a model is refused here too)
+  let budget: Awaited<ReturnType<typeof checkAITokenBudget>>;
+  try {
+    budget = await checkAITokenBudget(organizationId);
+  } catch (error) {
+    if (error instanceof GraphQLError && error.extensions.code === GRAPHQL_ERROR_CODES.AI_NOT_CONFIGURED) {
+      res.status(503).json({ error: error.message });
+      return;
+    }
+    throw error;
+  }
   if (!budget.allowed) {
     res.status(402).json({
       error: `AI token limit reached (${budget.used.toLocaleString()} / ${budget.limit.toLocaleString()} used). Upgrade your plan to continue.`,

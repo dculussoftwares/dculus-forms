@@ -157,7 +157,7 @@ The `.env.example` defaults let the apps start, but you must change some values 
 | Auth secret (**required**) | Set `BETTER_AUTH_SECRET` to a unique value (`openssl rand -hex 32`). The example value is public, so anyone could forge session cookies against a server that keeps it. |
 | Sign-up and password emails | SMTP settings (`SMTP_*`). Email verification is required outside the test environment. |
 | App URLs | Set `FORM_APP_URL` and `FRONTEND_URL` to `http://localhost:3000` and `FORM_VIEWER_URL` to `http://localhost:5173`. The defaults are `yourdomain.com` placeholders, so invitation and magic-link emails would point to the wrong place. |
-| File upload fields | S3-compatible storage with region `auto` (Cloudflare R2, MinIO and similar; AWS S3 is not supported because the storage client does not use `S3_REGION`): set the endpoint, keys, and a **public** and a **private** bucket (`PUBLIC_S3_*`, `PRIVATE_S3_BUCKET_NAME`), and set `PUBLIC_S3_CDN_URL` to the public bucket's accessible URL. The placeholder values will not work. |
+| File upload fields | S3-compatible storage (Cloudflare R2, MinIO, AWS S3 and similar; AWS S3 also needs `S3_REGION`): set the endpoint, keys, and a **public** and a **private** bucket (`PUBLIC_S3_*`, `PRIVATE_S3_BUCKET_NAME`), and set `PUBLIC_S3_CDN_URL` to the public bucket's accessible URL. The placeholder values will not work. |
 | AI form builder | Model credentials (`AI_PRIMARY_*`, `AI_FAST_*`). AI chat is also checked against a credit allowance tied to the billing setup, so AI needs a configured plan allowance as well. See [The AI form editor](docs/architecture/08-ai-form-editor.md) and [Plans, usage and billing](docs/architecture/10-plans-usage-billing.md). |
 | Billing and plans | Chargebee (`CHARGEBEE_*`). Optional for basic local development. |
 
@@ -242,7 +242,13 @@ npm install @dculus/form-renderer
 
 Dculus Forms runs on a single small server: a Node.js backend (Docker image), static frontends and PostgreSQL.
 
-- **Self-hosting guide:** [dculus.com/docs/self-hosting](https://dculus.com/docs/self-hosting)
+```bash
+git clone https://github.com/dculussoftwares/dculus-forms.git
+cd dculus-forms/deploy/selfhost
+./setup.sh        # asks a few questions, then starts everything with Docker Compose
+```
+
+- **Self-hosting guide:** [docs/self-hosting.md](docs/self-hosting.md) (also at [dculus.com/docs/self-hosting](https://dculus.com/docs/self-hosting))
 - **Step-by-step deployment guide:** [docs/deployment/DEPLOYMENT_GUIDE.md](docs/deployment/DEPLOYMENT_GUIDE.md)
 - **Pre-built artifacts:** every [GitHub Release](https://github.com/dculussoftwares/dculus-forms/releases) ships ZIPs of the form builder, form viewer and admin app, plus a backend Docker image.
 

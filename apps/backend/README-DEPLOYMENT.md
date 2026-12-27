@@ -2,6 +2,10 @@
 
 This guide covers deploying the Dculus Forms backend using either **Docker** (recommended) or **Node.js directly** from the ZIP artifact.
 
+> **Hosting Dculus Forms for one organization?** Use the Docker Compose setup in
+> [docs/self-hosting.md](../../docs/self-hosting.md) instead: one script sets up the database, file storage, web apps and HTTPS.
+> This page is for deploying the pieces separately.
+
 ## Table of Contents
 
 - [Prerequisites](#prerequisites)
@@ -26,7 +30,7 @@ This guide covers deploying the Dculus Forms backend using either **Docker** (re
 - Linux/macOS/Windows with bash support
 
 **Common requirements:**
-- MongoDB 5.0+ (local, MongoDB Atlas, or managed service)
+- PostgreSQL 16 (local or managed)
 - S3-compatible storage (AWS S3, MinIO, DigitalOcean Spaces, etc.)
 - Minimum 512MB RAM, 1GB+ recommended
 - Port 4000 available (or configure PORT environment variable)
@@ -39,16 +43,17 @@ Docker deployment provides the most consistent and reliable experience across al
 
 **Step 1: Pull the image**
 ```bash
-docker pull dculus/forms-backend:v1.0.0
+docker pull ghcr.io/dculussoftwares/dculus-forms-backend:v1.0.0
 # Or for latest:
-docker pull dculus/forms-backend:latest
+docker pull ghcr.io/dculussoftwares/dculus-forms-backend:latest
 ```
 
 **Step 2: Create environment file**
 ```bash
 # Create .env file with your configuration
 cat > .env << 'EOF'
-DATABASE_URL=mongodb+srv://user:pass@cluster.mongodb.net/dculus_forms
+DATABASE_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
+DIRECT_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
 BETTER_AUTH_SECRET=your-secret-min-32-characters
 BETTER_AUTH_URL=https://api.yourdomain.com
 CORS_ORIGINS=https://app.yourdomain.com,https://admin.yourdomain.com
@@ -68,7 +73,7 @@ docker run -d \
   -p 4000:4000 \
   --env-file .env \
   --restart unless-stopped \
-  dculus/forms-backend:v1.0.0
+  ghcr.io/dculussoftwares/dculus-forms-backend:v1.0.0
 ```
 
 **Step 4: Verify deployment**
@@ -91,7 +96,7 @@ version: '3.8'
 
 services:
   backend:
-    image: dculus/forms-backend:v1.0.0
+    image: ghcr.io/dculussoftwares/dculus-forms-backend:v1.0.0
     container_name: dculus-backend
     ports:
       - "4000:4000"
@@ -171,7 +176,8 @@ nano .env  # or vim, vi, etc.
 
 **Required environment variables:**
 ```bash
-DATABASE_URL=mongodb+srv://user:pass@cluster.mongodb.net/dculus_forms
+DATABASE_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
+DIRECT_URL=postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 BETTER_AUTH_URL=https://api.yourdomain.com
 CORS_ORIGINS=https://app.yourdomain.com,https://admin.yourdomain.com
@@ -259,7 +265,7 @@ sudo systemctl status dculus-backend
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `DATABASE_URL` | MongoDB connection string | `mongodb+srv://user:pass@cluster.mongodb.net/dculus_forms` |
+| `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@db.example.com:5432/dculus_forms?sslmode=require` |
 | `BETTER_AUTH_SECRET` | Authentication secret (min 32 chars) | Generate with `openssl rand -hex 32` |
 | `BETTER_AUTH_URL` | Public API URL | `https://api.yourdomain.com` |
 | `CORS_ORIGINS` | Allowed frontend origins (comma-separated) | `https://app.example.com,https://admin.example.com` |
@@ -283,36 +289,9 @@ sudo systemctl status dculus-backend
 
 ## Database Setup
 
-### Using MongoDB Atlas (Recommended for Cloud)
-
-1. Create a free cluster at [mongodb.com/atlas](https://www.mongodb.com/atlas)
-2. Create a database user with read/write permissions
-3. Whitelist your server's IP address (or 0.0.0.0/0 for testing)
-4. Get the connection string from "Connect" → "Connect your application"
-5. Set `DATABASE_URL` in your `.env` file
-
-### Using Self-Hosted MongoDB
-
-```bash
-# Install MongoDB (Ubuntu/Debian)
-sudo apt-get install -y mongodb-org
-
-# Start MongoDB
-sudo systemctl start mongod
-sudo systemctl enable mongod
-
-# Create admin user
-mongo
-> use admin
-> db.createUser({
-    user: "admin",
-    pwd: "your-password",
-    roles: ["root"]
-  })
-
-# Update DATABASE_URL
-DATABASE_URL="mongodb://admin:your-password@localhost:27017/dculus_forms?authSource=admin"
-```
+Any PostgreSQL 16 server works. Set `DATABASE_URL` (it may go through a pooler such as PgBouncer)
+and `DIRECT_URL` (a direct connection, needed for migrations and the automation queue). Apply the
+migrations with `pnpm db:migrate:deploy`; the Docker image does this on start.
 
 ## Production Best Practices
 
@@ -344,17 +323,7 @@ DATABASE_URL="mongodb://admin:your-password@localhost:27017/dculus_forms?authSou
 
 ### Performance
 
-1. **Enable MongoDB indexes:**
-   ```javascript
-   // Prisma automatically creates indexes from schema.prisma
-   // Verify with: db.collection.getIndexes()
-   ```
-
-2. **Configure connection pooling:**
-   ```bash
-   # Add to DATABASE_URL
-   ?maxPoolSize=10&minPoolSize=2
-   ```
+1. **Configure connection pooling:** set `DB_POOL_MAX` (see `.env.example`)
 
 3. **Use a reverse proxy:**
    ```nginx
@@ -385,7 +354,7 @@ DATABASE_URL="mongodb://admin:your-password@localhost:27017/dculus_forms?authSou
 1. **Use process manager (PM2 or systemd)** - Auto-restart on crashes
 2. **Configure health checks** - Monitor `/health` endpoint
 3. **Set up logging** - Use centralized logging (ELK, CloudWatch, etc.)
-4. **Regular backups** - Backup MongoDB data daily
+4. **Regular backups** - Back up PostgreSQL daily
 
 ## Process Management
 
@@ -486,20 +455,15 @@ sudo lsof -i :4000
 
 # 2. Database connection failed
 # Verify DATABASE_URL is correct
-# Check MongoDB is running
+# Check PostgreSQL is running
 # Verify network/firewall rules
 ```
 
 ### Database connection errors
 
 ```bash
-# Test MongoDB connection
-mongo "$DATABASE_URL"
-
-# For MongoDB Atlas:
-# - Check IP whitelist
-# - Verify username/password
-# - Ensure database user has correct permissions
+# Test the PostgreSQL connection
+psql "$DATABASE_URL" -c 'select 1'
 ```
 
 ### File upload errors

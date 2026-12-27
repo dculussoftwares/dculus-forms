@@ -43,6 +43,7 @@ import {
 import { FilterState } from '../Filters';
 import { FillableFormField } from '@dculus/types';
 import { GoogleSheetsIcon, MicrosoftExcelIcon } from './SheetsBrandIcons';
+import { isAiAvailable } from '../../lib/edition';
 
 interface SortableColumnItemProps {
   columnId: string;
@@ -438,6 +439,7 @@ export const ResponsesToolbar: React.FC<ResponsesToolbarProps> = ({
           </DropdownMenu>
 
           {/* Fake Response (AI) */}
+          {isAiAvailable() && (
           <Button
             variant="outline"
             size="sm"
@@ -467,6 +469,7 @@ export const ResponsesToolbar: React.FC<ResponsesToolbarProps> = ({
                 : t('toolbar.fakeResponses.buttonLabel')}
             </span>
           </Button>
+          )}
 
           {/* Export */}
           <DropdownMenu>
