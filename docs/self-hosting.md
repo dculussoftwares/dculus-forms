@@ -62,13 +62,14 @@ stored credentials are encrypted the next time they are saved.
 ## Optional features
 
 These are off, and hidden in the apps, until you set their keys in `.env` and run
-`docker compose up -d`.
+`docker compose up -d`. How to get each key, and the permissions it needs:
+[dculus.com/docs/self-hosting-keys](https://dculus.com/docs/self-hosting-keys/).
 
 | Feature | Variables | Notes |
 |---|---|---|
 | AI form builder, AI chat, AI tagger | `AI_PRIMARY_API_KEY`, `AI_PRIMARY_BASE_URL`, `AI_PRIMARY_MODEL` | Any OpenAI-compatible API: OpenAI, Azure OpenAI (`https://<resource>.openai.azure.com/openai/v1`), or a local server. The model must support tool calls and structured output. Prompts go to the provider you choose. Set `AI_REASONING_EFFORT=omit` if it rejects `reasoning_effort`. `AI_FAST_MODEL` optionally sends small tasks to a cheaper model on the same API; add `AI_FAST_BASE_URL` and `AI_FAST_API_KEY` if it is on another one. |
 | Google sign-in and Google Sheets | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Redirect URIs: `<API_URL>/api/auth/callback/google` and `<API_URL>/api/integrations/google/callback`. `GOOGLE_PICKER_API_KEY` and `GOOGLE_APP_ID` add the file picker. |
-| Microsoft Excel | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Redirect URI: `<API_URL>/api/integrations/microsoft/callback` |
+| Microsoft Excel | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Web redirect URI: `<API_URL>/api/integrations/microsoft/callback`. The OneDrive folder picker also needs `<APP_URL>/redirect` as a single-page application redirect URI. |
 | Stock photos | `PEXELS_API_KEY`, `PIXABAY_API_KEY` | Free keys. Uploading your own images always works. |
 | Bot protection | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile |
 | Visitor locations in analytics | none | Put `GeoLite2-City.mmdb` (free from MaxMind) in `deploy/selfhost/geoip/` and restart the backend |

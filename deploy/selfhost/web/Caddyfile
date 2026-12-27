@@ -7,7 +7,8 @@
 
 (spa) {
 	encode zstd gzip
-	try_files {path} /index.html
+	# {path}.html: /redirect is a page of its own (redirect.html), used by the OneDrive picker's sign-in.
+	try_files {path} {path}.html /index.html
 	file_server
 
 	@config path /config.js
