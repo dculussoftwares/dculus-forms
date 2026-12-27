@@ -43,12 +43,12 @@ export async function ensureSelfHostedTemplates(dir: string | undefined = catalo
         added += 1;
       } catch (error) {
         // Another replica starting at the same time may have added it first.
-        logger.warn({ err: error, file }, '[SelfHosted] Could not add a built-in template');
+        logger.warn('[SelfHosted] Could not add a built-in template', { err: error, file });
       }
     }
     if (added > 0) logger.info(`[SelfHosted] Added ${added} built-in templates`);
   } catch (error) {
-    logger.error({ err: error }, '[SelfHosted] Could not load the built-in templates');
+    logger.error('[SelfHosted] Could not load the built-in templates', error);
   }
   return added;
 }

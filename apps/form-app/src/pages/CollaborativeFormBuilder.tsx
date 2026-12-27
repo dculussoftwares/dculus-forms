@@ -51,7 +51,7 @@ import { UPDATE_FORM } from '../graphql/mutations';
 import AIEditDrawer from '../components/form-builder/AIEditDrawer';
 import { isTypingTarget } from '../utils/isTypingTarget';
 import { useBuilderUndoRedoShortcuts } from '../hooks/useBuilderUndoRedoShortcuts';
-import { isAiAvailable } from '../lib/edition';
+import { isAiAvailable, isBotProtectionAvailable } from '../lib/edition';
 import { AskAIPill } from '../components/form-builder/AskAIPill';
 import { getFieldLabel } from '../components/form-builder/utils';
 import type { AskAIBuilderContext } from '../lib/askAIContext';
@@ -723,7 +723,7 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
               updateLoading={updateLoading}
               isSettingsOpen={isSettingsOpen}
               onOpenBrand={handleOpenBrand}
-              botProtectionEnabled={formData?.form ? isBotProtectionEnabled(formData.form.settings) : undefined}
+              botProtectionEnabled={formData?.form && isBotProtectionAvailable() ? isBotProtectionEnabled(formData.form.settings) : undefined}
               onSettingsOpenChange={(open) => (open ? setIsSettingsOpen(true) : handleCloseSettings())}
               centerContent={
                 <TabNavigation

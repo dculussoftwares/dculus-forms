@@ -127,6 +127,7 @@ services:
       PUBLIC_S3_CDN_URL: ${PUBLIC_S3_CDN_URL:-${STORAGE_URL:?set STORAGE_URL in .env}/dculus-public}
       S3_REGION: ${S3_REGION:-}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      S3_DISABLE_ACL: ${S3_DISABLE_ACL:-}
       # Signed download links are issued for storage:9000; browsers fetch them via Caddy.
       # Set it empty in .env when browsers reach another S3 service directly.
       S3_PRESIGNED_URL_ORIGIN: ${S3_PRESIGNED_URL_ORIGIN-${STORAGE_URL}}
@@ -204,6 +205,7 @@ services:
       FEATURE_MICROSOFT: ${MICROSOFT_CLIENT_ID:+true}
       FEATURE_PEXELS: ${PEXELS_API_KEY:+true}
       FEATURE_PIXABAY: ${PIXABAY_API_KEY:+true}
+      FEATURE_BOT_PROTECTION: ${TURNSTILE_SECRET_KEY:+${TURNSTILE_SITE_KEY:+true}}
       # Public browser-side ids for the optional features above.
       GOOGLE_PICKER_API_KEY: ${GOOGLE_PICKER_API_KEY:-}
       GOOGLE_APP_ID: ${GOOGLE_APP_ID:-}

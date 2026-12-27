@@ -147,7 +147,7 @@ check('owner downloads the CSV export', !!csv?.ok && (await csv.text()).includes
 // 6. Features without keys are off, say so, and are hidden in the apps
 const ai = await gql('mutation($org: ID!) { generateFormWithAI(prompt: "contact form", organizationId: $org) { suggestedTitle } }', owner.token, { org: org.id });
 check('AI without keys gives a clear error', ai.errors?.[0]?.extensions?.code === 'AI_NOT_CONFIGURED', ai.errors?.[0]?.message);
-check('the app hides features without keys', ['AI', 'GOOGLE_SIGN_IN', 'PEXELS'].every((f) => appCfg.includes(`"VITE_FEATURE_${f}": "false"`)));
+check('the app hides features without keys', ['AI', 'GOOGLE_SIGN_IN', 'PEXELS', 'BOT_PROTECTION'].every((f) => appCfg.includes(`"VITE_FEATURE_${f}": "false"`)));
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nALL CHECKS PASSED');
 process.exit(failures ? 1 : 0);

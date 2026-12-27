@@ -2,6 +2,7 @@ import React from 'react';
 import { Globe, Shield, Mail, Lock, GraduationCap, ShieldCheck } from 'lucide-react';
 import { Button } from '@dculus/ui';
 import { useTranslation } from '../../hooks/useTranslation';
+import { isBotProtectionAvailable } from '../../lib/edition';
 
 interface SidebarItem {
   id: string;
@@ -29,7 +30,9 @@ const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
         { id: 'response-copy', label: t('sidebar.settings.responseCopy'), icon: Mail },
         { id: 'access-control', label: t('sidebar.settings.accessControl'), icon: Lock },
         { id: 'quiz', label: t('sidebar.settings.quiz'), icon: GraduationCap },
-        { id: 'security', label: t('sidebar.settings.security'), icon: ShieldCheck },
+        ...(isBotProtectionAvailable()
+          ? [{ id: 'security', label: t('sidebar.settings.security'), icon: ShieldCheck }]
+          : []),
       ],
     },
   ];

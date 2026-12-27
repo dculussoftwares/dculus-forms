@@ -36,6 +36,7 @@ window.__APP_CONFIG__ = {
   "VITE_FEATURE_MICROSOFT": "$(feature "${FEATURE_MICROSOFT:-}")",
   "VITE_FEATURE_PEXELS": "$(feature "${FEATURE_PEXELS:-}")",
   "VITE_FEATURE_PIXABAY": "$(feature "${FEATURE_PIXABAY:-}")",
+  "VITE_FEATURE_BOT_PROTECTION": "$(feature "${FEATURE_BOT_PROTECTION:-}")",
   "VITE_GOOGLE_PICKER_API_KEY": "$(json_string "${GOOGLE_PICKER_API_KEY:-}")",
   "VITE_GOOGLE_APP_ID": "$(json_string "${GOOGLE_APP_ID:-}")",
   "VITE_MICROSOFT_CLIENT_ID": "$(json_string "${MICROSOFT_CLIENT_ID:-}")"

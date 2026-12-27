@@ -11,6 +11,8 @@ import {
   type QuizSettings,
 } from '@dculus/types';
 import { prisma } from './prisma.js';
+import { isSelfHosted } from './edition.js';
+import { botProtectionConfig } from './env.js';
 
 /**
  * AI chat tools for two things that live in Postgres rather than the form's Y.js document:
@@ -363,6 +365,12 @@ export function createBrandSettingsTools(opts: BrandSettingsToolOptions) {
       changes.push({ setting: 'saveProgress', value: input.saveProgress });
     }
     if (input.botProtection !== undefined) {
+      if (input.botProtection && isSelfHosted() && !botProtectionConfig.turnstileSecretKey) {
+        return {
+          error:
+            'Bot protection is not set up on this instance (it needs Cloudflare Turnstile keys). Nothing was proposed; tell the user to ask their administrator.',
+        };
+      }
       out.botProtection = { enabled: input.botProtection };
       changes.push({ setting: 'botProtection', value: input.botProtection });
     }

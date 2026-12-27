@@ -7,6 +7,7 @@ import ResponseCopySettings from './ResponseCopySettings';
 import AccessControlSettings from './AccessControlSettings';
 import QuizSettings from './QuizSettings';
 import BotProtectionSettings from './BotProtectionSettings';
+import { isBotProtectionAvailable } from '../../lib/edition';
 import {
   isBotProtectionEnabled,
   isSaveProgressEnabled,
@@ -49,7 +50,9 @@ const FormSettingsContainer: React.FC<FormSettingsContainerProps> = ({
   onUpdateBotProtection, onSaveBotProtection,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedSection = searchParams.get('section') || 'general';
+  const requestedSection = searchParams.get('section') || 'general';
+  const selectedSection =
+    requestedSection === 'security' && !isBotProtectionAvailable() ? 'general' : requestedSection;
   const handleSectionChange = (section: string) => setSearchParams({ section });
 
   const renderCurrentSection = () => {

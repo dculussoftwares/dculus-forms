@@ -23,6 +23,8 @@ export interface S3Config {
   publicCdnUrl: string;
   /** Path-style bucket URLs, needed by MinIO and most self-hosted S3 servers. R2 does not need it. */
   forcePathStyle: boolean;
+  /** Mark public files `public-read`. S3_DISABLE_ACL=true for AWS buckets, which refuse ACLs by default. */
+  usePublicAcl: boolean;
   /**
    * Origin browsers use for signed download URLs, when it differs from `endpoint`
    * (self-hosted: the backend signs for http://storage:9000, browsers reach the same
@@ -130,6 +132,7 @@ export const s3Config: S3Config = {
   privateBucketName: isTest ? optionalEnv('PRIVATE_S3_BUCKET_NAME', 'test-private-bucket')! : requireEnv('PRIVATE_S3_BUCKET_NAME'),
   publicCdnUrl: isTest ? optionalEnv('PUBLIC_S3_CDN_URL', 'http://localhost:9000')! : requireEnv('PUBLIC_S3_CDN_URL'),
   forcePathStyle: optionalEnv('S3_FORCE_PATH_STYLE') === 'true',
+  usePublicAcl: optionalEnv('S3_DISABLE_ACL') !== 'true',
   presignedUrlOrigin: parsePresignedUrlOrigin(optionalEnv('S3_PRESIGNED_URL_ORIGIN')),
 };
 

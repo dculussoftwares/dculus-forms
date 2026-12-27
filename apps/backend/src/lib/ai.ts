@@ -69,22 +69,20 @@ export function isAiConfigured(): boolean {
   return env('AI_PRIMARY_API_KEY') !== undefined;
 }
 
-// Without its own key the fast tier uses the primary deployment (endpoint, key and model
-// together), so a self-hosted instance only has to configure one model.
-function fastEnv(name: 'BASE_URL' | 'API_KEY' | 'MODEL'): string | undefined {
-  return env(`${env('AI_FAST_API_KEY') ? 'AI_FAST' : 'AI_PRIMARY'}_${name}`);
-}
-
+// Fast tier settings fall back to the primary deployment, so a self-hosted instance only has to
+// configure one model. Never to the SDK's default endpoint: that would send prompts to OpenAI.
 function getFastModelId(): string {
-  return fastEnv('MODEL') ?? 'gpt-6-luna-fast';
+  const model = env('AI_FAST_MODEL');
+  if (model) return model;
+  return env('AI_FAST_API_KEY') ? 'gpt-6-luna-fast' : (env('AI_PRIMARY_MODEL') ?? 'gpt-6-luna');
 }
 
 // Fast model — lightweight fire-and-forget tasks (auto-title generation).
 // Configured via AI_FAST_BASE_URL / AI_FAST_API_KEY / AI_FAST_MODEL.
 export function getFastModel(): LanguageModel {
   return buildModel(
-    fastEnv('BASE_URL')!,
-    fastEnv('API_KEY')!,
+    (env('AI_FAST_BASE_URL') ?? env('AI_PRIMARY_BASE_URL'))!,
+    (env('AI_FAST_API_KEY') ?? env('AI_PRIMARY_API_KEY'))!,
     getFastModelId(),
   );
 }

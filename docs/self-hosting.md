@@ -43,7 +43,11 @@ account owns the instance**, so sign up right after installing. (For the plain-H
 localhost trial use Chrome or Firefox; sign-in cookies are marked secure, which Safari
 does not accept over HTTP. Real domains use HTTPS and work everywhere.)
 
-Keep a copy of `.env`: it holds the instance's secrets.
+Keep a copy of `.env`: it holds the instance's secrets, and the database cannot be opened
+without them.
+
+To keep what you made in a trial, run `./setup.sh --domain example.com` in the same folder:
+it moves the trial to your domain with the same data and secrets.
 
 ### By hand
 
@@ -62,7 +66,7 @@ These are off, and hidden in the apps, until you set their keys in `.env` and ru
 
 | Feature | Variables | Notes |
 |---|---|---|
-| AI form builder, AI chat, AI tagger | `AI_PRIMARY_API_KEY`, `AI_PRIMARY_BASE_URL`, `AI_PRIMARY_MODEL` | Any OpenAI-compatible API: OpenAI, Azure OpenAI (`https://<resource>.openai.azure.com/openai/v1`), or a local server. The model must support tool calls and structured output. Prompts go to the provider you choose. Set `AI_REASONING_EFFORT=omit` if it rejects `reasoning_effort`. `AI_FAST_*` optionally sends small tasks to a cheaper model. |
+| AI form builder, AI chat, AI tagger | `AI_PRIMARY_API_KEY`, `AI_PRIMARY_BASE_URL`, `AI_PRIMARY_MODEL` | Any OpenAI-compatible API: OpenAI, Azure OpenAI (`https://<resource>.openai.azure.com/openai/v1`), or a local server. The model must support tool calls and structured output. Prompts go to the provider you choose. Set `AI_REASONING_EFFORT=omit` if it rejects `reasoning_effort`. `AI_FAST_MODEL` optionally sends small tasks to a cheaper model on the same API; add `AI_FAST_BASE_URL` and `AI_FAST_API_KEY` if it is on another one. |
 | Google sign-in and Google Sheets | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Redirect URIs: `<API_URL>/api/auth/callback/google` and `<API_URL>/api/integrations/google/callback`. `GOOGLE_PICKER_API_KEY` and `GOOGLE_APP_ID` add the file picker. |
 | Microsoft Excel | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Redirect URI: `<API_URL>/api/integrations/microsoft/callback` |
 | Stock photos | `PEXELS_API_KEY`, `PIXABAY_API_KEY` | Free keys. Uploading your own images always works. |
@@ -125,8 +129,9 @@ git pull
 ./setup.sh upgrade          # or: ./setup.sh upgrade vX.Y.Z
 ```
 
-This saves a database backup in `backups/`, sets `DCULUS_VERSION` and restarts the stack.
-Migrations run when the backend starts. By hand: change `DCULUS_VERSION` in `.env`, then
+This fetches the release, saves a database backup in `backups/`, sets `DCULUS_VERSION` and
+restarts the stack. Migrations run when the backend starts. By hand: back up first (see
+[Backups](#backups)), change `DCULUS_VERSION` in `.env`, then
 `docker compose pull backend && docker compose build web && docker compose up -d`.
 New settings appear in `.env.example`; everything optional may be missing from your `.env`.
 
@@ -146,7 +151,8 @@ Add these to `.env`: `PUBLIC_S3_ENDPOINT`, `PUBLIC_S3_ACCESS_KEY`, `PUBLIC_S3_SE
 `PUBLIC_S3_BUCKET_NAME`, `PRIVATE_S3_BUCKET_NAME`, `PUBLIC_S3_CDN_URL` (where the public
 bucket is readable), and `S3_PRESIGNED_URL_ORIGIN=` (empty) when browsers reach the
 endpoint directly. AWS S3 also needs `S3_REGION` (the bucket's region); Cloudflare R2 and
-most others do not. Set `S3_FORCE_PATH_STYLE=false` if the service needs virtual-hosted
+most others do not. New AWS buckets refuse ACLs: set `S3_DISABLE_ACL=true` and make the public
+bucket readable with a bucket policy. Set `S3_FORCE_PATH_STYLE=false` if the service needs virtual-hosted
 bucket addresses. Allow your app and viewer addresses in the buckets' CORS rules. The
 bundled storage container keeps running but is not used.
 
@@ -177,6 +183,7 @@ Edition-specific variables (all other backend variables are described in
 | `REDIS_PASSWORD` | `redis` profile | Password for the optional bundled Redis. |
 | `S3_REGION` | backend | `auto` when unset. AWS S3 needs the bucket's region. |
 | `S3_FORCE_PATH_STYLE` | backend | `true` for RustFS, MinIO and most self-hosted S3 servers. |
+| `S3_DISABLE_ACL` | backend | `true` stops marking public files `public-read` (AWS S3 default buckets). |
 | `EMAIL_ALLOW_INSECURE` | backend | `true` stops requiring TLS and a valid certificate for SMTP. |
 | `AI_REASONING_EFFORT` | backend | `omit` stops sending `reasoning_effort` to the AI provider. |
 | `VITE_FEATURE_*` | web `/config.js` | `false` hides a feature without keys. Written by the `web` container. |

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getRoutedModelId, isAiConfigured } from '../ai.js';
+import { getFastModel, getRoutedModelId, isAiConfigured } from '../ai.js';
 import { assertAiConfigured } from '../../services/aiUsageService.js';
 import { generateOTPEmailHtml, generateOTPEmailText } from '../../templates/otpEmail.js';
 import { generateResetPasswordEmailHtml } from '../../templates/resetPasswordEmail.js';
@@ -24,9 +24,21 @@ describe('self-hosted optional features', () => {
     vi.stubEnv('AI_PRIMARY_API_KEY', 'key');
     vi.stubEnv('AI_PRIMARY_MODEL', 'my-model');
     expect(getRoutedModelId('nano')).toBe('my-model');
+    vi.stubEnv('AI_FAST_MODEL', 'cheap-model');
+    expect(getRoutedModelId('nano')).toBe('cheap-model');
     vi.stubEnv('AI_FAST_API_KEY', 'key2');
     vi.stubEnv('AI_FAST_MODEL', 'small-model');
     expect(getRoutedModelId('nano')).toBe('small-model');
+  });
+
+  it('never sends the fast tier to a provider the operator did not choose', () => {
+    vi.stubEnv('AI_PRIMARY_API_KEY', 'key');
+    vi.stubEnv('AI_PRIMARY_BASE_URL', 'http://my-llm.internal/v1');
+    vi.stubEnv('AI_FAST_API_KEY', 'key2');
+    vi.stubEnv('AI_FAST_MODEL', 'small');
+    vi.stubEnv('AI_REASONING_EFFORT', 'omit');
+    const model = getFastModel() as unknown as { config: { url: (o: { path: string }) => string } };
+    expect(model.config.url({ path: '/chat/completions' })).toBe('http://my-llm.internal/v1/chat/completions');
   });
 
   it('keeps dculus.com links in cloud emails and out of self-hosted ones', () => {

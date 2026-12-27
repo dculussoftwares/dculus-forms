@@ -33,6 +33,9 @@ export const isAiAvailable = (): boolean => isFeatureAvailable('VITE_FEATURE_AI'
 
 export const isGoogleSignInAvailable = (): boolean => isFeatureAvailable('VITE_FEATURE_GOOGLE_SIGN_IN');
 
+/** Cloudflare Turnstile: without both keys the setting would protect nothing. */
+export const isBotProtectionAvailable = (): boolean => isFeatureAvailable('VITE_FEATURE_BOT_PROTECTION');
+
 export type ImageSearchProvider = 'pexels' | 'pixabay';
 
 /** Stock photo/video sources the backend has an API key for. */

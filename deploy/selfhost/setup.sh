@@ -13,6 +13,7 @@ Usage:
   ./setup.sh                         ask a few questions, write .env and start
   ./setup.sh --trial                 try it on this machine: no domain, no email account
   ./setup.sh --domain example.com    production on forms., f., api.forms. and files.example.com
+  ./setup.sh --domain example.com    also moves a trial to your domain, keeping its data
   ./setup.sh upgrade [vX.Y.Z]        back up the database, then move to a release (default: latest)
 
 Options:
@@ -53,7 +54,7 @@ secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 
 # set_value KEY VALUE: replaces KEY's line in .env. Single quotes keep $ and # literal.
 set_value() {
-  case "$2" in *"'"*) die "$1 must not contain a single quote" ;; esac
+  case "$2" in *"'"* | *\\) die "$1 must not contain a single quote or end with a backslash" ;; esac
   SET_KEY=$1 SET_VALUE=$2 awk '
     BEGIN { key = ENVIRON["SET_KEY"]; value = ENVIRON["SET_VALUE"] }
     index($0, key "=") == 1 && !done {
@@ -99,9 +100,11 @@ wait_until_ready() {
   echo ' ready'
 }
 
+fetch_images() {
+  docker compose pull --ignore-buildable && docker compose build web
+}
+
 start_stack() {
-  docker compose pull --ignore-buildable
-  docker compose build web
   docker compose up -d
   wait_until_ready
 }
@@ -111,7 +114,11 @@ upgrade() {
   target=${1:-$(latest_version)}
   check_version "$target"
   current=$(sed -n 's/^DCULUS_VERSION=//p' .env)
+  if is_trial; then check_trial_version "$target"; fi
   say "Upgrading ${current} -> ${target}"
+
+  # Fetch the new release first: if it does not exist, .env still names the running one.
+  (export DCULUS_VERSION="$target" && fetch_images) || die "could not fetch ${target}; nothing was changed"
 
   mkdir -p backups
   backup="backups/dculus-${current}-$(date +%Y%m%d-%H%M%S).sql"
@@ -124,6 +131,15 @@ upgrade() {
   start_stack
   say "Now running ${target}."
 }
+
+is_trial() { grep -q '^COMPOSE_PROFILES=trial-mail$' .env 2>/dev/null; }
+
+check_trial_version() {
+  newer_than "$1" "$LAST_WITHOUT_TRIAL_MAIL" ||
+    die "a trial needs a release newer than $LAST_WITHOUT_TRIAL_MAIL (got $1). Set up .env by hand with an SMTP account instead; see docs/self-hosting.md"
+}
+
+SECRET_KEYS='POSTGRES_PASSWORD BETTER_AUTH_SECRET S3_SECRET_KEY CREDENTIAL_ENCRYPTION_KEY'
 
 mode='' domain='' version='' start=yes
 if [ "${1:-}" = upgrade ]; then
@@ -144,8 +160,15 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-[ ! -e .env ] || die ".env already exists. Edit it and run 'docker compose up -d', or run './setup.sh upgrade'."
+from_trial=no
+if [ "$mode" = domain ] && is_trial; then from_trial=yes; fi
+[ "$from_trial" = yes ] || [ ! -e .env ] || die ".env already exists. Edit it and run 'docker compose up -d', or run './setup.sh upgrade'."
 [ "$start" = no ] || need_docker
+# The database keeps the password it was created with, so new secrets would lock the backend out.
+volume="${COMPOSE_PROJECT_NAME:-dculus-forms}_postgres_data"
+if [ ! -e .env ] && docker volume inspect "$volume" >/dev/null 2>&1; then
+  die "found the database of an earlier install (Docker volume $volume) but no .env. Put back that install's .env. Only if you do not need its data, delete it first with 'docker volume rm $volume'."
+fi
 
 interactive=no
 if [ -t 0 ]; then interactive=yes; fi
@@ -157,11 +180,10 @@ if [ -z "$mode" ]; then
   case "$choice" in 1) mode=trial ;; 2) mode=domain ;; *) die "choose 1 or 2" ;; esac
 fi
 
+if [ -z "$version" ] && [ "$from_trial" = yes ]; then version=$(sed -n 's/^DCULUS_VERSION=//p' .env); fi
 [ -n "$version" ] || version=$(latest_version)
 check_version "$version"
-if [ "$mode" = trial ] && ! newer_than "$version" "$LAST_WITHOUT_TRIAL_MAIL"; then
-  die "--trial needs a release newer than $LAST_WITHOUT_TRIAL_MAIL (got $version). Set up .env by hand with an SMTP account instead; see docs/self-hosting.md"
-fi
+if [ "$mode" = trial ]; then check_trial_version "$version"; fi
 
 if [ "$mode" = domain ]; then
   [ -n "$domain" ] || ask domain "Your domain, for example example.com"
@@ -181,8 +203,9 @@ umask 077
 trap 'rm -f .env.new .env.tmp' EXIT
 cp .env.example .env.new
 set_value DCULUS_VERSION "$version"
-for key in POSTGRES_PASSWORD BETTER_AUTH_SECRET S3_SECRET_KEY CREDENTIAL_ENCRYPTION_KEY; do
-  set_value "$key" "$(secret)"
+for key in $SECRET_KEYS; do
+  if [ "$from_trial" = yes ]; then value=$(sed -n "s/^$key=//p" .env); else value=$(secret); fi
+  set_value "$key" "$value"
 done
 if [ "$mode" = trial ]; then
   set_value EMAIL_HOST mailpit
@@ -205,6 +228,10 @@ else
   set_value EMAIL_FROM "${EMAIL_FROM:-forms@$domain}"
   app_url=https://forms.$domain
 fi
+if [ "$from_trial" = yes ]; then
+  cp .env .env.bak-trial
+  [ "$start" = no ] || docker compose rm -sf mailpit
+fi
 mv .env.new .env
 say "Wrote .env ($version). It holds the instance's secrets: keep a copy somewhere safe."
 if [ "$mode" = domain ]; then
@@ -215,6 +242,7 @@ if [ "$start" = no ]; then
   exit 0
 fi
 
+fetch_images || die "could not fetch the images. .env is written: once fixed, run 'docker compose up -d'"
 start_stack
 say ""
 say "Dculus Forms is running: $app_url/signup"
