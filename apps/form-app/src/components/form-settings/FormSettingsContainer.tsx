@@ -51,8 +51,10 @@ const FormSettingsContainer: React.FC<FormSettingsContainerProps> = ({
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSection = searchParams.get('section') || 'general';
+  // Without Turnstile keys the setting is hidden, unless it is still on: the owner must be able to turn it off
+  const showSecurity = isBotProtectionAvailable() || isBotProtectionEnabled(form?.settings);
   const selectedSection =
-    requestedSection === 'security' && !isBotProtectionAvailable() ? 'general' : requestedSection;
+    requestedSection === 'security' && !showSecurity ? 'general' : requestedSection;
   const handleSectionChange = (section: string) => setSearchParams({ section });
 
   const renderCurrentSection = () => {
@@ -133,7 +135,7 @@ const FormSettingsContainer: React.FC<FormSettingsContainerProps> = ({
     <div className="flex min-h-[600px] rounded-xl overflow-hidden bg-white" style={{ border: '1px solid var(--tf-border-medium)', boxShadow: '0 1px 4px var(--tf-overlay)' }}>
       {/* Left sidebar — Typeform settings nav */}
       <div className="w-56 shrink-0 p-5 overflow-y-auto" style={{ borderRight: '1px solid var(--tf-border-medium)', backgroundColor: '#faf9fb' }}>
-        <SettingsSidebar selectedSection={selectedSection} onSectionChange={handleSectionChange} />
+        <SettingsSidebar showSecurity={showSecurity} selectedSection={selectedSection} onSectionChange={handleSectionChange} />
       </div>
 
       {/* Right content */}

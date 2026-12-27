@@ -164,7 +164,7 @@ Deploy from the ZIP artifact when you prefer running Node.js directly or have re
 wget https://github.com/dculussoftwares/dculus-forms/releases/download/v1.13.1/backend-build-v1.13.1.zip
 
 # Extract
-unzip backend-build-v1.13.1.zip
+unzip backend-build-v1.13.1.zip -d backend-build-v1.13.1
 cd backend-build-v1.13.1
 ```
 

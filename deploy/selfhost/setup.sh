@@ -139,8 +139,6 @@ check_trial_version() {
     die "a trial needs a release newer than $LAST_WITHOUT_TRIAL_MAIL (got $1). Set up .env by hand with an SMTP account instead; see docs/self-hosting.md"
 }
 
-SECRET_KEYS='POSTGRES_PASSWORD BETTER_AUTH_SECRET S3_SECRET_KEY CREDENTIAL_ENCRYPTION_KEY'
-
 mode='' domain='' version='' start=yes
 if [ "${1:-}" = upgrade ]; then
   shift
@@ -201,12 +199,19 @@ fi
 
 umask 077
 trap 'rm -f .env.new .env.tmp' EXIT
-cp .env.example .env.new
+if [ "$from_trial" = yes ]; then
+  # Keep the secrets and everything the operator set; drop only what makes it a trial.
+  grep -vE '^(COMPOSE_FILE|COMPOSE_PROFILES)=|^# Trial mailbox' .env >.env.new
+  set_value EMAIL_ALLOW_INSECURE "${EMAIL_ALLOW_INSECURE:-}"
+else
+  cp .env.example .env.new
+fi
 set_value DCULUS_VERSION "$version"
-for key in $SECRET_KEYS; do
-  if [ "$from_trial" = yes ]; then value=$(sed -n "s/^$key=//p" .env); else value=$(secret); fi
-  set_value "$key" "$value"
-done
+if [ "$from_trial" = no ]; then
+  for key in POSTGRES_PASSWORD BETTER_AUTH_SECRET S3_SECRET_KEY CREDENTIAL_ENCRYPTION_KEY; do
+    set_value "$key" "$(secret)"
+  done
+fi
 if [ "$mode" = trial ]; then
   set_value EMAIL_HOST mailpit
   set_value EMAIL_PORT 1025
@@ -215,7 +220,7 @@ if [ "$mode" = trial ]; then
   printf '\n# Trial mailbox: every email is caught and shown at http://localhost:8025\nCOMPOSE_PROFILES=trial-mail\n' >>.env.new
   app_url=http://localhost:3000
 else
-  grep -v '^COMPOSE_FILE=' .env.new >.env.tmp && mv .env.tmp .env.new
+  if [ "$from_trial" = no ]; then grep -v '^COMPOSE_FILE=' .env.new >.env.tmp && mv .env.tmp .env.new; fi
   set_site() { set_value "$1_ADDRESS" "$2"; set_value "$1_URL" "https://$2"; }
   set_site APP "forms.$domain"
   set_site VIEWER "f.$domain"
@@ -228,10 +233,7 @@ else
   set_value EMAIL_FROM "${EMAIL_FROM:-forms@$domain}"
   app_url=https://forms.$domain
 fi
-if [ "$from_trial" = yes ]; then
-  cp .env .env.bak-trial
-  [ "$start" = no ] || docker compose rm -sf mailpit
-fi
+if [ "$from_trial" = yes ]; then cp .env .env.bak-trial; fi
 mv .env.new .env
 say "Wrote .env ($version). It holds the instance's secrets: keep a copy somewhere safe."
 if [ "$mode" = domain ]; then
@@ -243,6 +245,7 @@ if [ "$start" = no ]; then
 fi
 
 fetch_images || die "could not fetch the images. .env is written: once fixed, run 'docker compose up -d'"
+if [ "$from_trial" = yes ]; then docker compose --profile trial-mail rm -sf mailpit; fi
 start_stack
 say ""
 say "Dculus Forms is running: $app_url/signup"

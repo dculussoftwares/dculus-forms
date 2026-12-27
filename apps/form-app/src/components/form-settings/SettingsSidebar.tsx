@@ -2,7 +2,6 @@ import React from 'react';
 import { Globe, Shield, Mail, Lock, GraduationCap, ShieldCheck } from 'lucide-react';
 import { Button } from '@dculus/ui';
 import { useTranslation } from '../../hooks/useTranslation';
-import { isBotProtectionAvailable } from '../../lib/edition';
 
 interface SidebarItem {
   id: string;
@@ -13,11 +12,13 @@ interface SidebarItem {
 interface SettingsSidebarProps {
   selectedSection: string;
   onSectionChange: (section: string) => void;
+  showSecurity?: boolean;
 }
 
 const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
   selectedSection,
   onSectionChange,
+  showSecurity = true,
 }) => {
   const { t } = useTranslation('formSettings');
 
@@ -30,7 +31,7 @@ const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
         { id: 'response-copy', label: t('sidebar.settings.responseCopy'), icon: Mail },
         { id: 'access-control', label: t('sidebar.settings.accessControl'), icon: Lock },
         { id: 'quiz', label: t('sidebar.settings.quiz'), icon: GraduationCap },
-        ...(isBotProtectionAvailable()
+        ...(showSecurity
           ? [{ id: 'security', label: t('sidebar.settings.security'), icon: ShieldCheck }]
           : []),
       ],
