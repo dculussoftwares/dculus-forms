@@ -28,6 +28,8 @@ for (let i = 0; i < 60; i++) {
 const appHtml = await fetch(APP);
 check('form-app served on :3000', appHtml.ok && (await appHtml.text()).includes('config.js'));
 check('form-app security headers', appHtml.headers.get('x-content-type-options') === 'nosniff', `csp=${!!appHtml.headers.get('content-security-policy')}`);
+const redirectHtml = await (await fetch(`${APP}/redirect`)).text();
+check('form-app /redirect serves the Microsoft sign-in page', redirectHtml.includes('<title>Signing in</title>'));
 const appCfg = await (await fetch(`${APP}/config.js`)).text();
 check('form-app config.js is selfhosted', appCfg.includes('"VITE_DCULUS_EDITION": "selfhosted"') && appCfg.includes(`"VITE_API_URL": "${API}"`));
 const deepLink = await fetch(`${APP}/dashboard`);
