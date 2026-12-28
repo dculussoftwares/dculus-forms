@@ -5,9 +5,12 @@ const db = vi.hoisted(() => ({
   states: new Map<string, any>(),
   receipts: new Map<string, Set<string>>(),
   jobs: new Set<string>(),
+  /** The published graph, which a caller's copy may lag behind. */
+  liveGraph: null as unknown,
 }));
 const repo = vi.hoisted(() => ({
   lockStep: async () => {},
+  findLiveGraph: async () => db.liveGraph,
   findState: async (_a: string, n: string) => (db.states.has(n) ? { data: structuredClone(db.states.get(n)) } : null),
   saveState: async (_a: string, n: string, data: any) => void db.states.set(n, structuredClone(data)),
   deleteStates: async (_a: string, ids: string[]) => ids.forEach((n) => db.states.delete(n)),
@@ -43,16 +46,14 @@ vi.mock('../../connectionCredentials.js', () => ({
 import type { SheetStore } from '../../../plugins/core/sheetStore.js';
 import { runSheetStep, syncSheetSteps } from '../sheetSteps.js';
 
-const automation = (config: Record<string, unknown> | null, status = 'ACTIVE') => ({
-  id: 'a1',
-  formId: 'f1',
-  organizationId: 'o1',
-  status,
-  graph: {
+/** Publishes these settings and returns the automation as a caller would load it now. */
+const automation = (config: Record<string, unknown> | null, status = 'ACTIVE') => {
+  db.liveGraph = {
     nodes: config ? [{ id: 's', type: 'action', data: { actionType: 'google-sheets', config } }] : [],
     edges: [],
-  },
-});
+  };
+  return { id: 'a1', formId: 'f1', organizationId: 'o1', status, graph: db.liveGraph };
+};
 const event = (data = {}) => ({ type: 'form.submitted' as const, formId: 'f1', organizationId: 'o1', data, timestamp: new Date() });
 
 describe('sheet steps', () => {
@@ -64,6 +65,7 @@ describe('sheet steps', () => {
     db.states.clear();
     db.receipts.clear();
     db.jobs.clear();
+    db.liveGraph = null;
     created = 0;
     renamed = [];
     accessToken.mockResolvedValue('token');
@@ -130,6 +132,49 @@ describe('sheet steps', () => {
     await expect(runSheetStep(automation({ connectionId: 'c1' }), 's', event(), 'd')).rejects.toThrow(/changed while/);
     expect(db.receipts.has('s')).toBe(false);
     expect(db.states.has('s')).toBe(false);
+  });
+
+  describe('a caller with an older graph', () => {
+    const settings = (connectionId: string) => ({ connectionId, spreadsheetName: connectionId });
+
+    it('follows the published step and never undoes the publish', async () => {
+      const old = automation(settings('c1'));
+      await runSheetStep(old, 's', event({ responseId: 'r1' }), 'd1');
+      const next = automation(settings('c2'));
+      await runSheetStep(next, 's', event({ responseId: 'r2' }), 'd2');
+      const published = structuredClone(db.states.get('s'));
+
+      accessToken.mockClear();
+      expect(await runSheetStep(old, 's', event({ responseId: 'r3' }), 'd3')).toMatchObject({ spreadsheetId: 'file-2' });
+      expect(accessToken).toHaveBeenCalledWith(expect.objectContaining({ id: 'c2' }));
+      await syncSheetSteps(old);
+      await runSheetStep(next, 's', event({ responseId: 'r4' }), 'd4');
+
+      expect(created).toBe(2);
+      expect(db.states.get('s')).toEqual(published);
+      expect(db.receipts.get('s')).toEqual(new Set(['r2', 'r3', 'r4']));
+    });
+
+    it('does nothing for a step that was removed', async () => {
+      const old = automation(settings('c1'));
+      automation(null);
+      expect(await runSheetStep(old, 's', event(), 'd')).toMatchObject({ skipped: true });
+      expect(db.states.size).toBe(0);
+    });
+
+    it('settles on one file when runs from before and after a publish overlap', async () => {
+      const old = automation(settings('c1'));
+      await runSheetStep(old, 's', event({ responseId: 'r0' }), 'd0');
+      const next = automation(settings('c2'));
+      const ids = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'];
+      await Promise.all([
+        syncSheetSteps(next, old.graph),
+        ...ids.map((id, index) => runSheetStep(index % 2 ? next : old, 's', event({ responseId: id }), id)),
+      ]);
+      expect(created).toBe(2);
+      expect(db.receipts.get('s')).toEqual(new Set(ids));
+      expect(JSON.parse(db.states.get('s').binding)[1]).toBe('c2');
+    });
   });
 
   it('takes over from a worker that died holding the lease', async () => {

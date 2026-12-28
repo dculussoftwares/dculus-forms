@@ -28,15 +28,15 @@ describe('applyAIOp — PROPOSE_CONDITION_CHANGE (queued, never applied directly
   it.each(['disable', 'enable', 'delete'])('queues a %s proposal keyed by toolCallId', (action) => {
     const store = makeStore();
     applyAIOp({ type: 'PROPOSE_CONDITION_CHANGE', action, ruleId: 'r1', ruleSummary: 'If…', rationale: 'Why' }, store as any, 'form-1', 'call-1');
-    expect(store.addPendingConditionChange).toHaveBeenCalledWith({ id: 'call-1', action, ruleId: 'r1', rationale: 'Why' });
+    expect(store.addPendingConditionChange).toHaveBeenCalledWith({ id: 'call-1', formId: 'form-1', action, ruleId: 'r1', rationale: 'Why' });
     // A proposal does not change the form, so the AI's schema cache is left alone
     expect((global as any).fetch).not.toHaveBeenCalled();
   });
 
   it('queues a sanitized replacement that keeps the rule id', () => {
     const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_CONDITION_CHANGE', action: 'replace', ruleId: 'r1', rule, rationale: 'Fix' }, store as any, undefined, 'call-2');
-    expect(store.addPendingConditionChange).toHaveBeenCalledWith({ id: 'call-2', action: 'replace', ruleId: 'r1', rule, rationale: 'Fix' });
+    applyAIOp({ type: 'PROPOSE_CONDITION_CHANGE', action: 'replace', ruleId: 'r1', rule, rationale: 'Fix' }, store as any, 'form-1', 'call-2');
+    expect(store.addPendingConditionChange).toHaveBeenCalledWith({ id: 'call-2', formId: 'form-1', action: 'replace', ruleId: 'r1', rule, rationale: 'Fix' });
   });
 
   it('drops a replacement that is malformed or retargets another rule', () => {

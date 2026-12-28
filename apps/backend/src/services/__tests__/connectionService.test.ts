@@ -7,12 +7,18 @@ const repo = vi.hoisted(() => ({
   listUsage: vi.fn(),
   setShared: vi.fn(),
   deleteById: vi.fn(),
+  lockForUse: vi.fn(),
+  lockForDelete: vi.fn(),
   upsertForUser: vi.fn(),
 }));
 const members = vi.hoisted(() => ({ findMany: vi.fn() }));
 const accessToken = vi.hoisted(() => vi.fn());
 
-vi.mock('../../repositories/connectionRepository.js', () => ({ connectionRepository: repo }));
+vi.mock('../../repositories/connectionRepository.js', () => ({
+  connectionRepository: repo,
+  createConnectionRepository: () => repo,
+}));
+vi.mock('../../lib/prisma.js', () => ({ prisma: { $transaction: (work: (tx: unknown) => unknown) => work({}) } }));
 vi.mock('../../repositories/memberRepository.js', () => ({ memberRepository: members }));
 vi.mock('../connectionCredentials.js', () => ({ getConnectionAccessToken: accessToken }));
 
@@ -151,6 +157,39 @@ describe('connectionService', () => {
       expect(repo.deleteById).not.toHaveBeenCalled();
       expect(repo.listUsage).toHaveBeenCalledWith('c1', 'o1', 'google-sheets');
     });
+  });
+
+  it('checks usage and deletes under the lock that writers of a graph share', async () => {
+    await service.deleteConnection('c1', 'ann');
+    const order = [repo.lockForDelete, repo.listUsage, repo.deleteById].map((fn) => fn.mock.invocationCallOrder[0]);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  describe('writeUsingConnections', () => {
+    it('writes only while every account still exists', async () => {
+      const write = vi.fn().mockResolvedValue('written');
+      repo.listByIds.mockResolvedValue([connection()]);
+      await expect(service.writeUsingConnections(['c1', 'c1'], write)).resolves.toBe('written');
+      expect(repo.lockForUse).toHaveBeenCalledWith(['c1']);
+
+      write.mockClear();
+      repo.listByIds.mockResolvedValue([]);
+      await expect(service.writeUsingConnections(['c1'], write)).rejects.toMatchObject(code('CONNECTION_NOT_FOUND'));
+      expect(write).not.toHaveBeenCalled();
+    });
+
+    it('takes no lock for a graph without accounts', async () => {
+      await service.writeUsingConnections([], async () => null);
+      expect(repo.lockForUse).not.toHaveBeenCalled();
+    });
+  });
+
+  it('canUseStepAccounts needs every account to be mine or shared', async () => {
+    repo.listByIds.mockResolvedValue([connection()]);
+    expect(await service.canUseStepAccounts(sheetGraph('c1'), 'o1', 'ann')).toBe(true);
+    expect(await service.canUseStepAccounts(sheetGraph('c1'), 'o1', 'bob')).toBe(false);
+    repo.listByIds.mockResolvedValue([connection({ shared: true })]);
+    expect(await service.canUseStepAccounts(sheetGraph('c1'), 'o1', 'bob')).toBe(true);
   });
 
   describe('getPickerToken', () => {

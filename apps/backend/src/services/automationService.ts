@@ -2,7 +2,8 @@ import { createGraphQLError } from '#graphql-errors';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { generateId } from '@dculus/utils';
 import { Prisma } from '#prisma-client';
-import { automationRepository, responseRepository } from '../repositories/index.js';
+import { automationRepository, createAutomationRepository, responseRepository } from '../repositories/index.js';
+import type { RepositoryContext } from '../repositories/baseRepository.js';
 import { getAvailablePluginTypes } from '../plugins/core/registry.js';
 import { getFormSchemaFromHocuspocus } from './hocuspocus.js';
 import { getFormById } from './formService.js';
@@ -10,6 +11,7 @@ import {
   validateAutomationGraph,
   validateWebhookDestinations,
   findConnectionErrors,
+  findSheetConfigErrors,
   GRAPH_ERROR_CODES,
   findMissingFieldReferences,
   type GraphValidationError,
@@ -39,7 +41,7 @@ import { AUTOMATION_TEMPLATE_IDS, getAutomationTemplate } from './automation/tem
 import { copyAutomation } from './automation/copyAutomation.js';
 import { stripSheetBindings } from './automation/sheetGraph.js';
 import { syncSheetSteps } from './automation/sheetSteps.js';
-import { listUsableConnectionIds, loadConnectionFacts } from './connectionService.js';
+import { listUsableConnectionIds, loadConnectionFacts, writeUsingConnections } from './connectionService.js';
 import { mergeMaskedGraph } from '../lib/secretRedaction.js';
 import { trackOrgEvent } from '../lib/productAnalyticsContext.js';
 import { usageThresholdCrossed } from '../lib/productAnalyticsEvents.js';
@@ -257,16 +259,20 @@ export async function duplicateAutomation(
 
   // Copy what the author sees in the builder, not the (possibly older) published version.
   const source = effectiveGraph(automation);
-  const copy = await copyAutomation(
-    {
-      ...automation,
-      graph: source,
-      triggerConfig: effectiveTriggerConfig(automation),
-    },
-    automation.formId,
-    createdBy,
-    `${automation.name} (Copy)`,
-    await listUsableConnectionIds(source, automation.organizationId, createdBy)
+  const connectionIds = await listUsableConnectionIds(source, automation.organizationId, createdBy);
+  const copy = await writeUsingConnections(connectionIds, (context) =>
+    copyAutomation(
+      {
+        ...automation,
+        graph: source,
+        triggerConfig: effectiveTriggerConfig(automation),
+      },
+      automation.formId,
+      createdBy,
+      `${automation.name} (Copy)`,
+      connectionIds,
+      automations(context)
+    )
   );
   trackAutomationCapacity(automation.organizationId, organizationCount);
   return copy;
@@ -382,6 +388,18 @@ function collectPublishIssues(
   return issues;
 }
 
+const automations = (context?: RepositoryContext) =>
+  context ? createAutomationRepository(context) : automationRepository;
+
+function assertReadableSheetSteps(graph: unknown): void {
+  const errors = findSheetConfigErrors(graph);
+  if (errors.length > 0) {
+    throw createGraphQLError(errors[0].message, GRAPHQL_ERROR_CODES.AUTOMATION_INVALID_GRAPH, {
+      extensions: { validationErrors: errors },
+    });
+  }
+}
+
 const notAllowedErrors = (errors: GraphValidationError[]) =>
   errors.filter((error) => error.code === GRAPH_ERROR_CODES.CONNECTION_NOT_ALLOWED);
 
@@ -452,6 +470,7 @@ export async function saveAutomationDraft(
     input.graph === undefined
       ? baseGraph
       : stripSheetBindings(mergeMaskedGraph(baseGraph, input.graph));
+  if (input.graph !== undefined) assertReadableSheetSteps(nextGraph);
   const nextTrigger = input.triggerConfig === undefined ? effectiveTriggerConfig(automation) : input.triggerConfig;
 
   const connections = await loadConnectionFacts(nextGraph, automation.organizationId, userId);
@@ -477,10 +496,8 @@ export async function saveAutomationDraft(
   );
   issues.push(...findConnectionErrors(nextGraph, connections, [automation.graph]));
 
-  const updated = await automationRepository.updateIfDraftRevision(
-    automation.id,
-    input.force ? null : input.baseRevision,
-    {
+  const updated = await writeUsingConnections(connections.keys(), (context) =>
+    automations(context).updateIfDraftRevision(automation.id, input.force ? null : input.baseRevision, {
       draftGraph: graphMatchesLive ? Prisma.DbNull : (nextGraph as Prisma.InputJsonValue),
       draftTriggerConfig:
         triggerMatchesLive || nextTrigger === null ? Prisma.DbNull : (nextTrigger as Prisma.InputJsonValue),
@@ -488,7 +505,7 @@ export async function saveAutomationDraft(
       draftUpdatedAt: new Date(),
       draftUpdatedById: userId,
       draftIssueCount: issues.length,
-    }
+    })
   );
 
   if (!updated) {
@@ -524,13 +541,8 @@ export async function publishAutomation(
   issues.push(...(await validateWebhookDestinations(candidateGraph)));
   // The publisher answers for the accounts: an unpublished draft may still name one that only the
   // colleague who drafted it may use.
-  issues.push(
-    ...findConnectionErrors(
-      candidateGraph,
-      await loadConnectionFacts(candidateGraph, automation.organizationId, userId),
-      [automation.graph]
-    )
-  );
+  const connections = await loadConnectionFacts(candidateGraph, automation.organizationId, userId);
+  issues.push(...findConnectionErrors(candidateGraph, connections, [automation.graph]));
   if (issues.length > 0) {
     throw createGraphQLError(
       'Automation graph is invalid and cannot be published',
@@ -552,22 +564,24 @@ export async function publishAutomation(
       })
     : null;
 
-  const updated = await automationRepository.updateIfDraftRevision(automation.id, input.baseRevision, {
-    graph: candidateGraph as Prisma.InputJsonValue,
-    triggerConfig: candidateTrigger === null ? Prisma.DbNull : (candidateTrigger as Prisma.InputJsonValue),
-    ...(changed ? { version: { increment: 1 } } : {}),
-    draftGraph: Prisma.DbNull,
-    draftTriggerConfig: Prisma.DbNull,
-    draftRevision: { increment: 1 },
-    draftUpdatedAt: null,
-    draftUpdatedById: null,
-    draftIssueCount: 0,
-    publishedAt: new Date(),
-    publishedById: userId,
-    updatedAt: new Date(),
-    ...(activate ? { status: 'ACTIVE' } : {}),
-    ...(digestWatermark ? { lastDigestedAt: digestWatermark } : {}),
-  });
+  const updated = await writeUsingConnections(connections.keys(), (context) =>
+    automations(context).updateIfDraftRevision(automation.id, input.baseRevision, {
+      graph: candidateGraph as Prisma.InputJsonValue,
+      triggerConfig: candidateTrigger === null ? Prisma.DbNull : (candidateTrigger as Prisma.InputJsonValue),
+      ...(changed ? { version: { increment: 1 } } : {}),
+      draftGraph: Prisma.DbNull,
+      draftTriggerConfig: Prisma.DbNull,
+      draftRevision: { increment: 1 },
+      draftUpdatedAt: null,
+      draftUpdatedById: null,
+      draftIssueCount: 0,
+      publishedAt: new Date(),
+      publishedById: userId,
+      updatedAt: new Date(),
+      ...(activate ? { status: 'ACTIVE' } : {}),
+      ...(digestWatermark ? { lastDigestedAt: digestWatermark } : {}),
+    })
+  );
 
   if (!updated) {
     throw await conflictOrNotFound(automation.id);
@@ -644,7 +658,9 @@ export async function updateAutomation(
     updates.graph === undefined
       ? undefined
       : stripSheetBindings(mergeMaskedGraph(automation.graph, updates.graph));
+  if (graph !== undefined) assertReadableSheetSteps(graph);
   const data: Record<string, any> = { updatedAt: new Date() };
+  let connectionIds: string[] = [];
 
   if (name !== undefined) data.name = name;
   if (triggerConfig !== undefined) {
@@ -654,11 +670,9 @@ export async function updateAutomation(
     data.triggerConfig = triggerConfig;
   }
   if (graph !== undefined) {
-    const connectionErrors = findConnectionErrors(
-      graph,
-      await loadConnectionFacts(graph, automation.organizationId, userId),
-      [automation.graph]
-    );
+    const connections = await loadConnectionFacts(graph, automation.organizationId, userId);
+    connectionIds = [...connections.keys()];
+    const connectionErrors = findConnectionErrors(graph, connections, [automation.graph]);
     const refused = notAllowedErrors(connectionErrors);
     if (refused.length > 0) throw connectionNotAllowedError(refused);
 
@@ -684,7 +698,9 @@ export async function updateAutomation(
     }
   }
 
-  const updated = await automationRepository.updateAutomation(automation.id, data);
+  const updated = await writeUsingConnections(connectionIds, (context) =>
+    automations(context).updateAutomation(automation.id, data)
+  );
 
   // Re-schedule immediately so an ACTIVE scheduled automation picks up a new cron/timezone
   // without requiring pause+reactivate — boss.schedule upserts by (queue, key).

@@ -10,6 +10,8 @@ export interface UnsentResponse {
   quizMaxScore: number | null;
   quizPercentage: number | null;
   quizPassed: boolean | null;
+  /** The asked-for steps that already have a receipt for it. */
+  receivedBy: string[];
 }
 
 export interface ResponseCursor {
@@ -27,6 +29,10 @@ export const createAutomationStepRepository = (context?: RepositoryContext) => {
       Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`automation-step:${automationId}:${nodeId}`}, 0))`
     );
   };
+
+  /** The published graph right now; read it after `lockStep` when deciding what a step's state should be. */
+  const findLiveGraph = async (automationId: string): Promise<unknown> =>
+    (await prisma.automation.findUnique({ where: { id: automationId }, select: { graph: true } }))?.graph ?? null;
 
   /** --- State --- */
   const findState = async (automationId: string, nodeId: string) =>
@@ -80,40 +86,65 @@ export const createAutomationStepRepository = (context?: RepositoryContext) => {
   };
 
   // Preview submissions never trigger automations, so they are not "missing" from the sheet either.
-  const withoutReceipt = (formId: string, automationId: string, nodeId: string) => Prisma.sql`
+  const eligible = (formId: string) => Prisma.sql`
     r."formId" = ${formId}
       AND r."deletedAt" IS NULL
-      AND COALESCE(r.metadata->>'source', '') <> ${PREVIEW_RESPONSE_SOURCE}
-      AND NOT EXISTS (
-        SELECT 1 FROM "automation_step_receipt" s
-        WHERE s."automationId" = ${automationId} AND s."nodeId" = ${nodeId} AND s."responseId" = r.id
-      )`;
+      AND COALESCE(r.metadata->>'source', '') <> ${PREVIEW_RESPONSE_SOURCE}`;
 
-  const countUnsent = async (formId: string, automationId: string, nodeId: string): Promise<number> => {
-    const rows = await prisma.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
-      SELECT COUNT(*)::bigint AS count FROM "response" r WHERE ${withoutReceipt(formId, automationId, nodeId)}
-    `);
-    return Number(rows[0]?.count ?? 0);
+  /** Responses with no receipt, per step. One count of the form, whatever the number of steps. */
+  const countUnsent = async (
+    formId: string,
+    automationId: string,
+    nodeIds: string[]
+  ): Promise<Map<string, number>> => {
+    if (nodeIds.length === 0) return new Map();
+    const [[total], received] = await Promise.all([
+      prisma.$queryRaw<Array<{ count: bigint }>>(
+        Prisma.sql`SELECT COUNT(*)::bigint AS count FROM "response" r WHERE ${eligible(formId)}`
+      ),
+      prisma.$queryRaw<Array<{ nodeId: string; count: bigint }>>(Prisma.sql`
+        SELECT s."nodeId", COUNT(*)::bigint AS count
+        FROM "automation_step_receipt" s
+        JOIN "response" r ON r.id = s."responseId"
+        WHERE s."automationId" = ${automationId} AND s."nodeId" IN (${Prisma.join(nodeIds)}) AND ${eligible(formId)}
+        GROUP BY s."nodeId"
+      `),
+    ]);
+    const sent = new Map(received.map((row) => [row.nodeId, Number(row.count)]));
+    // The two counts are not one snapshot, so a response added in between must not go below zero.
+    return new Map(nodeIds.map((id) => [id, Math.max(0, Number(total?.count ?? 0) - (sent.get(id) ?? 0))]));
   };
 
-  /** Responses with no receipt for this step, oldest first, after `cursor`. */
+  /** Responses at least one of the steps has no receipt for, oldest first, after `cursor`. */
   const listUnsent = async (
     formId: string,
     automationId: string,
-    nodeId: string,
+    nodeIds: string[],
     take: number,
     cursor?: ResponseCursor
-  ): Promise<UnsentResponse[]> =>
-    prisma.$queryRaw<UnsentResponse[]>(Prisma.sql`
+  ): Promise<UnsentResponse[]> => {
+    if (nodeIds.length === 0) return [];
+    const missing = nodeIds.map(
+      (nodeId) => Prisma.sql`NOT EXISTS (
+        SELECT 1 FROM "automation_step_receipt" s
+        WHERE s."automationId" = ${automationId} AND s."nodeId" = ${nodeId} AND s."responseId" = r.id
+      )`
+    );
+    return prisma.$queryRaw<UnsentResponse[]>(Prisma.sql`
       SELECT r.id, r.data, r."submittedAt", g.score AS "quizScore", g."maxScore" AS "quizMaxScore",
-        g.percentage AS "quizPercentage", g.passed AS "quizPassed"
+        g.percentage AS "quizPercentage", g.passed AS "quizPassed",
+        ARRAY(
+          SELECT s."nodeId" FROM "automation_step_receipt" s
+          WHERE s."automationId" = ${automationId} AND s."nodeId" IN (${Prisma.join(nodeIds)}) AND s."responseId" = r.id
+        ) AS "receivedBy"
       FROM "response" r
       LEFT JOIN "response_grade" g ON g."responseId" = r.id
-      WHERE ${withoutReceipt(formId, automationId, nodeId)}
+      WHERE ${eligible(formId)} AND (${Prisma.join(missing, ' OR ')})
         ${cursor ? Prisma.sql`AND (r."submittedAt", r.id) > (${cursor.submittedAt}, ${cursor.id})` : Prisma.empty}
       ORDER BY r."submittedAt" ASC, r.id ASC
       LIMIT ${take}
     `);
+  };
 
   /** --- Backfill jobs --- */
   const createJob = async (data: Prisma.AutomationBackfillJobUncheckedCreateInput) =>
@@ -136,12 +167,21 @@ export const createAutomationStepRepository = (context?: RepositoryContext) => {
   ): Promise<boolean> =>
     (await prisma.automationBackfillJob.updateMany({ where: { id, status: 'running' }, data })).count > 0;
 
+  /** Rows that are in the file count even when the job was cancelled while they were being written. */
+  const addWritten = async (id: string, count: number): Promise<void> => {
+    await prisma.automationBackfillJob.updateMany({
+      where: { id },
+      data: { processedCount: { increment: count }, succeededCount: { increment: count } },
+    });
+  };
+
   const deleteJobs = async (automationId: string, nodeIds: string[]): Promise<void> => {
     await prisma.automationBackfillJob.deleteMany({ where: { automationId, nodeId: { in: nodeIds } } });
   };
 
   return {
     lockStep,
+    findLiveGraph,
     findState,
     listStates,
     saveState,
@@ -158,6 +198,7 @@ export const createAutomationStepRepository = (context?: RepositoryContext) => {
     findRunningJob,
     listRunningJobs,
     updateRunningJob,
+    addWritten,
     deleteJobs,
   };
 };

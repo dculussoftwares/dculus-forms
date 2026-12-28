@@ -2,9 +2,15 @@ import { createGraphQLError } from '#graphql-errors';
 import type { Prisma } from '#prisma-client';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { generateId } from '@dculus/utils';
+import { prisma } from '../lib/prisma.js';
 import { issueConnectionTicket, type ConnectionIntent, type ConnectionProvider } from '../lib/connectionTicket.js';
 import { sanitizeReturnPath } from '../lib/oauthState.js';
-import { connectionRepository, type ConnectionRecord } from '../repositories/connectionRepository.js';
+import { withPrisma, type RepositoryContext } from '../repositories/baseRepository.js';
+import {
+  connectionRepository,
+  createConnectionRepository,
+  type ConnectionRecord,
+} from '../repositories/connectionRepository.js';
 import { memberRepository } from '../repositories/memberRepository.js';
 import { listSheetNodes, SHEET_ACTIONS } from './automation/sheetGraph.js';
 import type { ConnectionFacts } from './automation/graphValidator.js';
@@ -155,9 +161,9 @@ const requireManageable = async (id: string, userId: string) => {
   return { connection, view, roles };
 };
 
-const usageOf = (connection: ConnectionRecord) => {
+const usageOf = (connection: ConnectionRecord, repository = connectionRepository) => {
   const actionType = Object.entries(SHEET_ACTIONS).find(([, action]) => action.provider === connection.provider)?.[0];
-  return actionType ? connectionRepository.listUsage(connection.id, connection.organizationId, actionType) : [];
+  return actionType ? repository.listUsage(connection.id, connection.organizationId, actionType) : [];
 };
 
 export const getConnectionUsage = async (id: string, userId: string) => {
@@ -179,14 +185,41 @@ export const setConnectionShared = async (id: string, shared: boolean, userId: s
 
 export const deleteConnection = async (id: string, userId: string): Promise<ConnectionRecord> => {
   const { connection } = await requireManageable(id, userId);
-  const usage = await usageOf(connection);
-  if (usage.length > 0) {
-    throw createGraphQLError('This account is used by automations', GRAPHQL_ERROR_CODES.CONNECTION_IN_USE, {
-      extensions: { automations: usage },
-    });
-  }
-  await connectionRepository.deleteById(connection.id);
+  await prisma.$transaction(
+    async (tx) => {
+      const repository = createConnectionRepository(withPrisma(tx as any));
+      await repository.lockForDelete(connection.id);
+      const usage = await usageOf(connection, repository);
+      if (usage.length > 0) {
+        throw createGraphQLError('This account is used by automations', GRAPHQL_ERROR_CODES.CONNECTION_IN_USE, {
+          extensions: { automations: usage },
+        });
+      }
+      await repository.deleteById(connection.id);
+    },
+    // Deleting the row waits for a token refresh that holds it.
+    { maxWait: 10_000, timeout: 20_000 }
+  );
   return connection;
+};
+
+/**
+ * Runs `write`, which stores a graph naming these accounts, so that none of them can be deleted
+ * between the check that found them and the write. `write` must use the context it is given.
+ */
+export const writeUsingConnections = async <T>(
+  connectionIds: Iterable<string>,
+  write: (context?: RepositoryContext) => Promise<T>
+): Promise<T> => {
+  const ids = [...new Set(connectionIds)];
+  if (ids.length === 0) return write();
+  return prisma.$transaction(async (tx) => {
+    const context = withPrisma(tx as any);
+    const repository = createConnectionRepository(context);
+    await repository.lockForUse(ids);
+    if ((await repository.listByIds(ids)).length !== ids.length) throw notFound();
+    return write(context);
+  });
 };
 
 /** For the provider's folder picker, which runs in the browser. Only ever given to the connector. */
@@ -218,8 +251,8 @@ export const getStepConnection = async (
   nodeId: string,
   userId: string
 ): Promise<ConnectionView | null> => {
-  const connectionId = listSheetNodes(graph).find((node) => node.id === nodeId)?.config.connectionId;
-  if (typeof connectionId !== 'string' || !connectionId) return null;
+  const connectionId = listSheetNodes(graph).find((node) => node.id === nodeId)?.connectionId;
+  if (!connectionId) return null;
   const connection = await connectionRepository.findById(connectionId);
   if (!connection || connection.organizationId !== automation.organizationId) return null;
   const view = toView(connection, userId, await loadOrganizationRoles(connection.organizationId));
@@ -236,8 +269,8 @@ export const loadConnectionFacts = async (
   userId: string | null
 ): Promise<ConnectionFacts> => {
   const ids = listSheetNodes(graph)
-    .map((node) => node.config.connectionId)
-    .filter((id): id is string => typeof id === 'string' && id !== '');
+    .map((node) => node.connectionId)
+    .filter((id) => id !== '');
   const connections = ids.length > 0 ? await connectionRepository.listByIds([...new Set(ids)]) : [];
   return new Map(
     connections
@@ -258,3 +291,7 @@ export const listUsableConnectionIds = async (
   const facts = await loadConnectionFacts(graph, organizationId, userId);
   return new Set([...facts].filter(([, fact]) => fact.usable).map(([id]) => id));
 };
+
+/** Whether the user may use every account the graph's steps would run with. A deleted account runs nothing. */
+export const canUseStepAccounts = async (graph: unknown, organizationId: string, userId: string): Promise<boolean> =>
+  [...(await loadConnectionFacts(graph, organizationId, userId)).values()].every((fact) => fact.usable);

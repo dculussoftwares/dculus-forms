@@ -18,7 +18,7 @@ import {
 import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
 import { automationRepository, responseRepository } from '../../repositories/index.js';
 import { getAvailablePluginTypes } from '../../plugins/core/registry.js';
-import { findConnectionErrors, validateAutomationGraph, validateWebhookDestinations } from '../automation/graphValidator.js';
+import { findConnectionErrors, findSheetConfigErrors, validateAutomationGraph, validateWebhookDestinations } from '../automation/graphValidator.js';
 import { enqueueFirstStep, enqueueRunStep } from '../automation/engine.js';
 import { isAutomationEngineEnabled } from '../automation/boss.js';
 import {
@@ -49,6 +49,7 @@ describe('automationService', () => {
     vi.mocked(getAvailablePluginTypes).mockReturnValue(['webhook', 'email']);
     vi.mocked(validateWebhookDestinations).mockResolvedValue([]);
     vi.mocked(findConnectionErrors).mockReturnValue([]);
+    vi.mocked(findSheetConfigErrors).mockReturnValue([]);
   });
 
   describe('getAutomationById', () => {

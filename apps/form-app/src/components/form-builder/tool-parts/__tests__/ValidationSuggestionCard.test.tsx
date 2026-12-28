@@ -4,7 +4,7 @@ import ValidationSuggestionCard from '../ValidationSuggestionCard';
 import type { ValidationSuggestion } from '../../../../store/types/store.types';
 
 const mockTrackEvent = jest.fn();
-let mockStore: Record<string, jest.Mock | unknown[]> = {};
+let mockStore: Record<string, unknown> = {};
 
 jest.mock('@dculus/utils', () => ({
   ...jest.requireActual('@dculus/utils'),
@@ -25,12 +25,13 @@ jest.mock('@dculus/ui', () => {
 });
 
 const suggestions = [
-  { fieldId: 'f1', fieldLabel: 'Name', fieldType: 'text', validation: { maxLength: 80 } },
-  { fieldId: 'f2', fieldLabel: 'Age', fieldType: 'number', min: 0, max: 120 },
+  { formId: 'form-1', fieldId: 'f1', fieldLabel: 'Name', fieldType: 'text', validation: { maxLength: 80 } },
+  { formId: 'form-1', fieldId: 'f2', fieldLabel: 'Age', fieldType: 'number', min: 0, max: 120 },
 ] as unknown as ValidationSuggestion[];
 
 function setup() {
   mockStore = {
+    formId: 'form-1',
     pages: [{ id: 'p1', fields: [{ id: 'f1' }, { id: 'f2' }] }],
     pendingValidationSuggestions: suggestions,
     acceptValidationSuggestion: jest.fn((id: string) => suggestions.find((s) => s.fieldId === id) ?? null),

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { validateEmailList } from '@dculus/utils';
 import type { DelayUnit } from './types.js';
 import { describeGraphSizeViolation } from './limits.js';
-import { listSheetNodes, SHEET_ACTIONS, stepDestination } from './sheetGraph.js';
+import { isSheetAction, listSheetNodes, SHEET_ACTIONS, stepDestination } from './sheetGraph.js';
 import { assertOutboundUrlAllowed, outboundUrlProblem, UnsafeUrlError } from '../../lib/urlGuard.js';
 
 export interface GraphValidationError {
@@ -215,6 +215,31 @@ const ACTION_CONFIG_SCHEMAS: Record<string, z.ZodTypeAny> = {
   webhook: WebhookActionConfigSchema,
   slack: SlackActionConfigSchema,
 };
+
+const SheetActionConfigSchema = z.object({
+  connectionId: z.string().nullish(),
+  destinationFolder: z.object({ id: z.string(), name: z.string() }).nullish(),
+  spreadsheetName: z.string().nullish(),
+  workbookName: z.string().nullish(),
+  worksheetName: z.string().nullish(),
+});
+
+/**
+ * Settings of spreadsheet steps with the wrong type. Unlike an unfinished step this is never a
+ * normal state while editing, so drafts are refused for it too.
+ */
+export function findSheetConfigErrors(graph: unknown): GraphValidationError[] {
+  const nodes = (graph as { nodes?: Array<{ id?: string; type?: string; data?: any }> } | null)?.nodes;
+  if (!Array.isArray(nodes)) return [];
+  return nodes
+    .filter((node) => node?.type === 'action' && isSheetAction(node.data?.actionType))
+    .filter((node) => !SheetActionConfigSchema.safeParse(node.data.config ?? {}).success)
+    .map((node) => ({
+      nodeId: node.id,
+      code: GRAPH_ERROR_CODES.INVALID_ACTION_CONFIG,
+      message: 'This spreadsheet step has settings that cannot be read. Choose its account, folder and name again.',
+    }));
+}
 
 // Matches the same {{field-id}} placeholder syntax substituteMentions() resolves against
 // response data (packages/utils/src/mentionSubstitution.ts) — any config string containing
@@ -483,6 +508,8 @@ export function validateAutomationGraph(
   if (sizeViolation) {
     return { valid: false, errors: [{ code: GRAPH_ERROR_CODES.GRAPH_TOO_LARGE, message: sizeViolation }] };
   }
+
+  errors.push(...findSheetConfigErrors(parsed.data));
 
   const nodeIds = new Set(nodes.map((n) => n.id));
   const nodesById = new Map(nodes.map((n) => [n.id, n]));
@@ -791,11 +818,10 @@ export function findConnectionErrors(
       code: GRAPH_ERROR_CODES.CONNECTION_REQUIRED,
       message: `Choose a ${accountLabel} account for this step.`,
     };
-    const { connectionId } = node.config;
-    if (connectionId === undefined || connectionId === null || connectionId === '') return [required];
+    if (!node.connectionId) return [required];
 
     const isCarried = carried.has(`${node.id}|${stepDestination(node)}`);
-    const connection = typeof connectionId === 'string' ? connections.get(connectionId) : undefined;
+    const connection = connections.get(node.connectionId);
     if (connection?.provider === provider) {
       if (connection.usable || isCarried) return [];
     } else if (isCarried) {

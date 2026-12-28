@@ -56,8 +56,17 @@ export const connectionsResolvers = {
     connectionUsage: async (_: unknown, { id }: { id: string }, context: Context) =>
       connectionService.getConnectionUsage(id, requireUserId(context)),
 
-    connectionPickerToken: async (_: unknown, { id }: { id: string }, context: Context) =>
-      connectionService.getPickerToken(id, requireUserId(context)),
+    connectionPickerToken: async (_: unknown, { id }: { id: string }, context: Context) => {
+      const userId = requireUserId(context);
+      // An administrator acting as a user must not get into that person's own Drive.
+      if (context.auth.session?.impersonatedBy) {
+        throw createGraphQLError(
+          'This account cannot be opened while acting as another user',
+          GRAPHQL_ERROR_CODES.CONNECTION_NOT_ALLOWED
+        );
+      }
+      return connectionService.getPickerToken(id, userId);
+    },
 
     automationStepConnection: async (
       _: unknown,
@@ -129,18 +138,7 @@ export const connectionsResolvers = {
       context: Context
     ) => {
       const { automation } = await loadAutomation(context, automationId, PermissionLevel.OWNER, BACKFILL_DENIED);
-      const userId = requireUserId(context);
-      const { job, actionType } = await backfill.startAutomationBackfill(automation, nodeId, userId);
-      trackOrgEvent('automation_backfill_run', automation.organizationId, {
-        profileId: userId,
-        properties: {
-          automation_id: automation.id,
-          form_id: automation.formId,
-          action_type: actionType,
-          response_count: job.totalCount,
-        },
-      });
-      return job;
+      return backfill.startAutomationBackfill(automation, nodeId, requireUserId(context));
     },
 
     cancelAutomationBackfill: async (_: unknown, { jobId }: { jobId: string }, context: Context) => {

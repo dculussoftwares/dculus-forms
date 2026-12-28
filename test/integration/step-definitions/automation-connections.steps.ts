@@ -31,7 +31,7 @@ const listConnections = async (world: CustomWorld): Promise<any[]> => {
   return (await request(world, query, { organizationId: world.getSharedTestData('connectionOrganizationId') })).connections;
 };
 
-const saveDraft = async (world: CustomWorld) => {
+const saveDraft = async (world: CustomWorld, changes: Record<string, unknown> = {}) => {
   const automation = world.getSharedTestData('automation');
   const { draftRevision } = (
     await request(world, `query ($id: ID!) { automation(id: $id) { draftRevision } }`, { id: automation.id })
@@ -41,6 +41,7 @@ const saveDraft = async (world: CustomWorld) => {
     spreadsheetName: 'Leads',
     spreadsheetId: 'someone-elses-file',
     googleToken: { accessToken: 'injected-token' },
+    ...changes,
   };
   const graph = {
     nodes: [
@@ -155,4 +156,35 @@ When('I try to add earlier responses to the spreadsheet step', async function (t
   const { id } = this.getSharedTestData('automation');
   const mutation = `mutation ($automationId: ID!) { startAutomationBackfill(automationId: $automationId, nodeId: "sheet-1") { id } }`;
   await attempt(this, () => request(this, mutation, { automationId: id }));
+});
+
+When('I try to save a draft whose spreadsheet folder is not readable', async function (this: CustomWorld) {
+  await attempt(this, () => saveDraft(this, { destinationFolder: { id: ['folder'], name: 'Folder' } }));
+});
+
+When(
+  'the connected account is removed while a draft using it is saved, {int} times',
+  { timeout: 60000 },
+  async function (this: CustomWorld, rounds: number) {
+    const { id } = this.getSharedTestData('automation');
+    const account = await this.prisma.connection.findUniqueOrThrow({ where: { id: connectionId(this) } });
+    const orphaned: number[] = [];
+    for (let round = 0; round < rounds; round += 1) {
+      await request(this, `mutation ($id: ID!) { discardAutomationDraft(id: $id) { __typename } }`, { id });
+      await this.prisma.connection.upsert({ where: { id: account.id }, create: account as any, update: {} });
+      await Promise.allSettled([
+        saveDraft(this),
+        request(this, `mutation ($id: ID!) { deleteConnection(id: $id) }`, { id: account.id }),
+      ]);
+      const { draftGraph } = await this.prisma.automation.findUniqueOrThrow({ where: { id } });
+      const isNamed = JSON.stringify(draftGraph ?? null).includes(account.id);
+      const exists = (await this.prisma.connection.count({ where: { id: account.id } })) > 0;
+      if (isNamed && !exists) orphaned.push(round);
+    }
+    this.setSharedTestData('orphanedRounds', orphaned);
+  }
+);
+
+Then('no draft should ever have named a removed account', function (this: CustomWorld) {
+  expectEqual(this.getSharedTestData('orphanedRounds').length, 0, 'Drafts naming a removed account');
 });

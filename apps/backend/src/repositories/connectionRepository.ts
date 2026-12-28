@@ -71,6 +71,22 @@ export const createConnectionRepository = (context?: RepositoryContext) => {
     await prisma.connection.deleteMany({ where: { id } });
   };
 
+  /** Holds off `lockForDelete` until the transaction ends; for writing a graph that names these accounts. */
+  const lockForUse = async (ids: string[]): Promise<void> => {
+    for (const id of [...ids].sort()) {
+      await prisma.$executeRaw(
+        Prisma.sql`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`connection-use:${id}`}, 0))`
+      );
+    }
+  };
+
+  /** Waits for graphs being written with this account. Not the row lock, which a token refresh holds. */
+  const lockForDelete = async (id: string): Promise<void> => {
+    await prisma.$executeRaw(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`connection-use:${id}`}, 0))`
+    );
+  };
+
   /** Automations of live forms whose published or draft graph has a step using this connection. */
   const listUsage = async (connectionId: string, organizationId: string, actionType: string) => {
     const usesConnection = JSON.stringify({ nodes: [{ type: 'action', data: { actionType, config: { connectionId } } }] });
@@ -109,6 +125,8 @@ export const createConnectionRepository = (context?: RepositoryContext) => {
     upsertForUser,
     setShared,
     deleteById,
+    lockForUse,
+    lockForDelete,
     listUsage,
     tryLockForRefresh,
   };
