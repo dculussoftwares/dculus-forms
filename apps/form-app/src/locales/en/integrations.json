@@ -85,10 +85,6 @@
       "name": "Slack",
       "description": "Post messages to Slack channels when form submissions or other events occur."
     },
-    "ai-tagger": {
-      "name": "AI Auto-Tagger",
-      "description": "Automatically tag responses using AI based on definitions you provide for each tag."
-    },
     "google-sheets": {
       "name": "Google Sheets",
       "description": "Automatically append form responses to a Google Sheet. Each submission creates a new row with all field values."

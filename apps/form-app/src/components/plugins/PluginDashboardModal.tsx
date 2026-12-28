@@ -34,7 +34,6 @@ import {
   MessageSquare,
   GraduationCap,
   TableProperties,
-  Tag,
   CheckCircle2,
   XCircle,
   Clock,
@@ -104,7 +103,6 @@ const PLUGIN_ICON_MAP: Record<string, React.ComponentType<{ className?: string; 
   'quiz-grading': GraduationCap,
   'google-sheets': TableProperties,
   'microsoft-sheets': TableProperties,
-  'ai-tagger': Tag,
 };
 
 const PLUGIN_ICON_STYLE: Record<string, { bg: string; color: string }> = {
@@ -114,7 +112,6 @@ const PLUGIN_ICON_STYLE: Record<string, { bg: string; color: string }> = {
   slack:          { bg: '#c4e3ba', color: '#2d6236' },
   'google-sheets':    { bg: '#c8e6c9', color: '#1a7340' },
   'microsoft-sheets': { bg: '#d6f0e0', color: '#217346' },
-  'ai-tagger':        { bg: '#e8eaf6', color: '#3949ab' },
 };
 
 export const PluginDashboardModal: React.FC<PluginDashboardModalProps> = ({
@@ -305,7 +302,7 @@ export const PluginDashboardModal: React.FC<PluginDashboardModalProps> = ({
   const OverviewSummary = frontendPlugin?.OverviewSummary;
   const ConfigForm = frontendPlugin?.ConfigForm;
 
-  const typeLabel = t(`types.${plugin.type}` as any) || plugin.type;
+  const typeLabel = t(`types.${plugin.type}` as any, { defaultValue: plugin.type });
 
   return (
     <>

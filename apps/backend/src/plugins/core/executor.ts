@@ -5,6 +5,9 @@ import type { PluginEvent, PluginConfig } from './types.js';
 import { generateId } from '@dculus/utils';
 import * as Sentry from '@sentry/node';
 
+/** Types whose feature was removed. Rows may still exist, so they are skipped instead of failing on every submission. */
+const RETIRED_PLUGIN_TYPES = ['ai-tagger'];
+
 export const executePlugin = async (
   pluginId: string,
   event: PluginEvent
@@ -128,7 +131,13 @@ export const executePluginsForForm = async (
 
   try {
     const plugins = await prisma.formPlugin.findMany({
-      where: { formId, enabled: true, events: { has: event.type }, form: { deletedAt: null } },
+      where: {
+        formId,
+        enabled: true,
+        type: { notIn: RETIRED_PLUGIN_TYPES },
+        events: { has: event.type },
+        form: { deletedAt: null },
+      },
     });
 
     if (plugins.length === 0) {

@@ -171,7 +171,7 @@ Operations that **recreate** a field's Y.Map through `extractFieldData` → `cre
 - `SinglePageForm` filters hidden ids (L151-L157), checks emptiness on the **unfiltered** `page.fields` (L160), renders inside `div.space-y-4` (L181-L192), and relies on upstream deleted-filtering.
 
 ### 3.8 Source of truth: the Y.Doc. `Form.formSchema` is a creation-time snapshot
-- These read the live Y.Doc through `getFormSchemaFromHocuspocus`, with the DB column only as a fallback: GraphQL `formSchema` / `formSchemaPublic`, submit / thank-you / edit, export, field analytics, the ai-tagger plugin, `duplicateForm`, and response-edit tracking.
+- These read the live Y.Doc through `getFormSchemaFromHocuspocus`, with the DB column only as a fallback: GraphQL `formSchema` / `formSchemaPublic`, submit / thank-you / edit, export, field analytics, `duplicateForm`, and response-edit tracking.
 - `Form.formSchema` is written **only at creation** ([formService.ts](../apps/backend/src/services/formService.ts#L160)) and by the one-off quiz migration. No mutation updates it. Hocuspocus `store` writes only `CollaborativeDocument` ([hocuspocus.ts](../apps/backend/src/services/hocuspocus.ts#L115-L160)); `onChange` only reads (metadata stats). **The server never writes to a live Y.Doc.**
 - Stale readers of `Form.formSchema` (existing bug: fields added after creation are invisible to them):
   - [email/handler.ts](../apps/backend/src/plugins/email/handler.ts#L354)
@@ -726,7 +726,7 @@ Legend:
 | email handler ([L83](../apps/backend/src/plugins/email/handler.ts#L83)), `EmailPluginDialog` ([L58](../apps/form-app/src/components/plugins/dialogs/EmailPluginDialog.tsx#L58)), email `ConfigForm` ([L41](../apps/form-app/src/plugins/email/ConfigForm.tsx#L41)) | `instanceof FillableFormField && label` | A |
 | quiz `ConfigForm` (L48), `gradingEngine` (needs `grading`), `quizGrading.ts` (L59, allow-list) | allow-lists | A |
 | `Responses.tsx` (L327, L453), `createResponsesColumns` (L465), `PdfTemplates.tsx` (L108), `AutomationBuilder.tsx` (L58) | `instanceof FillableFormField` | A |
-| `mentionFields`, `mentionSubstitution`, ai-tagger (via `createFieldLabelsMap`), `EndingSettingsPanel` | string label required | A (add a test) |
+| `mentionFields`, `mentionSubstitution`, `EndingSettingsPanel` | string label required | A (add a test) |
 | webhook handler | payload is `response.data` | A |
 | `conditionalStrip.ts`, `stripHiddenResponses`, `responseFilterService`, `responseQueryBuilder`, `responseEditTrackingService` (L137) | ids only / label guard | A |
 | resolver `fieldAnalytics` `supportedTypes` ([L254-L266](../apps/backend/src/graphql/resolvers/fieldAnalytics.ts#L254-L266)) | allow-list | A (a grid gets a typed `UNSUPPORTED_FIELD_TYPE`) |

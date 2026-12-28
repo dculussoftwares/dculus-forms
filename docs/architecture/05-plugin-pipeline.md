@@ -19,7 +19,7 @@ assume*.
 | **Outcome** | One `PluginDelivery` row per plugin attempt, success or failure |
 | **Fails loudly?** | No. A failed plugin is recorded, never surfaced to the respondent |
 
-Registered types: `webhook`, `email`, `quiz`, `ai-tagger`, `google-sheets`,
+Registered types: `webhook`, `email`, `quiz`, `google-sheets`,
 `microsoft-sheets`.
 
 ## The flow
@@ -178,7 +178,7 @@ What this exposes:
 | `getPluginHandler(type)` | `automation/engine.ts` | The three-argument handler signature | The signature changes, or registration becomes lazy |
 | `registerPlugin(type, handler)` | Every plugin's `index.ts` | Called at import time | Registration moves to an explicit boot step some plugin forgets |
 | `PluginContext` | Every handler | The loader set and `updatePluginConfig` | A field is removed that a handler already uses |
-| `registerPluginExport` | `quiz`, `ai-tagger` | `getColumns()` / `getValues(metadata)` | Column keys change after exports are in the wild |
+| `registerPluginExport` | `quiz` | `getColumns()` / `getValues(metadata)` | Column keys change after exports are in the wild |
 | `getActivePluginExports` | `unifiedExportService.ts` | Metadata-driven column selection | The metadata key convention changes |
 | `PluginDelivery` rows | Integrations delivery log UI | `status` is `'success'` or `'failed'` | A third status appears |
 

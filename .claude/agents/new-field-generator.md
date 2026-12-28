@@ -336,7 +336,7 @@ Keep the `updateFields` tool description under its 300-character test limit (`li
 | PL-1 | `plugins/core/sheetColumns.ts` `collectSchemaFields` | Skip DISP types (layout types are skipped already). Headers and rows stay aligned | A blank column | DISP |
 | PL-2 | `plugins/google-sheets/handler.ts` and `plugins/microsoft-sheets/handler.ts` `resolveFieldValue` (verbatim copies) | They route by **substring of the type value**: `select`/`radio` → option label, `checkbox` → joined labels, `file` → joined values. A type value containing one of those words gets routed there, so choose the value carefully. Objects print `[object Object]` | WRONG | OPTS, NONSTR |
 | PL-3 | Email plugin (body via `substituteMentions`; digest table via `formatDigestCellValue`) and `lib/recipientField.ts` (email recipients; email fields only, by design) | — | — | info |
-| PL-4 | `plugins/webhook/`, ai-tagger, automations (`services/automation/conditionEvaluator.ts` → `evaluateFilterOperator`), thank-you page mentions | Automatic for strings, numbers and string arrays | — | info |
+| PL-4 | `plugins/webhook/`, automations (`services/automation/conditionEvaluator.ts` → `evaluateFilterOperator`), thank-you page mentions | Automatic for strings, numbers and string arrays | — | info |
 
 Email, Sheets, PDF generation, the response copy and fake responses read the `Form.formSchema` column, which is written only when the form is created, so they never see fields added later. That's a pre-existing gap; don't fix it in scope.
 

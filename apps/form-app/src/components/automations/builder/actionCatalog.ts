@@ -10,9 +10,9 @@ export const ACTION_ICON_MAP: Record<string, LucideIcon> = {
 
 /**
  * Automation action nodes only support a fixed subset of the plugin catalog (#197):
- * email, webhook, slack, google-sheets, microsoft-sheets. Quiz grading and the AI tagger
- * are per-response plugins, not something that fits a step in a workflow, so they're
- * excluded here even though they're registered plugin types.
+ * email, webhook, slack, google-sheets, microsoft-sheets. Quiz grading is a
+ * per-response plugin, not something that fits a step in a workflow, so it's excluded here
+ * even though it's a registered plugin type.
  *
  * Quiz grading is also deprecated as of #303 — native quiz mode (Form Settings → Quiz)
  * replaces it — so it would be excluded from new automations either way.

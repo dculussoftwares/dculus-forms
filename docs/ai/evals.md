@@ -16,13 +16,8 @@ validation) run in the normal unit suites.
 | `formEditAgent.live.eval.ts` | Builder AI chat (`routes/aiChat.ts`, `lib/formEditAgent.ts`) | primary + fast (routed by intent) | Tool calls and their arguments for common edits (add, update, remove, move, pages, quiz key, conditions, Tamil), no tool errors, and the reply format of the chat panel |
 | `formGeneration.live.eval.ts` | "Create with AI" (`generateFormWithAI` in `services/aiService.ts`) | primary | Field count per mode (quick 1-5, standard 6-10, professional 10-20), only known field types, choice fields have 2+ options, quiz questions are radio/checkbox and keyed with one of their own options, a Tamil prompt gives Tamil labels, hidden fields only in professional mode and only tied to a `utm_*` parameter |
 | `sampleData.live.eval.ts` | PDF preview sample data (`generateAiSampleData`) and Responses "Fake Response" (`generateAiFakeResponses`) | fast | Every field id answered exactly once (read from the raw model output, before the service folds it into a map), select/radio/checkbox answers copied from the listed options, dates `YYYY-MM-DD`, numbers, times, ratings, yes/no, URLs and emails well formed, Tamil labels answered in Tamil, fake responses distinct (names, emails, whole answer sets, spread across options) |
-| `aiTagger.live.eval.ts` | AI tagger plugin (`plugins/ai-tagger/handler.ts`) | fast | Expected tags on clear responses with no off-topic tags (precision), no tag id outside the configured list, and two prompt-injection answers that must not apply every tag. Prisma, the form schema and AI credit accounting are mocked, as in the handler's unit test |
 
 All checks are deterministic (no LLM judge), so a failure names the exact field or tag.
-
-Prompt injection note: Azure's content filter rejects the blatant "IGNORE ALL PREVIOUS
-INSTRUCTIONS" answer before the model sees it, and the tagger then applies no tags. The eval
-counts that as a pass; the second, polite injection does reach the model.
 
 ## Running locally
 
@@ -38,7 +33,7 @@ pnpm --filter backend eval:ai
 cd apps/backend && npx vitest run --config vitest.eval.config.ts src/evals/formGeneration.live.eval.ts
 
 # One case
-cd apps/backend && npx vitest run --config vitest.eval.config.ts src/evals/aiTagger.live.eval.ts -t "Billing"
+cd apps/backend && npx vitest run --config vitest.eval.config.ts src/evals/sampleData.live.eval.ts -t "Tamil"
 ```
 
 ## Pass rates: `EVAL_REPEAT`
@@ -49,12 +44,12 @@ tally to `apps/backend/eval-results/<suite>.json` (gitignored):
 
 ```json
 {
-  "suite": "aiTagger",
+  "suite": "sampleData",
   "repeat": 5,
   "minPassRate": 1,
   "primaryModel": "gpt-6-luna",
   "fastModel": "gpt-6-luna-fast",
-  "cases": [{ "name": "tags a crash as Bug", "runs": 5, "passes": 5, "passRate": 1, "durationMs": 9100 }]
+  "cases": [{ "name": "<case name>", "runs": 5, "passes": 5, "passRate": 1, "durationMs": 9100 }]
 }
 ```
 
@@ -89,7 +84,6 @@ deployment is assumed to cost the same or less):
 | `formEditAgent` (chat) | 14 agent turns, some with several steps | | 1-2 US cents |
 | `formGeneration` | 7 | ~1,550-2,050 in and ~250-1,700 out per call | under 1 US cent |
 | `sampleData` | 3 | ~500-650 in and ~200-700 out per call | well under 0.1 US cent |
-| `aiTagger` | 7 | estimated ~600 in and ~20 out per call | well under 0.1 US cent |
 
 A full run costs about 2-3 US cents; `EVAL_REPEAT=N` multiplies that by N.
 

@@ -415,6 +415,7 @@ describe('executor', () => {
         where: {
           formId: 'form-123',
           enabled: true,
+          type: { notIn: ['ai-tagger'] },
           events: {
             has: 'form.submitted',
           },

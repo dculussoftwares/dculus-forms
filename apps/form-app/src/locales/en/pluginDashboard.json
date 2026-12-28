@@ -84,7 +84,6 @@
     "webhook": "Webhook",
     "email": "Email",
     "quiz-grading": "Quiz Grading",
-    "ai-tagger": "AI Auto-Tagger",
     "google-sheets": "Google Sheets",
     "microsoft-sheets": "Microsoft Excel",
     "slack": "Slack"
@@ -117,10 +116,6 @@
       "openFolder": "Open folder",
       "notConnected": "Not connected",
       "notConnectedHint": "Open Settings to connect your Google account."
-    },
-    "aiTagger": {
-      "tagsConfigured": "Tags Configured",
-      "noTags": "No tags configured yet. Open Settings to configure."
     },
     "microsoftSheets": {
       "connectedAs": "Connected as",
