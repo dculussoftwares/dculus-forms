@@ -76,7 +76,6 @@ describe('Email Handler', () => {
       getOrganization: vi.fn(),
       getUserById: vi.fn(),
       sendEmail: vi.fn(),
-      updatePluginConfig: vi.fn(),
       prisma: { pdfTemplate: { findUnique: vi.fn() } } as any,
     };
 
@@ -135,7 +134,7 @@ describe('Email Handler', () => {
       expect(result.subject).toBe('New Form Submission');
 
       expect(mockLogger.info).toHaveBeenCalledWith(
-        'Email plugin triggered',
+        'Email action triggered',
         expect.objectContaining({
           recipient: 'admin@example.com',
           eventType: 'form.submitted',
@@ -244,83 +243,8 @@ describe('Email Handler', () => {
     });
   });
 
-  describe('Test event handling', () => {
-    it('should add test banner for plugin.test events', async () => {
-      const config: ValidatedEmailConfig = {
-        type: 'email',
-        recipientEmail: 'admin@example.com',
-        subject: 'Test Email',
-        message: '<p>This is a test message</p>',
-      };
-
-      const testEvent: PluginEvent = {
-        type: 'plugin.test',
-        formId: 'form-123',
-        organizationId: 'org-123',
-        timestamp: new Date('2024-01-01T12:00:00Z'),
-        data: {},
-      };
-
-      const mockForm = { id: 'form-123', formSchema: { pages: [] } };
-
-      vi.mocked(mockContext.getFormById).mockResolvedValue(mockForm as any);
-      vi.mocked(mockContext.sendEmail).mockResolvedValue(undefined);
-
-      await emailHandler({ id: 'test-plugin', config }, testEvent, mockContext);
-
-      expect(mockContext.sendEmail).toHaveBeenCalledWith(
-        expect.objectContaining({
-          html: expect.stringContaining('🧪 Test Email'),
-        })
-      );
-
-      expect(mockContext.sendEmail).toHaveBeenCalledWith(
-        expect.objectContaining({
-          html: expect.stringContaining('This is a test email from your plugin'),
-        })
-      );
-
-      expect(mockContext.sendEmail).toHaveBeenCalledWith(
-        expect.objectContaining({
-          html: expect.stringContaining('<p>This is a test message</p>'),
-        })
-      );
-    });
-
-    it('should not substitute mentions for test events', async () => {
-      const config: ValidatedEmailConfig = {
-        type: 'email',
-        recipientEmail: 'admin@example.com',
-        subject: 'Test Email',
-        message: '<p>Name: @name</p>',
-      };
-
-      const testEvent: PluginEvent = {
-        type: 'plugin.test',
-        formId: 'form-123',
-        organizationId: 'org-123',
-        timestamp: new Date('2024-01-01T12:00:00Z'),
-        data: {},
-      };
-
-      const mockForm = { id: 'form-123', formSchema: { pages: [] } };
-
-      vi.mocked(mockContext.getFormById).mockResolvedValue(mockForm as any);
-      vi.mocked(mockContext.sendEmail).mockResolvedValue(undefined);
-
-      await emailHandler({ id: 'test-plugin', config }, testEvent, mockContext);
-
-      expect(substituteMentions).not.toHaveBeenCalled();
-      expect(mockContext.sendEmail).toHaveBeenCalledWith(
-        expect.objectContaining({
-          html: expect.stringContaining('<p>Name: @name</p>'),
-        })
-      );
-    });
-  });
-
   describe('Schedule automation digest (#automations-digest)', () => {
-    it('does NOT show the test banner on a real schedule-triggered run with no responseId — regression for the bug where every schedule email was mislabeled as a test send', async () => {
+    it('sends the message as is on a schedule-triggered run with no responseId', async () => {
       const config: ValidatedEmailConfig = {
         type: 'email',
         recipientEmail: 'admin@example.com',
@@ -328,7 +252,7 @@ describe('Email Handler', () => {
         message: '<p>You have {{__digestCount}} new responses.</p>',
       };
 
-      // A real schedule automation run: event.type is 'schedule' (not 'plugin.test'), and
+      // A real schedule automation run: event.type is 'schedule', and
       // event.data.responseId is absent by design (triggerService.ts's handleScheduledTick)
       // — {{__digestCount}} has already been substituted by the engine's
       // substituteConfigMentions() before this handler runs, so config.message arrives with
@@ -1256,7 +1180,7 @@ describe('Email Handler', () => {
       expect(mockContext.sendEmail).not.toHaveBeenCalled();
     });
 
-    it('should skip sending during a plugin.test event when only a field-based recipient is configured', async () => {
+    it('should skip sending when there is no response and only a field-based recipient is configured', async () => {
       const config: ValidatedEmailConfig = {
         type: 'email',
         recipientFieldId: 'email-field',
@@ -1266,7 +1190,7 @@ describe('Email Handler', () => {
       };
 
       const testEvent: PluginEvent = {
-        type: 'plugin.test',
+        type: 'schedule',
         formId: 'form-123',
         organizationId: 'org-123',
         timestamp: new Date('2024-01-01T12:00:00Z'),
@@ -1508,9 +1432,9 @@ describe('Email Handler', () => {
       expect(result.attachmentError).toContain('pdfme render failed');
     });
 
-    it('skips attachment generation for test events with no response data', async () => {
+    it('skips attachment generation when there is no response data', async () => {
       const testEvent: PluginEvent = {
-        type: 'plugin.test',
+        type: 'schedule',
         formId: 'form-123',
         organizationId: 'org-123',
         timestamp: new Date('2024-01-01T12:00:00Z'),

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { microsoftSheetsHandler } from '../handler.js';
 import type { PluginEvent, PluginContext } from '../../core/types.js';
+import type { SheetStore } from '../../core/sheetStore.js';
 import type { MicrosoftSheetsPluginConfig } from '../types.js';
 
 vi.mock('@dculus/types', async (importOriginal) => ({
@@ -19,11 +20,23 @@ const FIXED_COLUMNS = [
 
 describe('Microsoft Sheets Handler', () => {
   let mockContext: PluginContext;
+  let store: SheetStore;
   let mockEvent: PluginEvent;
   let config: MicrosoftSheetsPluginConfig;
 
   beforeEach(() => {
     vi.clearAllMocks();
+
+    store = {
+      getAccessToken: vi.fn().mockResolvedValue('token-abc'),
+      document: {
+        workbookId: 'workbook-1',
+        workbookUrl: 'https://onedrive.example.com/workbook-1',
+        sheetColumns: [{ id: 'name', label: 'name' }, ...FIXED_COLUMNS],
+      },
+      saveDocument: vi.fn(),
+      receipts: { unsent: async (ids) => new Set(ids), markSent: vi.fn() },
+    };
 
     mockContext = {
       logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
@@ -33,22 +46,12 @@ describe('Microsoft Sheets Handler', () => {
       getOrganization: vi.fn(),
       getUserById: vi.fn(),
       sendEmail: vi.fn(),
-      updatePluginConfig: vi.fn().mockResolvedValue(undefined),
+      sheetStore: store,
       prisma: {} as any,
     };
 
     config = {
       type: 'microsoft-sheets',
-      microsoftToken: {
-        accessToken: 'token-abc',
-        refreshToken: 'refresh-abc',
-        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
-        email: 'user@example.com',
-        displayName: 'User',
-      },
-      workbookId: 'workbook-1',
-      workbookUrl: 'https://onedrive.example.com/workbook-1',
-      sheetColumns: [{ id: 'name', label: 'name' }, ...FIXED_COLUMNS],
     };
 
     vi.mocked(deserializeFormSchema).mockReturnValue({ pages: [] } as any);
@@ -162,67 +165,19 @@ describe('Microsoft Sheets Handler', () => {
       } as any);
     });
 
-    it('returns "Not connected to Microsoft 365" when no microsoftToken is configured', async () => {
-      config.microsoftToken = undefined;
-      const result = await microsoftSheetsHandler({ id: 'plugin-1', config }, mockEvent, mockContext);
+    it('fails without retrying when the step has no account', async () => {
+      const result = await microsoftSheetsHandler({ id: 'plugin-1', config }, mockEvent, { ...mockContext, sheetStore: undefined });
 
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Not connected to Microsoft 365');
+      expect(result).toMatchObject({ success: false, error: 'No account is connected', nonRetryable: true });
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('refreshes an expiring token, persists it via updatePluginConfig, and uses it for the append call', async () => {
-      config.microsoftToken!.expiresAt = new Date(Date.now() + 60_000).toISOString(); // <5min left
-
-      global.fetch = vi.fn().mockImplementation((url: string) => {
-        // Exact hostname match, not a substring check — a substring match on a URL is an
-        // incomplete-sanitization anti-pattern CodeQL flags even in test mocks (a URL like
-        // "https://evil.com/login.microsoftonline.com" would also satisfy .includes()).
-        if (new URL(url).hostname === 'login.microsoftonline.com') {
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            json: async () => ({ access_token: 'new-token', expires_in: 3600 }),
-            text: async () => '',
-          });
-        }
-        return Promise.resolve({ ok: true, status: 200, json: async () => ({ rowCount: 1 }), text: async () => '' });
-      }) as any;
-
+    it('fails when the store has no usable token', async () => {
+      vi.mocked(store.getAccessToken).mockResolvedValue(null);
       const result = await microsoftSheetsHandler({ id: 'plugin-1', config }, mockEvent, mockContext);
 
-      expect(result.success).toBe(true);
-      expect(mockContext.updatePluginConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ microsoftToken: expect.objectContaining({ accessToken: 'new-token' }) })
-      );
-      const patchCall = vi.mocked(global.fetch).mock.calls.find(([, opts]) => (opts as RequestInit)?.method === 'PATCH');
-      expect((patchCall?.[1] as RequestInit).headers).toMatchObject({ Authorization: 'Bearer new-token' });
-    });
-
-    it('returns "Failed to refresh" when the token refresh request is rejected by Microsoft', async () => {
-      config.microsoftToken!.expiresAt = new Date(Date.now() + 60_000).toISOString();
-
-      global.fetch = vi.fn().mockResolvedValue({
-        ok: false,
-        status: 401,
-        json: async () => ({}),
-        text: async () => 'invalid_grant',
-      }) as any;
-
-      const result = await microsoftSheetsHandler({ id: 'plugin-1', config }, mockEvent, mockContext);
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Failed to refresh Microsoft access token');
-    });
-
-    it('returns "Failed to refresh" when the token refresh request throws', async () => {
-      config.microsoftToken!.expiresAt = new Date(Date.now() + 60_000).toISOString();
-      global.fetch = vi.fn().mockRejectedValue(new Error('network down')) as any;
-
-      const result = await microsoftSheetsHandler({ id: 'plugin-1', config }, mockEvent, mockContext);
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Failed to refresh Microsoft access token');
+      expect(result).toMatchObject({ success: false, error: 'Failed to refresh Microsoft access token' });
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 
@@ -247,8 +202,8 @@ describe('Microsoft Sheets Handler', () => {
     });
 
     it('auto-creates a workbook and writes the header row when workbookId is not yet configured', async () => {
-      config.workbookId = undefined;
-      config.sheetColumns = undefined;
+      store.document.workbookId = undefined;
+      store.document.sheetColumns = undefined;
       vi.mocked(mockContext.getResponseById).mockResolvedValue({
         id: 'response-1',
         data: { name: 'Ada' },
@@ -274,8 +229,9 @@ describe('Microsoft Sheets Handler', () => {
 
       expect(result.success).toBe(true);
       expect(result.workbookId).toBe('new-workbook-1');
-      expect(mockContext.updatePluginConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ workbookId: 'new-workbook-1' })
+      expect(store.saveDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ workbookId: 'new-workbook-1' }),
+        expect.any(String)
       );
       const createCall = vi.mocked(global.fetch).mock.calls.find(([url]) => (url as string).includes(':/content'));
       expect(createCall).toBeDefined();
@@ -367,9 +323,9 @@ describe('Microsoft Sheets Handler', () => {
       }) as any;
 
     beforeEach(() => {
-      config.workbookId = undefined;
-      config.workbookUrl = undefined;
-      config.sheetColumns = undefined;
+      store.document.workbookId = undefined;
+      store.document.workbookUrl = undefined;
+      store.document.sheetColumns = undefined;
     });
 
     it('creates the workbook in the OneDrive root without any response', async () => {
@@ -380,8 +336,9 @@ describe('Microsoft Sheets Handler', () => {
 
       expect(result).toMatchObject({ success: true, workbookId: 'new-workbook' });
       expect(mockContext.getResponseById).not.toHaveBeenCalled();
-      expect(mockContext.updatePluginConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ workbookUrl: 'https://onedrive.example.com/new-workbook' })
+      expect(store.saveDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ workbookUrl: 'https://onedrive.example.com/new-workbook' }),
+        expect.any(String)
       );
       expect(urls.find((u) => u.includes(':/content'))).toContain('/me/drive/root:/');
     });
@@ -435,8 +392,9 @@ describe('Microsoft Sheets Handler', () => {
 
       await microsoftSheetsHandler({ id: 'plugin-1', config }, provisionEvent(), mockContext);
 
-      expect(mockContext.updatePluginConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ workbookFolderUrl: 'https://x/folder' })
+      expect(store.saveDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ workbookFolderUrl: 'https://x/folder' }),
+        expect.any(String)
       );
     });
   });
@@ -497,7 +455,7 @@ describe('Microsoft Sheets Handler', () => {
         { id: 'attachment', label: 'Attachment', type: 'file_upload_field' },
       ];
       vi.mocked(deserializeFormSchema).mockReturnValue({ pages: [{ fields }] } as any);
-      config.sheetColumns = [
+      store.document.sheetColumns = [
         { id: 'color', label: 'Favorite Color' },
         { id: 'toppings', label: 'Toppings' },
         { id: 'attachment', label: 'Attachment' },
@@ -528,8 +486,8 @@ describe('Microsoft Sheets Handler', () => {
     });
 
     it('skips a grid layout field in both the header row and the data row so columns stay aligned', async () => {
-      config.workbookId = undefined;
-      config.sheetColumns = undefined;
+      store.document.workbookId = undefined;
+      store.document.sheetColumns = undefined;
       const mockEvent: PluginEvent = {
         type: 'form.submitted',
         formId: 'form-1',
@@ -597,7 +555,7 @@ describe('Microsoft Sheets Handler', () => {
       ).values[0];
 
     it('appends a new field at the right end, rewrites the header and fills its value', async () => {
-      config.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
+      store.document.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
       vi.mocked(deserializeFormSchema).mockReturnValue({
         pages: [{ fields: [
           { id: 'name', label: 'Name', type: 'text_input_field' },
@@ -614,7 +572,7 @@ describe('Microsoft Sheets Handler', () => {
       expect(result.success).toBe(true);
       expect(headerValues()).toEqual(['Name', 'Submitted At', 'Response ID', 'City']);
       expect(rowValues()).toEqual(['Ada', '2026-01-01T00:00:00.000Z', 'response-1', 'Pune']);
-      expect(mockContext.updatePluginConfig).toHaveBeenCalledWith(
+      expect(store.saveDocument).toHaveBeenCalledWith(
         expect.objectContaining({
           sheetColumns: [
             { id: 'name', label: 'Name' },
@@ -626,7 +584,7 @@ describe('Microsoft Sheets Handler', () => {
     });
 
     it('keeps a soft-deleted field in its column and marks it deleted', async () => {
-      config.sheetColumns = [
+      store.document.sheetColumns = [
         { id: 'name', label: 'Name' },
         { id: 'old', label: 'Old' },
         ...FIXED_COLUMNS,
@@ -649,7 +607,7 @@ describe('Microsoft Sheets Handler', () => {
     });
 
     it('gives answers for fields the schema no longer has at all a column at the right end', async () => {
-      config.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
+      store.document.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
       vi.mocked(deserializeFormSchema).mockReturnValue({
         pages: [{ fields: [{ id: 'name', label: 'Name', type: 'text_input_field' }] }],
       } as any);
@@ -666,7 +624,7 @@ describe('Microsoft Sheets Handler', () => {
     });
 
     it('does not touch the header when the layout is already current', async () => {
-      config.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
+      store.document.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
       vi.mocked(deserializeFormSchema).mockReturnValue({
         pages: [{ fields: [{ id: 'name', label: 'Name', type: 'text_input_field' }] }],
       } as any);
@@ -678,11 +636,11 @@ describe('Microsoft Sheets Handler', () => {
       await microsoftSheetsHandler({ id: 'plugin-1', config }, event, mockContext);
 
       expect(global.fetch).toHaveBeenCalledTimes(2);
-      expect(mockContext.updatePluginConfig).not.toHaveBeenCalled();
+      expect(store.saveDocument).not.toHaveBeenCalled();
     });
 
     it('recovers the layout of a workbook created before layouts were stored, then appends new fields', async () => {
-      config.sheetColumns = undefined;
+      store.document.sheetColumns = undefined;
       vi.mocked(deserializeFormSchema).mockReturnValue({
         pages: [{ fields: [
           { id: 'name', label: 'Name', type: 'text_input_field' },

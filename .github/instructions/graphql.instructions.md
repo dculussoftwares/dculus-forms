@@ -51,7 +51,7 @@ export const typeDefs = gql`
 | `formSubmissionAnalytics(formId, timeRange)` | `ID!, TimeRangeInput` | `FormSubmissionAnalytics` | ✅ |
 | `fieldAnalytics(formId, fieldId)` | `ID!, ID!` | `FieldAnalytics` | ✅ |
 | `allFieldsAnalytics(formId)` | `ID!` | `AllFieldsAnalytics` | ✅ |
-| `formPlugins(formId)` | `ID!` | `[FormPlugin]` | ✅ |
+| `formAutomations(formId)` | `ID!` | `[Automation]` | ✅ |
 | `templates(category)` | `String?` | `[FormTemplate]` | ✅ |
 | `templatesByCategory` | — | `[TemplatesByCategory]` | ✅ |
 | `adminOrganizations(limit, offset)` | `Int?, Int?` | `AdminOrganizationsResult` | ✅ superAdmin |
@@ -70,7 +70,6 @@ export const typeDefs = gql`
 | `shareForm(input)` | `ShareFormInput` | `FormSharingSettings` |
 | `trackFormView(input)` | `TrackFormViewInput` | `TrackFormViewResponse` |
 | `trackFormSubmission(input)` | `TrackFormSubmissionInput` | `TrackFormViewResponse` |
-| `createFormPlugin(input)` | `CreateFormPluginInput` | `FormPlugin` |
 | `uploadFile(input)` | `UploadFileInput` | `FileUploadResponse` |
 | `generateFormResponseReport(formId, format, filters)` | Multiple | `ExportResult` |
 | `createTemplate(input)` | `CreateTemplateInput` | `FormTemplate` |
@@ -100,7 +99,7 @@ enum SubscriptionStatus { active, cancelled, expired, past_due }
 
 - `apps/form-app/src/graphql/queries.ts` — Form queries
 - `apps/form-app/src/graphql/mutations.ts` — Form mutations
-- `apps/form-app/src/graphql/plugins.ts` — Plugin queries/mutations
+- `apps/form-app/src/graphql/automations.ts` — Automation queries/mutations
 - `apps/form-app/src/graphql/formSharing.ts` — Sharing queries
 - `apps/form-app/src/graphql/subscription.ts` — Subscription queries
 - `apps/form-app/src/graphql/templates.ts` — Template queries

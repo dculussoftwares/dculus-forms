@@ -9,7 +9,6 @@ vi.mock('../prisma.js', () => ({
   prisma: {
     form: { findUnique: vi.fn() },
     organizationBrandKit: { findMany: vi.fn(), findUnique: vi.fn() },
-    formPlugin: { findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn().mockResolvedValue(null) },
   },
 }));
 

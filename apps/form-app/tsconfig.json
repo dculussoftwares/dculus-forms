@@ -23,8 +23,7 @@
       "@dculus/type": ["../../packages/types/src/index"],
       "@dculus/types": ["../../packages/types/src/index"],
       "@dculus/types/*": ["../../packages/types/src/*"],
-      "@dculus/types/graphql": ["../../packages/types/src/graphql"],
-      "@dculus/plugins": ["../../packages/plugins/src/index"]
+      "@dculus/types/graphql": ["../../packages/types/src/graphql"]
     }
   },
   "include": ["src"],

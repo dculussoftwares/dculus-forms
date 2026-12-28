@@ -14,7 +14,7 @@ New to the codebase? Read them in this order:
 | # | Page | Read it to understand |
 |---|------|----------------------|
 | 1 | [The Life of a Submission](./01-submission-lifecycle.md) | What happens between a respondent clicking Submit and the thank-you screen |
-| 2 | [One Event, Three Listeners](./02-event-fanout.md) | Why plugins, automations, and PDFs all fire on submit |
+| 2 | [One Event, Many Listeners](./02-event-fanout.md) | Why automations, PDFs and live insights all fire on submit |
 | 3 | [Request Anatomy](./03-request-anatomy.md) | How any GraphQL request flows through the backend layers |
 
 Then, in any order, the feature engines:
@@ -22,7 +22,7 @@ Then, in any order, the feature engines:
 | # | Page | Read it to understand |
 |---|------|----------------------|
 | 4 | [Automations: From Graph to Run](./04-automations.md) | How a canvas of boxes becomes a chain of durable jobs |
-| 5 | [The Plugin Pipeline](./05-plugin-pipeline.md) | How a form reaches webhooks, email, spreadsheets and quiz grading |
+| 5 | [Action Handlers](./05-action-handlers.md) | How an automation step reaches webhooks, email and spreadsheets |
 | 6 | [PDF Generation](./06-pdf-generation.md) | How a designed template plus a response becomes a filled PDF |
 | 7 | [Real-Time Collaboration](./07-realtime-collaboration.md) | How two people edit one form at once, and where the schema really lives |
 | 8 | [The AI Form Editor](./08-ai-form-editor.md) | How an AI edit reaches the document, and what every prompt decision costs |

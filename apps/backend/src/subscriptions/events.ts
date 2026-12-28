@@ -176,7 +176,7 @@ export const emitFormSubmitted = (
 export const emitEmailSent = (
   organizationId: string,
   formId: string,
-  source: 'plugin' | 'response_copy'
+  source: 'automation' | 'response_copy'
 ): void => {
   const event: EmailSentEvent = {
     type: SubscriptionEventType.EMAIL_SENT,

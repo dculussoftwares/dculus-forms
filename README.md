@@ -69,10 +69,10 @@ Use the free managed cloud, or self-host it and own your data.
 - **9 layouts** and a **theme editor**, multi-page forms and custom endings.
 - **CAPTCHA** and **e-signature**.
 
-### ⚡ Automations and integrations
+### ⚡ Automations
 - **Workflow automations** with triggers, delays, conditions, run history and retries.
 - **Email notifications** and **webhooks**.
-- **Google Sheets** and **Microsoft Sheets (Excel Online)** plugins.
+- **Google Sheets** and **Microsoft Excel (OneDrive)** steps, using connected accounts.
 
 ### 📄 Responses, PDFs and analytics
 - **PDF generated from each response** with a visual template designer (pdfme), including Tamil font support.
@@ -207,7 +207,6 @@ dculus-forms/
 │   └── admin-app/      # Admin dashboard (React)
 ├── packages/
 │   ├── form-renderer/  # @dculus/form-renderer, published to npm
-│   ├── plugins/        # Integrations: email, webhooks, sheets, quiz grading
 │   ├── types/          # Shared TypeScript types and field models
 │   ├── ui/             # Shared shadcn/ui components and rich text editor
 │   └── utils/          # Shared utilities and constants
@@ -218,10 +217,10 @@ dculus-forms/
 **New to the codebase?** Read [How Dculus Works](docs/architecture/): 12 guides with diagrams, each answering "what actually happens when...?":
 
 1. [The life of a submission](docs/architecture/01-submission-lifecycle.md)
-2. [One event, three listeners](docs/architecture/02-event-fanout.md)
+2. [One event, many listeners](docs/architecture/02-event-fanout.md)
 3. [Request anatomy](docs/architecture/03-request-anatomy.md)
 4. [Automations](docs/architecture/04-automations.md)
-5. [The plugin pipeline](docs/architecture/05-plugin-pipeline.md)
+5. [Action handlers](docs/architecture/05-action-handlers.md)
 6. [PDF generation](docs/architecture/06-pdf-generation.md)
 7. [Real-time collaboration](docs/architecture/07-realtime-collaboration.md)
 8. [The AI form editor](docs/architecture/08-ai-form-editor.md)

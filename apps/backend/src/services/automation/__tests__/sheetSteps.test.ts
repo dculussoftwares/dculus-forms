@@ -33,7 +33,7 @@ vi.mock('../../../lib/prisma.js', () => {
 vi.mock('../../../lib/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('../../../plugins/core/registry.js', () => ({ getPluginHandler: getHandler }));
 vi.mock('../../../plugins/core/context.js', () => ({
-  createPluginContext: (_update: unknown, _key: unknown, _analytics: unknown, sheetStore: unknown) => ({ sheetStore }),
+  createPluginContext: (_key: unknown, _analytics: unknown, sheetStore: unknown) => ({ sheetStore }),
 }));
 vi.mock('../../connectionCredentials.js', () => ({
   getConnectionAccessToken: accessToken,

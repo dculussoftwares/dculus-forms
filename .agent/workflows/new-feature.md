@@ -458,13 +458,13 @@ Once approved, merge to main branch.
 4. Update validation logic
 5. Add tests
 
-### Adding a New Plugin
+### Adding an Automation Step
 
-1. Create plugin in `packages/plugins/`
-2. Implement plugin interface
-3. Register plugin in backend
-4. Add plugin UI in form builder
-5. Test plugin functionality
+1. Add the handler in `apps/backend/src/plugins/{type}/` and register it
+2. Validate its settings in `graphValidator.ts`
+3. Add the settings form and the step definition in form-app
+4. Add English and Tamil strings
+5. Test it (full checklist: `.claude/agents/plugin-generator.md`)
 
 ### Adding a New API Endpoint
 

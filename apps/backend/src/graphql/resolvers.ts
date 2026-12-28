@@ -14,7 +14,6 @@ import { fieldAnalyticsResolvers } from './resolvers/fieldAnalytics.js';
 import { insightsResolvers } from './resolvers/insights.js';
 import { invitationResolvers } from './resolvers/invitations.js';
 import { formSharingResolvers } from './resolvers/formSharing.js';
-import { pluginsResolvers } from './resolvers/plugins.js';
 import { automationsResolvers } from './resolvers/automations.js';
 import { connectionsResolvers } from './resolvers/connections.js';
 import { pdfTemplatesResolvers } from './resolvers/pdfTemplates.js';
@@ -61,7 +60,6 @@ const baseResolvers = {
     ...insightsResolvers.Query,
     ...invitationResolvers.Query,
     ...formSharingResolvers.Query,
-    ...pluginsResolvers.Query,
     ...automationsResolvers.Query,
     ...connectionsResolvers.Query,
     ...pdfTemplatesResolvers.Query,
@@ -85,7 +83,6 @@ const baseResolvers = {
     ...fieldAnalyticsResolvers.Mutation,
     ...insightsResolvers.Mutation,
     ...formSharingResolvers.Mutation,
-    ...pluginsResolvers.Mutation,
     ...automationsResolvers.Mutation,
     ...connectionsResolvers.Mutation,
     ...pdfTemplatesResolvers.Mutation,
@@ -114,9 +111,6 @@ const baseResolvers = {
   FormPermission: {
     ...formSharingResolvers.FormPermission,
   },
-  FormPlugin: {
-    ...pluginsResolvers.FormPlugin,
-  },
   Automation: {
     ...automationsResolvers.Automation,
   },
@@ -134,9 +128,6 @@ const baseResolvers = {
   },
   PdfGenerationResult: {
     ...pdfGeneratorsResolvers.PdfGenerationResult,
-  },
-  PluginDelivery: {
-    ...pluginsResolvers.PluginDelivery,
   },
   PlanSubscription: {
     ...subscriptionResolvers.Subscription,

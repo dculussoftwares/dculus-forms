@@ -33,29 +33,10 @@
     "addButton": "Add Header",
     "empty": "No custom headers added"
   },
-  "triggerEvents": {
-    "title": "Trigger Events",
-    "description": "Select when this webhook should be triggered",
-    "formSubmitted": {
-      "label": "Form Submitted",
-      "description": "Triggered when a user submits a response"
-    },
-    "testEvent": {
-      "label": "Test Event",
-      "description": "Manual test trigger"
-    },
-    "validation": "Please select at least one event"
-  },
   "actions": {
     "cancel": "Cancel",
     "create": "Create Plugin",
     "update": "Update Plugin"
-  },
-  "validation": {
-    "noEvents": "Please select at least one event"
-  },
-  "toasts": {
-    "validationErrorTitle": "Validation Error"
   },
   "required": "*"
 }

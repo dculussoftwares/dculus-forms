@@ -24,7 +24,6 @@ import {
 } from '@dculus/ui';
 import { MainLayout } from '../components/MainLayout';
 import { FilterModal, buildMetaFilterFields } from '../components/Filters';
-import { QuizResultsDialog } from '../plugins/quiz/ResultsDialog';
 import { ResponsesToolbar } from '../components/Responses/ResponsesToolbar';
 import { ResponsesTable } from '../components/Responses/ResponsesTable';
 import { PrimaryColumnHeader } from '../components/Responses/PrimaryColumnHeader';
@@ -450,7 +449,6 @@ const Responses: React.FC = () => {
     () => createResponsesColumns({
       formSchema: formData?.form?.formSchema,
       formId: actualFormId!,
-      pluginsData,
       locale,
       formTags: userFormTags,
       generators: enabledPdfGenerators,
@@ -464,13 +462,10 @@ const Responses: React.FC = () => {
       quizGradeRelease,
       onViewGrade: responsesState.openGradeDrawer,
       onViewResponse: responsesState.openDetailPanel,
-      onPluginClick: (pluginType, metadata, responseId) => {
-        responsesState.setPluginDialogState({ pluginType, metadata, responseId });
-      },
       onDeleteResponse: handleDeleteResponse,
       t,
     }),
-    [formData, pluginsData, formTags, enabledPdfGenerators, locale, actualFormId, responses, answeredDeletedFieldIds, quizEnabled, quizGradeRelease, t]
+    [formData, formTags, enabledPdfGenerators, locale, actualFormId, responses, answeredDeletedFieldIds, quizEnabled, quizGradeRelease, t]
   );
 
   // Apply stored column order: fixed cols keep their positions; hideable cols are reordered
@@ -583,8 +578,7 @@ const Responses: React.FC = () => {
       const generator = enabledPdfGenerators.find((g: any) => `pdf-generator-${g.id}` === columnId);
       return generator ? generator.columnName || generator.name : columnId;
     }
-    const plugin = (pluginsData?.formPlugins ?? []).find((p: any) => p.id === columnId);
-    return plugin?.name ?? columnId;
+    return columnId;
   };
 
   // The first visible data column is frozen next to the checkbox; its header is a
@@ -927,18 +921,6 @@ const Responses: React.FC = () => {
         onChanged={() => refetchResponses()}
         t={t}
       />
-
-      {responsesState.pluginDialogState.pluginType === 'quiz-grading' &&
-        responsesState.pluginDialogState.metadata && (
-          <QuizResultsDialog
-            open={true}
-            onOpenChange={(open) => {
-              if (!open) responsesState.setPluginDialogState({ pluginType: null, metadata: null, responseId: null });
-            }}
-            metadata={responsesState.pluginDialogState.metadata}
-            responseId={responsesState.pluginDialogState.responseId || undefined}
-          />
-        )}
 
       {/* Clear preview responses confirmation */}
       <AlertDialog open={showClearPreviewDialog} onOpenChange={setShowClearPreviewDialog}>

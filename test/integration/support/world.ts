@@ -226,7 +226,6 @@ export class CustomWorldConstructor extends World implements CustomWorld {
       await this.prisma.automationStepRun.deleteMany({});
       await this.prisma.automationRun.deleteMany({});
       await this.prisma.automation.deleteMany({});
-      await this.prisma.formPlugin.deleteMany({});
       await this.prisma.formPermission.deleteMany({});
       await this.prisma.formFile.deleteMany({});
       await this.prisma.formMetadata.deleteMany({});

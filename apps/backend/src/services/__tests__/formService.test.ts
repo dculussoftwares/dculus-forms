@@ -18,7 +18,6 @@ import { sendFormPublishedNotification } from '../emailService.js';
 import { checkFormAccess } from '../../graphql/resolvers/formSharing.js';
 import { copyFileForForm } from '../fileUploadService.js';
 import { copyAutomationsToForm } from '../automation/copyAutomation.js';
-import { copyPluginsToForm } from '../copyFormPlugins.js';
 import { copyPdfTemplatesToForm } from '../copyPdfTemplates.js';
 import { generateShortUrl, generateId } from '@dculus/utils';
 import { ThemeType, SpacingType, LayoutCode, PageModeType, DEFAULT_THANK_YOU_CONTENT } from '@dculus/types';
@@ -30,7 +29,6 @@ vi.mock('../emailService.js');
 vi.mock('../../graphql/resolvers/formSharing.js');
 vi.mock('../fileUploadService.js');
 vi.mock('../automation/copyAutomation.js');
-vi.mock('../copyFormPlugins.js');
 vi.mock('../copyPdfTemplates.js');
 vi.mock('@dculus/utils', async () => {
   const actual = await vi.importActual<typeof import('@dculus/utils')>('@dculus/utils');
@@ -777,7 +775,6 @@ describe('Form Service', () => {
       vi.mocked(formRepository.createOwnerPermission).mockResolvedValue({} as any);
       vi.mocked(initializeHocuspocusDocument).mockResolvedValue(undefined);
       vi.mocked(copyAutomationsToForm).mockResolvedValue(0);
-      vi.mocked(copyPluginsToForm).mockResolvedValue(0);
       vi.mocked(copyPdfTemplatesToForm).mockResolvedValue(0);
     });
 
@@ -981,21 +978,18 @@ describe('Form Service', () => {
       loggerError.mockRestore();
     });
 
-    it('copies automations, plugins, and PDF templates onto the duplicate', async () => {
+    it('copies automations and PDF templates onto the duplicate', async () => {
       await duplicateForm('form-123', 'user-456');
 
       expect(copyAutomationsToForm).toHaveBeenCalledWith('form-123', 'new-form-id', 'user-456');
-      expect(copyPluginsToForm).toHaveBeenCalledWith('form-123', 'new-form-id');
       expect(copyPdfTemplatesToForm).toHaveBeenCalledWith('form-123', 'new-form-id', 'user-456');
     });
 
-    it('still resolves and runs the other copiers when one rejects', async () => {
+    it('still resolves and runs the other copier when one rejects', async () => {
       const loggerError = vi.spyOn(logger, 'error').mockImplementation(() => {});
-      vi.mocked(copyPluginsToForm).mockRejectedValue(new Error('plugin copy blew up'));
+      vi.mocked(copyAutomationsToForm).mockRejectedValue(new Error('automation copy blew up'));
 
       await expect(duplicateForm('form-123', 'user-456')).resolves.toBeDefined();
-      // A plugin-copy failure must not stop the automation or PDF-template copiers.
-      expect(copyAutomationsToForm).toHaveBeenCalledWith('form-123', 'new-form-id', 'user-456');
       expect(copyPdfTemplatesToForm).toHaveBeenCalledWith('form-123', 'new-form-id', 'user-456');
       loggerError.mockRestore();
     });

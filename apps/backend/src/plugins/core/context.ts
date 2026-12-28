@@ -8,7 +8,6 @@ import {
 } from '../../services/responseService.js';
 import { sendEmail, type EmailAnalyticsContext, type EmailOptions } from '../../services/emailService.js';
 import { logger } from '../../lib/logger.js';
-import type { PluginConfig } from './types.js';
 import type { SheetStore } from './sheetStore.js';
 
 export interface PluginContext {
@@ -19,16 +18,6 @@ export interface PluginContext {
   getOrganization: (orgId: string) => Promise<any>;
   getUserById: (userId: string) => Promise<any>;
   sendEmail: (options: EmailOptions) => Promise<void>;
-  /**
-   * Persists an updated config for the plugin/action node currently being executed (e.g. a
-   * refreshed OAuth token, or an auto-created spreadsheet/workbook ID) — the durable-storage
-   * equivalent of "save this back to wherever my config actually lives."
-   *
-   * Handlers must go through this instead of writing `context.prisma.formPlugin.update(...)`
-   * directly, since only `executor.ts` runs handlers with a `FormPlugin` row behind them.
-   * Automations never write to a step's config: sheet steps get a {@link SheetStore} instead.
-   */
-  updatePluginConfig: (config: PluginConfig) => Promise<void>;
   /**
    * A key identifying *this delivery* that stays the same across every retry of it, for handlers
    * that talk to a system able to deduplicate on one.
@@ -43,7 +32,7 @@ export interface PluginContext {
    * optional rather than assume it is always present.
    */
   idempotencyKey?: string;
-  /** Set when a sheet step runs inside an automation; otherwise the plugin config is the store. */
+  /** Set for sheet steps: their account and file (services/automation/sheetSteps.ts). */
   sheetStore?: SheetStore;
   logger: {
     info: (message: string, meta?: any) => void;
@@ -71,11 +60,6 @@ const getFormWithLiveSchema: typeof getFormById = async (id) => {
 };
 
 export const createPluginContext = (
-  updatePluginConfig: (config: PluginConfig) => Promise<void> = async () => {
-    throw new Error(
-      'updatePluginConfig was not configured for this PluginContext — the caller of createPluginContext() must supply a persistence strategy before invoking a handler that calls it'
-    );
-  },
   idempotencyKey?: string,
   /** Labels the emails this handler sends for product analytics (`email_sent` kind + org). */
   emailAnalytics?: EmailAnalyticsContext,
@@ -96,8 +80,6 @@ export const createPluginContext = (
     prisma.user.findUnique({ where: { id: userId } }),
 
   sendEmail: (options: EmailOptions) => sendEmail({ ...options, analytics: options.analytics ?? emailAnalytics }),
-
-  updatePluginConfig,
 
   idempotencyKey,
 

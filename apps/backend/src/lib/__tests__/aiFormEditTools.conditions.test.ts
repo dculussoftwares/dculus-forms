@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ConditionalRule } from '@dculus/types';
 import { createFormEditTools, describeConditionRule } from '../aiFormEditTools.js';
 
-vi.mock('../prisma.js', () => ({ prisma: { formPlugin: { findMany: vi.fn(), findFirst: vi.fn() } } }));
+vi.mock('../prisma.js', () => ({ prisma: {} }));
 
 const RULES: ConditionalRule[] = [
   {

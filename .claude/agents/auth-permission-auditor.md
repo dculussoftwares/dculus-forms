@@ -28,7 +28,7 @@ Before auditing, internalize the business context:
 - **`owner`**: Full control over the organization, its members, invitations, and all forms.
 
 ### Form Permission Levels (`FormPermission.permission`)
-- **`OWNER`**: Can edit form schema, settings, plugins, delete form, view all responses, export.
+- **`OWNER`**: Can edit form schema, settings, switch on automations that send answers outside, delete form, view all responses, export.
 - **`EDITOR`**: Can edit form schema, view/manage responses, but cannot delete or change sharing settings.
 - **`VIEWER`**: Read-only access to form and responses.
 - **`NO_ACCESS`**: Explicitly blocked, even if org-wide sharing would grant access.
@@ -117,7 +117,7 @@ Look for systemic issues:
 - **Privilege escalation paths**: Can a `VIEWER` perform `EDITOR` actions through indirect mutations?
 - **IDOR (Insecure Direct Object Reference)**: IDs passed as args that are not verified against the authenticated user's context.
 - **Missing subscription auth**: GraphQL subscriptions must also enforce auth — they're often overlooked.
-- **Plugin operations**: Plugin configuration mutations must verify org ownership or form OWNER permission.
+- **Automations**: editing needs form EDITOR; switching on or publishing a step that sends answers outside needs form OWNER. Connected accounts are private to the person who connected them unless shared.
 - **Analytics access**: Field analytics and form analytics must be scoped to forms the user can access (minimum VIEWER).
 - **Response export**: Export operations must verify at least EDITOR permission.
 - **Response edit history**: Must verify the user has access to the form.
@@ -194,11 +194,16 @@ Apply these business rules when auditing each resolver domain:
 - Accepting invitations: token-based, no org membership required yet
 - Revoking invitations: requireAuth + org OWNER role
 
-**`resolvers/plugins.ts`**
-- Reading plugin config: requireAuth + form permission (minimum VIEWER)
-- Creating/updating plugins: requireAuth + form permission OWNER
-- Deleting plugins: requireAuth + form permission OWNER
-- Testing plugins: requireAuth + form permission EDITOR or OWNER
+**`resolvers/automations.ts`**
+- Reading automations and runs: requireAuth + form permission (minimum VIEWER), secrets redacted
+- Creating, editing, testing, deleting: requireAuth + form permission EDITOR or OWNER
+- Publishing or switching on a step that sends answers outside dculus: form permission OWNER
+
+**`resolvers/connections.ts`**
+- Listing and connecting accounts: requireAuth + org membership
+- Sharing: only the person who connected the account; unsharing and deleting: also the org owner
+- Picker token: only the person who connected the account
+- Backfill: requireAuth + form permission OWNER
 
 **`resolvers/templates.ts`**
 - Reading public templates: PUBLIC (browsing templates is allowed)

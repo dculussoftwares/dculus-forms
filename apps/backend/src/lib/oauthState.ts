@@ -2,12 +2,12 @@ import { randomBytes, timingSafeEqual } from 'crypto';
 import type { Request, Response } from 'express';
 
 /**
- * OAuth `state` for the plugin integration flows (Google / Microsoft Sheets).
+ * OAuth `state` for connecting a Google or Microsoft account.
  *
- * The state carries a random nonce plus the return path, and the same nonce is set
- * in a short-lived HttpOnly cookie on the browser that started the flow. The
- * callback only trusts the return path and the authorization code when both match,
- * so a callback URL crafted by an attacker (login CSRF) is rejected.
+ * The state carries a random nonce plus the connection ticket (lib/connectionTicket.ts), and the
+ * same nonce is set in a short-lived HttpOnly cookie on the browser that started the flow. The
+ * callback only goes on when both match, so a callback URL crafted by an attacker (login CSRF) is
+ * rejected.
  */
 
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -42,42 +42,22 @@ export const sanitizeReturnPath = (value: unknown): string =>
     ? value
     : '/';
 
-export function createOAuthState(provider: string, returnTo: unknown, res: Response, ticket?: string): string {
+export function createOAuthState(provider: string, ticket: string, res: Response): string {
   const nonce = randomBytes(24).toString('base64url');
   res.cookie(cookieName(provider), nonce, { ...cookieOptions(), maxAge: STATE_TTL_MS });
-  return Buffer.from(
-    JSON.stringify({ n: nonce, r: sanitizeReturnPath(returnTo), ...(ticket ? { t: ticket } : {}) })
-  ).toString('base64url');
+  return Buffer.from(JSON.stringify({ n: nonce, t: ticket })).toString('base64url');
 }
 
-export interface OAuthState {
-  returnPath: string;
-  /** Connection ticket (lib/connectionTicket.ts) of the flow that stores the account server side. */
-  ticket?: string;
-}
-
-/** Returns the verified state, or null when it is missing, malformed or not bound to this browser. */
-export function consumeOAuthState(provider: string, state: unknown, req: Request, res: Response): OAuthState | null {
+/** Returns the connection ticket, or null when the state is missing, malformed or not bound to this browser. */
+export function consumeOAuthState(provider: string, state: unknown, req: Request, res: Response): string | null {
   const expected = readCookie(req, cookieName(provider));
   res.clearCookie(cookieName(provider), cookieOptions());
   if (!expected || typeof state !== 'string') return null;
   try {
-    const parsed = JSON.parse(Buffer.from(state, 'base64url').toString('utf-8')) as { n?: unknown; r?: unknown; t?: unknown };
-    if (typeof parsed.n !== 'string' || !safeEqual(parsed.n, expected)) return null;
-    return {
-      returnPath: sanitizeReturnPath(parsed.r),
-      ...(typeof parsed.t === 'string' ? { ticket: parsed.t } : {}),
-    };
+    const parsed = JSON.parse(Buffer.from(state, 'base64url').toString('utf-8')) as { n?: unknown; t?: unknown };
+    if (typeof parsed.n !== 'string' || typeof parsed.t !== 'string' || !safeEqual(parsed.n, expected)) return null;
+    return parsed.t;
   } catch {
     return null;
   }
 }
-
-/** Which flow a rejected state came from. Unverified: only good for choosing the error's name. */
-export const isTicketedState = (state: unknown): boolean => {
-  try {
-    return typeof JSON.parse(Buffer.from(String(state), 'base64url').toString('utf8'))?.t === 'string';
-  } catch {
-    return false;
-  }
-};

@@ -12,7 +12,6 @@ import { attachFilterContext } from '../../services/responseFilterContext.js';
 import { checkFormAccess, PermissionLevel } from './formSharing.js';
 import { logger } from '../../lib/logger.js';
 import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
-import * as pluginService from '../../services/pluginService.js';
 import { getGradesForResponses, questionGradeResultSchema } from '../../services/quiz/gradingService.js';
 import { z } from 'zod';
 
@@ -106,18 +105,6 @@ export const unifiedExportResolvers = {
           logger.info('Unified Export - Deserialized database form schema pages:', formSchema.pages.length);
         }
 
-        // Build a pluginType → config map so the export service can honour
-        // per-plugin settings (e.g. the quiz plugin's configurable columnName).
-        // Key by 'type:id' so multiple instances of the same plugin type each
-        // get their own config entry, matching the metadata key written by the handler.
-        const formPlugins = await pluginService.listEnabledPluginConfigsByForm(formId);
-        const pluginConfigs: Record<string, Record<string, any>> = {};
-        for (const fp of formPlugins) {
-          if (fp.config && typeof fp.config === 'object') {
-            pluginConfigs[`${fp.type}:${fp.id}`] = fp.config as Record<string, any>;
-          }
-        }
-
         // Only forms that actually capture respondent identity get the
         // "Respondent Email" export column — most forms are anonymous.
         const includeRespondentEmail = !!(
@@ -159,7 +146,6 @@ export const unifiedExportResolvers = {
           responses,
           formSchema,
           format: exportFormat,
-          pluginConfigs,
           includeRespondentEmail,
           quizEnabled,
           quizGrades,

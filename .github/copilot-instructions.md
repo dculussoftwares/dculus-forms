@@ -23,8 +23,8 @@
               └───────┬───────────────┘
         ┌─────────────┼───────────────┐
         ▼             ▼               ▼
-   PostgreSQL    Y.js Docs      Plugin System
-   (Prisma)      (Collab)       (Event-driven)
+   PostgreSQL    Y.js Docs      Automations
+   (Prisma)      (Collab)       (pg-boss)
 ```
 
 ---
@@ -39,7 +39,7 @@ dculus-forms/
 │   │   │   ├── graphql/      # schema.ts (SDL), resolvers/ (domain-split), resolvers.ts (barrel)
 │   │   │   ├── services/     # Business logic layer
 │   │   │   ├── repositories/ # Data access layer
-│   │   │   ├── plugins/      # Built-in plugin handlers (webhook, email, quiz-grading)
+│   │   │   ├── plugins/      # Automation action handlers (webhook, email, Google Sheets, Excel)
 │   │   │   ├── lib/          # prisma.ts, better-auth.ts, env.ts, logger.ts, graphqlErrors.ts
 │   │   │   ├── middleware/   # Express middleware
 │   │   │   ├── routes/       # REST routes (auth only)
@@ -52,7 +52,7 @@ dculus-forms/
 │   │   │   ├── components/   # Feature-organized React components
 │   │   │   ├── pages/        # Route-level page components
 │   │   │   ├── hooks/        # Custom React hooks
-│   │   │   ├── graphql/      # queries.ts, mutations.ts, plugins.ts, etc.
+│   │   │   ├── graphql/      # queries.ts, mutations.ts, automations.ts, etc.
 │   │   │   ├── contexts/     # AuthContext
 │   │   │   ├── locales/      # i18n: en/ and ta/ JSON files
 │   │   │   ├── services/     # apolloClient.ts
@@ -90,8 +90,7 @@ dculus-forms/
 │   │   └── src/
 │   │       ├── index.ts      # Types + FormField class hierarchy
 │   │       ├── validation.ts # Zod validation schemas
-│   │       ├── graphql.ts    # GraphQL type helpers
-│   │       └── plugins.ts    # Plugin type definitions
+│   │       └── graphql.ts    # GraphQL type helpers
 │   │
 │   ├── utils/                # @dculus/utils — Shared utilities
 │   │   └── src/
@@ -99,7 +98,6 @@ dculus-forms/
 │   │       ├── constants.ts  # API_ENDPOINTS, URLs
 │   │       └── collaboration/ # Y.js collaboration utilities
 │   │
-│   └── plugins/              # Plugin package (dist only)
 │
 ├── test/
 │   ├── e2e/                  # Playwright + Cucumber BDD tests
@@ -196,8 +194,8 @@ import { Button } from '../../../packages/ui/src/button';
 | `Form`                    | id, title, shortUrl, formSchema (JSON), settings (JSON), isPublished, sharingScope, defaultPermission | Core entity            |
 | `Response`                | id, formId, data (JSONB), metadata (JSONB)                                                            | Form submissions       |
 | `FormPermission`          | formId, userId, permission (`OWNER`/`EDITOR`/`VIEWER`/`NO_ACCESS`)                                    | ACL                    |
-| `FormPlugin`              | formId, type, name, enabled, config (JSON), events[]                                                  | Plugin config          |
-| `PluginDelivery`          | pluginId, eventType, status, payload, response                                                        | Plugin execution log   |
+| `Automation`              | formId, name, status, triggerType, graph (JSON), draftGraph (JSON)                                    | Workflow               |
+| `AutomationRun`           | automationId, responseId, status, graphSnapshot (JSON)                                                | One run of a workflow  |
 | `CollaborativeDocument`   | documentName, state (Bytes)                                                                           | Y.js persistence       |
 | `FormViewAnalytics`       | formId, sessionId, geo/device fields                                                                  | Privacy-first views    |
 | `FormSubmissionAnalytics` | formId, responseId, sessionId, completionTimeSeconds                                                  | Submission tracking    |
@@ -313,26 +311,11 @@ if (!userId) throw new Error('Authentication required');
 
 ---
 
-## Plugin System (Event-Driven)
+## Automations
 
-### Built-in Plugin Types
+An automation is a graph: a start (`form.submitted`, `response.edited` or a schedule), controls and actions. Action types: `webhook`, `email`, `google-sheets`, `microsoft-sheets`. Each runs a handler from `apps/backend/src/plugins/{type}/`. There is no separate Integrations or plugin feature.
 
-- `webhook` — HTTP POST to external URL
-- `email` — Email notifications
-- `quiz-grading` — Auto-grade quiz responses
-
-### Events
-
-```typescript
-'form.submitted'; // Triggers enabled plugins
-'plugin.test'; // Manual test trigger
-```
-
-### Adding a New Plugin
-
-1. Create handler: `apps/backend/src/plugins/{type}/handler.ts`
-2. Register: `apps/backend/src/plugins/registry.ts`
-3. Frontend UI: `apps/form-app/src/components/plugins/`
+See `docs/architecture/04-automations.md` and `05-action-handlers.md`. Checklist for a new step: `.claude/agents/plugin-generator.md`.
 
 ---
 
@@ -471,7 +454,7 @@ BETTER_AUTH_BASE_URL="http://localhost:4000"
 | Add translation                 | `apps/form-app/src/locales/{lang}/{namespace}.json` → register in `index.ts`  |
 | Add integration test            | `test/integration/features/*.feature` + `step-definitions/*.steps.ts`         |
 | Add E2E test                    | `test/e2e/features/*.feature` + Playwright steps                              |
-| Add plugin handler              | `apps/backend/src/plugins/{type}/handler.ts` → register in `registry.ts`      |
+| Add automation step             | `.claude/agents/plugin-generator.md` has the checklist                        |
 
 ---
 

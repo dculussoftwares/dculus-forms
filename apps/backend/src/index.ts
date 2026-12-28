@@ -398,13 +398,12 @@ const server = new ApolloServer({
 });
 
 async function startServer() {
-  // Initialize plugin system
+  // Register the action handlers and the PDF auto-run listener
   logger.info('🔌 Initializing plugin system...');
   initializePluginSystem();
   logger.info('✅ Plugin system initialized');
 
-  // Initialize automation triggers — a second listener on the same plugin event emitter,
-  // registered right after initializePluginSystem() (which wires up initializePluginEvents())
+  // Initialize automation triggers (listens to the same form event emitter)
   logger.info('🔁 Initializing automation triggers...');
   initializeAutomationTriggers();
   logger.info('✅ Automation triggers initialized');

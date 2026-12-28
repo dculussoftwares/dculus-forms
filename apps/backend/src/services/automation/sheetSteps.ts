@@ -198,7 +198,6 @@ export const runSheetStep = async (
       { id: deliveryId, config: { ...node.config, type: node.actionType } },
       event,
       createPluginContext(
-        undefined,
         deliveryId,
         { kind: 'automation', organizationId: automation.organizationId },
         createStore(automation, node, owner, state)

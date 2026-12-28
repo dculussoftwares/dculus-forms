@@ -3,7 +3,7 @@ interface SchemaLike {
 }
 
 /**
- * Whether `fieldId` is a live (not soft-deleted) email field of the form. An email plugin may only
+ * Whether `fieldId` is a live (not soft-deleted) email field of the form. An email action may only
  * take its recipient from such a field; any other answer is free text the respondent controls.
  */
 export const isActiveEmailField = (schema: unknown, fieldId: string): boolean =>

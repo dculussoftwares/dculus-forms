@@ -4,7 +4,7 @@ import { randomBytes } from 'crypto';
 // default @prisma/client output — see apps/backend/prisma/schema.prisma).
 // `import type` is fully erased at compile time, so it's safe to reference
 // the ESM source directly even though this test project is CommonJS.
-import type { PrismaClient, User, Organization, Form, Response, FormTemplate, FormPlugin } from '../../../apps/backend/src/generated/prisma/client.js' with { 'resolution-mode': 'import' };
+import type { PrismaClient, User, Organization, Form, Response, FormTemplate } from '../../../apps/backend/src/generated/prisma/client.js' with { 'resolution-mode': 'import' };
 
 /**
  * Generates unbiased random index using rejection sampling.
@@ -85,16 +85,6 @@ export interface SeedTemplateData {
   category?: string;
   formSchema: any;
   isActive?: boolean;
-}
-
-export interface SeedPluginData {
-  id?: string;
-  formId: string;
-  type: string;
-  name: string;
-  config: any;
-  enabled?: boolean;
-  events?: string[];
 }
 
 /**
@@ -270,30 +260,6 @@ export async function seedTestTemplate(
 }
 
 /**
- * Seed a test plugin for a form
- */
-export async function seedTestPlugin(
-  prisma: PrismaClient,
-  data: SeedPluginData
-): Promise<FormPlugin> {
-  const plugin = await prisma.formPlugin.create({
-    data: {
-      id: data.id || generateId(),
-      formId: data.formId,
-      type: data.type,
-      name: data.name,
-      config: data.config,
-      enabled: data.enabled ?? true,
-      events: data.events ?? [],
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
-  });
-
-  return plugin;
-}
-
-/**
  * Clear all data from the database
  */
 export async function clearAllData(prisma: PrismaClient): Promise<void> {
@@ -301,7 +267,6 @@ export async function clearAllData(prisma: PrismaClient): Promise<void> {
   await prisma.formViewAnalytics.deleteMany({});
   await prisma.formSubmissionAnalytics.deleteMany({});
   await prisma.response.deleteMany({});
-  await prisma.formPlugin.deleteMany({});
   await prisma.formPermission.deleteMany({});
   await prisma.formFile.deleteMany({});
   await prisma.formMetadata.deleteMany({});
@@ -325,7 +290,6 @@ export async function clearFormData(prisma: PrismaClient, formId: string): Promi
   await prisma.formViewAnalytics.deleteMany({ where: { formId } });
   await prisma.formSubmissionAnalytics.deleteMany({ where: { formId } });
   await prisma.response.deleteMany({ where: { formId } });
-  await prisma.formPlugin.deleteMany({ where: { formId } });
   await prisma.formPermission.deleteMany({ where: { formId } });
   await prisma.formFile.deleteMany({ where: { formId } });
   await prisma.formMetadata.deleteMany({ where: { formId } });
@@ -468,14 +432,12 @@ export async function getDatabaseCounts(prisma: PrismaClient) {
     organizationCount,
     formCount,
     responseCount,
-    pluginCount,
     templateCount,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.organization.count(),
     prisma.form.count(),
     prisma.response.count(),
-    prisma.formPlugin.count(),
     prisma.formTemplate.count(),
   ]);
 
@@ -484,7 +446,6 @@ export async function getDatabaseCounts(prisma: PrismaClient) {
     organizations: organizationCount,
     forms: formCount,
     responses: responseCount,
-    plugins: pluginCount,
     templates: templateCount,
   };
 }

@@ -5,7 +5,7 @@ import { droppedRecallTokens, richTextContentError, richTextSnippet } from '../a
 import { buildEphemeralContext, SNAPSHOT_FIELD_THRESHOLD } from '../../routes/aiChat.js';
 
 vi.mock('../prisma.js', () => ({
-  prisma: { formPlugin: { findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn().mockResolvedValue(null) } },
+  prisma: {},
 }));
 
 const schema = () => ({

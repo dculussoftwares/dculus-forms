@@ -18,8 +18,7 @@ import { getMatchingResponses } from './pdfGeneratorService.js';
 
 /**
  * Background job loop for bulk PDF generation from a PdfGenerator's filter —
- * cloned from plugins/core/backfill.ts's in-process async-job pattern (no
- * queue infra exists in this repo). A resolver kicks a run off with
+ * an in-process async job. A resolver kicks a run off with
  * startPdfGenerationRun(), which creates the PdfGenerationRun row and fires
  * runPdfGenerationLoop() unawaited — the resolver returns immediately, so a
  * bulk run of any size never risks an HTTP timeout.

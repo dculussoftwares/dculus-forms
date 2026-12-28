@@ -1,7 +1,7 @@
 import { deserializeFormSchema, formatAddressValue, formatRankingValue } from '@dculus/types';
 import { formatMatrixAnswer, normalizeMatrixConfig } from '@dculus/types';
 import type { PluginHandler } from '../core/types.js';
-import type { GoogleSheetsPluginConfig, GoogleSheetsResult, GoogleToken } from './types.js';
+import type { GoogleSheetsPluginConfig, GoogleSheetsResult } from './types.js';
 import {
   bootstrapColumnsFromHeader,
   buildInitialColumns,
@@ -12,7 +12,7 @@ import {
   reconcileColumns,
   type SheetColumn,
 } from '../core/sheetColumns.js';
-import { describeSheetFailure, providerApiError, type SheetDocument, type SheetStore } from '../core/sheetStore.js';
+import { describeSheetFailure, providerApiError, type SheetDocument } from '../core/sheetStore.js';
 import { normalizeFileName } from '../core/fileName.js';
 
 /** One response embedded in a digest node's output (see services/automation/types.ts DigestResponseSummary). */
@@ -42,77 +42,10 @@ function isValidDigestResponseEntry(entry: unknown): entry is DigestResponseEntr
 
 const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4';
 const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
-const TOKEN_REFRESH_URL = 'https://oauth2.googleapis.com/token';
 
 class SpreadsheetNotFoundError extends Error {
   constructor() { super('Spreadsheet not found (404)'); }
 }
-
-/**
- * Refreshes the Google OAuth access token when it is within 5 minutes of expiry.
- * Updates the plugin config in the database with the new token.
- * Returns the refreshed token on success, or null on failure.
- */
-const refreshTokenIfNeeded = async (
-  pluginId: string,
-  config: GoogleSheetsPluginConfig,
-  context: Parameters<PluginHandler>[2]
-): Promise<GoogleToken | null> => {
-  const token = config.googleToken!;
-  const expiresAt = new Date(token.expiresAt).getTime();
-  const now = Date.now();
-
-  if (expiresAt - now > 300_000) {
-    // Token is still valid for more than 5 minutes — no refresh needed
-    return token;
-  }
-
-  context.logger.info('Google Sheets: refreshing access token', { pluginId });
-
-  try {
-    const response = await fetch(TOKEN_REFRESH_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        client_id: process.env.GOOGLE_CLIENT_ID ?? '',
-        client_secret: process.env.GOOGLE_CLIENT_SECRET ?? '',
-        refresh_token: token.refreshToken,
-      }),
-    });
-
-    if (!response.ok) {
-      const body = await response.text();
-      context.logger.error('Google Sheets: token refresh failed', {
-        status: response.status,
-        body,
-      });
-      return null;
-    }
-
-    const refreshData = await response.json() as any;
-
-    const newToken: GoogleToken = {
-      accessToken: refreshData.access_token,
-      refreshToken: refreshData.refresh_token ?? token.refreshToken,
-      expiresAt: new Date(
-        Date.now() + (refreshData.expires_in ?? 3600) * 1000
-      ).toISOString(),
-      email: token.email,
-    };
-
-    // Persist the refreshed token back to the plugin config
-    await context.updatePluginConfig({ ...config, googleToken: newToken });
-
-    context.logger.info('Google Sheets: token refreshed successfully', { pluginId });
-    return newToken;
-  } catch (error: any) {
-    context.logger.error('Google Sheets: token refresh threw an error', {
-      error: error.message,
-    });
-    return null;
-  }
-};
 
 /**
  * Builds a headers map with the Bearer token for Google API calls.
@@ -359,44 +292,23 @@ const resolveFieldValue = (field: any, rawValue: any): string => {
 };
 
 
-/** The old Integrations keep their token and file inside the plugin config. */
-const createConfigStore = (
-  pluginId: string,
-  config: GoogleSheetsPluginConfig,
-  context: Parameters<PluginHandler>[2]
-): SheetStore => {
-  let token = config.googleToken!;
-  return {
-    getAccessToken: async () => {
-      const refreshed = await refreshTokenIfNeeded(pluginId, config, context);
-      if (refreshed) token = refreshed;
-      return refreshed?.accessToken ?? null;
-    },
-    document: config,
-    saveDocument: (changes: SheetDocument) => context.updatePluginConfig({ ...config, googleToken: token, ...changes }),
-  };
-};
-
 export const googleSheetsHandler: PluginHandler = async (plugin, event, context) => {
   const syncedAt = new Date().toISOString();
   const config = plugin.config as GoogleSheetsPluginConfig;
 
-  // 1. Validate connection
-  if (!context.sheetStore && !config.googleToken) {
-    context.logger.warn('Google Sheets: plugin not connected to Google', {
-      pluginId: plugin.id,
-    });
+  // 1. The automation supplies the account and the file (services/automation/sheetSteps.ts)
+  const store = context.sheetStore;
+  if (!store) {
     return {
       success: false,
-      error: 'Not connected to Google',
+      error: 'No account is connected',
+      nonRetryable: true,
       syncedAt,
     } satisfies GoogleSheetsResult;
   }
 
-  const store = context.sheetStore ?? createConfigStore(plugin.id, config, context);
-
   try {
-    // 2. Refresh token if within 5 minutes of expiry
+    // 2. Get a token that is valid for at least a few minutes
     const accessToken = await store.getAccessToken();
     if (!accessToken) {
       return {
@@ -437,7 +349,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
 
     // A digest window can be covered twice (a later step failed and held the watermark), so rows the
     // file already holds are left out.
-    if (digestResponses && store.receipts) {
+    if (digestResponses) {
       const unsent = await store.receipts.unsent(digestResponses.map((entry) => entry.id));
       digestResponses = digestResponses.filter((entry) => unsent.has(entry.id));
     }
@@ -453,7 +365,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
       }
 
       // Every edit is a new row by design, so only submissions are written once.
-      if (event.type !== 'response.edited' && store.receipts) {
+      if (event.type !== 'response.edited') {
         const unsent = await store.receipts.unsent([event.data.responseId]);
         if (!unsent.has(event.data.responseId)) {
           return {
@@ -517,8 +429,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
       // hard to tell apart in Drive. Automation action nodes use a composite
       // `${runId}:${nodeId}` plugin id (see services/automation/engine.ts) — prefer the
       // trailing node-id segment, which stays stable across re-runs, over the whole composite
-      // (which would otherwise change every run). Legacy standalone plugins use a plain
-      // FormPlugin id with no colon, so this is a no-op there.
+      // (which would otherwise change every run).
       const idParts = plugin.id.split(':');
       const idSuffix = (idParts[idParts.length - 1] || plugin.id).slice(0, 8);
       const sheetTitle = normalizeFileName(config.spreadsheetName) || `${formTitle} — Responses (${idSuffix})`;
@@ -646,7 +557,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
         for (let i = 0; i < rows.length; i += MAX_ROWS_PER_APPEND_REQUEST) {
           const chunk = rows.slice(i, i + MAX_ROWS_PER_APPEND_REQUEST);
           const result = await appendDataRows(spreadsheetId!, chunk, accessToken);
-          await store.receipts?.markSent(responseIds.slice(i, i + MAX_ROWS_PER_APPEND_REQUEST));
+          await store.receipts.markSent(responseIds.slice(i, i + MAX_ROWS_PER_APPEND_REQUEST));
           if (i === 0) firstRowNumber = result;
         }
         return firstRowNumber;
@@ -698,7 +609,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
     );
     const rowValues = buildRow(responseData, event.data.responseId, submittedAt);
     const rowNumber = await appendRowsWithRecovery([rowValues]);
-    await store.receipts?.markSent([event.data.responseId]);
+    await store.receipts.markSent([event.data.responseId]);
 
     context.logger.info('Google Sheets: row appended', {
       pluginId: plugin.id,

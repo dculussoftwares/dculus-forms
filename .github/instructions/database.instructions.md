@@ -24,7 +24,7 @@ pnpm db:seed          # Seed sample data
 User ←→ Member ←→ Organization
                     ├── Form ←→ Response
                     │     ├── FormPermission
-                    │     ├── FormPlugin ←→ PluginDelivery
+                    │     ├── Automation ←→ AutomationRun ←→ AutomationStepRun
                     │     ├── FormFile
                     │     ├── FormViewAnalytics
                     │     ├── FormSubmissionAnalytics
@@ -36,7 +36,7 @@ Response ←→ ResponseEditHistory ←→ ResponseFieldChange
 ```
 
 ### Model Naming Conventions
-- Table names: lowercase snake_case (`@@map("form_plugin")`)
+- Table names: lowercase snake_case (`@@map("form_permission")`)
 - Field names: camelCase
 - IDs: `cuid()` (Prisma default)
 - Timestamps: `createdAt @default(now())`, `updatedAt @updatedAt`
@@ -45,8 +45,8 @@ Response ←→ ResponseEditHistory ←→ ResponseFieldChange
 - `Form.formSchema` — Form structure (pages, fields, layout)
 - `Form.settings` — Form settings (thankYou, submissionLimits)
 - `Response.data` — Submission data `{ fieldId: value }`
-- `Response.metadata` — Plugin results (quiz scores, webhook responses)
-- `FormPlugin.config` — Plugin-specific config
+- `Response.metadata` — How a response was made (preview, AI-generated), old quiz plugin grades
+- `Automation.graph` — Steps and their settings
 
 ### Indexes
 ```prisma
@@ -131,5 +131,5 @@ const responses = await prisma.response.findMany({
 
 All relations use `onDelete: Cascade`:
 - Deleting an Organization cascades to Members, Forms, Subscriptions
-- Deleting a Form cascades to Responses, Permissions, Plugins, Analytics
+- Deleting a Form cascades to Responses, Permissions, Automations, Analytics
 - Deleting a Response cascades to EditHistory, SubmissionAnalytics

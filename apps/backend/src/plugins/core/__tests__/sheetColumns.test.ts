@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   bootstrapColumnsFromHeader,
-  carrySheetColumns,
   type SchemaFieldInfo,
 } from '../sheetColumns.js';
 
@@ -33,66 +32,5 @@ describe('bootstrapColumnsFromHeader', () => {
     );
 
     expect(columns.map((c) => c.id)).toEqual(['rid', 'name', '__submittedAt', '__responseId']);
-  });
-});
-
-describe('carrySheetColumns', () => {
-  const layout = [{ id: 'name', label: 'Name' }];
-
-  it('keeps the persisted layout when a stale save carries none', () => {
-    const existing = { type: 'google-sheets', spreadsheetId: 's1', sheetColumns: layout };
-    const incoming = { type: 'google-sheets', spreadsheetId: 's1', spreadsheetUrl: 'u' };
-
-    expect(carrySheetColumns(existing, incoming)).toEqual({ ...incoming, sheetColumns: layout });
-  });
-
-  it('drops the layout when the worksheet name changes', () => {
-    const existing = { type: 'microsoft-sheets', workbookId: 'w1', worksheetName: 'Sheet1', sheetColumns: layout };
-    const incoming = { type: 'microsoft-sheets', workbookId: 'w1', worksheetName: 'Other' };
-
-    expect(carrySheetColumns(existing, incoming)).toBe(incoming);
-  });
-
-  it('drops the layout when the document differs', () => {
-    const existing = { spreadsheetId: 's1', sheetColumns: layout };
-    const incoming = { spreadsheetId: 's2' };
-
-    expect(carrySheetColumns(existing, incoming)).toBe(incoming);
-  });
-
-  it('keeps the created document when a stale form saves without one', () => {
-    const existing = { type: 'microsoft-sheets', workbookId: 'w1', workbookUrl: 'u1', sheetColumns: layout };
-    const incoming = { type: 'microsoft-sheets', worksheetName: 'Sheet1' };
-
-    expect(carrySheetColumns(existing, incoming)).toEqual({ ...existing, worksheetName: 'Sheet1' });
-  });
-
-  it('does not carry a document across plugin types', () => {
-    const existing = { type: 'google-sheets', spreadsheetId: 's1' };
-    const incoming = { type: 'microsoft-sheets' };
-
-    expect(carrySheetColumns(existing, incoming)).toBe(incoming);
-  });
-
-  it('fixes the destination folder once the document exists', () => {
-    const folder = { id: 'f1', name: 'Reports' };
-    const existing = { spreadsheetId: 's1', destinationFolder: folder };
-
-    expect(carrySheetColumns(existing, { spreadsheetId: 's1', destinationFolder: { id: 'f2', name: 'Other' } }))
-      .toEqual(existing);
-    expect(carrySheetColumns(existing, { spreadsheetId: 's1' })).toEqual(existing);
-  });
-
-  it('ignores a folder added after the document was created in the root', () => {
-    const existing = { spreadsheetId: 's1' };
-    const incoming = { spreadsheetId: 's1', destinationFolder: { id: 'f2', name: 'Other' } };
-
-    expect(carrySheetColumns(existing, incoming)).toEqual({ spreadsheetId: 's1' });
-  });
-
-  it('accepts a folder while no document exists yet', () => {
-    const incoming = { destinationFolder: { id: 'f1', name: 'Reports' } };
-
-    expect(carrySheetColumns({ type: 'google-sheets' }, incoming)).toBe(incoming);
   });
 });

@@ -193,7 +193,7 @@ describe('triggerService', () => {
     it('ignores non form.submitted/response.edited events', async () => {
       initializeAutomationTriggers();
 
-      await emitAndFlush(makeEvent({ type: 'plugin.test' }));
+      await emitAndFlush(makeEvent({ type: 'plugin.provision' }));
 
       expect(automationRepository.listActiveByFormAndTrigger).not.toHaveBeenCalled();
     });

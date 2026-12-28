@@ -33,8 +33,7 @@ import {
   isOneResponsePerRespondent,
 } from '@dculus/types';
 import type { RespondentGradeView, QuizGradingMetadata } from '@dculus/types';
-import { pluginTypeFromMetadataKey } from '../../plugins/core/exportRegistry.js';
-import { QUIZ_GRADING_PLUGIN_TYPE } from '../../plugins/quiz/types.js';
+import { isLegacyQuizMetadataKey } from '../../services/quiz/legacyGrades.js';
 import { stripConditionallyHiddenValues } from '../../lib/conditionalStrip.js';
 import { getFormSchemaFromHocuspocus } from '../../services/hocuspocus.js';
 import { gradeResponse } from '../../services/quiz/gradingEngine.js';
@@ -227,7 +226,7 @@ function legacyQuizGradeFromMetadata(metadata: unknown): {
   if (!metadata || typeof metadata !== 'object') return null;
 
   for (const [key, value] of Object.entries(metadata as Record<string, unknown>)) {
-    if (pluginTypeFromMetadataKey(key) !== QUIZ_GRADING_PLUGIN_TYPE) continue;
+    if (!isLegacyQuizMetadataKey(key)) continue;
     if (!value || typeof value !== 'object') continue;
 
     const legacy = value as Partial<QuizGradingMetadata>;
@@ -822,7 +821,7 @@ export const responsesResolvers = {
         formWithSettings?.formSchema
       );
 
-      // Emit plugin event for form submission
+      // Emit the form submission event
       try {
         emitFormSubmitted(input.formId, form.organizationId, {
           // input.data is user-submitted field values; spreading it first (and the

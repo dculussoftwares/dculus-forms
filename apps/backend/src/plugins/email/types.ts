@@ -6,7 +6,7 @@ export interface EmailPluginConfig extends PluginConfig {
   recipientEmail?: string;
   /** ID of an EmailField in the form; its response value is used as an additional recipient at send time. */
   recipientFieldId?: string;
-  /** Denormalized label of recipientFieldId, cached at save time for display (same pattern as quiz plugin's fieldLabel). */
+  /** Denormalized label of recipientFieldId, cached at save time for display. */
   recipientFieldLabel?: string;
   subject: string;
   message: string;

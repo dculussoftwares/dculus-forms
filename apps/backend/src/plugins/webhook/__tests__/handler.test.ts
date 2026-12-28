@@ -42,7 +42,6 @@ describe('Webhook Handler', () => {
       getOrganization: vi.fn(),
       getUserById: vi.fn(),
       sendEmail: vi.fn(),
-      updatePluginConfig: vi.fn(),
       prisma: {} as any,
     };
 
@@ -642,14 +641,14 @@ describe('Webhook Handler', () => {
   });
 
   describe('Event types', () => {
-    it('should handle plugin.test event type', async () => {
+    it('should handle schedule event type', async () => {
       const config: ValidatedWebhookConfig = {
         type: 'webhook',
         url: 'https://example.com/webhook',
       };
 
       const testEvent: PluginEvent = {
-        type: 'plugin.test',
+        type: 'schedule',
         formId: 'form-123',
         organizationId: 'org-123',
         timestamp: new Date('2024-01-01T12:00:00Z'),
@@ -672,7 +671,7 @@ describe('Webhook Handler', () => {
       expect(result.success).toBe(true);
 
       const payload = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(payload.event).toBe('plugin.test');
+      expect(payload.event).toBe('schedule');
     });
 
     it('should handle form.submitted event type', async () => {

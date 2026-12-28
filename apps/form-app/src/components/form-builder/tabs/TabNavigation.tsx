@@ -68,8 +68,7 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
 
   return (
     <div className={`flex items-stretch h-full ${className}`}>
-      {/* Same Tabs/TabsTrigger look used everywhere else in the app (PluginDashboardModal,
-          etc.) — only the short connector segments between triggers are new, so the
+      {/* Same Tabs/TabsTrigger look used everywhere else in the app — only the short connector segments between triggers are new, so the
           active/hover states never have to fight a custom background for visual
           precedence. */}
       <Tabs value={activeTab} onValueChange={(value) => handleTabChange(value as BuilderTab)}>

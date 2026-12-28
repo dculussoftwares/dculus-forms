@@ -2,10 +2,8 @@ import {
   isCredentialEncryptionEnabled,
   openAutomationGraph,
   openConnectionCredentials,
-  openPluginConfig,
   sealAutomationGraph,
   sealConnectionCredentials,
-  sealPluginConfig,
 } from './credentialCrypto.js';
 
 type Transform = <T>(value: T) => T;
@@ -14,18 +12,16 @@ type Row = Record<string, unknown>;
 
 /**
  * Json columns that hold credentials, and how to read / write each one. Applying this at the
- * Prisma client means every caller — resolvers, the plugin executor, the automation engine —
+ * Prisma client means every caller — resolvers, services, the automation engine —
  * works on plaintext and none of them can forget to encrypt.
  */
 const SEAL: Record<string, FieldTransforms> = {
-  formPlugin: { config: sealPluginConfig },
   automation: { graph: sealAutomationGraph, draftGraph: sealAutomationGraph },
   automationRun: { graphSnapshot: sealAutomationGraph },
   connection: { credentials: sealConnectionCredentials },
 };
 
 const OPEN: Record<string, FieldTransforms> = {
-  formPlugin: { config: openPluginConfig },
   automation: { graph: openAutomationGraph, draftGraph: openAutomationGraph },
   automationRun: { graphSnapshot: openAutomationGraph },
   connection: { credentials: openConnectionCredentials },
@@ -33,14 +29,14 @@ const OPEN: Record<string, FieldTransforms> = {
 
 /** Relations that can be loaded alongside a row and carry credential columns of their own. */
 const NESTED: Record<string, Record<string, string>> = {
-  form: { plugins: 'formPlugin', automations: 'automation' },
+  form: { automations: 'automation' },
   automation: { runs: 'automationRun' },
   automationRun: { automation: 'automation' },
 };
 
 /** Relation names that hold credential rows; writing through them would bypass sealing. */
 const NESTED_WRITE_GUARD: Record<string, string[]> = {
-  form: ['plugins', 'automations'],
+  form: ['automations'],
   automation: ['runs'],
   automationRun: ['automation'],
   organization: ['connections'],

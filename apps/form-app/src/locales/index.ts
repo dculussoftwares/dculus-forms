@@ -46,8 +46,6 @@ import taFormAnalytics from './ta/formAnalytics.json';
 import taCardDropoff from './ta/cardDropoff.json';
 import enCollaborativeFormBuilder from './en/collaborativeFormBuilder.json';
 import taCollaborativeFormBuilder from './ta/collaborativeFormBuilder.json';
-import enPluginConfiguration from './en/pluginConfiguration.json';
-import taPluginConfiguration from './ta/pluginConfiguration.json';
 import enResponsesAnalytics from './en/responsesAnalytics.json';
 import taResponsesAnalytics from './ta/responsesAnalytics.json';
 import enResponsesIndividual from './en/responsesIndividual.json';
@@ -56,8 +54,6 @@ import enResponseEditHistory from './en/responseEditHistory.json';
 import taResponseEditHistory from './ta/responseEditHistory.json';
 import enResponseEdit from './en/responseEdit.json';
 import taResponseEdit from './ta/responseEdit.json';
-import enIntegrations from './en/integrations.json';
-import taIntegrations from './ta/integrations.json';
 import enPdfTemplates from './en/pdfTemplates.json';
 import taPdfTemplates from './ta/pdfTemplates.json';
 import enPdfGenerators from './en/pdfGenerators.json';
@@ -157,24 +153,12 @@ import enFormBuilder from './en/formBuilder.json';
 import taFormBuilder from './ta/formBuilder.json';
 import enResponseHistory from './en/responseHistory.json';
 import taResponseHistory from './ta/responseHistory.json';
-import enMetadataViewer from './en/metadataViewer.json';
-import taMetadataViewer from './ta/metadataViewer.json';
 import enPerformanceMonitor from './en/performanceMonitor.json';
 import taPerformanceMonitor from './ta/performanceMonitor.json';
 import enEmailPluginConfig from './en/emailPluginConfig.json';
 import taEmailPluginConfig from './ta/emailPluginConfig.json';
-import enEmailPluginDialog from './en/emailPluginDialog.json';
-import taEmailPluginDialog from './ta/emailPluginDialog.json';
 import enWebhookPluginConfig from './en/webhookPluginConfig.json';
 import taWebhookPluginConfig from './ta/webhookPluginConfig.json';
-import enWebhookPluginDialog from './en/webhookPluginDialog.json';
-import taWebhookPluginDialog from './ta/webhookPluginDialog.json';
-import enSlackPluginDialog from './en/slackPluginDialog.json';
-import taSlackPluginDialog from './ta/slackPluginDialog.json';
-import enPluginCard from './en/pluginCard.json';
-import taPluginCard from './ta/pluginCard.json';
-import enPluginDeliveryLog from './en/pluginDeliveryLog.json';
-import taPluginDeliveryLog from './ta/pluginDeliveryLog.json';
 import enTimeRangeSelector from './en/timeRangeSelector.json';
 import taTimeRangeSelector from './ta/timeRangeSelector.json';
 import enCompletionTimeChart from './en/completionTimeChart.json';
@@ -227,12 +211,6 @@ import enQuizGrading from './en/quizGrading.json';
 import taQuizGrading from './ta/quizGrading.json';
 import enMetricHelper from './en/metricHelper.json';
 import taMetricHelper from './ta/metricHelper.json';
-import enQuizGradingMetadataViewer from './en/quizGradingMetadataViewer.json';
-import taQuizGradingMetadataViewer from './ta/quizGradingMetadataViewer.json';
-import enQuizResultsDialog from './en/quizResultsDialog.json';
-import taQuizResultsDialog from './ta/quizResultsDialog.json';
-import enQuizGradingPluginConfig from './en/quizGradingPluginConfig.json';
-import taQuizGradingPluginConfig from './ta/quizGradingPluginConfig.json';
 import enOrganizationSwitcher from './en/organizationSwitcher.json';
 import taOrganizationSwitcher from './ta/organizationSwitcher.json';
 import enSubscriptionDashboard from './en/subscriptionDashboard.json';
@@ -297,8 +275,6 @@ import enPluginDestination from './en/pluginDestination.json';
 import taPluginDestination from './ta/pluginDestination.json';
 import enPluginMicrosoftSheets from './en/pluginMicrosoftSheets.json';
 import taPluginMicrosoftSheets from './ta/pluginMicrosoftSheets.json';
-import enPluginDashboard from './en/pluginDashboard.json';
-import taPluginDashboard from './ta/pluginDashboard.json';
 import enCollectResponses from './en/collectResponses.json';
 import enEmbed from './en/embed.json';
 import enEmbedPreviewSite from './en/embedPreviewSite.json';
@@ -337,12 +313,10 @@ const enTranslations = {
   formAnalytics: enFormAnalytics,
   cardDropoff: enCardDropoff,
   collaborativeFormBuilder: enCollaborativeFormBuilder,
-  pluginConfiguration: enPluginConfiguration,
   responsesAnalytics: enResponsesAnalytics,
   responsesIndividual: enResponsesIndividual,
   responseEditHistory: enResponseEditHistory,
   responseEdit: enResponseEdit,
-  integrations: enIntegrations,
   pdfTemplates: enPdfTemplates,
   pdfGenerators: enPdfGenerators,
   tabNavigation: enTabNavigation,
@@ -395,15 +369,9 @@ const enTranslations = {
   formViewer: enFormViewer,
   formBuilder: enFormBuilder,
   responseHistory: enResponseHistory,
-  metadataViewer: enMetadataViewer,
   performanceMonitor: enPerformanceMonitor,
   emailPluginConfig: enEmailPluginConfig,
-  emailPluginDialog: enEmailPluginDialog,
   webhookPluginConfig: enWebhookPluginConfig,
-  webhookPluginDialog: enWebhookPluginDialog,
-  slackPluginDialog: enSlackPluginDialog,
-  pluginCard: enPluginCard,
-  pluginDeliveryLog: enPluginDeliveryLog,
   timeRangeSelector: enTimeRangeSelector,
   completionTimeChart: enCompletionTimeChart,
   geographicChart: enGeographicChart,
@@ -430,9 +398,6 @@ const enTranslations = {
   quizSettings: enQuizSettings,
   quizGrading: enQuizGrading,
   metricHelper: enMetricHelper,
-  quizGradingMetadataViewer: enQuizGradingMetadataViewer,
-  quizResultsDialog: enQuizResultsDialog,
-  quizGradingPluginConfig: enQuizGradingPluginConfig,
   organizationSwitcher: enOrganizationSwitcher,
   subscriptionDashboard: enSubscriptionDashboard,
   richTextFieldSettings: enRichTextFieldSettings,
@@ -465,7 +430,6 @@ const enTranslations = {
   pluginGoogleSheets: enPluginGoogleSheets,
   pluginDestination: enPluginDestination,
   pluginMicrosoftSheets: enPluginMicrosoftSheets,
-  pluginDashboard: enPluginDashboard,
   automations: enAutomations,
   collectResponses: enCollectResponses,
   embed: enEmbed,
@@ -497,12 +461,10 @@ const taTranslations = {
   formAnalytics: taFormAnalytics,
   cardDropoff: taCardDropoff,
   collaborativeFormBuilder: taCollaborativeFormBuilder,
-  pluginConfiguration: taPluginConfiguration,
   responsesAnalytics: taResponsesAnalytics,
   responsesIndividual: taResponsesIndividual,
   responseEditHistory: taResponseEditHistory,
   responseEdit: taResponseEdit,
-  integrations: taIntegrations,
   pdfTemplates: taPdfTemplates,
   pdfGenerators: taPdfGenerators,
   tabNavigation: taTabNavigation,
@@ -555,15 +517,9 @@ const taTranslations = {
   formViewer: taFormViewer,
   formBuilder: taFormBuilder,
   responseHistory: taResponseHistory,
-  metadataViewer: taMetadataViewer,
   performanceMonitor: taPerformanceMonitor,
   emailPluginConfig: taEmailPluginConfig,
-  emailPluginDialog: taEmailPluginDialog,
   webhookPluginConfig: taWebhookPluginConfig,
-  webhookPluginDialog: taWebhookPluginDialog,
-  slackPluginDialog: taSlackPluginDialog,
-  pluginCard: taPluginCard,
-  pluginDeliveryLog: taPluginDeliveryLog,
   timeRangeSelector: taTimeRangeSelector,
   completionTimeChart: taCompletionTimeChart,
   geographicChart: taGeographicChart,
@@ -590,9 +546,6 @@ const taTranslations = {
   quizSettings: taQuizSettings,
   quizGrading: taQuizGrading,
   metricHelper: taMetricHelper,
-  quizGradingMetadataViewer: taQuizGradingMetadataViewer,
-  quizResultsDialog: taQuizResultsDialog,
-  quizGradingPluginConfig: taQuizGradingPluginConfig,
   organizationSwitcher: taOrganizationSwitcher,
   subscriptionDashboard: taSubscriptionDashboard,
   richTextFieldSettings: taRichTextFieldSettings,
@@ -625,7 +578,6 @@ const taTranslations = {
   pluginGoogleSheets: taPluginGoogleSheets,
   pluginDestination: taPluginDestination,
   pluginMicrosoftSheets: taPluginMicrosoftSheets,
-  pluginDashboard: taPluginDashboard,
   automations: taAutomations,
   collectResponses: taCollectResponses,
   embed: taEmbed,

@@ -189,7 +189,6 @@ form-viewer's tests (`pnpm --filter form-viewer test:unit`) and its `tsc` read t
 | B-14 | `tabs/PageBuilderFormArea.tsx` quick-add chips | Optional | — | optional |
 | B-15 | `apps/form-app/src/components/pdf-designer/LeftPanel.tsx` `FIELD_VISUALS` | Icon tile | COSMETIC | PDF |
 | B-16 | `apps/form-app/src/pages/PdfTemplateDesigner.tsx` field-list deny-list (~L142) | Exclude DISP types (layout types are already handled) | WRONG: a bindable "Untitled field" | DISP |
-| B-17 | `apps/form-app/src/plugins/quiz/ConfigForm.tsx` `extractSelectionFields` | Legacy quiz plugin; single-answer option types only | — | rarely |
 | B-18 | `field-settings-v2/__tests__/integration.test.tsx` | Add the module **stub** and the **coverage-list** entry together; a list entry without a stub throws. For a real component test, copy `GridSettings.test.tsx`, which uses `jest.unmock('@dculus/types')` | — | ALL |
 
 **Dead code that looks live.** Both reference commits edited some of it. Parity is optional; never rely on it:
@@ -329,13 +328,13 @@ Keep the `updateFields` tool description under its 300-character test limit (`li
 - Tests: `services/__tests__/pdfTemplateService.test.ts`, with format, sample and coerce cases.
 - Binding conventions (`dculusFieldId`, `dculusTextTemplate`, legacy `{{id}}`) don't depend on field type. Bring in `pdf-template-expert` only for new binding behaviour.
 
-### L15 — Plugins, mentions, automations
+### L15 — Automation steps, mentions
 
 | ID | Where (`apps/backend/src/`) | Change | If missed | When |
 |---|---|---|---|---|
 | PL-1 | `plugins/core/sheetColumns.ts` `collectSchemaFields` | Skip DISP types (layout types are skipped already). Headers and rows stay aligned | A blank column | DISP |
 | PL-2 | `plugins/google-sheets/handler.ts` and `plugins/microsoft-sheets/handler.ts` `resolveFieldValue` (verbatim copies) | They route by **substring of the type value**: `select`/`radio` → option label, `checkbox` → joined labels, `file` → joined values. A type value containing one of those words gets routed there, so choose the value carefully. Objects print `[object Object]` | WRONG | OPTS, NONSTR |
-| PL-3 | Email plugin (body via `substituteMentions`; digest table via `formatDigestCellValue`) and `lib/recipientField.ts` (email recipients; email fields only, by design) | — | — | info |
+| PL-3 | Email step (body via `substituteMentions`; digest table via `formatDigestCellValue`) and `lib/recipientField.ts` (email recipients; email fields only, by design) | — | — | info |
 | PL-4 | `plugins/webhook/`, automations (`services/automation/conditionEvaluator.ts` → `evaluateFilterOperator`), thank-you page mentions | Automatic for strings, numbers and string arrays | — | info |
 
 Email, Sheets, PDF generation, the response copy and fake responses read the `Form.formSchema` column, which is written only when the form is created, so they never see fields added later. That's a pre-existing gap; don't fix it in scope.
@@ -684,7 +683,7 @@ Don't copy these, and don't fix them inside the feature. Offer them as follow-up
 - **E2E (`test/e2e`) and integration (`test/integration`) tests** go to `e2e-test-writer`.
   - Give it the palette testid (`field-type-<testIdSlug>`) and the settings testids.
   - Tell it not to extend `createFormSchemaWithAllFields`, because feature files hard-assert its page counts. It should add a dedicated feature instead.
-- **A new plugin type** goes to `plugin-generator`.
+- **A new automation step** goes to `plugin-generator`.
 - **PDF binding or designer behaviour** goes to `pdf-template-expert`.
 - **Filter-operator semantics** go to `response-filter-auditor`.
 - **Public template JSON, photos, SEO and OG composition** go to `template-author`.

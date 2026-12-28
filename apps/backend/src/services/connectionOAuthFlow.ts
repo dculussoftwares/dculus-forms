@@ -9,14 +9,14 @@ import {
   type ConnectionProvider,
 } from '../lib/connectionTicket.js';
 import { logger } from '../lib/logger.js';
-import { createOAuthState } from '../lib/oauthState.js';
+import { consumeOAuthState, createOAuthState } from '../lib/oauthState.js';
 import { trackOrgEvent } from '../lib/productAnalyticsContext.js';
 import { buildAuthUrl, exchangeCode } from '../plugins/google-sheets/oauth.js';
 import { buildMicrosoftAuthUrl, exchangeMicrosoftCode } from '../plugins/microsoft-sheets/oauth.js';
 import { checkOrganizationMembership } from '../middleware/better-auth-middleware.js';
 import { saveConnection, type ConnectionToken } from './connectionService.js';
 
-export const CONNECTION_ERROR_FRAGMENT = 'connection_error';
+const CONNECTION_ERROR_FRAGMENT = 'connection_error';
 
 const PROVIDERS: Record<
   ConnectionProvider,
@@ -45,7 +45,7 @@ const checkIntent = async (intent: ConnectionIntent, req: Request): Promise<stri
   return null;
 };
 
-/** `GET /api/integrations/<provider>/auth?ticket=…` */
+/** `GET /api/integrations/<provider>/auth?ticket=…`; refused without a valid ticket. */
 export async function beginConnection(provider: ConnectionProvider, req: Request, res: Response): Promise<void> {
   const intent = await verifyConnectionTicket('start', provider, req.query.ticket);
   if (!intent) return fail(res, '/', 'expired');
@@ -56,7 +56,7 @@ export async function beginConnection(provider: ConnectionProvider, req: Request
       logger.warn(`[Connections] ${provider} connect refused: ${problem}`);
       return fail(res, intent.returnTo, problem);
     }
-    const state = createOAuthState(provider, intent.returnTo, res, await issueConnectionTicket('callback', intent));
+    const state = createOAuthState(provider, await issueConnectionTicket('callback', intent), res);
     res.redirect(PROVIDERS[provider].authUrl(state));
   } catch (error) {
     logger.error(`[Connections] ${provider} connect could not start: ${(error as Error).name}`);
@@ -65,15 +65,19 @@ export async function beginConnection(provider: ConnectionProvider, req: Request
 }
 
 /**
- * OAuth callback of a ticketed flow, after `consumeOAuthState` proved the state belongs to this
- * browser. The token goes straight into `connection`; the browser only learns the connection's id.
+ * `GET /api/integrations/<provider>/callback`. The token goes straight into `connection`; the browser only learns the connection's id.
  */
 export async function completeConnection(
   provider: ConnectionProvider,
-  ticket: string,
   req: Request,
   res: Response
 ): Promise<void> {
+  const ticket = consumeOAuthState(provider, req.query.state, req, res);
+  if (ticket === null) {
+    logger.warn(`[Connections] ${provider} callback refused: state missing or not bound to this browser`);
+    return fail(res, '/', 'invalid_state');
+  }
+
   const intent = await verifyConnectionTicket('callback', provider, ticket);
   if (!intent) return fail(res, '/', 'expired');
 

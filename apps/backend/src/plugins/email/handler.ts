@@ -163,7 +163,7 @@ export const MAX_RECIPIENTS_PER_SEND = 20;
  * summary can reach several people) plus the current value of the recipientFieldId field
  * (if set and populated on this response). Returns an empty array (with a reason) when
  * nothing could be resolved, e.g. a field-only recipient left blank by the respondent, or a
- * plugin.test event where no response data exists at all.
+ * run where no response data exists at all.
  */
 function resolveRecipients(
   config: ValidatedEmailConfig,
@@ -304,7 +304,7 @@ async function sendPerResponseDigestEmails(
       const emailBody = substituteMentions(config.message, responseData, fieldLabels, formSchema);
 
       await context.sendEmail({ to: recipient, subject: config.subject, html: emailBody, fromName: senderName });
-      emitEmailSent(event.organizationId, event.formId, 'plugin');
+      emitEmailSent(event.organizationId, event.formId, 'automation');
       sentCount += 1;
     } catch (err: any) {
       failedCount += 1;
@@ -355,7 +355,7 @@ async function sendPerResponseDigestEmails(
 export const emailHandler: PluginHandler = async (plugin, event, context) => {
   const config = plugin.config as ValidatedEmailConfig;
 
-  context.logger.info('Email plugin triggered', {
+  context.logger.info('Email action triggered', {
     recipient: config.recipientEmail,
     recipientFieldId: config.recipientFieldId,
     eventType: event.type,
@@ -450,7 +450,7 @@ export const emailHandler: PluginHandler = async (plugin, event, context) => {
     // Prepare email message
     let emailBody = config.message;
 
-    // If this is a form submission (not a test), substitute mentions
+    // If there is a single response, substitute mentions
     if (response && response.data && formSchema) {
       const fieldLabels = createFieldLabelsMap(formSchema);
 
@@ -461,17 +461,6 @@ export const emailHandler: PluginHandler = async (plugin, event, context) => {
         originalLength: config.message.length,
         substitutedLength: emailBody.length,
       });
-    } else if (event.type === 'plugin.test') {
-      // Only a genuine standalone plugin test-fire (no response, event.type === 'plugin.test')
-      // gets this banner. A real schedule-triggered run also has no single response
-      // (event.data.responseId absent by design — triggerService.ts's handleScheduledTick
-      // sets triggerData: {}) but event.type is 'schedule' there, not 'plugin.test' — checking
-      // `!event.data.responseId` alone previously mislabeled every real schedule-automation
-      // email as a test send.
-      emailBody = `<div style="background-color: #fef3c7; border-left: 4px solid #f59e0b; padding: 12px; margin-bottom: 16px;">
-        <strong>🧪 Test Email</strong><br>
-        This is a test email from your plugin. Actual form submissions will include real data.
-      </div>${config.message}`;
     }
 
     // Digest response table (schedule automations with an upstream digest node, #automations-digest).
@@ -540,7 +529,7 @@ export const emailHandler: PluginHandler = async (plugin, event, context) => {
 
     // Quota is consumed per recipient, not per message.
     for (let i = 0; i < recipients.length; i++) {
-      emitEmailSent(event.organizationId, event.formId, 'plugin');
+      emitEmailSent(event.organizationId, event.formId, 'automation');
     }
 
     const result: EmailDeliveryResult = {

@@ -3,7 +3,6 @@ import type { TypedDocumentNode } from '@apollo/client';
 
 /**
  * GraphQL Queries and Mutations for the Automations system (#196)
- * Follows apps/form-app/src/graphql/plugins.ts conventions.
  */
 
 // Draft/publish bookkeeping shared by the queries and mutations. Deliberately excludes draftGraph:

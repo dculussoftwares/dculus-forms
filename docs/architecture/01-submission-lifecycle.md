@@ -15,7 +15,7 @@ the product hangs off this flow somewhere.
 | **Entry point** | `apps/backend/src/graphql/resolvers/responses.ts:145` — the `submitResponse` mutation |
 | **Trigger** | A respondent submits a public form in form-viewer, or a builder submits from the preview panel |
 | **Execution** | Synchronous up to the database write, then fire-and-forget |
-| **Outcome** | One `Response` row, plus analytics, plugin deliveries, and possibly PDFs and emails |
+| **Outcome** | One `Response` row, plus analytics, automation runs, and possibly PDFs and emails |
 | **Fails loudly?** | Only before the write. After the row is saved, nothing can fail the request |
 
 The mutation is **public** — anyone can call it directly with a GraphQL client.
@@ -171,7 +171,7 @@ never sends real mail.
 
 - **Nothing after the write may throw.** Steps 8–13 are each individually wrapped
   so a failure is logged (and sent to Sentry) but never propagates. A broken
-  webhook plugin must not turn into a failed submission for the respondent.
+  webhook must not turn into a failed submission for the respondent.
 - **Every UI-side check is repeated server-side.** The mutation is public.
   Treat form-viewer's gating as user experience only.
 - **The live schema comes from Hocuspocus, not the database.**
@@ -190,9 +190,9 @@ What this flow exposes to the rest of the system:
 
 | Exported surface | Consumed by | Contract they rely on | Breaks them if… |
 |---|---|---|---|
-| `emitFormSubmitted` (`plugins/core/events.ts`) | Plugin executor, automation triggers, PDF auto-run | Event shape `{ type, formId, organizationId, data, timestamp }` | You rename `data` keys, or make emission conditional |
+| `emitFormSubmitted` (`plugins/core/events.ts`) | Automation triggers, PDF auto-run | Event shape `{ type, formId, organizationId, data, timestamp }` | You rename `data` keys, or make emission conditional |
 | `data.isPreview` on the event | Automation trigger service | Server-authoritative boolean | It stops being overwritten after the user-data spread |
-| `data.responseId` on the event | Plugin delivery log, PDF auto-run | Always present | You emit before the row exists |
+| `data.responseId` on the event | Automation runs, PDF auto-run | Always present | You emit before the row exists |
 | `Response` row | Responses table, exports, analytics, PDF generators | `data` is a flat `{ fieldId: value }` JSON object | Field values become nested or class instances |
 
 What this flow depends on:
@@ -248,7 +248,7 @@ retry — plugin deliveries, automation actions — implements it downstream.
 ## Gotchas
 
 - **Two different functions named `emitFormSubmitted`.** One in
-  `plugins/core/events.ts` (fans out to plugins, automations, PDFs), one in
+  `plugins/core/events.ts` (fans out to automations and PDFs), one in
   `subscriptions/events.ts` (increments billing counters). They are unrelated.
   This resolver imports the second under the alias
   `emitSubscriptionFormSubmitted` — worth keeping that alias if you touch these

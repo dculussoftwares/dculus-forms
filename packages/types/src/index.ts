@@ -1911,7 +1911,7 @@ export interface EmailFieldInfo {
 }
 
 // Finds every EmailField in a (deserialized) form schema, in page/field order.
-// Shared by the email plugin config, the response-copy settings UI, and form-viewer's
+// Shared by the email action's settings, the response-copy settings UI, and form-viewer's
 // respondent "send me a copy" checkbox, so recipient-field discovery stays consistent.
 export const extractEmailFields = (schema: FormSchema | null | undefined): EmailFieldInfo[] => {
   if (!schema?.pages) return [];
@@ -1930,10 +1930,7 @@ export const extractEmailFields = (schema: FormSchema | null | undefined): Email
   return fields;
 };
 
-// Plugin Metadata Types
-export type PluginMetadata = Record<string, any>;
-
-// Quiz-specific metadata (stored under 'quiz-grading' key)
+// Grades the removed quiz plugin stored in Response.metadata under 'quiz-grading[:<id>]'.
 export interface QuizFieldResult {
   fieldId: string;
   fieldLabel: string;
@@ -1967,7 +1964,7 @@ export interface FormResponse {
   id: string;
   formId: string;
   data: Record<string, any>;
-  metadata?: PluginMetadata;
+  metadata?: Record<string, any>;
   respondentEmail?: string;
   submittedAt: Date;
   tags?: ResponseTag[];
@@ -2083,8 +2080,6 @@ export * from './validation.js';
 // Re-export React Hook Form utilities
 export * from './formHookUtils.js';
 
-// Re-export plugin types
-export * from './plugins.js';
 
 // Re-export Form Embed v1 types, defaults and predicates. These live in their
 // own leaf module (no imports at all) so that consumers which only need embed

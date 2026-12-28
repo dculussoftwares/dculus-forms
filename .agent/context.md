@@ -28,8 +28,7 @@ dculus-forms/
 ├── packages/               # Shared packages
 │   ├── ui/                # shadcn/ui components
 │   ├── utils/             # Shared utilities
-│   ├── types/             # TypeScript type definitions
-│   └── plugins/           # Plugin system
+│   └── types/             # TypeScript type definitions
 └── test/                  # Testing suites
     ├── integration/       # Cucumber integration tests
     └── e2e/              # Playwright E2E tests
@@ -59,7 +58,6 @@ dculus-forms/
 - **@dculus/ui**: Centralized UI components (Button, Card, Input, Sidebar, etc.)
 - **@dculus/utils**: Utility functions (generateId, cn, API helpers)
 - **@dculus/types**: Shared TypeScript types and interfaces
-- **@dculus/plugins**: Plugin system for extensibility
 
 ## Core Concepts
 
@@ -69,7 +67,7 @@ Forms are the primary entity in the system. Each form consists of:
 - **Fields**: Array of form fields (text, number, choice, etc.)
 - **Layout**: Visual arrangement and styling
 - **Logic**: Conditional logic, validation rules
-- **Plugins**: Quiz grading, analytics, etc.
+- **Automations**: Emails, webhooks and spreadsheet rows after a response
 
 ### 2. Responses
 User submissions to forms, including:
@@ -91,11 +89,10 @@ Multi-tenant structure where:
 - Subscriptions are organization-level
 - Roles: Owner, Admin, Member, Viewer
 
-### 5. Plugin System
-Extensible architecture for adding features:
-- **Quiz Grading**: Automatic scoring and feedback
-- **Analytics**: Response analytics and insights
-- **Custom Plugins**: Extensible via plugin interface
+### 5. Automations
+Workflows that run after a submission, an edit or on a schedule:
+- **Controls**: Wait, only if, split, filter responses
+- **Actions**: Email, webhook, Google Sheets, Excel
 
 ## Data Flow
 
@@ -112,7 +109,7 @@ Extensible architecture for adding features:
 3. User fills and submits form
 4. Validation runs (client + server)
 5. Response stored in database
-6. Plugins process response (grading, analytics)
+6. Quiz grading, automations and PDF generation run
 7. Confirmation shown to user
 
 ### Authentication Flow
@@ -136,8 +133,8 @@ Schema generated from TypeScript types and resolvers, ensuring type safety.
 ### 3. Shared UI Components
 All UI components centralized in `@dculus/ui` to avoid duplication and ensure consistency.
 
-### 4. Plugin Architecture
-Extensible system where plugins can hook into form lifecycle events.
+### 4. Event Fan-out
+Submissions are announced on one in-process emitter; automations and PDF generation listen to it.
 
 ## Environment Configuration
 
@@ -222,7 +219,7 @@ GitHub Actions workflow:
 ### Major Milestones
 - **MongoDB → PostgreSQL Migration**: Completed migration from MongoDB to PostgreSQL with Prisma
 - **Chargebee Integration**: Subscription management with dynamic plans
-- **Plugin System**: Extensible architecture for quiz grading and analytics
+- **Automations**: Replaced the plugin and Integrations features
 - **UI Centralization**: Moved all UI components to shared package
 - **Testing Infrastructure**: Comprehensive integration and E2E test suites
 
@@ -248,5 +245,5 @@ pnpm build                 # Build all packages
 ## Resources
 - [README.md](../README.md) - Getting started guide
 - [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md) - Deployment instructions
-- [PLUGIN_SYSTEM.md](../PLUGIN_SYSTEM.md) - Plugin development guide
+- [Automations](../docs/architecture/04-automations.md) - How automations run
 - [GRAPHQL_AUTHORIZATION_GUIDE.md](../GRAPHQL_AUTHORIZATION_GUIDE.md) - Authorization patterns

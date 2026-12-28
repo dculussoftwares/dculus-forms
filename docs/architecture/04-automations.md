@@ -8,9 +8,9 @@ the message twice.
 
 Two things here surprise most people:
 
-- **An automation action is a plugin handler.** There is no separate "action"
-  abstraction. The engine calls `getPluginHandler(actionType)` — the same
-  registry the Integrations feature uses.
+- **An action is a registered handler.** The engine calls
+  `getPluginHandler(actionType)`. The handlers live in `apps/backend/src/plugins/`
+  and keep the old "plugin" name (see [Action Handlers](./05-action-handlers.md)).
 - **Every run carries its own frozen copy of the graph.** Editing an automation
   never disturbs runs already in flight.
 
@@ -43,7 +43,7 @@ Two things here surprise most people:
               ┌──────────────┼──────────────┐
               ▼              ▼              ▼
           ┌───────┐    ┌───────────┐   ┌────────┐
-          │ delay │    │ condition │   │ action │ → plugin handler
+          │ delay │    │ condition │   │ action │ → action handler
           └───┬───┘    └─────┬─────┘   └───┬────┘
               └──────────────┼─────────────┘
                              ▼
@@ -66,17 +66,15 @@ graph passes:
 - **No orphans.** Every node must be reachable from the trigger.
 - **A reachable end** — at least one node with no outgoing edges.
 - **Total delay along every path ≤ 30 days.**
-- **Every action type is a registered plugin type**, and its config validates
+- **Every action type has a registered handler**, and its config validates
   against that type's Zod schema.
-
-That last rule is the first hint that actions and plugins are the same thing.
 
 ### Creating a run
 
 Two paths in, both landing in `automationRepository.createRun`:
 
-**Event-triggered** — `triggerService.ts:23` listens on the shared plugin event
-emitter (see [One Event, Three Listeners](./02-event-fanout.md)) and matches
+**Event-triggered** — `triggerService.ts:23` listens on the shared event
+emitter (see [One Event, Many Listeners](./02-event-fanout.md)) and matches
 active automations on `(formId, triggerType)`.
 
 **Schedule-triggered** — a pg-boss cron tick on the shared `automation-cron`
@@ -154,8 +152,8 @@ recent responses instead, flagged `sampled: true`.
    to whoever pressed Test.
 3. Substitutes field mentions in the config against the trigger data, so
    `Hi @{name}` becomes the respondent's actual answer.
-4. Looks up `getPluginHandler(actionType)` and calls it with a synthetic plugin
-   id of `runId:nodeId` — there is no `FormPlugin` row behind an action node.
+4. Looks up `getPluginHandler(actionType)` and calls it with an id of
+   `runId:nodeId`, which names this delivery and is not a database key.
 5. Classifies the result (`classifyHandlerResult`) and records the step as
    `SUCCESS`, `PARTIAL`, `SKIPPED`, or `FAILED`, merges the result into
    `context.stepOutputs`, and enqueues the successor.
@@ -201,8 +199,7 @@ folder.
 `sheetSteps.ts:runSheetStep` is the only way to a sheet handler from here. It
 takes a short **lease** in the state row, so two runs cannot both create a file,
 then calls the handler with a `SheetStore`. The handler reads its token, file and
-receipts from that store. The old Integrations have no store and still use the
-plugin config.
+receipts from that store, and refuses to run without one.
 
 - **Runs use the live step.** A step removed since the run started is skipped.
 - **A new account or folder means a new file**, and the receipts start over. A new
@@ -255,9 +252,8 @@ If the successor has no step run of its own, it gets re-enqueued;
 - **The run's graph is frozen at trigger time.** Editing or deleting an
   automation cannot corrupt a run already executing. `automationVersion` records
   which version produced it.
-- **Actions are plugin handlers, deliberately.** One registry, one handler
-  signature, one place to add an integration. Adding a Slack action and adding a
-  Slack plugin are the same work.
+- **One registry, one handler signature.** Adding an outbound service means adding
+  one handler and one step definition, not a change to the engine.
 - **Never re-derive a decision that was already recorded.** Recovery replays from
   `AutomationStepRun.output`, never by re-running a handler or re-evaluating a
   condition.
@@ -324,7 +320,7 @@ What this depends on:
 
 | Depends on | Owned by | Why |
 |---|---|---|
-| `getPluginHandler` | `plugins/core/registry.ts` | Every action node is a plugin handler |
+| `getPluginHandler` | `plugins/core/registry.ts` | Every action node runs a handler |
 | `createPluginContext` | `plugins/core/context.ts` | Supplies the handler context, with a `SheetStore` for spreadsheet steps |
 | The `plugin:event` emitter | `plugins/core/events.ts` | Event-triggered runs |
 | `substituteMentions` | `@dculus/utils` | Field mentions inside action config |
@@ -375,10 +371,10 @@ What this depends on:
 
 ## Related pages
 
-- [One Event, Three Listeners](./02-event-fanout.md) — how an event becomes a run,
-  and why the trigger listener is separate from the plugin listener.
-- [The Plugin Pipeline](./05-plugin-pipeline.md) — the registry and handler
-  contract that action nodes borrow.
+- [One Event, Many Listeners](./02-event-fanout.md) — how an event becomes a run,
+  and why the listeners are separate.
+- [Action Handlers](./05-action-handlers.md) — the registry and handler contract
+  behind action nodes.
 
 ## Gotchas
 
@@ -388,9 +384,8 @@ What this depends on:
   as the failure mode in an environment that only sets the pooled URL.
 - **The trigger node never executes.** It's a graph marker. `enqueueFirstStep`
   skips straight past it.
-- **A synthetic plugin id reaches handlers as `runId:nodeId`.** A handler that
-  tries to load a `FormPlugin` by that id will not find one — spreadsheet
-  steps keep their data in `context.sheetStore` instead.
+- **Handlers get `runId:nodeId` as their id.** Nothing can be loaded by it —
+  spreadsheet steps keep their data in `context.sheetStore` instead.
 - **Schedule automations get empty trigger data.** `graphValidator` rejects
   response-dependent conditions and actions on them at activation time, so every
   reachable action must tolerate `{}`.

@@ -3,20 +3,7 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { z } from 'zod';
 import { FormResponse, FormSchema, FieldType, QuestionGradeResult, formatAddressValue, formatMatrixAnswer, formatRankingValue, formatYesNoValue, getMatrixRowAnswerLabel, normalizeMatrixConfig, resolveLabelForDisplay, type MatrixConfig } from '@dculus/types';
 import { hasResponseValue } from '@dculus/utils';
-import {
-  getPluginTypesWithData,
-  getPluginExport,
-  pluginTypeFromMetadataKey,
-} from '../plugins/core/exportRegistry.js';
-
-// TODO(#289): remove once Story 14 (#303, plugin deprecation) lands. Native
-// quiz columns are now built directly below from ResponseGrade / legacy
-// metadata, and the quiz-grading key is explicitly excluded from the generic
-// plugin-column loop (see LEGACY_QUIZ_METADATA_KEY) — this import no longer
-// contributes any export columns. It stays only so other code that still
-// expects the quiz plugin type to be registered keeps working until #303
-// removes it at the source.
-import '../plugins/quiz/index.js';
+import { isLegacyQuizMetadataKey } from './quiz/legacyGrades.js';
 import { logger } from '../lib/logger.js';
 import { neutralizeFormula } from '../lib/spreadsheetSafety.js';
 
@@ -43,13 +30,6 @@ export interface UnifiedExportData {
   responses: FormResponse[];
   formSchema: FormSchema;
   format: ExportFormat;
-  /**
-   * Optional map of plugin type → plugin config JSON.  When supplied, the
-   * export service passes each plugin's stored config to
-   * `getColumnsWithConfig()` so plugins can honour user-configured column
-   * names (e.g. the quiz plugin's `columnName` setting).
-   */
-  pluginConfigs?: Record<string, Record<string, any>>;
   /**
    * Only forms that actually capture respondent identity (accessControl or
    * collectRespondentEmail enabled) get a "Respondent Email" column — most
@@ -290,16 +270,6 @@ const escapeCsvFieldName = (fieldName: string): string =>
 // ---------------------------------------------------------------------------
 // Native Quiz gradebook columns (epic #289, Story 12/#301)
 // ---------------------------------------------------------------------------
-
-// The quiz-grading plugin stored its metadata under this bare key, or
-// `${LEGACY_QUIZ_METADATA_KEY}:${pluginId}` for instance-scoped configs (see
-// apps/backend/src/plugins/quiz/types.ts). Excluded from the generic
-// plugin-column loop below so legacy data never produces a second set of
-// quiz columns alongside the native ones.
-const LEGACY_QUIZ_METADATA_KEY = 'quiz-grading';
-
-const isLegacyQuizMetadataKey = (key: string): boolean =>
-  key === LEGACY_QUIZ_METADATA_KEY || key.startsWith(`${LEGACY_QUIZ_METADATA_KEY}:`);
 
 const hasLegacyQuizMetadata = (responses: FormResponse[]): boolean =>
   responses.some(
@@ -663,7 +633,7 @@ const extractFieldInfo = (
 
 // Generate CSV content
 const generateCsvContent = (data: UnifiedExportData): string => {
-  const { responses, formSchema, pluginConfigs = {}, includeRespondentEmail } = data;
+  const { responses, formSchema, includeRespondentEmail } = data;
   const { fieldInfo, orderedFieldIds } = extractFieldInfo(
     formSchema,
     responses
@@ -675,32 +645,10 @@ const generateCsvContent = (data: UnifiedExportData): string => {
 
   const quizPlan = buildQuizExportPlan(formSchema, responses, data);
 
-  // Get plugin types that have data in any response — quiz-grading is
-  // handled natively above (quizPlan) and excluded here so it never
-  // produces a second set of quiz columns.
-  const activePluginTypes = getPluginTypesWithData(responses).filter(
-    (key) => pluginTypeFromMetadataKey(key) !== LEGACY_QUIZ_METADATA_KEY
-  );
-
   // Build CSV header
   const headers = ['Response ID', 'Submitted At', 'Tags'];
   if (includeRespondentEmail) headers.push('Respondent Email');
   quizPlan.headers.forEach((h) => headers.push(escapeCsvFieldName(h)));
-
-  // Add plugin columns — use getColumnsWithConfig when available and config is present
-  // activePluginTypes is now a list of metadata keys (e.g. 'quiz-grading:pluginId')
-  activePluginTypes.forEach((metadataKey) => {
-    const pluginType = pluginTypeFromMetadataKey(metadataKey);
-    const pluginExport = getPluginExport(pluginType);
-    if (pluginExport) {
-      const config = pluginConfigs[metadataKey];
-      const pluginColumns =
-        config && pluginExport.getColumnsWithConfig
-          ? pluginExport.getColumnsWithConfig(config)
-          : pluginExport.getColumns();
-      pluginColumns.forEach((col) => headers.push(escapeCsvFieldName(col)));
-    }
-  });
 
   // Add form field columns
   fieldColumns.forEach((column) => {
@@ -746,23 +694,6 @@ const generateCsvContent = (data: UnifiedExportData): string => {
       });
     }
 
-    // Add plugin data
-    activePluginTypes.forEach((metadataKey) => {
-      const pluginType = pluginTypeFromMetadataKey(metadataKey);
-      const pluginExport = getPluginExport(pluginType);
-      if (pluginExport) {
-        const pluginMetadata = response.metadata?.[metadataKey];
-        const values = pluginExport.getValues(pluginMetadata);
-        values.forEach((value) => {
-          row.push(
-            escapeCsvFieldName(
-              value !== null && value !== undefined ? String(value) : ''
-            )
-          );
-        });
-      }
-    });
-
     // Add form field data in consistent order
     fieldColumns.forEach((column) => {
       row.push(formatColumnCell(column, response.data[column.fieldId], fieldTypes, yesNoLabels, matrixConfigs, 'csv'));
@@ -771,20 +702,8 @@ const generateCsvContent = (data: UnifiedExportData): string => {
     rows.push(row.join(','));
   });
 
-  // Calculate plugin column count for logging
-  const pluginColumnCount = activePluginTypes.reduce((count, metadataKey) => {
-    const pluginExport = getPluginExport(pluginTypeFromMetadataKey(metadataKey));
-    if (!pluginExport) return count;
-    const config = pluginConfigs[metadataKey];
-    const cols =
-      config && pluginExport.getColumnsWithConfig
-        ? pluginExport.getColumnsWithConfig(config)
-        : pluginExport.getColumns();
-    return count + cols.length;
-  }, 0);
-
   logger.info(
-    `Unified Export - Generated CSV with ${responses.length} rows and ${headers.length} columns (${pluginColumnCount} plugin columns, ${quizPlan.headers.length} quiz columns)`
+    `Unified Export - Generated CSV with ${responses.length} rows and ${headers.length} columns (${quizPlan.headers.length} quiz columns)`
   );
   return rows.join('\n');
 };
@@ -793,7 +712,7 @@ const generateCsvContent = (data: UnifiedExportData): string => {
 const generateExcelContent = async (
   data: UnifiedExportData
 ): Promise<Buffer> => {
-  const { responses, formSchema, pluginConfigs = {}, includeRespondentEmail } = data;
+  const { responses, formSchema, includeRespondentEmail } = data;
   const { fieldInfo, orderedFieldIds } = extractFieldInfo(
     formSchema,
     responses
@@ -805,13 +724,6 @@ const generateExcelContent = async (
 
   const quizPlan = buildQuizExportPlan(formSchema, responses, data);
 
-  // Get plugin types that have data in any response — quiz-grading is
-  // handled natively above (quizPlan) and excluded here so it never
-  // produces a second set of quiz columns.
-  const activePluginTypes = getPluginTypesWithData(responses).filter(
-    (key) => pluginTypeFromMetadataKey(key) !== LEGACY_QUIZ_METADATA_KEY
-  );
-
   // Create workbook and worksheet
   const workbook = new ExcelJS.Workbook();
   const worksheet = workbook.addWorksheet('Responses');
@@ -820,20 +732,6 @@ const generateExcelContent = async (
   const headers = ['Response ID', 'Submitted At', 'Tags'];
   if (includeRespondentEmail) headers.push('Respondent Email');
   headers.push(...quizPlan.headers);
-
-  // Add plugin columns to headers — use getColumnsWithConfig when available and config is present
-  activePluginTypes.forEach((metadataKey) => {
-    const pluginType = pluginTypeFromMetadataKey(metadataKey);
-    const pluginExport = getPluginExport(pluginType);
-    if (pluginExport) {
-      const config = pluginConfigs[metadataKey];
-      const cols =
-        config && pluginExport.getColumnsWithConfig
-          ? pluginExport.getColumnsWithConfig(config)
-          : pluginExport.getColumns();
-      headers.push(...cols);
-    }
-  });
 
   // Add form field columns
   fieldColumns.forEach((column) => {
@@ -880,21 +778,6 @@ const generateExcelContent = async (
       rowData.push(...quizRowValues(quizPlan, response.id));
     }
 
-    // Add plugin data
-    activePluginTypes.forEach((metadataKey) => {
-      const pluginType = pluginTypeFromMetadataKey(metadataKey);
-      const pluginExport = getPluginExport(pluginType);
-      if (pluginExport) {
-        const pluginMetadata = response.metadata?.[metadataKey];
-        const values = pluginExport.getValues(pluginMetadata);
-        values.forEach((value) => {
-          rowData.push(
-            value !== null && value !== undefined ? String(value) : ''
-          );
-        });
-      }
-    });
-
     // Add form field data in consistent order
     fieldColumns.forEach((column) => {
       rowData.push(formatColumnCell(column, response.data[column.fieldId], fieldTypes, yesNoLabels, matrixConfigs, 'excel') || '');
@@ -913,19 +796,8 @@ const generateExcelContent = async (
     column.width = maxWidth;
   });
 
-  // Calculate total columns (basic + plugin + form fields)
-  const pluginColumnCount = activePluginTypes.reduce((count, metadataKey) => {
-    const pluginExport = getPluginExport(pluginTypeFromMetadataKey(metadataKey));
-    if (!pluginExport) return count;
-    const config = pluginConfigs[metadataKey];
-    const cols =
-      config && pluginExport.getColumnsWithConfig
-        ? pluginExport.getColumnsWithConfig(config)
-        : pluginExport.getColumns();
-    return count + cols.length;
-  }, 0);
   logger.info(
-    `Unified Export - Generated Excel with ${responses.length} rows and ${headers.length} columns (${pluginColumnCount} plugin columns, ${quizPlan.headers.length} quiz columns)`
+    `Unified Export - Generated Excel with ${responses.length} rows and ${headers.length} columns (${quizPlan.headers.length} quiz columns)`
   );
 
   // Generate buffer

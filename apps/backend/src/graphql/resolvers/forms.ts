@@ -822,7 +822,7 @@ export const formsResolvers = {
     duplicateForm: async (_: any, { id }: { id: string }, context: { auth: BetterAuthContext }) => {
       requireAuth(context.auth);
 
-      // The copy carries the form's automations, plugins and PDF templates (credentials stripped), so
+      // The copy carries the form's automations and PDF templates (credentials stripped), so
       // it is a write-level operation: it needs EDITOR, not just the VIEWER read access.
       // The duplicate is always a fresh PRIVATE draft owned by the caller; no permissions are inherited.
       const accessCheck = await checkFormAccess(context.auth.user!.id, id, PermissionLevel.EDITOR);

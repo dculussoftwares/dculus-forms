@@ -43,7 +43,7 @@ interface FormHeaderProps {
   onPreview: () => void;
   onViewAnalytics: () => void;
   onShare?: () => void;
-  /** Omitted for VIEWERs — duplicating copies automations/plugins and needs EDITOR. */
+  /** Omitted for VIEWERs — duplicating copies automations and needs EDITOR. */
   onDuplicate?: () => void;
   /** System admins only — save this form as a (public) template. */
   onSaveAsTemplate?: () => void;

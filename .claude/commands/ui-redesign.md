@@ -43,7 +43,6 @@ apps/form-app/src/
   components/app-sidebar.tsx        — Left sidebar with "+ New form" CTA + NavMain
   pages/FormSettings.tsx            — Form-specific settings page
   pages/FormAnalytics.tsx           — Analytics page with tabs
-  pages/Plugins.tsx                 — Plugin list page
   pages/Pricing.tsx                 — Subscription plans
   pages/SignIn.tsx / SignUp.tsx      — Auth pages (dark-panel layout)
   components/FormDashboard/

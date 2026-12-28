@@ -66,26 +66,6 @@ vi.mock('exceljs', () => {
     __mockWorkbooks: mockWorkbooks,
   };
 });
-vi.mock('../plugins/exportRegistry.js', () => ({
-  getPluginTypesWithData: vi.fn(() => ['quiz-grading']),
-  getPluginExport: vi.fn((type) => {
-    if (type === 'quiz-grading') {
-      return {
-        getColumns: () => ['Quiz Score', 'Quiz Percentage', 'Quiz Status', 'Quiz Pass Threshold'],
-        getValues: (metadata: any) => {
-          if (!metadata) return ['', '', '', ''];
-          const scoreText = `${metadata.quizScore}/${metadata.totalMarks}`;
-          const percentage = metadata.percentage.toFixed(1);
-          const passThreshold = metadata.passThreshold ?? 60;
-          const status = metadata.percentage >= passThreshold ? 'Pass' : 'Fail';
-          const thresholdText = `${passThreshold}%`;
-          return [scoreText, percentage, status, thresholdText];
-        },
-      };
-    }
-    return null;
-  }),
-}));
 
 describe('Unified Export Service', () => {
   const mockFormSchema: FormSchema = {

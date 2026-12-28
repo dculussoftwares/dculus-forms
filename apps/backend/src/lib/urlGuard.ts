@@ -2,7 +2,7 @@ import { promises as dns } from 'node:dns';
 import { isIP } from 'node:net';
 
 /**
- * SSRF guard for every outbound request whose destination a user controls (webhook plugin,
+ * SSRF guard for every outbound request whose destination a user controls (webhook action,
  * automation webhook action). Pure classification lives here; the connection itself is pinned to
  * the validated address in `safeFetch.ts`.
  */

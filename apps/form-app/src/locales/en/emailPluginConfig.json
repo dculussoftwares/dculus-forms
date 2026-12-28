@@ -70,26 +70,12 @@
     "noTemplatesHint": "This form has no PDF templates yet. Create one in PDF Templates to attach it to this notification.",
     "openInDesigner": "Open template in PDF designer"
   },
-  "triggerEvents": {
-    "title": "Trigger Events",
-    "description": "Select when this plugin should be triggered",
-    "formSubmitted": {
-      "label": "Form Submitted",
-      "description": "Triggered when a user submits a response"
-    },
-    "testEvent": {
-      "label": "Test Event",
-      "description": "Manual test trigger"
-    },
-    "validation": "Please select at least one event"
-  },
   "actions": {
     "cancel": "Cancel",
     "create": "Create Plugin",
     "update": "Update Plugin"
   },
   "validation": {
-    "noEvents": "Please select at least one event",
     "noMessage": "Please enter an email message",
     "noRecipient": "Enter a recipient email or choose a form email field"
   },
