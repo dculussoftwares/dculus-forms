@@ -362,6 +362,19 @@ describe('automation tool gating in createFormEditTools', () => {
     expect(result.error).toMatch(message);
   });
 
+  it('keeps a rename when the requested on/off state is already set', async () => {
+    vi.mocked(prisma.automation.findFirst).mockResolvedValueOnce({ id: 'a1', name: 'CRM', status: 'ACTIVE' } as any);
+    const result = await ownerTools().updateAutomation.execute({ automationId: 'a1', name: 'CRM sync', enabled: true, rationale: 'r' }, call);
+    expect(result).toMatchObject({ type: 'PROPOSE_UPDATE_AUTOMATION', updates: { name: 'CRM sync' } });
+    expect(result.updates).not.toHaveProperty('enabled');
+  });
+
+  it('refuses a rename to the current name', async () => {
+    vi.mocked(prisma.automation.findFirst).mockResolvedValueOnce({ id: 'a1', name: 'CRM', status: 'ACTIVE' } as any);
+    const result = await ownerTools().updateAutomation.execute({ automationId: 'a1', name: ' CRM ', rationale: 'r' }, call);
+    expect(result.error).toMatch(/already named "CRM"/);
+  });
+
   it('refuses an update with nothing to change', async () => {
     expect((await ownerTools().updateAutomation.execute({ automationId: 'a1', rationale: 'r' }, call)).error).toMatch(/nothing to change/i);
   });

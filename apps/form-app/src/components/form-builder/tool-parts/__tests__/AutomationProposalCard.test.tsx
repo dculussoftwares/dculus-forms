@@ -55,6 +55,7 @@ const graph = { nodes: [{ id: 't', type: 'trigger', data: { triggerType: 'form.s
 
 const proposal: AutomationCreateProposal = {
   id: 'p1',
+  formId: 'form-1',
   kind: 'create',
   name: 'Newsletter alert',
   triggerType: 'form.submitted',
@@ -72,11 +73,10 @@ const proposal: AutomationCreateProposal = {
 
 function setup(proposals: AutomationProposal[] = [proposal]) {
   mockStore = {
-    formId: 'form-1',
     pendingAutomationProposals: proposals,
     resolveAutomationProposal: jest.fn(),
   };
-  render(<AutomationProposalCard />);
+  render(<AutomationProposalCard formId="form-1" />);
 }
 
 describe('AutomationProposalCard', () => {
@@ -89,8 +89,17 @@ describe('AutomationProposalCard', () => {
 
   it('renders nothing without proposals', () => {
     mockStore = { pendingAutomationProposals: [], resolveAutomationProposal: jest.fn() };
-    const { container } = render(<AutomationProposalCard />);
+    const { container } = render(<AutomationProposalCard formId="form-1" />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('hides proposals made for another form, so they cannot be accepted here', () => {
+    setup([
+      { ...proposal, formId: 'form-2' },
+      { id: 'p4', formId: 'form-2', kind: 'delete', automationId: 'a9', name: 'Other', rationale: '' },
+    ]);
+    expect(screen.queryByTestId('automation-proposal-confirm-p1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('automation-proposal-confirm-p4')).not.toBeInTheDocument();
   });
 
   it('shows the steps and that it is created as a draft', () => {
@@ -152,7 +161,7 @@ describe('AutomationProposalCard', () => {
   });
 
   it('renames and pauses an automation only after confirmation', async () => {
-    setup([{ id: 'p2', kind: 'update', automationId: 'a1', name: 'CRM', updates: { name: 'CRM sync', enabled: false }, rationale: '' }]);
+    setup([{ id: 'p2', formId: 'form-1', kind: 'update', automationId: 'a1', name: 'CRM', updates: { name: 'CRM sync', enabled: false }, rationale: '' }]);
     expect(screen.getByText(/willPause/)).toBeInTheDocument();
     expect(mockSetStatus).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('automation-proposal-confirm-p2'));
@@ -166,7 +175,7 @@ describe('AutomationProposalCard', () => {
 
   it('keeps a deletion on screen when the server refuses it', async () => {
     mockDelete.mockRejectedValueOnce(new Error('Access denied'));
-    setup([{ id: 'p3', kind: 'delete', automationId: 'a1', name: 'CRM', rationale: '' }]);
+    setup([{ id: 'p3', formId: 'form-1', kind: 'delete', automationId: 'a1', name: 'CRM', rationale: '' }]);
     fireEvent.click(screen.getByTestId('automation-proposal-confirm-p3'));
     await waitFor(() => expect(mockDelete).toHaveBeenCalledWith({ variables: { id: 'a1' } }));
     expect(mockStore.resolveAutomationProposal).not.toHaveBeenCalled();

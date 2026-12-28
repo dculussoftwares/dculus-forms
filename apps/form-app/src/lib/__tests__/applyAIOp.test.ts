@@ -376,14 +376,14 @@ describe('applyAIOp — automation change proposals (no immediate mutation, no s
     ((global as any).fetch as jest.Mock).mockClear();
     applyAIOp({ ...op, automationId: 'a1', name: 'CRM', rationale: 'r' }, store as any, 'form-1', 'call-1');
     expect(store.addPendingAutomationProposal).toHaveBeenCalledWith({
-      id: 'call-1', automationId: 'a1', name: 'CRM', rationale: 'r', ...expected,
+      id: 'call-1', formId: 'form-1', automationId: 'a1', name: 'CRM', rationale: 'r', ...expected,
     });
     expect((global as any).fetch).not.toHaveBeenCalled();
   });
 
   it('drops a change without an automation id', () => {
     const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_DELETE_AUTOMATION', name: 'CRM' }, store as any);
+    applyAIOp({ type: 'PROPOSE_DELETE_AUTOMATION', name: 'CRM' }, store as any, 'form-1');
     expect(store.addPendingAutomationProposal).not.toHaveBeenCalled();
   });
 });
@@ -763,6 +763,7 @@ describe('PROPOSE_CREATE_AUTOMATION', () => {
     applyAIOp(op, store as any, 'form-1', 'call-auto-1');
     expect(store.addPendingAutomationProposal).toHaveBeenCalledWith({
       id: 'call-auto-1',
+      formId: 'form-1',
       kind: 'create',
       name: 'Newsletter alert',
       triggerType: 'form.submitted',

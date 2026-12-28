@@ -662,19 +662,23 @@ export function createAutomationTools(
         if (!formId) return unavailable;
         const automation = await findAutomation(automationId);
         if (!automation) return notFound(automationId);
-        if (enabled != null) {
-          if (enabled && automation.status === 'DRAFT') {
-            return { error: 'This automation is still a draft. The user must review it and turn it on in the automation editor.' };
-          }
-          if (enabled === (automation.status === 'ACTIVE')) {
-            return { error: `This automation is already ${enabled ? 'on' : 'off'}. Nothing was proposed.` };
-          }
+        if (enabled && automation.status === 'DRAFT') {
+          return { error: 'This automation is still a draft. The user must review it and turn it on in the automation editor.' };
+        }
+        const isOn = automation.status === 'ACTIVE';
+        const updates = {
+          ...(newName && newName !== automation.name && { name: newName }),
+          ...(enabled != null && enabled !== isOn && { enabled }),
+        };
+        if (Object.keys(updates).length === 0) {
+          const state = enabled != null ? (isOn ? 'on' : 'off') : `named "${newName}"`;
+          return { error: `This automation is already ${state}. Nothing was proposed.` };
         }
         return {
           type: 'PROPOSE_UPDATE_AUTOMATION',
           automationId,
           name: automation.name,
-          updates: { ...(newName && { name: newName }), ...(enabled != null && { enabled }) },
+          updates,
           rationale,
         } satisfies AutomationUpdateProposal;
       },

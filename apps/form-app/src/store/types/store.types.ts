@@ -304,6 +304,8 @@ export interface AutomationProposalSummary {
 
 export interface AutomationCreateProposal {
   id: string;
+  /** The form it was made for. Proposals outlive the builder, so the card shows only its own form's. */
+  formId: string;
   kind: 'create';
   name: string;
   triggerType: 'form.submitted' | 'schedule';
@@ -318,13 +320,14 @@ export type AutomationProposal =
   | AutomationCreateProposal
   | {
       id: string;
+      formId: string;
       kind: 'update';
       automationId: string;
       name: string;
       updates: { name?: string; enabled?: boolean };
       rationale: string;
     }
-  | { id: string; kind: 'delete'; automationId: string; name: string; rationale: string };
+  | { id: string; formId: string; kind: 'delete'; automationId: string; name: string; rationale: string };
 
 /** A setting the AI proposed to change (mirrors AI_SETTING_KEYS in the backend's aiBrandSettingsTools.ts). */
 export interface AISettingChange {

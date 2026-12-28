@@ -711,10 +711,11 @@ export function applyAIOp(
     // ── Automation proposals: DO NOT mutate. Enqueue for confirmation (AutomationProposalCard). ──
     case 'PROPOSE_CREATE_AUTOMATION': {
       const graph = op.graph;
-      if (!op.name || !op.summary || !graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) break;
+      if (!formId || !op.name || !op.summary || !graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) break;
       if (op.triggerType !== 'form.submitted' && op.triggerType !== 'schedule') break;
       store.addPendingAutomationProposal({
         id: toolCallId ?? `create-automation-${op.name}`,
+        formId,
         kind: 'create',
         name: String(op.name),
         triggerType: op.triggerType,
@@ -727,9 +728,10 @@ export function applyAIOp(
     }
 
     case 'PROPOSE_UPDATE_AUTOMATION': {
-      if (!op.automationId || !op.updates) break;
+      if (!formId || !op.automationId || !op.updates) break;
       store.addPendingAutomationProposal({
         id: toolCallId ?? `update-automation-${op.automationId}`,
+        formId,
         kind: 'update',
         automationId: op.automationId,
         name: String(op.name ?? ''),
@@ -740,9 +742,10 @@ export function applyAIOp(
     }
 
     case 'PROPOSE_DELETE_AUTOMATION': {
-      if (!op.automationId) break;
+      if (!formId || !op.automationId) break;
       store.addPendingAutomationProposal({
         id: toolCallId ?? `delete-automation-${op.automationId}`,
+        formId,
         kind: 'delete',
         automationId: op.automationId,
         name: String(op.name ?? ''),

@@ -609,7 +609,7 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
         {showStatusIndicator && <StatusIndicator />}
         <ValidationSuggestionCard />
         <DestructiveActionCard />
-        <AutomationProposalCard />
+        <AutomationProposalCard formId={formId} />
         <BrandKitProposalCard />
         <SettingsProposalCard />
         <ConditionChangeCard />

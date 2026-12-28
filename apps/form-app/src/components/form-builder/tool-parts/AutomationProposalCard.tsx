@@ -40,11 +40,10 @@ const PROPOSAL_TYPE: Record<AutomationProposal['kind'], AIProposalType> = {
  * mutations and OWNER on publishing anything that delivers data off-platform. Changes to an
  * existing automation (rename, pause, turn on, delete) apply on Accept under the same checks.
  */
-const AutomationProposalCard: React.FC = () => {
+const AutomationProposalCard: React.FC<{ formId: string }> = ({ formId }) => {
   const { t } = useTranslation('aiAutomationProposal');
-  const store = useFormBuilderStore();
-  const { pendingAutomationProposals, resolveAutomationProposal } = store;
-  const formId = (store as any).formId as string | undefined;
+  const { pendingAutomationProposals, resolveAutomationProposal } = useFormBuilderStore();
+  const proposals = (pendingAutomationProposals ?? []).filter((proposal) => proposal.formId === formId);
   const navigate = useNavigate();
   const [busyId, setBusyId] = useState<string | null>(null);
   // proposal id -> created automation id, so the card can offer "Open in editor" after creating
@@ -57,12 +56,11 @@ const AutomationProposalCard: React.FC = () => {
   const [updateAutomation] = useMutation(UPDATE_AUTOMATION, refetch);
   const [setStatus] = useMutation(SET_AUTOMATION_STATUS, refetch);
 
-  if (!pendingAutomationProposals || pendingAutomationProposals.length === 0) return null;
+  if (proposals.length === 0) return null;
 
   const editorPath = (automationId: string) => `/dashboard/form/${formId}/builder/automations/${automationId}`;
 
   const handleCreate = async (proposal: AutomationCreateProposal) => {
-    if (!formId) return;
     setBusyId(proposal.id);
     let automationId: string | null = null;
     try {
@@ -191,7 +189,7 @@ const AutomationProposalCard: React.FC = () => {
     <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50 p-3 text-sm" data-testid="automation-proposal-card">
       <p className="mb-2 font-medium text-violet-800">{t('title')}</p>
       <div className="space-y-2">
-        {pendingAutomationProposals.map((proposal) => {
+        {proposals.map((proposal) => {
           const automationId = created[proposal.id];
           return (
             <div key={proposal.id} className="rounded border border-violet-100 bg-white p-2" data-testid={`automation-proposal-${proposal.id}`}>
