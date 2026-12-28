@@ -383,6 +383,29 @@ describe('Unified Export Service', () => {
       expect(csvContent).toContain('8/10,10,80.0%,Pass,AUTO_GRADED,,John Doe');
     });
 
+    it.each(['csv', 'excel'] as const)('ignores metadata left by the removed AI tagger (%s)', async (format) => {
+      const result = await generateExportFile({
+        formTitle: 'Contact Form',
+        responses: [
+          { ...mockResponses[1], metadata: { 'ai-tagger:plugin-1': { success: true, tagsAppliedNames: ['Urgent'] } } },
+        ] as any,
+        formSchema: mockFormSchema,
+        format,
+      });
+
+      if (format === 'csv') {
+        const csv = result.buffer.toString('utf-8');
+        expect(csv).toContain('Jane Smith');
+        expect(csv).not.toContain('AI Tag');
+        expect(csv).not.toContain('Urgent');
+      } else {
+        const rows = JSON.stringify(getLastWorkbook().worksheets[0].addRow.mock.calls);
+        expect(rows).toContain('Jane Smith');
+        expect(rows).not.toContain('AI Tag');
+        expect(rows).not.toContain('Urgent');
+      }
+    });
+
     it('should handle newlines in field values', async () => {
       const responsesWithNewlines = [
         {

@@ -12,13 +12,15 @@ import {
   CommandEmpty,
   CommandGroup,
   CommandItem,
+  toastError,
 } from '@dculus/ui';
-import { Check, Plus, Sparkles, Tag, X } from 'lucide-react';
+import { Check, Plus, Sparkles, Tag, Trash2, X } from 'lucide-react';
 import { FormResponse } from '@dculus/types';
 import {
   ADD_TAG_TO_RESPONSE,
   REMOVE_TAG_FROM_RESPONSE,
   CREATE_TAG,
+  DELETE_TAG,
 } from '../../graphql/mutations';
 import { GET_FORM_TAGS } from '../../graphql/queries';
 
@@ -64,6 +66,7 @@ export const TagsCell: React.FC<TagsCellProps> = ({ response, formId, formTags, 
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedColor, setSelectedColor] = useState(PRESET_COLORS[0]);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const assignedIds = new Set((response.tags ?? []).map((t) => t.id));
@@ -114,7 +117,15 @@ export const TagsCell: React.FC<TagsCellProps> = ({ response, formId, formTags, 
     },
   });
 
-  const loading = adding || removing || creating;
+  const [deleteTag, { loading: deleting }] = useMutation(DELETE_TAG, {
+    update(cache, { data }, { variables }) {
+      if (!data?.deleteTag) return;
+      cache.evict({ id: cache.identify({ __typename: 'ResponseTag', id: variables?.id }) });
+      cache.gc();
+    },
+  });
+
+  const loading = adding || removing || creating || deleting;
 
   const filtered = formTags
     .filter((t) => !SYSTEM_TAG_NAMES.includes(t.name))
@@ -141,6 +152,17 @@ export const TagsCell: React.FC<TagsCellProps> = ({ response, formId, formTags, 
     }
     setSearch('');
     setSelectedColor(PRESET_COLORS[0]);
+  };
+
+  const handleDelete = async (tagId: string) => {
+    try {
+      const { data } = await deleteTag({ variables: { id: tagId, formId } });
+      if (!data?.deleteTag) throw new Error(t('table.tags.deleteTagFailed'));
+    } catch {
+      toastError(t('table.tags.deleteTagFailed'));
+    } finally {
+      setConfirmDeleteId(null);
+    }
   };
 
   const tags = response.tags ?? [];
@@ -194,7 +216,7 @@ export const TagsCell: React.FC<TagsCellProps> = ({ response, formId, formTags, 
         );
       })}
 
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={(next) => { setOpen(next); setConfirmDeleteId(null); }}>
         <PopoverTrigger asChild>
           <button
             className="flex items-center justify-center w-5 h-5 rounded-full border border-dashed text-muted-foreground hover:text-foreground hover:border-solid transition-colors"
@@ -274,6 +296,8 @@ export const TagsCell: React.FC<TagsCellProps> = ({ response, formId, formTags, 
                   {filtered.map((tag) => (
                     <CommandItem
                       key={tag.id}
+                      value={tag.id}
+                      keywords={[tag.name]}
                       onSelect={() => handleToggle(tag)}
                       className="flex items-center gap-2 cursor-pointer"
                     >
@@ -285,6 +309,26 @@ export const TagsCell: React.FC<TagsCellProps> = ({ response, formId, formTags, 
                       {assignedIds.has(tag.id) && (
                         <Check className="h-3 w-3 text-primary" />
                       )}
+                      <button
+                        type="button"
+                        className={
+                          confirmDeleteId === tag.id
+                            ? 'text-[10px] font-medium text-destructive'
+                            : 'text-muted-foreground hover:text-destructive'
+                        }
+                        aria-label={t('table.tags.deleteTag', { values: { name: tag.name } })}
+                        title={t('table.tags.deleteTagHint')}
+                        disabled={loading}
+                        // The Command root turns Enter into "select the row" and cancels the button's own click
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.stopPropagation(); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (confirmDeleteId === tag.id) handleDelete(tag.id);
+                          else setConfirmDeleteId(tag.id);
+                        }}
+                      >
+                        {confirmDeleteId === tag.id ? t('table.tags.deleteTagConfirm') : <Trash2 className="h-3 w-3" />}
+                      </button>
                     </CommandItem>
                   ))}
                 </CommandGroup>

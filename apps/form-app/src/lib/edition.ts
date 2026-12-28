@@ -28,7 +28,7 @@ export function isBillingUiEnabled(): boolean {
 const isFeatureAvailable = (key: string): boolean =>
   (getRuntimeConfig(key) ?? '').trim().toLowerCase() !== 'false';
 
-/** AI form generation, the builder's AI chat, AI sample data and the AI tagger. */
+/** AI form generation, the builder's AI chat and AI sample data. */
 export const isAiAvailable = (): boolean => isFeatureAvailable('VITE_FEATURE_AI');
 
 export const isGoogleSignInAvailable = (): boolean => isFeatureAvailable('VITE_FEATURE_GOOGLE_SIGN_IN');
@@ -47,7 +47,6 @@ export function availableImageSearchProviders(): ImageSearchProvider[] {
 }
 
 const INTEGRATION_FEATURES: Record<string, string> = {
-  'ai-tagger': 'VITE_FEATURE_AI',
   'google-sheets': 'VITE_FEATURE_GOOGLE_SHEETS',
   'microsoft-sheets': 'VITE_FEATURE_MICROSOFT',
 };

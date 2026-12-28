@@ -4,7 +4,7 @@ import { generateId } from '@dculus/utils';
 import { createGraphQLError } from '#graphql-errors';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { executePlugin } from './executor.js';
-import type { PluginEvent } from './types.js';
+import { RETIRED_PLUGIN_TYPES, type PluginEvent } from './types.js';
 import { logger } from '../../lib/logger.js';
 
 export interface EligibleResponseRow {
@@ -77,6 +77,9 @@ export const startBackfill = async (pluginId: string): Promise<BackfillJob> => {
   const plugin = await prisma.formPlugin.findUnique({ where: { id: pluginId } });
   if (!plugin) {
     throw createGraphQLError('Plugin not found', GRAPHQL_ERROR_CODES.NOT_FOUND);
+  }
+  if (RETIRED_PLUGIN_TYPES.includes(plugin.type)) {
+    throw createGraphQLError('This integration is no longer available', GRAPHQL_ERROR_CODES.BAD_USER_INPUT);
   }
   if (!plugin.enabled) {
     throw createGraphQLError('Cannot backfill a disabled plugin', GRAPHQL_ERROR_CODES.BAD_USER_INPUT);

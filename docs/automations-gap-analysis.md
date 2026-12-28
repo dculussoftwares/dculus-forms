@@ -363,7 +363,6 @@ every action result is merged into `context.stepOutputs` (`engine.ts:540`). So n
 expressible today:
 
 - "If the webhook returned a 4xx, email me."
-- "If the AI tagger classified this as *urgent*, notify the team; otherwise wait 2 days."
 - "If the digest found 0 new responses, skip the email entirely." *(This one is especially notable —
   a weekly digest currently sends an empty email every week on a quiet form, unless the user
   manually adds a `__digestCount > 0` condition, which nothing prompts them to do.)*
@@ -388,7 +387,7 @@ Highest-leverage additions given what already exists in this codebase:
 | **Notify a teammate / assign** | Org membership + `emailService` already exist |
 | **Generate PDF from a PDF Template** | `pdfTemplateService` already does per-response generation |
 | **Add tag / update response** | Tags feature already exists; enables triage workflows |
-| **AI summarise / classify** | `ai-tagger` handler is registered but excluded from automations |
+| **AI summarise / classify** | The AI client and credit metering already exist |
 
 ### M. No plan gating, no run metering, no caps
 

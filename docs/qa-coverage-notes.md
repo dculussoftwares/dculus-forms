@@ -172,7 +172,7 @@ Legend: DONE = exercised and reported; PARTIAL = some flows skipped; TODO = not 
 - Status: DONE (R1, R3, R4).
 - Bugs: percentile insight nonsense for one data point; Avg Views/Day rounds to 0 and fractional axis ticks; "Last 30 days" spans 31 days; inconsistent default ranges; File Upload counted as answered when empty; two "Short Text" columns across pages indistinguishable.
 
-## 12. Integrations (webhook, email, quiz plugin, Sheets, Excel, Slack, AI tagger)
+## 12. Integrations (webhook, email, quiz plugin, Sheets, Excel, Slack)
 - Status: PARTIAL (R1, R2, R5; R8 running).
 - Bugs: native browser URL validation not translated; Email `@` picker lists deleted fields.
 - Gaps: Slack/Sheets/Excel connect UIs and Email field validation: R8 agent.

@@ -291,8 +291,6 @@ import enAIRecordProposals from './en/aiRecordProposals.json';
 import taAIRecordProposals from './ta/aiRecordProposals.json';
 import enAskAI from './en/askAI.json';
 import taAskAI from './ta/askAI.json';
-import enAiTaggerPluginConfig from './en/aiTaggerPluginConfig.json';
-import taAiTaggerPluginConfig from './ta/aiTaggerPluginConfig.json';
 import enPluginGoogleSheets from './en/pluginGoogleSheets.json';
 import taPluginGoogleSheets from './ta/pluginGoogleSheets.json';
 import enPluginDestination from './en/pluginDestination.json';
@@ -464,7 +462,6 @@ const enTranslations = {
   aiAutomationProposal: enAIAutomationProposal,
   aiRecordProposals: enAIRecordProposals,
   askAI: enAskAI,
-  aiTaggerPluginConfig: enAiTaggerPluginConfig,
   pluginGoogleSheets: enPluginGoogleSheets,
   pluginDestination: enPluginDestination,
   pluginMicrosoftSheets: enPluginMicrosoftSheets,
@@ -625,7 +622,6 @@ const taTranslations = {
   aiAutomationProposal: taAIAutomationProposal,
   aiRecordProposals: taAIRecordProposals,
   askAI: taAskAI,
-  aiTaggerPluginConfig: taAiTaggerPluginConfig,
   pluginGoogleSheets: taPluginGoogleSheets,
   pluginDestination: taPluginDestination,
   pluginMicrosoftSheets: taPluginMicrosoftSheets,

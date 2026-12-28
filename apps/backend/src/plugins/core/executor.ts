@@ -1,7 +1,7 @@
 import { prisma } from '../../lib/prisma.js';
 import { getPluginHandler } from './registry.js';
 import { createPluginContext } from './context.js';
-import type { PluginEvent, PluginConfig } from './types.js';
+import { RETIRED_PLUGIN_TYPES, type PluginEvent, type PluginConfig } from './types.js';
 import { generateId } from '@dculus/utils';
 import * as Sentry from '@sentry/node';
 
@@ -128,7 +128,13 @@ export const executePluginsForForm = async (
 
   try {
     const plugins = await prisma.formPlugin.findMany({
-      where: { formId, enabled: true, events: { has: event.type }, form: { deletedAt: null } },
+      where: {
+        formId,
+        enabled: true,
+        type: { notIn: RETIRED_PLUGIN_TYPES },
+        events: { has: event.type },
+        form: { deletedAt: null },
+      },
     });
 
     if (plugins.length === 0) {
