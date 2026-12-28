@@ -34,6 +34,7 @@ describe('applyAIOp — PROPOSE_APPLY_BRAND_KIT (no immediate change)', () => {
     );
     expect(store.addPendingRecordProposal).toHaveBeenCalledWith({
       id: 'call-1',
+      formId: 'form-1',
       kind: 'brandKit',
       kitId: 'kit-a',
       kitName: 'Acme',
@@ -69,6 +70,7 @@ describe('applyAIOp — PROPOSE_SETTINGS_CHANGE (no immediate change)', () => {
     );
     expect(store.addPendingRecordProposal).toHaveBeenCalledWith({
       id: 'call-3',
+      formId: 'form-1',
       kind: 'settings',
       settings,
       changes: [{ setting: 'maxResponses', value: 100 }],

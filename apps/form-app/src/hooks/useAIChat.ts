@@ -73,7 +73,10 @@ export function useAIChat({
 }) {
   const { t } = useTranslation('aiEditDrawer');
   const store = useFormBuilderStore();
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  // Pinned to its form: when the builder moves to another form, the conversation is dropped in that
+  // same render, so a response still streaming for the old form is neither applied nor queued here.
+  const [pinned, setPinned] = useState<{ id: string; formId: string } | null>(null);
+  const activeConversationId = pinned?.formId === formId ? pinned.id : null;
   const { canUndo, beginBatch, clearBatch, undo, getUndoStackDepth } = useYjsUndoManager();
   const appliedToolCallIds = useRef(new Set<string>());
   const undoDepthBeforeRef = useRef<number>(0);
@@ -241,20 +244,20 @@ export function useAIChat({
     const { data } = await createConvMutation({ variables: { formId, organizationId } });
     const conv = data?.createAIChatConversation;
     if (conv) {
-      setActiveConversationId(conv.id);
+      setPinned({ id: conv.id, formId });
       refetchConversations();
     }
     return conv ?? null;
   }, [formId, organizationId, createConvMutation, refetchConversations]);
 
   const selectConversation = useCallback((id: string) => {
-    setActiveConversationId(id);
-  }, []);
+    setPinned({ id, formId });
+  }, [formId]);
 
   const deleteConversation = useCallback(
     async (id: string) => {
       await deleteConvMutation({ variables: { id, organizationId } });
-      if (id === activeConversationId) setActiveConversationId(null);
+      if (id === activeConversationId) setPinned(null);
       refetchConversations();
     },
     [organizationId, activeConversationId, deleteConvMutation, refetchConversations]

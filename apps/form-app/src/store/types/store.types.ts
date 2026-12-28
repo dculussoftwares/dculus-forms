@@ -216,11 +216,14 @@ export interface SelectionSlice {
 }
 
 /**
- * AI Slice
- *
- * Manages AI-driven field highlighting and pending validation suggestions
+ * Pending AI proposals outlive the builder, and duplicated forms share field and rule ids, so each
+ * one names the form it was made for. Read them through `proposalsForForm`.
  */
-export interface ValidationSuggestion {
+export interface FormScopedProposal {
+  formId: string;
+}
+
+export interface ValidationSuggestion extends FormScopedProposal {
   fieldId: string;
   fieldLabel: string;
   fieldType: string;
@@ -240,7 +243,7 @@ export interface ValidationSuggestion {
  * pattern: the AI proposes; the store holds it pending; the UI shows a warning + Accept/Dismiss;
  * only Accept applies the real mutation. Each carries a stable `id` so Accept/Dismiss target one.
  */
-export type DestructiveAction =
+export type DestructiveAction = FormScopedProposal & (
   | {
       id: string;
       kind: 'delete-fields';
@@ -263,9 +266,10 @@ export type DestructiveAction =
       currentType: string;
       newFieldType: string;
       responseCount: number;
-    };
+    }
+);
 
-export interface ConditionSuggestion {
+export interface ConditionSuggestion extends FormScopedProposal {
   id: string;
   rule: ConditionalRule;
   rationale: string;
@@ -275,7 +279,7 @@ export interface ConditionSuggestion {
  * An AI-proposed change to an EXISTING conditional logic rule, awaiting confirmation in the
  * chat's ConditionChangeCard. 'replace' carries the full corrected rule (same id).
  */
-export interface ConditionChangeProposal {
+export interface ConditionChangeProposal extends FormScopedProposal {
   id: string;
   action: 'disable' | 'enable' | 'delete' | 'replace';
   ruleId: string;
@@ -302,10 +306,8 @@ export interface AutomationProposalSummary {
   >;
 }
 
-export interface AutomationCreateProposal {
+export interface AutomationCreateProposal extends FormScopedProposal {
   id: string;
-  /** The form it was made for. Proposals outlive the builder, so the card shows only its own form's. */
-  formId: string;
   kind: 'create';
   name: string;
   triggerType: 'form.submitted' | 'schedule';
@@ -341,7 +343,7 @@ export interface AISettingChange {
  * the same GraphQL mutation the builder uses: the brand kit picker's setFormBrandKit, or the
  * settings page's updateForm.
  */
-export type RecordProposal =
+export type RecordProposal = FormScopedProposal & (
   | {
       id: string;
       kind: 'brandKit';
@@ -358,13 +360,20 @@ export type RecordProposal =
       settings: Record<string, unknown>;
       changes: AISettingChange[];
       rationale: string;
-    };
+    }
+);
 
+/**
+ * AI Slice
+ *
+ * Manages AI-driven field highlighting and pending AI proposals
+ */
 export interface AISlice {
   aiHighlightedFieldId: string | null;
   setAIHighlightedFieldId: (id: string | null) => void;
   pendingValidationSuggestions: ValidationSuggestion[];
-  setPendingValidationSuggestions: (suggestions: ValidationSuggestion[]) => void;
+  /** Replaces the suggestions of that form only. */
+  setPendingValidationSuggestions: (formId: string, suggestions: Omit<ValidationSuggestion, 'formId'>[]) => void;
   acceptValidationSuggestion: (fieldId: string) => ValidationSuggestion | null;
   dismissValidationSuggestion: (fieldId: string) => void;
 
