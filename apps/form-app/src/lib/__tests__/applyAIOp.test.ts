@@ -51,7 +51,6 @@ function makeStore(overrides = {}) {
     setPendingValidationSuggestions: jest.fn(),
     addPendingConditionSuggestion: jest.fn(),
     addPendingDestructiveAction: jest.fn(),
-    addPendingPluginProposal: jest.fn(),
     addPendingAutomationProposal: jest.fn(),
     ...overrides,
   };
@@ -368,64 +367,24 @@ describe('applyAIOp — PROPOSE_CONDITION_RULE (no immediate add)', () => {
   });
 });
 
-describe('applyAIOp — plugin proposals (no immediate mutation, no schema invalidation)', () => {
-  it('queues a create-plugin proposal keyed by toolCallId', () => {
+describe('applyAIOp — automation change proposals (no immediate mutation, no schema invalidation)', () => {
+  it.each([
+    [{ type: 'PROPOSE_UPDATE_AUTOMATION', updates: { enabled: false } }, { kind: 'update', updates: { enabled: false } }],
+    [{ type: 'PROPOSE_DELETE_AUTOMATION' }, { kind: 'delete' }],
+  ])('queues %o', (op, expected) => {
     const store = makeStore();
     ((global as any).fetch as jest.Mock).mockClear();
-    applyAIOp({
-      type: 'PROPOSE_CREATE_PLUGIN',
-      pluginType: 'webhook',
-      name: 'CRM sync',
-      config: { type: 'webhook', url: 'https://example.com/hook' },
-      events: ['form.submitted'],
-      rationale: 'Send submissions to the CRM.',
-    }, store as any, 'form-1', 'call-plugin-1');
-    expect(store.addPendingPluginProposal).toHaveBeenCalledWith({
-      id: 'call-plugin-1',
-      kind: 'create',
-      pluginType: 'webhook',
-      name: 'CRM sync',
-      config: { type: 'webhook', url: 'https://example.com/hook' },
-      events: ['form.submitted'],
-      rationale: 'Send submissions to the CRM.',
+    applyAIOp({ ...op, automationId: 'a1', name: 'CRM', rationale: 'r' }, store as any, 'form-1', 'call-1');
+    expect(store.addPendingAutomationProposal).toHaveBeenCalledWith({
+      id: 'call-1', automationId: 'a1', name: 'CRM', rationale: 'r', ...expected,
     });
-    // Proposals never invalidate the backend schema cache — nothing changed yet.
     expect((global as any).fetch).not.toHaveBeenCalled();
   });
 
-  it('drops a create proposal missing its essential parts', () => {
+  it('drops a change without an automation id', () => {
     const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_CREATE_PLUGIN', pluginType: 'webhook' }, store as any);
-    expect(store.addPendingPluginProposal).not.toHaveBeenCalled();
-  });
-
-  it('queues an update-plugin proposal', () => {
-    const store = makeStore();
-    applyAIOp({
-      type: 'PROPOSE_UPDATE_PLUGIN',
-      pluginId: 'pl-1',
-      pluginType: 'webhook',
-      name: 'CRM sync',
-      updates: { enabled: false },
-      rationale: 'Turn it off.',
-    }, store as any, 'form-1', 'call-plugin-2');
-    expect(store.addPendingPluginProposal).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'call-plugin-2', kind: 'update', pluginId: 'pl-1', updates: { enabled: false },
-    }));
-  });
-
-  it('queues a delete-plugin proposal', () => {
-    const store = makeStore();
-    applyAIOp({
-      type: 'PROPOSE_DELETE_PLUGIN',
-      pluginId: 'pl-2',
-      pluginType: 'email',
-      name: 'Notify team',
-      rationale: 'No longer needed.',
-    }, store as any, 'form-1', 'call-plugin-3');
-    expect(store.addPendingPluginProposal).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'call-plugin-3', kind: 'delete', pluginId: 'pl-2', name: 'Notify team',
-    }));
+    applyAIOp({ type: 'PROPOSE_DELETE_AUTOMATION', name: 'CRM' }, store as any);
+    expect(store.addPendingAutomationProposal).not.toHaveBeenCalled();
   });
 });
 
@@ -804,6 +763,7 @@ describe('PROPOSE_CREATE_AUTOMATION', () => {
     applyAIOp(op, store as any, 'form-1', 'call-auto-1');
     expect(store.addPendingAutomationProposal).toHaveBeenCalledWith({
       id: 'call-auto-1',
+      kind: 'create',
       name: 'Newsletter alert',
       triggerType: 'form.submitted',
       triggerConfig: null,

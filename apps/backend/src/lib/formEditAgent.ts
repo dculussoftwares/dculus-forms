@@ -28,11 +28,11 @@ export interface FormEditAgentOptions {
    */
   toolTier?: ToolTier;
   /**
-   * True when the caller's resolved form permission is OWNER. Gates the plugin
-   * (integration) tools — plugins send data to external systems, and the GraphQL
-   * mutations they target require OWNER. Defaults to false (tools not offered).
+   * True when the caller's resolved form permission is OWNER. Gates the automation tools:
+   * automations send data to external systems, and publishing one requires OWNER.
+   * Defaults to false (tools not offered).
    */
-  canManagePlugins?: boolean;
+  canManageAutomations?: boolean;
   /** Builder flag for card forms, sent by the client (see createFormEditTools). */
   cardFormsEnabled?: boolean;
   /** Signed-in user's address, for "email me" automations (aiAutomationTools.ts). */
@@ -51,8 +51,8 @@ export function createFormEditAgent(
   schema: Parameters<typeof createFormEditTools>[0],
   options: FormEditAgentOptions = {}
 ) {
-  const { instructions, cacheKey, includeReadTools = true, formId, modelTier = 'mini', toolTier = 'full', canManagePlugins = false, cardFormsEnabled, currentUserEmail, gridLayoutEnabled, organizationId, memberRole, formPermission } = options;
-  const tools = createFormEditTools(schema, { includeReadTools, formId, toolTier, canManagePlugins, cardFormsEnabled, currentUserEmail, gridLayoutEnabled, organizationId, memberRole, formPermission });
+  const { instructions, cacheKey, includeReadTools = true, formId, modelTier = 'mini', toolTier = 'full', canManageAutomations = false, cardFormsEnabled, currentUserEmail, gridLayoutEnabled, organizationId, memberRole, formPermission } = options;
+  const tools = createFormEditTools(schema, { includeReadTools, formId, toolTier, canManageAutomations, cardFormsEnabled, currentUserEmail, gridLayoutEnabled, organizationId, memberRole, formPermission });
   const providerOptions = buildPromptCacheOptions(cacheKey);
 
   // nano handles simple single-step ops — cap at 8 steps to fail fast on unexpected loops.

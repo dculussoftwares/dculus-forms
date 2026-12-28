@@ -196,7 +196,7 @@ type AIOpStore = Pick<
   | 'reorderFields' | 'updateLayout' | 'updatePageTitle' | 'reorderPages'
   | 'addPageAtPosition' | 'removePage' | 'setSelectedPage'
   | 'setAIHighlightedFieldId' | 'setPendingValidationSuggestions' | 'addPendingConditionSuggestion'
-  | 'moveFieldBetweenPages' | 'addPendingDestructiveAction' | 'addPendingPluginProposal'
+  | 'moveFieldBetweenPages' | 'addPendingDestructiveAction'
   | 'addPendingAutomationProposal'
   | 'addFieldToGrid'
   | 'addPendingRecordProposal'
@@ -708,62 +708,44 @@ export function applyAIOp(
       break;
     }
 
-    // ── Integration (plugin) proposals: DO NOT mutate. Enqueue for confirmation. ──
-    // Accept applies them via the plugin GraphQL mutations (PluginProposalCard),
-    // never through the Y.js doc — plugins are Postgres rows, not schema state.
-    case 'PROPOSE_CREATE_PLUGIN': {
-      if (!op.pluginType || !op.name || !op.config) break;
-      store.addPendingPluginProposal({
-        id: toolCallId ?? `create-plugin-${op.pluginType}-${op.name}`,
-        kind: 'create',
-        pluginType: op.pluginType,
-        name: op.name,
-        config: op.config ?? {},
-        events: Array.isArray(op.events) ? op.events : ['form.submitted'],
-        rationale: typeof op.rationale === 'string' ? op.rationale : '',
-      });
-      break;
-    }
-
-    case 'PROPOSE_UPDATE_PLUGIN': {
-      if (!op.pluginId) break;
-      store.addPendingPluginProposal({
-        id: toolCallId ?? `update-plugin-${op.pluginId}`,
-        kind: 'update',
-        pluginId: op.pluginId,
-        pluginType: op.pluginType ?? '',
-        name: op.name ?? op.pluginId,
-        updates: op.updates ?? {},
-        rationale: typeof op.rationale === 'string' ? op.rationale : '',
-      });
-      break;
-    }
-
-    case 'PROPOSE_DELETE_PLUGIN': {
-      if (!op.pluginId) break;
-      store.addPendingPluginProposal({
-        id: toolCallId ?? `delete-plugin-${op.pluginId}`,
-        kind: 'delete',
-        pluginId: op.pluginId,
-        pluginType: op.pluginType ?? '',
-        name: op.name ?? op.pluginId,
-        rationale: typeof op.rationale === 'string' ? op.rationale : '',
-      });
-      break;
-    }
-
-    // ── Automation proposals: DO NOT mutate. Accept creates a draft (AutomationProposalCard). ──
+    // ── Automation proposals: DO NOT mutate. Enqueue for confirmation (AutomationProposalCard). ──
     case 'PROPOSE_CREATE_AUTOMATION': {
       const graph = op.graph;
       if (!op.name || !op.summary || !graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) break;
       if (op.triggerType !== 'form.submitted' && op.triggerType !== 'schedule') break;
       store.addPendingAutomationProposal({
         id: toolCallId ?? `create-automation-${op.name}`,
+        kind: 'create',
         name: String(op.name),
         triggerType: op.triggerType,
         triggerConfig: op.triggerConfig ?? null,
         graph: { nodes: graph.nodes, edges: graph.edges },
         summary: op.summary,
+        rationale: typeof op.rationale === 'string' ? op.rationale : '',
+      });
+      break;
+    }
+
+    case 'PROPOSE_UPDATE_AUTOMATION': {
+      if (!op.automationId || !op.updates) break;
+      store.addPendingAutomationProposal({
+        id: toolCallId ?? `update-automation-${op.automationId}`,
+        kind: 'update',
+        automationId: op.automationId,
+        name: String(op.name ?? ''),
+        updates: op.updates,
+        rationale: typeof op.rationale === 'string' ? op.rationale : '',
+      });
+      break;
+    }
+
+    case 'PROPOSE_DELETE_AUTOMATION': {
+      if (!op.automationId) break;
+      store.addPendingAutomationProposal({
+        id: toolCallId ?? `delete-automation-${op.automationId}`,
+        kind: 'delete',
+        automationId: op.automationId,
+        name: String(op.name ?? ''),
         rationale: typeof op.rationale === 'string' ? op.rationale : '',
       });
       break;
@@ -868,10 +850,9 @@ export function applyAIOp(
     'PROPOSE_FIELD_TYPE_CHANGE',
     'PROPOSE_CONDITION_RULE',
     'PROPOSE_CONDITION_CHANGE',
-    'PROPOSE_CREATE_PLUGIN',
-    'PROPOSE_UPDATE_PLUGIN',
-    'PROPOSE_DELETE_PLUGIN',
     'PROPOSE_CREATE_AUTOMATION',
+    'PROPOSE_UPDATE_AUTOMATION',
+    'PROPOSE_DELETE_AUTOMATION',
     'PROPOSE_APPLY_BRAND_KIT',
     'PROPOSE_SETTINGS_CHANGE',
   ]);

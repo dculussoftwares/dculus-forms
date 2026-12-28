@@ -24,11 +24,15 @@ import {
   type ConditionalRule,
   type FormPage,
 } from '@dculus/types';
-import { generateRandomString, parseEmailList, validateEmailList } from '@dculus/utils';
+import { generateRandomString } from '@dculus/utils';
 import { countResponsesPerField, countResponsesReferencingAnyField } from '../services/responseService.js';
-import { prisma } from './prisma.js';
-import { assertOutboundUrlAllowed, UnsafeUrlError } from './urlGuard.js';
-import { createAutomationTools, createRefusingAutomationTool, type AutomationProposal } from './aiAutomationTools.js';
+import {
+  createAutomationTools,
+  createRefusingAutomationTool,
+  type AutomationDeleteProposal,
+  type AutomationProposal,
+  type AutomationUpdateProposal,
+} from './aiAutomationTools.js';
 import { createLayoutTools, expandLayoutDeletions, formatPageEntries, isRichTextField, resolveGridTarget } from './aiLayoutTools.js';
 import { createBrandSettingsTools, type BrandSettingsOperation } from './aiBrandSettingsTools.js';
 
@@ -634,19 +638,13 @@ export function describeConditionProblems(schema: LogicSchema): Map<string, stri
 
 export type ToolTier = 'full' | 'core' | 'minimal';
 
-// Plugin (integration) types the AI may propose. Mirrors the handlers registered in
-// apps/backend/src/plugins/ that have stable, AI-describable config shapes.
-// quiz-grading is deprecated (native quiz mode replaces it — see Form Settings → Quiz) and is
-// deliberately excluded so the AI stops proposing a plugin type the API no longer accepts.
-const AI_PLUGIN_TYPES = ['webhook', 'email'] as const;
-
 /** Most fields one updateFieldsBatch call may change (keeps a single tool call's input bounded). */
 export const MAX_BATCH_ITEMS = 60;
 
 export function createFormEditTools(
   schema: { pages: any[]; conditions?: ConditionalRule[] },
   opts?: {
-    includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManagePlugins?: boolean; cardFormsEnabled?: boolean; currentUserEmail?: string; gridLayoutEnabled?: boolean;
+    includeReadTools?: boolean; formId?: string; toolTier?: ToolTier; canManageAutomations?: boolean; cardFormsEnabled?: boolean; currentUserEmail?: string; gridLayoutEnabled?: boolean;
     /** Brand kit + settings tools (aiBrandSettingsTools.ts): the turn's organisation, the caller's member role and form permission. */
     organizationId?: string; memberRole?: string; formPermission?: string;
   }
@@ -654,9 +652,9 @@ export function createFormEditTools(
   const includeReadTools = opts?.includeReadTools !== false;
   const formId = opts?.formId;
   const toolTier = opts?.toolTier ?? 'full';
-  // Plugins send data to external systems — createFormPlugin requires form OWNER access, so
-  // the plugin tools are only offered when the caller's resolved permission allows using them.
-  const canManagePlugins = opts?.canManagePlugins === true;
+  // Automations send data to external systems and publishing one needs form OWNER access, so
+  // their tools are only offered when the caller's resolved permission allows using them.
+  const canManageAutomations = opts?.canManageAutomations === true;
   // Card forms are gated in the builder by a runtime flag the backend can't read; the client sends
   // it. When off, the builder discards style changes, so the tool must refuse them rather than let
   // the model report a switch that never happens. Defaults to on for callers that don't pass it.
@@ -1317,136 +1315,6 @@ export function createFormEditTools(
         };
       },
     }),
-
-    listPlugins: tool({
-      description:
-        'List this form\'s integrations (plugins) in compact format: id|type|"name"|on/off. Call before updatePlugin/removePlugin.',
-      inputSchema: z.object({}),
-      execute: async () => {
-        if (!formId) return { summary: '0 integrations', plugins: [] };
-        const rows = await prisma.formPlugin.findMany({
-          where: { formId },
-          select: { id: true, type: true, name: true, enabled: true },
-          orderBy: { createdAt: 'asc' },
-        });
-        return {
-          summary: `${rows.length} integration${rows.length !== 1 ? 's' : ''}`,
-          plugins: rows.map((r) => `${r.id}|${r.type}|"${r.name}"|${r.enabled ? 'on' : 'off'}`),
-        };
-      },
-    }),
-
-    /**
-     * AI tool: proposes a new integration (FormPlugin row) for user confirmation.
-     * Unlike the content tools, an accepted proposal is applied via the createFormPlugin
-     * GraphQL mutation on the frontend — plugins live in Postgres, not the Y.js doc.
-     * Never auto-applied; config is validated per plugin type before proposing.
-     */
-    proposePlugin: tool({
-      description:
-        'PROPOSAL: create an integration that runs on form submission (webhook | email). Does NOT apply — user must confirm in the card. Provide only the config block matching pluginType. Reference form fields by visible label or id.',
-      inputSchema: z.object({
-        pluginType: z.enum(AI_PLUGIN_TYPES),
-        name: z.string().min(1).max(100).describe('Short display name for the integration'),
-        webhook: z.object({
-          url: z.string().describe('HTTPS endpoint to POST submissions to'),
-        }).optional(),
-        email: z.object({
-          recipientEmail: z.string().nullable().optional().describe('Static recipient address(es), comma-separated for more than one'),
-          recipientField: z.string().nullable().optional().describe('Email field (label or id) whose answer becomes a recipient'),
-          subject: z.string().min(1),
-          message: z.string().min(1),
-          sendToSubmitter: z.boolean().optional(),
-        }).optional(),
-        rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
-      }),
-      execute: async ({ pluginType, name, webhook, email, rationale }) => {
-        let config: Record<string, unknown>;
-
-        if (pluginType === 'webhook') {
-          if (!webhook?.url) return { error: 'The webhook config block with a url is required for pluginType "webhook".' };
-          let parsed: URL;
-          try { parsed = new URL(webhook.url); } catch { return { error: `"${webhook.url}" is not a valid URL.` }; }
-          if (parsed.protocol !== 'https:') return { error: 'Webhook URLs must use https.' };
-          try {
-            await assertOutboundUrlAllowed(webhook.url);
-          } catch (error) {
-            if (error instanceof UnsafeUrlError) return { error: `That webhook URL is not allowed: ${error.message}` };
-            throw error;
-          }
-          // Signing secrets are never taken through chat (the model and chat history would see
-          // them); the owner sets one in the integration's settings after it is created.
-          config = { type: 'webhook', url: webhook.url };
-        } else {
-          if (!email) return { error: 'The email config block is required for pluginType "email".' };
-          // Mirrors EmailPluginConfig: at least one of recipientEmail / recipientFieldId is required.
-          if (!email.recipientEmail && !email.recipientField) {
-            return { error: 'Email integrations need recipientEmail, recipientField, or both.' };
-          }
-          if (email.recipientEmail) {
-            const { valid, invalid } = validateEmailList(email.recipientEmail);
-            if (invalid.length > 0 || valid.length === 0) {
-              return { error: `"${email.recipientEmail}" is not a valid email address.` };
-            }
-          }
-          config = { type: 'email', subject: email.subject, message: email.message };
-          if (email.recipientEmail) config.recipientEmail = parseEmailList(email.recipientEmail).join(', ');
-          if (email.sendToSubmitter !== undefined) config.sendToSubmitter = email.sendToSubmitter;
-          if (email.recipientField) {
-            const field = resolveField(workingSchema, email.recipientField);
-            if (!field) return { error: `I couldn't find a unique field matching "${email.recipientField}". Please use the exact field label.` };
-            if (normalizeFieldType(field.type) !== 'email_field') {
-              return { error: `"${field.label ?? email.recipientField}" is not an email field, so it cannot supply the recipient address.` };
-            }
-            config.recipientFieldId = field.id;
-            config.recipientFieldLabel = field.label;
-          }
-        }
-
-        // 'form.submitted' is the only subscribable event today; plugin.test is internal.
-        return { type: 'PROPOSE_CREATE_PLUGIN' as const, pluginType, name, config, events: ['form.submitted'], rationale };
-      },
-    }),
-
-    updatePlugin: tool({
-      description:
-        'PROPOSAL: rename or enable/disable an existing integration. Does NOT apply — user must confirm. Get pluginId from listPlugins.',
-      inputSchema: z.object({
-        pluginId: z.string().min(1).describe('The plugin ID from listPlugins'),
-        name: z.string().min(1).max(100).nullable().optional().describe('New display name; omit to keep'),
-        enabled: z.boolean().nullable().optional().describe('true to enable, false to disable; omit to keep'),
-        rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
-      }),
-      execute: async ({ pluginId, name, enabled, rationale }) => {
-        if (name == null && enabled == null) return { error: 'Nothing to change — provide name and/or enabled.' };
-        if (!formId) return { error: 'Integrations are unavailable for this form.' };
-        const plugin = await prisma.formPlugin.findFirst({ where: { id: pluginId, formId }, select: { id: true, type: true, name: true, enabled: true } });
-        if (!plugin) return { error: `Integration ${pluginId} not found — call listPlugins for valid ids.` };
-        return {
-          type: 'PROPOSE_UPDATE_PLUGIN' as const,
-          pluginId,
-          pluginType: plugin.type,
-          name: plugin.name,
-          updates: { ...(name != null && { name }), ...(enabled != null && { enabled }) },
-          rationale,
-        };
-      },
-    }),
-
-    removePlugin: tool({
-      description:
-        'PROPOSAL: delete an existing integration. Does NOT delete — user must confirm. Get pluginId from listPlugins.',
-      inputSchema: z.object({
-        pluginId: z.string().min(1).describe('The plugin ID from listPlugins'),
-        rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
-      }),
-      execute: async ({ pluginId, rationale }) => {
-        if (!formId) return { error: 'Integrations are unavailable for this form.' };
-        const plugin = await prisma.formPlugin.findFirst({ where: { id: pluginId, formId }, select: { id: true, type: true, name: true } });
-        if (!plugin) return { error: `Integration ${pluginId} not found — call listPlugins for valid ids.` };
-        return { type: 'PROPOSE_DELETE_PLUGIN' as const, pluginId, pluginType: plugin.type, name: plugin.name, rationale };
-      },
-    }),
   };
 
   const layoutTools = createLayoutTools(workingSchema, { gridLayoutEnabled });
@@ -1484,34 +1352,16 @@ export function createFormEditTools(
     // Existing logic: read + change proposals (disable/enable/delete/replace), full tier only
     ...(totalFields > 0 ? { listConditionRules: mutationTools.listConditionRules } : {}),
     ...(totalConditionRules > 0 ? { proposeConditionChange: mutationTools.proposeConditionChange } : {}),
-    // Plugin tools are full-tier only AND OWNER-gated: automation has external side effects,
-    // so it never rides the cheap default path, and only owners (who pass createFormPlugin's own
-    // OWNER check) get working plugin tools. Everyone else gets a proposePlugin that always refuses:
-    // without it the model, asked for "email me when…", reached for the closest tool it had and
-    // proposed a show/hide rule instead. The refusal gives it a truthful result to report.
-    ...(canManagePlugins ? {
-      listPlugins: mutationTools.listPlugins,
-      proposePlugin: mutationTools.proposePlugin,
-      updatePlugin: mutationTools.updatePlugin,
-      removePlugin: mutationTools.removePlugin,
-    } : {
-      proposePlugin: tool({
-        description: mutationTools.proposePlugin.description,
-        inputSchema: mutationTools.proposePlugin.inputSchema,
-        execute: async () => ({
-          error:
-            'Only the form owner can add integrations (email notifications, webhooks). Nothing was created. Tell the user the form owner can add it under Integrations; do not propose any other change instead.',
-        }),
-      }),
-    }),
-    // Automations (aiAutomationTools.ts): same OWNER gate as plugins — every action the AI can
-    // describe delivers data off-platform, which only an OWNER may publish. Non-owners get a
-    // proposeAutomation that refuses, for the same reason as proposePlugin above.
-    ...(canManagePlugins
+    // Automations (aiAutomationTools.ts) are full-tier only AND OWNER-gated: every action the AI can
+    // describe delivers data off-platform, which only an OWNER may publish. Everyone else gets a
+    // proposeAutomation that always refuses: without it the model, asked for "email me when…",
+    // reached for the closest tool it had and proposed a show/hide rule instead. The refusal gives
+    // it a truthful result to report.
+    ...(canManageAutomations
       ? createAutomationTools(workingSchema, { formId, resolveField, currentUserEmail: opts?.currentUserEmail })
       : { proposeAutomation: createRefusingAutomationTool() }),
     // Brand kits + form settings: full tier only (routed there by intentClassifier).
-    // proposeSettingsChange refuses for callers without edit access, like proposePlugin above.
+    // proposeSettingsChange refuses for callers without edit access, like proposeAutomation above.
     ...brandSettings.tools,
   };
 
@@ -1542,10 +1392,9 @@ export type FormOperation =
   | { type: 'PROPOSE_FIELD_TYPE_CHANGE'; fieldId: string; label: string; currentType: string; newFieldType: string; responseCount: number }
   | { type: 'PROPOSE_CONDITION_RULE'; rule: ConditionalRule; rationale: string }
   | { type: 'PROPOSE_CONDITION_CHANGE'; action: 'disable' | 'enable' | 'delete' | 'replace'; ruleId: string; ruleSummary: string; rule?: ConditionalRule; newRuleSummary?: string; rationale: string }
-  | { type: 'PROPOSE_CREATE_PLUGIN'; pluginType: 'webhook' | 'email'; name: string; config: Record<string, unknown>; events: string[]; rationale: string }
-  | { type: 'PROPOSE_UPDATE_PLUGIN'; pluginId: string; pluginType: string; name: string; updates: { name?: string; enabled?: boolean }; rationale: string }
-  | { type: 'PROPOSE_DELETE_PLUGIN'; pluginId: string; pluginType: string; name: string; rationale: string }
   | AutomationProposal
+  | AutomationUpdateProposal
+  | AutomationDeleteProposal
   | { type: 'ADD_RICH_TEXT'; pageId: string; insertAfterFieldId: string | null; content: string; gridId?: string; gridColumn?: number }
   | { type: 'UPDATE_RICH_TEXT'; pageId: string; fieldId: string; content: string }
   | { type: 'CREATE_GRID'; pageId: string; gridId: string; insertAfterFieldId: string | null; columnWidths: number[] }

@@ -284,39 +284,6 @@ export interface ConditionChangeProposal {
 }
 
 /**
- * An AI-proposed integration (plugin) change awaiting explicit user confirmation.
- * Unlike other proposals, Accept applies it via the createFormPlugin/updateFormPlugin/
- * deleteFormPlugin GraphQL mutations (plugins live in Postgres, not the Y.js doc).
- */
-export type PluginProposal =
-  | {
-      id: string;
-      kind: 'create';
-      pluginType: string;
-      name: string;
-      config: Record<string, unknown>;
-      events: string[];
-      rationale: string;
-    }
-  | {
-      id: string;
-      kind: 'update';
-      pluginId: string;
-      pluginType: string;
-      name: string;
-      updates: { name?: string; enabled?: boolean };
-      rationale: string;
-    }
-  | {
-      id: string;
-      kind: 'delete';
-      pluginId: string;
-      pluginType: string;
-      name: string;
-      rationale: string;
-    };
-
-/**
  * An AI-proposed automation awaiting confirmation. Accept creates it as a DRAFT through the
  * createAutomation + saveAutomationDraft mutations; it runs only after the owner publishes it
  * in the automation editor. `summary` is what the card shows; `graph` is what gets saved.
@@ -331,11 +298,13 @@ export interface AutomationProposalSummary {
   actions: Array<
     | { type: 'email'; recipients: string | null; recipientFieldLabel: string | null; subject: string }
     | { type: 'webhook'; url: string }
+    | { type: 'google-sheets' | 'microsoft-sheets'; fileName: string | null }
   >;
 }
 
-export interface AutomationProposal {
+export interface AutomationCreateProposal {
   id: string;
+  kind: 'create';
   name: string;
   triggerType: 'form.submitted' | 'schedule';
   triggerConfig: { cron: string; timezone: string } | null;
@@ -343,6 +312,19 @@ export interface AutomationProposal {
   summary: AutomationProposalSummary;
   rationale: string;
 }
+
+/** Changes to an existing automation: rename / pause / turn on, or delete. */
+export type AutomationProposal =
+  | AutomationCreateProposal
+  | {
+      id: string;
+      kind: 'update';
+      automationId: string;
+      name: string;
+      updates: { name?: string; enabled?: boolean };
+      rationale: string;
+    }
+  | { id: string; kind: 'delete'; automationId: string; name: string; rationale: string };
 
 /** A setting the AI proposed to change (mirrors AI_SETTING_KEYS in the backend's aiBrandSettingsTools.ts). */
 export interface AISettingChange {
@@ -394,13 +376,7 @@ export interface AISlice {
   acceptDestructiveAction: (id: string) => DestructiveAction | null;
   dismissDestructiveAction: (id: string) => void;
 
-  // Integration (plugin) proposals — applied via GraphQL mutations on Accept
-  pendingPluginProposals: PluginProposal[];
-  addPendingPluginProposal: (proposal: PluginProposal) => void;
-  acceptPluginProposal: (id: string) => PluginProposal | null;
-  dismissPluginProposal: (id: string) => void;
-
-  // Automation proposals — created as drafts via GraphQL mutations on Accept
+  // Automation proposals — applied via GraphQL mutations on Accept (new ones are created as drafts)
   pendingAutomationProposals: AutomationProposal[];
   addPendingAutomationProposal: (proposal: AutomationProposal) => void;
   resolveAutomationProposal: (id: string) => void;

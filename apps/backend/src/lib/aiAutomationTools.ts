@@ -27,13 +27,15 @@ import type {
  * AI chat tools for the graph-based Automations feature.
  *
  * The model never writes a graph. It fills a small, AI-describable input (trigger, optional answer
- * conditions, an optional wait, 1-3 email/webhook actions) which is converted here into the real
- * automation graph and checked with the same validator that guards publishing. Secrets (webhook
- * signing secrets, headers, OAuth connections) are never accepted through chat.
+ * conditions, an optional wait, 1-3 email/webhook/spreadsheet actions) which is converted here into
+ * the real automation graph and checked with the same validator that guards publishing. Secrets
+ * (webhook signing secrets, headers) and spreadsheet accounts are never accepted through chat: a
+ * spreadsheet step is created without an account and the user picks one in the editor.
  *
  * The proposal is applied by the client after confirmation through the existing createAutomation
  * + saveAutomationDraft mutations, so it always lands as a DRAFT: nothing runs until the owner
- * opens it in the automation editor and publishes it.
+ * opens it in the automation editor and publishes it. Changes to existing automations (rename,
+ * pause, turn on, delete) are proposals too, applied by the client through the existing mutations.
  */
 
 export const MAX_AI_AUTOMATION_ACTIONS = 3;
@@ -124,6 +126,17 @@ const webhookActionSchema = z.object({
   url: z.string().min(1).describe('HTTPS endpoint that receives the data. Never ask for a signing secret; the owner adds one in the editor.'),
 });
 
+const sheetActionSchema = z.object({
+  type: z.enum(['google-sheets', 'microsoft-sheets']).describe('google-sheets = Google Sheets, microsoft-sheets = Microsoft Excel. Adds one row per response.'),
+  fileName: z.string().max(100).nullable().optional().describe('Name for the new spreadsheet, only when the user gives one'),
+});
+type SheetActionType = z.infer<typeof sheetActionSchema>['type'];
+
+const SHEETS: Record<SheetActionType, { name: string; fileNameKey: string; credentials: [string, string] }> = {
+  'google-sheets': { name: 'Google Sheets', fileNameKey: 'spreadsheetName', credentials: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'] },
+  'microsoft-sheets': { name: 'Microsoft Excel', fileNameKey: 'workbookName', credentials: ['MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET'] },
+};
+
 export const proposeAutomationInputSchema = z.object({
   name: z.string().min(1).max(100).describe('Short display name, e.g. "Email me about newsletter sign-ups"'),
   trigger: z.enum(['submission', 'schedule']).describe('submission = runs for each new response; schedule = runs on a repeating schedule over the responses received since the last run'),
@@ -142,7 +155,7 @@ export const proposeAutomationInputSchema = z.object({
     amount: z.number().int().positive(),
     unit: z.enum(['minutes', 'hours', 'days']),
   }).nullable().optional().describe('SUBMISSION TRIGGER ONLY: wait this long before the actions (max 30 days), e.g. a follow-up email'),
-  actions: z.array(z.discriminatedUnion('type', [emailActionSchema, webhookActionSchema])).min(1).max(MAX_AI_AUTOMATION_ACTIONS),
+  actions: z.array(z.discriminatedUnion('type', [emailActionSchema, webhookActionSchema, sheetActionSchema])).min(1).max(MAX_AI_AUTOMATION_ACTIONS),
   rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
 });
 
@@ -158,6 +171,7 @@ export interface AutomationProposalSummary {
   actions: Array<
     | { type: 'email'; recipients: string | null; recipientFieldLabel: string | null; subject: string }
     | { type: 'webhook'; url: string }
+    | { type: SheetActionType; fileName: string | null }
   >;
 }
 
@@ -168,6 +182,21 @@ export interface AutomationProposal {
   triggerConfig: { cron: string; timezone: string } | null;
   graph: AutomationGraph;
   summary: AutomationProposalSummary;
+  rationale: string;
+}
+
+export interface AutomationUpdateProposal {
+  type: 'PROPOSE_UPDATE_AUTOMATION';
+  automationId: string;
+  name: string;
+  updates: { name?: string; enabled?: boolean };
+  rationale: string;
+}
+
+export interface AutomationDeleteProposal {
+  type: 'PROPOSE_DELETE_AUTOMATION';
+  automationId: string;
+  name: string;
   rationale: string;
 }
 
@@ -355,6 +384,7 @@ export async function buildAutomationProposal(
         return field ? { id: String(field.id), label: String(field.label ?? field.id) } : null;
       };
   const actionNodes: AutomationNode[] = [];
+  const sheetNodeIds = new Set<string>();
   const actionSummary: AutomationProposalSummary['actions'] = [];
   for (const action of input.actions) {
     if (action.type === 'webhook') {
@@ -373,6 +403,27 @@ export async function buildAutomationProposal(
         data: { actionType: 'webhook', name: 'Send to webhook', config: { type: 'webhook', url: action.url } } as any,
       });
       actionSummary.push({ type: 'webhook', url: action.url });
+      continue;
+    }
+
+    if (action.type !== 'email') {
+      const sheet = SHEETS[action.type];
+      if (sheet.credentials.some((key) => !process.env[key])) {
+        return { error: `${sheet.name} is not set up on this server, so it can't be used in an automation.` };
+      }
+      const fileName = action.fileName?.trim() || null;
+      const node: AutomationNode = {
+        id: generateId(),
+        type: 'action',
+        data: {
+          actionType: action.type,
+          name: sheet.name,
+          config: { type: action.type, ...(fileName && { [sheet.fileNameKey]: fileName }) },
+        } as any,
+      };
+      actionNodes.push(node);
+      sheetNodeIds.add(node.id);
+      actionSummary.push({ type: action.type, fileName });
       continue;
     }
 
@@ -480,9 +531,12 @@ export async function buildAutomationProposal(
 
   const graph: AutomationGraph = { nodes, edges };
 
-  // The same checks publishing runs, so a confirmed proposal is publishable as-is.
+  // The same checks publishing runs, so a confirmed proposal is publishable as-is. Spreadsheet steps
+  // are the exception: they have no account until the user picks one, so their own issues are expected.
   const result = validateAutomationGraph(graph, { pluginTypes: ctx.pluginTypes ?? getAvailablePluginTypes(), triggerType });
-  const issues = [...result.errors, ...(await validateWebhookDestinations(graph))];
+  const issues = [...result.errors, ...(await validateWebhookDestinations(graph))].filter(
+    (issue) => !issue.nodeId || !sheetNodeIds.has(issue.nodeId)
+  );
   if (issues.length > 0) {
     return { error: `This automation would not be valid: ${issues.map((issue) => issue.message).join(' ')} Nothing was proposed.` };
   }
@@ -523,13 +577,25 @@ async function capacityProblem(formId: string): Promise<string | null> {
 
 export const PROPOSE_AUTOMATION_DESCRIPTION =
   'PROPOSAL: create an automation (saved as a draft; the user confirms, then reviews and turns it on in the automation editor). ' +
-  'Use it for conditional or multi-step workflows ("email me when someone answers yes to X", "send a follow-up 3 days later", "every Monday email me a summary"). ' +
-  'trigger "submission" runs per new response; "schedule" emails/posts a summary of the responses received since the last run. ' +
-  'Actions: email (toMe for "email me", a fixed recipientEmail the user gave, or an email-field answer) and webhook (https URL). Never ask for or accept secrets, passwords or API keys. ' +
+  'Use it for anything that should happen after a response or on a schedule: a single step on every submission ("email me when someone submits", "send responses to a webhook/Google Sheets": one action, no conditions), ' +
+  'conditional or multi-step workflows ("email me when someone answers yes to X", "send a follow-up 3 days later") and summaries ("every Monday email me a summary"). ' +
+  'trigger "submission" runs per new response; "schedule" covers the responses received since the last run. ' +
+  'Actions: email (toMe for "email me", a fixed recipientEmail the user gave, or an email-field answer), webhook (https URL), google-sheets and microsoft-sheets (the user picks the account in the editor). Never ask for or accept secrets, passwords or API keys. ' +
   'Reference fields by their visible label.';
 
 export const NON_OWNER_AUTOMATION_REFUSAL =
-  'Only the form owner can create automations that send email or call webhooks. Nothing was created. Tell the user the form owner can set it up under Automations; do not propose any other change instead.';
+  'Only the form owner can set up or change automations from this chat. Nothing was created or changed. Tell the user the form owner can do it under Automations; do not propose any other change instead.';
+
+/** Automation names are written by any editor, so they reach the model as one quoted, tag-free line. */
+const quoteName = (name: string): string => JSON.stringify(name.replace(/[<>\s]+/g, ' ').trim().slice(0, 100));
+
+/** Step types only: configs hold recipients, URLs and credentials the model does not need. */
+function actionTypesOf(graph: unknown): string {
+  const nodes = (graph as { nodes?: unknown } | null)?.nodes;
+  if (!Array.isArray(nodes)) return '';
+  const types = nodes.filter((node) => node?.type === 'action').map((node) => String(node?.data?.actionType ?? ''));
+  return Array.from(new Set(types.filter(Boolean))).join(',');
+}
 
 /**
  * Tools offered to callers who may manage automations (OWNER — see createFormEditTools). Every
@@ -540,20 +606,32 @@ export function createAutomationTools(
   opts: { formId?: string; resolveField: ResolveField; currentUserEmail?: string }
 ) {
   const { formId, resolveField, currentUserEmail } = opts;
+  const findAutomation = (automationId: string) =>
+    prisma.automation.findFirst({ where: { id: automationId, formId }, select: { id: true, name: true, status: true } });
+  const unavailable = { error: 'Automations are unavailable for this form.' };
+  const notFound = (automationId: string) => ({
+    error: `Automation ${automationId} not found. Call listAutomations for valid ids.`,
+  });
+
   return {
     listAutomations: tool({
-      description: 'List this form\'s automations in compact format: id|"name"|status|trigger. Read-only.',
+      description:
+        'List this form\'s automations in compact format: id|"name"|status|trigger|actions. Read-only. Call before updateAutomation/removeAutomation.',
       inputSchema: z.object({}),
       execute: async () => {
         if (!formId) return { summary: '0 automations', automations: [] };
         const rows = await prisma.automation.findMany({
           where: { formId },
-          select: { id: true, name: true, status: true, triggerType: true },
+          select: { id: true, name: true, status: true, triggerType: true, graph: true, draftGraph: true },
           orderBy: { createdAt: 'asc' },
         });
         return {
           summary: `${rows.length} automation${rows.length !== 1 ? 's' : ''}`,
-          automations: rows.map((row) => `${row.id}|"${row.name}"|${row.status.toLowerCase()}|${row.triggerType}`),
+          automations: rows.map((row) => {
+            // A never-published automation keeps its real steps in the draft
+            const graph = row.status === 'DRAFT' ? (row.draftGraph ?? row.graph) : row.graph;
+            return `${row.id}|${quoteName(row.name)}|${row.status.toLowerCase()}|${row.triggerType}|${actionTypesOf(graph)}`;
+          }),
         };
       },
     }),
@@ -562,10 +640,63 @@ export function createAutomationTools(
       description: PROPOSE_AUTOMATION_DESCRIPTION,
       inputSchema: proposeAutomationInputSchema,
       execute: async (input) => {
-        if (!formId) return { error: 'Automations are unavailable for this form.' };
+        if (!formId) return unavailable;
         const capacity = await capacityProblem(formId);
         if (capacity) return { error: capacity };
         return buildAutomationProposal(input, { schema, resolveField, currentUserEmail });
+      },
+    }),
+
+    updateAutomation: tool({
+      description:
+        'PROPOSAL: rename, pause (enabled false) or turn on (enabled true) an existing automation. Does NOT apply: the user must confirm. Get automationId from listAutomations. Its steps are changed in the automation editor.',
+      inputSchema: z.object({
+        automationId: z.string().min(1).describe('The id from listAutomations'),
+        name: z.string().min(1).max(100).nullable().optional().describe('New name; omit to keep'),
+        enabled: z.boolean().nullable().optional().describe('true to turn on, false to pause; omit to keep'),
+        rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
+      }),
+      execute: async ({ automationId, name, enabled, rationale }) => {
+        const newName = name?.trim();
+        if (!newName && enabled == null) return { error: 'Nothing to change. Provide name and/or enabled.' };
+        if (!formId) return unavailable;
+        const automation = await findAutomation(automationId);
+        if (!automation) return notFound(automationId);
+        if (enabled != null) {
+          if (enabled && automation.status === 'DRAFT') {
+            return { error: 'This automation is still a draft. The user must review it and turn it on in the automation editor.' };
+          }
+          if (enabled === (automation.status === 'ACTIVE')) {
+            return { error: `This automation is already ${enabled ? 'on' : 'off'}. Nothing was proposed.` };
+          }
+        }
+        return {
+          type: 'PROPOSE_UPDATE_AUTOMATION',
+          automationId,
+          name: automation.name,
+          updates: { ...(newName && { name: newName }), ...(enabled != null && { enabled }) },
+          rationale,
+        } satisfies AutomationUpdateProposal;
+      },
+    }),
+
+    removeAutomation: tool({
+      description:
+        'PROPOSAL: delete an existing automation. Does NOT delete: the user must confirm. Get automationId from listAutomations.',
+      inputSchema: z.object({
+        automationId: z.string().min(1).describe('The id from listAutomations'),
+        rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
+      }),
+      execute: async ({ automationId, rationale }) => {
+        if (!formId) return unavailable;
+        const automation = await findAutomation(automationId);
+        if (!automation) return notFound(automationId);
+        return {
+          type: 'PROPOSE_DELETE_AUTOMATION',
+          automationId,
+          name: automation.name,
+          rationale,
+        } satisfies AutomationDeleteProposal;
       },
     }),
   };

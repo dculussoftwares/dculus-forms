@@ -98,7 +98,7 @@ describe('classifyIntent', () => {
     expect(classifyIntent('analyze all the fields')).toBe('complex');
   });
 
-  // ── Automation / integration (plugin) requests → complex ─────────────────
+  // ── Automation requests → complex ─────────────────────────────────────
   // Deliberate cost/quality tradeoff: automation has external side effects and its
   // tools are full-tier only, so even simple-sounding phrasing routes to mini.
   describe('automation requests → complex (never the cheap path)', () => {
@@ -112,6 +112,9 @@ describe('classifyIntent', () => {
       ['turn off the webhook', 'complex'],
       ['disable the Slack integration', 'complex'],
       ['list my integrations', 'complex'],
+      ['send responses to Google Sheets', 'complex'],
+      ['add every submission to an Excel file', 'complex'],
+      ['pause the newsletter automation', 'complex'],
     ])('"%s" → %s', (message, expected) => {
       expect(classifyIntent(message)).toBe(expected);
     });
