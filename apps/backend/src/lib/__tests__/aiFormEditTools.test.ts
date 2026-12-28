@@ -3,14 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { FieldType } from '@dculus/types';
 import { createFormEditTools, resolveMatrixConditionLabels } from '../aiFormEditTools.js';
 
-vi.mock('../prisma.js', () => ({
-  prisma: {
-    formPlugin: {
-      findMany: vi.fn().mockResolvedValue([]),
-      findFirst: vi.fn().mockResolvedValue(null),
-    },
-  },
-}));
+vi.mock('../prisma.js', () => ({ prisma: {} }));
 
 const mockSchema = {
   pages: [
