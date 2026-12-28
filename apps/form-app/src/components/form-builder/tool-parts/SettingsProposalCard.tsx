@@ -4,6 +4,7 @@ import { useMutation } from '@apollo/client/react';
 import { Settings2 } from 'lucide-react';
 import { Button, toastError, toastSuccess } from '@dculus/ui';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
+import { proposalsForForm } from '../../../store/proposalsForForm';
 import { useTranslation } from '../../../hooks/useTranslation';
 import type { AISettingChange, RecordProposal } from '../../../store/types/store.types';
 import { UPDATE_FORM } from '../../../graphql/mutations';
@@ -49,13 +50,12 @@ export function describeSettingChange(change: AISettingChange, t: Translate): st
 const SettingsProposalCard: React.FC = () => {
   const { t } = useTranslation('aiRecordProposals');
   const store = useFormBuilderStore();
-  const { pendingRecordProposals, resolveRecordProposal } = store;
-  const formId = (store as { formId?: string }).formId;
+  const { pendingRecordProposals, resolveRecordProposal, formId } = store;
   const [busyId, setBusyId] = useState<string | null>(null);
   // errorPolicy 'none': the client default resolves failed mutations, which would report success
   const [updateForm] = useMutation(UPDATE_FORM, { errorPolicy: 'none' });
 
-  const proposals = (pendingRecordProposals ?? []).filter(
+  const proposals = proposalsForForm(pendingRecordProposals, formId).filter(
     (proposal): proposal is SettingsProposal => proposal.kind === 'settings'
   );
   if (proposals.length === 0) return null;

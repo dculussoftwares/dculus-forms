@@ -17,6 +17,7 @@ import {
 import { ConditionAction, ConditionalRule } from '@dculus/types';
 import { generateId, cn } from '@dculus/utils';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
+import { proposalsForForm } from '../../../store/proposalsForForm';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { cleanupRuleReferences, useLogicHealth } from '../../../hooks/useLogicHealth';
@@ -87,6 +88,7 @@ export const ConditionsTab: React.FC<{ onDescribeWithAI?: (description: string) 
   const permissions = useFormPermissions();
   const canEdit = permissions.canEditFields();
   const isConnected = useFormBuilderStore((state) => state.isConnected);
+  const loadedFormId = useFormBuilderStore((state) => state.formId);
   // Composing works offline; anything that writes to the shared document does not.
   const canWrite = canEdit && isConnected;
   const { formId } = useParams<{ formId: string }>();
@@ -470,7 +472,7 @@ export const ConditionsTab: React.FC<{ onDescribeWithAI?: (description: string) 
 
           {/* AI suggestions render in the rule list's own visual language, with a
               dashed border, so what you accept is what you saw. */}
-          {pendingConditionSuggestions.map((suggestion) => (
+          {proposalsForForm(pendingConditionSuggestions, loadedFormId).map((suggestion) => (
             <div
               key={suggestion.id}
               data-testid={`condition-suggestion-${suggestion.id}`}

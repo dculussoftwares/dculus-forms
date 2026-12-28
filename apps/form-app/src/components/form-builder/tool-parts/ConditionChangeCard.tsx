@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { Button, toastError } from '@dculus/ui';
 import type { ConditionalRule } from '@dculus/types';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
+import { proposalsForForm } from '../../../store/proposalsForForm';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { getApiBaseUrl } from '../../../lib/config';
 import type { ConditionChangeProposal } from '../../../store/types/store.types';
@@ -20,10 +21,11 @@ const ConditionChangeCard: React.FC = () => {
   const { t } = useTranslation('aiEditDrawer');
   const { t: tConditions } = useTranslation('conditions');
   const store = useFormBuilderStore();
-  const { pendingConditionChanges, conditions, pages, isConnected } = store;
+  const { conditions, pages, isConnected, formId } = store;
+  const proposals = proposalsForForm(store.pendingConditionChanges, formId);
   const index = useMemo(() => buildLogicIndex(pages), [pages]);
 
-  if (pendingConditionChanges.length === 0) return null;
+  if (proposals.length === 0) return null;
 
   const sentence = (rule: ConditionalRule) => buildRuleSentence(rule, index, tConditions);
   const findRule = (ruleId: string) => conditions.find((rule) => rule.id === ruleId);
@@ -46,7 +48,6 @@ const ConditionChangeCard: React.FC = () => {
     trackProposalResolved('condition_change', 'accepted', 1);
 
     // Real mutation happened — refresh the AI's cached schema (fire-and-forget).
-    const formId = (store as any).formId as string | undefined;
     if (formId) {
       fetch(`${getApiBaseUrl()}/api/ai/invalidate-schema`, {
         method: 'POST',
@@ -69,7 +70,7 @@ const ConditionChangeCard: React.FC = () => {
     >
       <p className="mb-2 font-medium text-violet-900 dark:text-violet-100">{t('conditionChange.title')}</p>
       <div className="space-y-2">
-        {pendingConditionChanges.map((proposal) => {
+        {proposals.map((proposal) => {
           const current = findRule(proposal.ruleId);
           return (
             <div
