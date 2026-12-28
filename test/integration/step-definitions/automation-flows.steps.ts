@@ -50,8 +50,12 @@ After({ tags: '@AutomationFlows' }, async function (this: CustomWorld) {
 });
 
 /** Every step here may wait for the job queue, so they share a generous timeout. */
-const flow = (pattern: string, code: (world: AutomationLab, ...args: any[]) => Promise<void>) => {
-  const run = (world: unknown, args: unknown[]) => code(lab(world as CustomWorld), ...args);
+const flow = (
+  pattern: string,
+  code: (world: AutomationLab, ...args: any[]) => Promise<void>
+) => {
+  const run = (world: unknown, args: unknown[]) =>
+    code(lab(world as CustomWorld), ...args);
   const options = { timeout: 120_000 };
   // Cucumber checks a step function's arity against the placeholders in its pattern.
   if (/\{(string|int)\}/.test(pattern)) {
@@ -556,15 +560,17 @@ flow('{int} responses are offered as missing', async (w, count: number) => {
 });
 
 flow('adding them writes each once and nothing more is offered', async (w) => {
-  assert.equal((await w.startBackfill()).totalCount, 2);
+  await w.startBackfill();
   const job = await w.backfillDone();
+  assert.equal(job.totalCount, 2);
   assert.deepEqual(
     [job.status, job.processedCount, job.succeededCount, job.failedCount],
     ['completed', 2, 2, 0]
   );
   assert.deepEqual(await fileNames(), ['first', 'missed one', 'missed two']);
   assert.equal((await w.stepStates())[0].pendingResponses, 0);
-  const again = await w.startBackfill();
+  await w.startBackfill();
+  const again = await w.backfillDone();
   assert.deepEqual([again.status, again.totalCount], ['completed', 0]);
 });
 
@@ -630,7 +636,6 @@ flow(
   async (w) => {
     await fake.control('fault', { match: ':append', ms: 2000 });
     const job = await w.startBackfill();
-    assert.equal(job.totalCount, PAST.length);
     await until(
       'the first batch',
       async () => (await w.backfillJob()).processedCount > 0
@@ -647,6 +652,7 @@ flow('the job stops as cancelled with partial progress', async (w) => {
   await sleep(4000); // the batch already being written finishes
   const job = await w.backfillJob();
   assert.equal(job.status, 'cancelled');
+  assert.equal(job.totalCount, PAST.length);
   assert.ok(
     job.processedCount > 0 && job.processedCount < PAST.length,
     `processed ${job.processedCount}`
