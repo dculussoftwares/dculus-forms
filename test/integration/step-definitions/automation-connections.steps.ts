@@ -172,10 +172,13 @@ When(
     for (let round = 0; round < rounds; round += 1) {
       await request(this, `mutation ($id: ID!) { discardAutomationDraft(id: $id) { __typename } }`, { id });
       await this.prisma.connection.upsert({ where: { id: account.id }, create: account as any, update: {} });
-      await Promise.allSettled([
+      const results = await Promise.allSettled([
         saveDraft(this),
         request(this, `mutation ($id: ID!) { deleteConnection(id: $id) }`, { id: account.id }),
       ]);
+      const refusals = results.flatMap((result) => (result.status === 'rejected' ? [String(result.reason.message)] : []));
+      const unexpected = refusals.filter((message) => !/CONNECTION_(IN_USE|NOT_FOUND|NOT_ALLOWED)/.test(message));
+      if (refusals.length === results.length || unexpected.length > 0) throw new Error(`Round ${round}: ${refusals.join('; ')}`);
       const { draftGraph } = await this.prisma.automation.findUniqueOrThrow({ where: { id } });
       const isNamed = JSON.stringify(draftGraph ?? null).includes(account.id);
       const exists = (await this.prisma.connection.count({ where: { id: account.id } })) > 0;

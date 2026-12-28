@@ -52,12 +52,14 @@ const INTERNAL_KEY = 'sdkProcessingMetadata';
 const ABSOLUTE_URL = /(\b[a-z][a-z\d+.-]*:\/\/[^\s?"'<>]*)\?[^\s"'<>]*/gi;
 /** A value that is just a request target, with or without its method: `GET /path?a=b`. */
 const REQUEST_TARGET = /^((?:[A-Z]+ )?\/[^\s?]*)\?\S*$/;
-/** The same inside a sentence. Needs a `name=`, so source lines and prose with a "?" stay readable. */
+/** `GET /path?a` inside a sentence. */
+const TARGET_IN_TEXT = /(\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \/[^\s?"'<>]*)\?[^\s"'<>]*/g;
+/** A path without a method inside a sentence. Needs a `name=`, so source lines and prose with a "?" stay readable. */
 const PATH_IN_TEXT = /(^|[\s"'(])(\/[\w\-./%~:@+,]*)\?[^\s"'<>=]+=[^\s"'<>]*/g;
 
 const scrubText = (text: string): string =>
   text.includes('?')
-    ? text.replace(ABSOLUTE_URL, '$1').replace(REQUEST_TARGET, '$1').replace(PATH_IN_TEXT, '$1$2')
+    ? text.replace(ABSOLUTE_URL, '$1').replace(REQUEST_TARGET, '$1').replace(TARGET_IN_TEXT, '$1').replace(PATH_IN_TEXT, '$1$2')
     : text;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>

@@ -1013,7 +1013,8 @@ describe('automation engine', () => {
           'action-1',
           expect.objectContaining({ type: 'form.submitted' }),
           'run-1:action-1',
-          'google-sheets'
+          'google-sheets',
+          undefined
         );
         expect(getPluginHandler).not.toHaveBeenCalled();
       });

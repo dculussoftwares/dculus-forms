@@ -797,7 +797,14 @@ async function handleActionNode(
   let result: unknown;
   try {
     if (isSheetAction(actionType)) {
-      result = await runSheetStep(run.automation, node.id, event, deliveryId, actionType);
+      result = await runSheetStep(
+        run.automation,
+        node.id,
+        event,
+        deliveryId,
+        actionType,
+        isTest ? runContext.testAccountUserId : undefined
+      );
     } else {
       const handler = getPluginHandler(actionType);
       if (!handler) {
