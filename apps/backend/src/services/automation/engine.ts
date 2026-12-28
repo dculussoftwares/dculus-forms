@@ -14,6 +14,9 @@ import { AUTOMATION_QUEUE, getBoss, startAutomationBoss, stopAutomationBoss } fr
 import { evaluateCondition } from './conditionEvaluator.js';
 import { DIGEST_RESPONSE_SAFETY_CEILING } from './graphValidator.js';
 import { recordRunOutcome } from './runOutcome.js';
+import { registerBackfillWorker, resumeStaleBackfills } from './sheetBackfill.js';
+import { isSheetAction } from './sheetGraph.js';
+import { runSheetStep } from './sheetSteps.js';
 import { stripReservedKeys } from '../../lib/reservedKeys.js';
 import type {
   AutomationEdge,
@@ -471,37 +474,6 @@ async function fetchDigestResponses(
   return { responses: order === 'desc' ? responses.reverse() : responses, total };
 }
 
-/**
- * Persists an action-node handler's updated config (auto-created spreadsheet/workbook ID,
- * refreshed OAuth token, etc.) for the Automations system — see `PluginContext.updatePluginConfig`
- * for why handlers can't just write to a `FormPlugin` row here.
- *
- * Writes to two places, both inside one Prisma transaction so they can't diverge if one
- * write fails after the other succeeds:
- *  - `AutomationRun.graphSnapshot` for THIS run, so a retry after a transient failure (e.g.
- *    the workbook was created but the network dropped before this write) sees the
- *    already-created workbook/spreadsheet instead of creating a duplicate.
- *  - `Automation.graph`, the live graph, so the NEXT run — which snapshots fresh from this
- *    column — reuses the same workbook/spreadsheet and refreshed token too.
- *
- * Uses the callback-style `prisma.$transaction(async (tx) => ...)` form (rather than
- * array-style batching) so both writes share one interactive transaction via a
- * transaction-scoped repository, per the standard convention — see formService.ts
- * `createForm()`.
- */
-async function updateAutomationNodeConfig(
-  automationId: string,
-  runId: string,
-  nodeId: string,
-  config: PluginConfig
-): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    const txRepo = createAutomationRepository(withPrisma(tx as any));
-    await txRepo.setNodeConfigInGraph(automationId, nodeId, config as any);
-    await txRepo.setNodeConfigInRunSnapshot(runId, nodeId, config as any);
-  });
-}
-
 async function handleDelayNode(
   run: SettleableRun,
   node: Extract<AutomationNode, { type: 'delay' }>,
@@ -732,7 +704,14 @@ async function handleActionNode(
     id: string;
     context: unknown;
     startedAt: Date;
-    automation: { id: string; status: string; formId: string; organizationId: string; triggerType: string };
+    automation: {
+      id: string;
+      status: string;
+      formId: string;
+      organizationId: string;
+      triggerType: string;
+      graph: unknown;
+    };
   },
   node: Extract<AutomationNode, { type: 'action' }>,
   graph: AutomationGraph,
@@ -811,25 +790,26 @@ async function handleActionNode(
     ? (effectiveConfig as PluginConfig)
     : (substituteConfigMentions(effectiveConfig, event.data) as PluginConfig);
 
+  // `runId` and `nodeId` both survive a retry, so every attempt at this delivery carries one id
+  // while a different node or run gets its own.
+  const deliveryId = `${run.id}:${node.id}`;
+
   let result: unknown;
   try {
-    const handler = getPluginHandler(actionType);
-    if (!handler) {
-      throw new Error(`No handler registered for action type: ${actionType}`);
-    }
+    if (isSheetAction(actionType)) {
+      result = await runSheetStep(run.automation, node.id, event, deliveryId, actionType);
+    } else {
+      const handler = getPluginHandler(actionType);
+      if (!handler) {
+        throw new Error(`No handler registered for action type: ${actionType}`);
+      }
 
-    result = await handler(
-      { id: `${run.id}:${node.id}`, config: substitutedConfig },
-      event,
-      createPluginContext(
-        (newConfig) => updateAutomationNodeConfig(run.automation.id, run.id, node.id, newConfig),
-        // Same value as the synthetic plugin id above, and stable for the same reason: `runId`
-        // and `nodeId` both survive a retry, so every attempt at this delivery carries one key
-        // while a different node or run gets its own.
-        `${run.id}:${node.id}`,
-        { kind: 'automation', organizationId: event.organizationId }
-      )
-    );
+      result = await handler(
+        { id: deliveryId, config: substitutedConfig },
+        event,
+        createPluginContext(undefined, deliveryId, { kind: 'automation', organizationId: event.organizationId })
+      );
+    }
   } catch (error: any) {
     Sentry.captureException(error);
     logger.error(`[Automation Engine] Action step failed: run=${run.id} node=${node.id}`, error);
@@ -905,7 +885,11 @@ async function failActionStep(
     finishedAt: new Date(),
   };
 
-  const isFinalAttempt = job.retryLimit <= job.retryCount;
+  // Some failures need a person (an account to connect again); retrying only delays telling them.
+  const isNonRetryable = [output, cause].some(
+    (value) => (value as { nonRetryable?: unknown } | null | undefined)?.nonRetryable === true
+  );
+  const isFinalAttempt = isNonRetryable || job.retryLimit <= job.retryCount;
   if (isFinalAttempt) {
     // One transaction, for the same reason recordUnhandleableStepFailure uses one: a crash
     // between these two writes leaves the run non-terminal, and since FAILED is deliberately not
@@ -1131,7 +1115,11 @@ export async function initializeAutomationEngine(): Promise<void> {
   const boss = await startAutomationBoss();
   if (!boss) return;
   await registerAutomationWorker(boss);
+  await registerBackfillWorker(boss);
   logger.info(`[Automation Engine] Worker registered on queue: ${AUTOMATION_QUEUE}`);
+  await resumeStaleBackfills(boss).catch((error) =>
+    logger.error('[Automation Engine] Could not resume backfills:', error)
+  );
 }
 
 export async function shutdownAutomationEngine(): Promise<void> {

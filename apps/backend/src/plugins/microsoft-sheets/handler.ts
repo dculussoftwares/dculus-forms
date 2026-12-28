@@ -18,6 +18,7 @@ import {
   type SheetColumn,
 } from '../core/sheetColumns.js';
 import { toOneDriveFileName } from '../core/fileName.js';
+import { describeSheetFailure, providerApiError, type SheetDocument, type SheetStore } from '../core/sheetStore.js';
 import { neutralizeFormula } from '../../lib/spreadsheetSafety.js';
 
 /** One response embedded in a digest node's output (see services/automation/types.ts DigestResponseSummary). */
@@ -153,8 +154,7 @@ const createWorkbook = async (
   });
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Failed to create workbook: ${response.status} ${body}`);
+    throw await providerApiError('Failed to create workbook', response);
   }
 
   const data = await response.json() as any;
@@ -185,7 +185,7 @@ const renameWorkbook = async (workbookId: string, name: string, accessToken: str
     body: JSON.stringify({ name: `${name}.xlsx` }),
   });
   if (!response.ok) {
-    throw new Error(`Failed to rename workbook: ${response.status} ${await response.text()}`);
+    throw await providerApiError('Failed to rename workbook', response);
   }
 };
 
@@ -216,8 +216,7 @@ const writeHeaderRow = async (
   if (response.status === 404) throw new WorkbookNotFoundError();
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Failed to write header row: ${response.status} ${body}`);
+    throw await providerApiError('Failed to write header row', response);
   }
 };
 
@@ -236,8 +235,7 @@ const readHeaderRow = async (
   if (response.status === 404) throw new WorkbookNotFoundError();
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Failed to read header row: ${response.status} ${body}`);
+    throw await providerApiError('Failed to read header row', response);
   }
 
   const data = await response.json() as any;
@@ -299,8 +297,7 @@ const appendDataRows = async (
   if (response.status === 404) throw new WorkbookNotFoundError();
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Failed to append data row: ${response.status} ${body}`);
+    throw await providerApiError('Failed to append data row', response);
   }
 
   return true;
@@ -386,13 +383,31 @@ const resolveFieldValue = (field: any, rawValue: any): string => {
 
 // ─── Main handler ─────────────────────────────────────────────────────────────
 
+/** The old Integrations keep their token and file inside the plugin config. */
+const createConfigStore = (
+  pluginId: string,
+  config: MicrosoftSheetsPluginConfig,
+  context: Parameters<PluginHandler>[2]
+): SheetStore => {
+  let token = config.microsoftToken!;
+  return {
+    getAccessToken: async () => {
+      const refreshed = await refreshMicrosoftTokenIfNeeded(pluginId, config, context);
+      if (refreshed) token = refreshed;
+      return refreshed?.accessToken ?? null;
+    },
+    document: config,
+    saveDocument: (changes: SheetDocument) => context.updatePluginConfig({ ...config, microsoftToken: token, ...changes }),
+  };
+};
+
 export const microsoftSheetsHandler: PluginHandler = async (plugin, event, context) => {
   const syncedAt = new Date().toISOString();
   const config = plugin.config as MicrosoftSheetsPluginConfig;
   const worksheetName = config.worksheetName?.trim() || 'Sheet1';
 
   // 1. Validate connection
-  if (!config.microsoftToken) {
+  if (!context.sheetStore && !config.microsoftToken) {
     context.logger.warn('Microsoft Sheets: plugin not connected to Microsoft 365', {
       pluginId: plugin.id,
     });
@@ -403,10 +418,12 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
     } satisfies MicrosoftSheetsResult;
   }
 
+  const store = context.sheetStore ?? createConfigStore(plugin.id, config, context);
+
   try {
     // 2. Refresh token if within 5 minutes of expiry
-    const freshToken = await refreshMicrosoftTokenIfNeeded(plugin.id, config, context);
-    if (!freshToken) {
+    const accessToken = await store.getAccessToken();
+    if (!accessToken) {
       return {
         success: false,
         error: 'Failed to refresh Microsoft access token',
@@ -414,16 +431,14 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
       } satisfies MicrosoftSheetsResult;
     }
 
-    const accessToken = freshToken.accessToken;
-
     if (event.type === 'plugin.rename') {
       const name = toOneDriveFileName(config.workbookName);
-      if (!config.workbookId || !name) {
+      if (!store.document.workbookId || !name) {
         return { success: false, error: 'Nothing to rename', syncedAt } satisfies MicrosoftSheetsResult;
       }
-      await renameWorkbook(config.workbookId, name, accessToken);
-      context.logger.info('Microsoft Sheets: workbook renamed', { pluginId: plugin.id, workbookId: config.workbookId });
-      return { success: true, workbookId: config.workbookId, syncedAt } satisfies MicrosoftSheetsResult;
+      await renameWorkbook(store.document.workbookId, name, accessToken);
+      context.logger.info('Microsoft Sheets: workbook renamed', { pluginId: plugin.id, workbookId: store.document.workbookId });
+      return { success: true, workbookId: store.document.workbookId, syncedAt } satisfies MicrosoftSheetsResult;
     }
 
     // 3. Fetch the response(s) to build row values. A digest batch (schedule automation with an
@@ -431,9 +446,10 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
     // event.data.__digestResponses instead of exactly one event.data.responseId.
     // `plugin.provision` only creates/syncs the workbook so its link exists before any response.
     const isProvision = event.type === 'plugin.provision';
+    const isBatchEvent = event.type === 'schedule' || event.type === 'automation.backfill';
     const rawDigestResponses =
-      isProvision || event.type !== 'schedule' ? undefined : (event.data as Record<string, any>).__digestResponses;
-    const digestResponses = Array.isArray(rawDigestResponses)
+      isProvision || !isBatchEvent ? undefined : (event.data as Record<string, any>).__digestResponses;
+    let digestResponses = Array.isArray(rawDigestResponses)
       ? (rawDigestResponses as unknown[]).filter(isValidDigestResponseEntry)
       : null;
     if (Array.isArray(rawDigestResponses) && digestResponses!.length < rawDigestResponses.length) {
@@ -444,6 +460,13 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
       });
     }
 
+    // A digest window can be covered twice (a later step failed and held the watermark), so rows the
+    // file already holds are left out.
+    if (digestResponses && store.receipts) {
+      const unsent = await store.receipts.unsent(digestResponses.map((entry) => entry.id));
+      digestResponses = digestResponses.filter((entry) => unsent.has(entry.id));
+    }
+
     let singleResponse: Awaited<ReturnType<typeof context.getResponseById>> | null = null;
     if (!digestResponses && !isProvision) {
       if (!event.data.responseId) {
@@ -452,6 +475,19 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
           error: 'No responseId in event data',
           syncedAt,
         } satisfies MicrosoftSheetsResult;
+      }
+
+      // Every edit is a new row by design, so only submissions are written once.
+      if (event.type !== 'response.edited' && store.receipts) {
+        const unsent = await store.receipts.unsent([event.data.responseId]);
+        if (!unsent.has(event.data.responseId)) {
+          return {
+            success: true,
+            workbookId: store.document.workbookId,
+            alreadyAdded: true,
+            syncedAt,
+          } satisfies MicrosoftSheetsResult;
+        }
       }
 
       singleResponse = await context.getResponseById(event.data.responseId);
@@ -488,7 +524,7 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
     })();
 
     // 4. Auto-create workbook on first ever submission (or recreate if deleted)
-    let workbookId = config.workbookId;
+    let workbookId = store.document.workbookId;
 
     const form = await context.getFormById(event.formId);
     const formSchema = form?.formSchema ? deserializeFormSchema(form.formSchema) : null;
@@ -497,7 +533,7 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
     const schemaFields = collectSchemaFields(formSchema, fallbackKeys, answeredIds);
     const fieldsById = new Map(schemaFields.map((f) => [f.id, f.field]));
     // Settled before any row is built: rows are laid out strictly by this list.
-    let columns: SheetColumn[] = config.sheetColumns ?? [];
+    let columns: SheetColumn[] = store.document.sheetColumns ?? [];
 
     const initWorkbook = async (): Promise<{ workbookId: string; workbookUrl: string; workbookFolderUrl?: string }> => {
       const formTitle = form?.title?.trim() || 'Form Responses';
@@ -524,14 +560,13 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
       if (columns.length === 0) columns = buildInitialColumns(schemaFields, answeredIds);
       await writeHeaderRow(created.workbookId, worksheetName, columnHeaders(columns), accessToken);
 
-      await context.updatePluginConfig({
-        ...config,
-        microsoftToken: freshToken,
+      const file: SheetDocument = {
         workbookId: created.workbookId,
         workbookUrl: created.workbookUrl,
         workbookFolderUrl: created.workbookFolderUrl,
         sheetColumns: columns,
-      });
+      };
+      await store.saveDocument(file, workbookTitle);
 
       context.logger.info('Microsoft Sheets: workbook created and header row written', {
         pluginId: plugin.id,
@@ -559,7 +594,7 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
       if (!stored) {
         columns = buildInitialColumns(schemaFields, answeredIds);
         await writeHeaderRow(workbookId!, worksheetName, columnHeaders(columns), accessToken);
-        await context.updatePluginConfig({ ...config, microsoftToken: freshToken, sheetColumns: columns });
+        await store.saveDocument({ sheetColumns: columns });
         return;
       }
 
@@ -574,7 +609,7 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
         });
       }
       if (reconciled.changed || recovered) {
-        await context.updatePluginConfig({ ...config, microsoftToken: freshToken, sheetColumns: columns });
+        await store.saveDocument({ sheetColumns: columns });
       }
     };
 
@@ -630,11 +665,12 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
     // from chunk 3 onward. So the per-chunk loop runs OUTSIDE any recovery: a 404 anywhere in it
     // aborts the whole loop, the workbook is recreated once, and every chunk is re-appended from
     // the start against the new (empty) workbook.
-    const appendAllRowsChunked = async (rows: string[][]): Promise<void> => {
+    const appendAllRowsChunked = async (rows: string[][], responseIds: string[]): Promise<void> => {
       const writeAllChunks = async (): Promise<void> => {
         for (let i = 0; i < rows.length; i += MAX_ROWS_PER_APPEND_REQUEST) {
           const chunk = rows.slice(i, i + MAX_ROWS_PER_APPEND_REQUEST);
           await appendDataRows(workbookId!, worksheetName, chunk, accessToken);
+          await store.receipts?.markSent(responseIds.slice(i, i + MAX_ROWS_PER_APPEND_REQUEST));
         }
       };
 
@@ -661,7 +697,7 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
       );
       // Chunked into MAX_ROWS_PER_APPEND_REQUEST-row used-range-lookup+PATCH pairs, not one
       // pair per response.
-      if (rows.length > 0) await appendAllRowsChunked(rows);
+      if (rows.length > 0) await appendAllRowsChunked(rows, digestResponses.map((entry) => entry.id));
       const rowsAppended = rows.length;
 
       context.logger.info('Microsoft Sheets: digest rows appended', {
@@ -684,6 +720,7 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
     );
     const rowValues = buildRow(responseData, event.data.responseId, submittedAt);
     await appendRowsWithRecovery([rowValues]);
+    await store.receipts?.markSent([event.data.responseId]);
 
     context.logger.info('Microsoft Sheets: row appended', {
       pluginId: plugin.id,
@@ -702,10 +739,6 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
       error: error.message,
     });
 
-    return {
-      success: false,
-      error: error.message,
-      syncedAt,
-    } satisfies MicrosoftSheetsResult;
+    return { ...(await describeSheetFailure(error, store)), syncedAt } satisfies MicrosoftSheetsResult;
   }
 };

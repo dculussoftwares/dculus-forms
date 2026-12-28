@@ -1845,6 +1845,53 @@ export const typeDefs = gql`
     stepRuns: [AutomationStepRun!]!
   }
 
+  """A Google or Microsoft account an organization's automations can deliver to. Tokens are never exposed."""
+  type Connection {
+    id: ID!
+    provider: String!
+    """Empty when the caller may neither use nor manage the account (automationStepConnection only)."""
+    accountEmail: String!
+    shared: Boolean!
+    """ACTIVE or NEEDS_RECONNECT"""
+    status: String!
+    connectedBy: AutomationEditor
+    isMine: Boolean!
+    canManage: Boolean!
+    """The person who connected it left the organization. Automations using it keep running."""
+    needsReplacing: Boolean!
+    createdAt: String!
+  }
+
+  type ConnectionUsage {
+    automationId: ID!
+    automationName: String!
+    formId: ID!
+    formTitle: String!
+  }
+
+  type AutomationStepState {
+    nodeId: ID!
+    fileUrl: String
+    fileName: String
+    """Responses that would reach this step but are not in its file yet."""
+    pendingResponses: Int!
+  }
+
+  type AutomationBackfillJob {
+    id: ID!
+    automationId: ID!
+    nodeId: ID!
+    """running, completed, cancelled or failed"""
+    status: String!
+    totalCount: Int!
+    processedCount: Int!
+    succeededCount: Int!
+    failedCount: Int!
+    errorMessage: String
+    startedAt: String!
+    completedAt: String
+  }
+
   type AutomationValidationError {
     nodeId: String
     code: String!
@@ -2147,6 +2194,19 @@ export const typeDefs = gql`
     automation(id: ID!): Automation
     automationRuns(automationId: ID!, limit: Int, offset: Int): [AutomationRun!]!
     automationRun(id: ID!): AutomationRun
+
+    # Connected accounts
+    """Accounts the caller may use (their own and shared ones). Organization owners also get those that need replacing."""
+    connections(organizationId: ID!, provider: String): [Connection!]!
+    connectionUsage(id: ID!): [ConnectionUsage!]!
+    """Short-lived access token for the provider's folder picker. Only for the person who connected the account."""
+    connectionPickerToken(id: ID!): String!
+    """The account a step uses: in the draft for editors, in the live version for viewers."""
+    automationStepConnection(automationId: ID!, nodeId: ID!): Connection
+    """One entry per spreadsheet step of the live version."""
+    automationStepStates(automationId: ID!): [AutomationStepState!]!
+    """The latest job of a step, whatever its status."""
+    automationBackfillJob(automationId: ID!, nodeId: ID!): AutomationBackfillJob
 
     # PDF Template Queries
     pdfTemplates(formId: ID!): [PdfTemplate!]!
@@ -2478,6 +2538,19 @@ export const typeDefs = gql`
     re-run.
     """
     retryAutomationRun(runId: ID!): AutomationRun!
+
+    """
+    Returns the path to open on the backend's own origin (it starts with /api). Signed for the
+    caller, valid for 5 minutes. The browser comes back to returnTo with #connection=<id> or
+    #connection_error=<code>.
+    """
+    startConnection(organizationId: ID!, provider: String!, returnTo: String!): String!
+    setConnectionShared(id: ID!, shared: Boolean!): Connection!
+    """Fails with CONNECTION_IN_USE (the automations are in extensions.automations) while any uses it."""
+    deleteConnection(id: ID!): Boolean!
+    """Adds earlier responses to a spreadsheet step's file. Runs only that step."""
+    startAutomationBackfill(automationId: ID!, nodeId: ID!): AutomationBackfillJob!
+    cancelAutomationBackfill(jobId: ID!): AutomationBackfillJob!
 
     # PDF Template Mutations
     createPdfTemplate(input: CreatePdfTemplateInput!): PdfTemplate!

@@ -35,6 +35,7 @@ function trackAutomationStatusChange(
   });
 }
 import { redactAutomationGraph, redactRunOutput } from '../../lib/secretRedaction.js';
+import { stripSheetBindings } from '../../services/automation/sheetGraph.js';
 
 /**
  * GraphQL Resolvers for the Automations system (#195)
@@ -50,7 +51,7 @@ const toISOString = (value: Date | string | null | undefined): string | null => 
   return value instanceof Date ? value.toISOString() : value;
 };
 
-const canEditPermission = (permission: string | null | undefined) =>
+export const canEditPermission = (permission: string | null | undefined) =>
   permission === PermissionLevel.OWNER || permission === PermissionLevel.EDITOR;
 
 /**
@@ -65,8 +66,11 @@ const forEditor = <T extends object>(automation: T, permission: string | null | 
   _revealSecrets: canRevealSecrets(permission),
 });
 
-const projectGraph = (graph: unknown, parent: { _revealSecrets?: boolean }) =>
-  parent._revealSecrets === true ? graph : redactAutomationGraph(graph);
+/** Account tokens are for nobody, owners included; older graphs may still carry them inline. */
+const projectGraph = (graph: unknown, parent: { _revealSecrets?: boolean }) => {
+  const visible = stripSheetBindings(graph);
+  return parent._revealSecrets === true ? visible : redactAutomationGraph(visible);
+};
 
 /**
  * Viewers see what actually runs. The draft is an editor's work in progress, so it is withheld —
@@ -95,7 +99,7 @@ const lookupEditor = async (userId: string | null | undefined) => {
  * already denies non-members internally, but the org-membership layer must be checked
  * independently of form-permission resolution).
  */
-async function assertFormAccess(
+export async function assertFormAccess(
   context: { auth: BetterAuthContext },
   formId: string,
   requiredPermission: Permission,
@@ -281,7 +285,11 @@ export const automationsResolvers = {
         assertCanPublishDelivery(accessCheck.permission, [graph, automation.graph], 'edit the live version of');
       }
 
-      const updated = await automationService.updateAutomation(automation, { name, graph, triggerConfig });
+      const updated = await automationService.updateAutomation(
+        automation,
+        { name, graph, triggerConfig },
+        context.auth.user!.id
+      );
       if (graph !== undefined || triggerConfig !== undefined) {
         await audit(
           'automation.updated',

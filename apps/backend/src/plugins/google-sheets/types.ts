@@ -27,6 +27,10 @@ export interface GoogleSheetsResult {
   rowNumber?: number;
   /** Set instead of rowNumber for a digest batch write (schedule automation, #automations-digest) — one row per response in event.data.__digestResponses. */
   rowsAppended?: number;
+  /** The file already holds this response, so nothing was written. */
+  alreadyAdded?: boolean;
   syncedAt: string;
   error?: string;
+  /** Retrying cannot help (e.g. the account must be connected again). */
+  nonRetryable?: boolean;
 }

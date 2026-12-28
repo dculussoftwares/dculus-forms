@@ -280,26 +280,3 @@ export const carrySheetColumns = (existing: unknown, next: unknown): unknown => 
 
   return incoming;
 };
-
-interface GraphWithNodes {
-  nodes?: Array<{ id?: string; type?: string; data?: { config?: unknown } & ConfigRecord }>;
-}
-
-/** {@link carrySheetColumns} for every action node of a graph being saved over an existing one. */
-export const carrySheetColumnsInGraph = <T>(existingGraph: unknown, nextGraph: T): T => {
-  const existingNodes = (existingGraph as GraphWithNodes | null)?.nodes;
-  const nextNodes = (nextGraph as GraphWithNodes | null)?.nodes;
-  if (!Array.isArray(existingNodes) || !Array.isArray(nextNodes)) return nextGraph;
-
-  let changed = false;
-  const nodes = nextNodes.map((node) => {
-    if (node?.type !== 'action' || !node.data?.config) return node;
-    const previous = existingNodes.find((n) => n?.id === node.id);
-    const config = carrySheetColumns(previous?.data?.config, node.data.config);
-    if (config === node.data.config) return node;
-    changed = true;
-    return { ...node, data: { ...node.data, config } };
-  });
-
-  return changed ? ({ ...nextGraph, nodes } as T) : nextGraph;
-};

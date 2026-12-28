@@ -183,6 +183,32 @@ describe('withCredentialEncryption (Prisma extension)', () => {
     expect(automation.runs).toHaveLength(1);
   });
 
+  it('seals the tokens of a connected account and refuses to write them through its owner', async () => {
+    const credentials = { accessToken: 'access-1', refreshToken: 'refresh-1', expiresAt: '2026-01-01' };
+    let stored: any;
+    const result: any = await withCredentialEncryption({
+      model: 'Connection',
+      operation: 'create',
+      args: { data: { id: 'c1', credentials } },
+      query: async (args: any) => (stored = args.data),
+    });
+    expect(isSealed(stored.credentials.accessToken)).toBe(true);
+    expect(isSealed(stored.credentials.refreshToken)).toBe(true);
+    expect(stored.credentials.expiresAt).toBe('2026-01-01');
+    expect(result.credentials).toEqual(credentials);
+
+    for (const model of ['Organization', 'User']) {
+      await expect(
+        withCredentialEncryption({
+          model,
+          operation: 'update',
+          args: { data: { connections: { create: [{ credentials }] } } },
+          query: async () => null,
+        })
+      ).rejects.toThrow(/bypass credential encryption/);
+    }
+  });
+
   it('allows nested writes when encryption is not enabled, since nothing is sealed', async () => {
     delete process.env[KEY_ENV];
     const query = vi.fn(async () => null);

@@ -18,7 +18,7 @@ import {
 import { trackOrgEvent } from '../../lib/productAnalyticsContext.js';
 import { automationRepository, responseRepository } from '../../repositories/index.js';
 import { getAvailablePluginTypes } from '../../plugins/core/registry.js';
-import { validateAutomationGraph, validateWebhookDestinations } from '../automation/graphValidator.js';
+import { findConnectionErrors, validateAutomationGraph, validateWebhookDestinations } from '../automation/graphValidator.js';
 import { enqueueFirstStep, enqueueRunStep } from '../automation/engine.js';
 import { isAutomationEngineEnabled } from '../automation/boss.js';
 import {
@@ -48,6 +48,7 @@ describe('automationService', () => {
     vi.mocked(generateId).mockImplementation(() => `generated-${++idCounter}`);
     vi.mocked(getAvailablePluginTypes).mockReturnValue(['webhook', 'email']);
     vi.mocked(validateWebhookDestinations).mockResolvedValue([]);
+    vi.mocked(findConnectionErrors).mockReturnValue([]);
   });
 
   describe('getAutomationById', () => {
@@ -200,6 +201,7 @@ describe('automationService', () => {
   describe('updateAutomation', () => {
     const baseAutomation = {
       id: 'automation-1',
+      organizationId: 'org-1',
       status: 'DRAFT',
       triggerType: 'form.submitted',
       graph: { nodes: [], edges: [] },
@@ -211,7 +213,7 @@ describe('automationService', () => {
         name: 'Renamed',
       } as any);
 
-      await updateAutomation(baseAutomation, { name: 'Renamed' });
+      await updateAutomation(baseAutomation, { name: 'Renamed' }, 'user-1');
 
       expect(automationRepository.updateAutomation).toHaveBeenCalledWith('automation-1', {
         updatedAt: expect.any(Date),
@@ -226,7 +228,7 @@ describe('automationService', () => {
         graph: newGraph,
       } as any);
 
-      await updateAutomation(baseAutomation, { graph: newGraph });
+      await updateAutomation(baseAutomation, { graph: newGraph }, 'user-1');
 
       expect(automationRepository.updateAutomation).toHaveBeenCalledWith('automation-1', {
         updatedAt: expect.any(Date),
@@ -239,7 +241,7 @@ describe('automationService', () => {
       const sameGraph = JSON.parse(JSON.stringify(baseAutomation.graph));
       vi.mocked(automationRepository.updateAutomation).mockResolvedValue(baseAutomation as any);
 
-      await updateAutomation(baseAutomation, { graph: sameGraph });
+      await updateAutomation(baseAutomation, { graph: sameGraph }, 'user-1');
 
       expect(automationRepository.updateAutomation).toHaveBeenCalledWith('automation-1', {
         updatedAt: expect.any(Date),
@@ -253,7 +255,7 @@ describe('automationService', () => {
       vi.mocked(validateAutomationGraph).mockReturnValue({ valid: false, errors: validationErrors });
 
       await expect(
-        updateAutomation(activeAutomation, { graph: { nodes: [], edges: [] } })
+        updateAutomation(activeAutomation, { graph: { nodes: [], edges: [] } }, 'user-1')
       ).rejects.toThrow(GraphQLError);
       expect(automationRepository.updateAutomation).not.toHaveBeenCalled();
     });
@@ -267,7 +269,7 @@ describe('automationService', () => {
         graph: newGraph,
       } as any);
 
-      await updateAutomation(activeAutomation, { graph: newGraph });
+      await updateAutomation(activeAutomation, { graph: newGraph }, 'user-1');
 
       expect(automationRepository.updateAutomation).toHaveBeenCalled();
     });
@@ -275,7 +277,7 @@ describe('automationService', () => {
     it('does not validate the graph when the automation is DRAFT', async () => {
       vi.mocked(automationRepository.updateAutomation).mockResolvedValue(baseAutomation as any);
 
-      await updateAutomation(baseAutomation, { graph: { nodes: [], edges: [] } });
+      await updateAutomation(baseAutomation, { graph: { nodes: [], edges: [] } }, 'user-1');
 
       expect(validateAutomationGraph).not.toHaveBeenCalled();
     });
@@ -284,7 +286,7 @@ describe('automationService', () => {
       const scheduleAutomation = { ...baseAutomation, triggerType: 'schedule' };
 
       await expect(
-        updateAutomation(scheduleAutomation, { triggerConfig: { cron: 'nonsense' } })
+        updateAutomation(scheduleAutomation, { triggerConfig: { cron: 'nonsense' } }, 'user-1')
       ).rejects.toThrow(/Invalid cron expression/);
       expect(automationRepository.updateAutomation).not.toHaveBeenCalled();
     });
@@ -293,21 +295,21 @@ describe('automationService', () => {
       const scheduleAutomation = { ...baseAutomation, triggerType: 'schedule' };
 
       await expect(
-        updateAutomation(scheduleAutomation, { triggerConfig: { cron: '* * * * *' } })
+        updateAutomation(scheduleAutomation, { triggerConfig: { cron: '* * * * *' } }, 'user-1')
       ).rejects.toThrow(/at most once every 15 minutes/);
       expect(automationRepository.updateAutomation).not.toHaveBeenCalled();
     });
 
     it('rejects an empty or oversized name and an oversized graph', async () => {
-      await expect(updateAutomation(baseAutomation, { name: '  ' })).rejects.toThrow('Automation name is required');
-      await expect(updateAutomation(baseAutomation, { name: 'y'.repeat(201) })).rejects.toThrow(/at most 200/);
+      await expect(updateAutomation(baseAutomation, { name: '  ' }, 'user-1')).rejects.toThrow('Automation name is required');
+      await expect(updateAutomation(baseAutomation, { name: 'y'.repeat(201) }, 'user-1')).rejects.toThrow(/at most 200/);
 
       const nodes = Array.from({ length: 101 }, (_, i) => ({ id: `n${i}`, type: 'end' }));
-      await expect(updateAutomation(baseAutomation, { graph: { nodes, edges: [] } })).rejects.toThrow(/at most 100 steps/);
-      await expect(updateAutomation(baseAutomation, { graph: 'nope' })).rejects.toThrow(/nodes and edges/);
+      await expect(updateAutomation(baseAutomation, { graph: { nodes, edges: [] } }, 'user-1')).rejects.toThrow(/at most 100 steps/);
+      await expect(updateAutomation(baseAutomation, { graph: 'nope' }, 'user-1')).rejects.toThrow(/nodes and edges/);
 
       const bulky = { nodes: [{ id: 'a', type: 'end', data: { blob: 'z'.repeat(600 * 1024) } }], edges: [] };
-      await expect(updateAutomation(baseAutomation, { graph: bulky })).rejects.toThrow(/too large/);
+      await expect(updateAutomation(baseAutomation, { graph: bulky }, 'user-1')).rejects.toThrow(/too large/);
 
       expect(automationRepository.updateAutomation).not.toHaveBeenCalled();
     });
@@ -318,14 +320,14 @@ describe('automationService', () => {
       await expect(
         updateAutomation(scheduleAutomation, {
           triggerConfig: { cron: '0 9 * * *', timezone: 'Not/AZone' },
-        })
+        }, 'user-1')
       ).rejects.toThrow(/Invalid timezone/);
     });
 
     it('does not validate triggerConfig for a non-schedule automation', async () => {
       vi.mocked(automationRepository.updateAutomation).mockResolvedValue(baseAutomation as any);
 
-      await updateAutomation(baseAutomation, { triggerConfig: { anything: 'goes' } });
+      await updateAutomation(baseAutomation, { triggerConfig: { anything: 'goes' } }, 'user-1');
 
       expect(automationRepository.updateAutomation).toHaveBeenCalledWith('automation-1', {
         updatedAt: expect.any(Date),
@@ -342,7 +344,7 @@ describe('automationService', () => {
 
       await updateAutomation(activeSchedule, {
         triggerConfig: { cron: '0 9 * * *', timezone: 'America/Chicago' },
-      });
+      }, 'user-1');
 
       expect(scheduleAutomationCron).toHaveBeenCalledWith('automation-1', '0 9 * * *', 'America/Chicago');
     });
@@ -354,7 +356,7 @@ describe('automationService', () => {
         status: 'DRAFT',
       } as any);
 
-      await updateAutomation(scheduleAutomation, { triggerConfig: { cron: '0 9 * * *' } });
+      await updateAutomation(scheduleAutomation, { triggerConfig: { cron: '0 9 * * *' } }, 'user-1');
 
       expect(scheduleAutomationCron).not.toHaveBeenCalled();
     });
@@ -363,7 +365,7 @@ describe('automationService', () => {
       const activeSchedule = { ...baseAutomation, triggerType: 'schedule', status: 'ACTIVE' };
       vi.mocked(automationRepository.updateAutomation).mockResolvedValue(activeSchedule as any);
 
-      await updateAutomation(activeSchedule, { name: 'Renamed' });
+      await updateAutomation(activeSchedule, { name: 'Renamed' }, 'user-1');
 
       expect(scheduleAutomationCron).not.toHaveBeenCalled();
     });
@@ -438,6 +440,7 @@ describe('automationService', () => {
   describe('setAutomationStatus', () => {
     const automation = {
       id: 'automation-1',
+      organizationId: 'org-1',
       triggerType: 'form.submitted',
       graph: { nodes: [], edges: [] },
       triggerConfig: null,
@@ -480,6 +483,7 @@ describe('automationService', () => {
     describe('digest watermark seeding on activation', () => {
       const scheduleAutomation = {
         id: 'automation-1',
+        organizationId: 'org-1',
         triggerType: 'schedule',
         graph: { nodes: [{ id: 'd1', type: 'digest', data: {} }], edges: [] },
         triggerConfig: { cron: '0 9 * * 1' },

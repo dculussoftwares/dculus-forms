@@ -13,18 +13,17 @@ import { getPluginHandler } from '../../../plugins/core/registry.js';
 import { createPluginContext } from '../../../plugins/core/context.js';
 import { evaluateCondition } from '../conditionEvaluator.js';
 import { getBoss, AUTOMATION_QUEUE } from '../boss.js';
+import { runSheetStep } from '../sheetSteps.js';
 import { getResponsesByFormId } from '../../responseService.js';
 import type { AutomationGraph } from '../types.js';
 
 // The tx-scoped repository created inside `prisma.$transaction(async (tx) => ...)` calls
-// (updateAutomationNodeConfig, recordUnhandleableStepFailure) is a *second* repository
+// (failActionStep, recordUnhandleableStepFailure) is a *second* repository
 // instance built via `createAutomationRepository(withPrisma(tx))` — it is NOT the same
 // object as the singleton `automationRepository` mocked below. We mock the factory to
 // always return the same spy-bearing object so assertions can inspect calls made through
 // either the singleton or a tx-scoped instance uniformly.
 const txRepoMock = vi.hoisted(() => ({
-  setNodeConfigInGraph: vi.fn().mockResolvedValue(1),
-  setNodeConfigInRunSnapshot: vi.fn().mockResolvedValue(1),
   createStepRun: vi.fn().mockResolvedValue({}),
   updateRun: vi.fn().mockResolvedValue({}),
 }));
@@ -75,6 +74,9 @@ vi.mock('../../../plugins/core/context.js', () => ({
 vi.mock('../conditionEvaluator.js', () => ({
   evaluateCondition: vi.fn(),
 }));
+
+vi.mock('../sheetSteps.js', () => ({ runSheetStep: vi.fn() }));
+vi.mock('../sheetBackfill.js', () => ({ registerBackfillWorker: vi.fn(), resumeStaleBackfills: vi.fn() }));
 
 vi.mock('../boss.js', () => ({
   AUTOMATION_QUEUE: 'automation-step',
@@ -127,8 +129,6 @@ describe('automation engine', () => {
       prisma: {} as any,
       logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
     } as any);
-    txRepoMock.setNodeConfigInGraph.mockResolvedValue(1);
-    txRepoMock.setNodeConfigInRunSnapshot.mockResolvedValue(1);
     txRepoMock.createStepRun.mockResolvedValue({});
     txRepoMock.updateRun.mockResolvedValue({});
     vi.mocked(automationRepository.listStepOutcomes).mockResolvedValue([] as any);
@@ -990,43 +990,52 @@ describe('automation engine', () => {
       ).rejects.toThrow('No handler registered for action type: unregistered-type');
     });
 
-    it("wires createPluginContext with a persistence strategy that jsonb_sets the node config into both the live Automation.graph and this run's graphSnapshot (#222 regression: handlers previously wrote to a nonexistent FormPlugin row for automation-triggered actions)", async () => {
+    describe('spreadsheet steps', () => {
       const graph: AutomationGraph = {
-        nodes: [{ id: 'action-1', type: 'action', data: { actionType: 'google-sheets', config: { type: 'google-sheets' } } }],
+        nodes: [{ id: 'action-1', type: 'action', data: { actionType: 'google-sheets', config: {} } }],
         edges: [],
       };
 
-      vi.mocked(automationRepository.findExecutedStepRun).mockResolvedValue(null);
-      vi.mocked(automationRepository.findRunByIdWithAutomation).mockResolvedValue(
-        makeRun({ graphSnapshot: graph }) as any
-      );
-
-      const handler = vi.fn().mockResolvedValue({ success: true });
-      vi.mocked(getPluginHandler).mockReturnValue(handler);
-
-      // createPluginContext is mocked wholesale for the rest of this suite (see the
-      // module-level vi.mock above) — override it just for this test so the real closure
-      // built by handleActionNode is captured and can be invoked directly, the way the
-      // google-sheets/microsoft-sheets handlers call context.updatePluginConfig(...).
-      let capturedPersist: ((config: any) => Promise<void>) | undefined;
-      vi.mocked(createPluginContext).mockImplementation((persist: any) => {
-        capturedPersist = persist;
-        return { prisma: {} as any, logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() }, updatePluginConfig: persist } as any;
+      beforeEach(() => {
+        vi.mocked(automationRepository.findExecutedStepRun).mockResolvedValue(null);
+        vi.mocked(automationRepository.findRunByIdWithAutomation).mockResolvedValue(
+          makeRun({ graphSnapshot: graph }) as any
+        );
       });
 
-      await executeAutomationStep(makeJob({ runId: 'run-1', nodeId: 'action-1' }, 0, ACTION_RETRY_LIMIT));
+      it('run through the shared sheet step with the live automation, not the plugin registry', async () => {
+        vi.mocked(runSheetStep).mockResolvedValue({ success: true, spreadsheetId: 's1' });
 
-      expect(capturedPersist).toBeInstanceOf(Function);
+        await executeAutomationStep(makeJob({ runId: 'run-1', nodeId: 'action-1' }, 0, ACTION_RETRY_LIMIT));
 
-      const newConfig = { type: 'google-sheets', spreadsheetId: 'sheet-123', spreadsheetUrl: 'https://sheets.google.com/sheet-123' };
-      await capturedPersist!(newConfig);
+        expect(runSheetStep).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'automation-1' }),
+          'action-1',
+          expect.objectContaining({ type: 'form.submitted' }),
+          'run-1:action-1',
+          'google-sheets'
+        );
+        expect(getPluginHandler).not.toHaveBeenCalled();
+      });
 
-      // Both writes must go through the same interactive `prisma.$transaction(async (tx) => ...)`
-      // callback (via a tx-scoped repository), not independently — otherwise one write
-      // succeeding while the other fails would leave Automation.graph and this run's
-      // graphSnapshot permanently diverged.
-      expect(txRepoMock.setNodeConfigInGraph).toHaveBeenCalledWith('automation-1', 'action-1', newConfig);
-      expect(txRepoMock.setNodeConfigInRunSnapshot).toHaveBeenCalledWith('run-1', 'action-1', newConfig);
+      it.each([
+        ['returned', () => vi.mocked(runSheetStep).mockResolvedValue({ success: false, error: 'Connect again', nonRetryable: true })],
+        [
+          'thrown',
+          () => vi.mocked(runSheetStep).mockRejectedValue(Object.assign(new Error('Connect again'), { nonRetryable: true })),
+        ],
+      ])('fails the run on the first attempt when a %s failure cannot be retried', async (_how, arrange) => {
+        arrange();
+
+        await expect(
+          executeAutomationStep(makeJob({ runId: 'run-1', nodeId: 'action-1' }, 0, ACTION_RETRY_LIMIT))
+        ).resolves.toBeUndefined();
+
+        expect(txRepoMock.createStepRun).toHaveBeenCalledWith(
+          expect.objectContaining({ status: 'FAILED', errorMessage: 'Connect again' })
+        );
+        expect(txRepoMock.updateRun).toHaveBeenCalledWith('run-1', expect.objectContaining({ status: 'FAILED' }));
+      });
     });
   });
 

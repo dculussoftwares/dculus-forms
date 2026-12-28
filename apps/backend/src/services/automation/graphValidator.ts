@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { validateEmailList } from '@dculus/utils';
 import type { DelayUnit } from './types.js';
 import { describeGraphSizeViolation } from './limits.js';
+import { listSheetNodes, SHEET_ACTIONS, stepDestination } from './sheetGraph.js';
 import { assertOutboundUrlAllowed, outboundUrlProblem, UnsafeUrlError } from '../../lib/urlGuard.js';
 
 export interface GraphValidationError {
@@ -50,6 +51,8 @@ export const GRAPH_ERROR_CODES = {
   DIGEST_MUST_FOLLOW_TRIGGER: 'DIGEST_MUST_FOLLOW_TRIGGER',
   RESPONSE_FIELD_NOT_AVAILABLE_IN_DIGEST: 'RESPONSE_FIELD_NOT_AVAILABLE_IN_DIGEST',
   FIELD_NOT_FOUND: 'FIELD_NOT_FOUND',
+  CONNECTION_REQUIRED: 'CONNECTION_REQUIRED',
+  CONNECTION_NOT_ALLOWED: 'CONNECTION_NOT_ALLOWED',
 } as const;
 
 // Mirrors the 24-operator FilterOperator enum in graphql/schema.ts / responseFilterService.ts.
@@ -765,6 +768,48 @@ export async function validateWebhookDestinations(graph: unknown): Promise<Graph
   return errors;
 }
 
+/** Accounts of the automation's organization, by id: which provider, and may this user pick it. */
+export type ConnectionFacts = ReadonlyMap<string, { provider: string; usable: boolean }>;
+
+/**
+ * Checks the account of every spreadsheet step. A step may use an account the user is allowed to
+ * use, or keep one that `carriedFrom` (the live graph, or the draft being edited) already gives to
+ * that same step — and then only with the same destination, or an editor could point a colleague's
+ * private account at a place of their own.
+ */
+export function findConnectionErrors(
+  graph: unknown,
+  connections: ConnectionFacts,
+  carriedFrom: unknown[]
+): GraphValidationError[] {
+  const carried = new Set(carriedFrom.flatMap(listSheetNodes).map((node) => `${node.id}|${stepDestination(node)}`));
+
+  return listSheetNodes(graph).flatMap((node): GraphValidationError[] => {
+    const { provider, accountLabel } = SHEET_ACTIONS[node.actionType];
+    const required = {
+      nodeId: node.id,
+      code: GRAPH_ERROR_CODES.CONNECTION_REQUIRED,
+      message: `Choose a ${accountLabel} account for this step.`,
+    };
+    const { connectionId } = node.config;
+    if (connectionId === undefined || connectionId === null || connectionId === '') return [required];
+
+    const isCarried = carried.has(`${node.id}|${stepDestination(node)}`);
+    const connection = typeof connectionId === 'string' ? connections.get(connectionId) : undefined;
+    if (connection?.provider === provider) {
+      if (connection.usable || isCarried) return [];
+    } else if (isCarried) {
+      return [required];
+    }
+    return [
+      {
+        nodeId: node.id,
+        code: GRAPH_ERROR_CODES.CONNECTION_NOT_ALLOWED,
+        message: `Choose a ${accountLabel} account you can use for this step.`,
+      },
+    ];
+  });
+}
 
 /** Trigger-payload keys that are not form fields: digest scalars, response meta fields (`__…`) and quiz results. */
 const NON_FORM_FIELD_KEYS = new Set(['quizScore', 'quizMaxScore', 'quizPercentage', 'quizPassed']);
