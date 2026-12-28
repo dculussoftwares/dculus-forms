@@ -16,6 +16,7 @@ import { invitationResolvers } from './resolvers/invitations.js';
 import { formSharingResolvers } from './resolvers/formSharing.js';
 import { pluginsResolvers } from './resolvers/plugins.js';
 import { automationsResolvers } from './resolvers/automations.js';
+import { connectionsResolvers } from './resolvers/connections.js';
 import { pdfTemplatesResolvers } from './resolvers/pdfTemplates.js';
 import { pdfGeneratorsResolvers } from './resolvers/pdfGenerators.js';
 import { responseFilesResolvers } from './resolvers/responseFiles.js';
@@ -30,6 +31,7 @@ import { GraphQLJSON } from 'graphql-type-json';
 
 const baseResolvers = {
   JSON: GraphQLJSON,
+  AutomationBackfillJob: connectionsResolvers.AutomationBackfillJob,
   User: {
     ...betterAuthResolvers.User,
   },
@@ -61,6 +63,7 @@ const baseResolvers = {
     ...formSharingResolvers.Query,
     ...pluginsResolvers.Query,
     ...automationsResolvers.Query,
+    ...connectionsResolvers.Query,
     ...pdfTemplatesResolvers.Query,
     ...pdfGeneratorsResolvers.Query,
     ...responseFilesResolvers.Query,
@@ -84,6 +87,7 @@ const baseResolvers = {
     ...formSharingResolvers.Mutation,
     ...pluginsResolvers.Mutation,
     ...automationsResolvers.Mutation,
+    ...connectionsResolvers.Mutation,
     ...pdfTemplatesResolvers.Mutation,
     ...pdfGeneratorsResolvers.Mutation,
     ...responseFilesResolvers.Mutation,

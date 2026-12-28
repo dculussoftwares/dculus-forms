@@ -253,19 +253,6 @@ describe('automationRepository', () => {
   });
 
   describe('node config raw writes', () => {
-    it('setNodeConfigInGraph issues a single $executeRaw scoped to the automation id', async () => {
-      const repo = createAutomationRepository();
-      await repo.setNodeConfigInGraph('automation-1', 'node-1', { type: 'webhook' });
-
-      expect(prismaMock.$executeRaw).toHaveBeenCalledTimes(1);
-      const sqlArg = prismaMock.$executeRaw.mock.calls[0][0] as { strings: TemplateStringsArray; values: any[] };
-      expect(sqlArg.strings.join('')).toContain('UPDATE');
-      expect(sqlArg.strings.join('')).toContain('jsonb_set');
-      expect(sqlArg.values).toContain('node-1');
-      expect(sqlArg.values).toContain('automation-1');
-      expect(sqlArg.values).toContain(JSON.stringify({ type: 'webhook' }));
-    });
-
     it('updateIfDraftRevision applies the write only when the revision still matches', async () => {
       const repo = createAutomationRepository();
       prismaMock.automation.updateMany.mockResolvedValueOnce({ count: 1 });

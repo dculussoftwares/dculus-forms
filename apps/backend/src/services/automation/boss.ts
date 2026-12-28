@@ -11,6 +11,9 @@ export const AUTOMATION_QUEUE = 'automation-step';
 // idempotent across multi-instance deploys and avoids registering a new worker per automation.
 export const AUTOMATION_CRON_QUEUE = 'automation-cron';
 
+// Batches of "add earlier responses" jobs for spreadsheet steps (sheetBackfill.ts).
+export const AUTOMATION_BACKFILL_QUEUE = 'automation-backfill';
+
 let bossInstance: PgBoss | null = null;
 
 /**
@@ -65,7 +68,8 @@ export async function startAutomationBoss(): Promise<PgBoss | null> {
   await boss.start();
   await boss.createQueue(AUTOMATION_QUEUE);
   await boss.createQueue(AUTOMATION_CRON_QUEUE);
-  logger.info(`[Automation Engine] pg-boss started (queues: ${AUTOMATION_QUEUE}, ${AUTOMATION_CRON_QUEUE})`);
+  await boss.createQueue(AUTOMATION_BACKFILL_QUEUE);
+  logger.info(`[Automation Engine] pg-boss started (queues: ${AUTOMATION_QUEUE}, ${AUTOMATION_CRON_QUEUE}, ${AUTOMATION_BACKFILL_QUEUE})`);
   return boss;
 }
 

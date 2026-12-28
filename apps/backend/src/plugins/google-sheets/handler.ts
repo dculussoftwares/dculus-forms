@@ -12,6 +12,7 @@ import {
   reconcileColumns,
   type SheetColumn,
 } from '../core/sheetColumns.js';
+import { describeSheetFailure, providerApiError, type SheetDocument, type SheetStore } from '../core/sheetStore.js';
 import { normalizeFileName } from '../core/fileName.js';
 
 /** One response embedded in a digest node's output (see services/automation/types.ts DigestResponseSummary). */
@@ -148,8 +149,7 @@ const createSpreadsheet = async (
   });
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Failed to create spreadsheet: ${response.status} ${body}`);
+    throw await providerApiError('Failed to create spreadsheet', response);
   }
 
   const data = await response.json() as any;
@@ -179,7 +179,7 @@ const renameSpreadsheet = async (spreadsheetId: string, name: string, accessToke
     body: JSON.stringify({ name }),
   });
   if (!response.ok) {
-    throw new Error(`Failed to rename spreadsheet: ${response.status} ${await response.text()}`);
+    throw await providerApiError('Failed to rename spreadsheet', response);
   }
 };
 
@@ -187,7 +187,7 @@ const moveToFolder = async (fileId: string, folderId: string, accessToken: strin
   const headers = { Authorization: `Bearer ${accessToken}` };
   const parentsRes = await fetch(`${DRIVE_API_BASE}/files/${fileId}?fields=parents`, { headers });
   if (!parentsRes.ok) {
-    throw new Error(`Failed to read spreadsheet location: ${parentsRes.status} ${await parentsRes.text()}`);
+    throw await providerApiError('Failed to read spreadsheet location', parentsRes);
   }
   const parents: string[] = ((await parentsRes.json()) as any).parents ?? [];
 
@@ -199,7 +199,7 @@ const moveToFolder = async (fileId: string, folderId: string, accessToken: strin
     body: '{}',
   });
   if (!moveRes.ok) {
-    throw new Error(`Failed to move spreadsheet into the destination folder: ${moveRes.status} ${await moveRes.text()}`);
+    throw await providerApiError('Failed to move spreadsheet into the destination folder', moveRes);
   }
 };
 
@@ -222,8 +222,7 @@ const writeHeaderRow = async (
   if (response.status === 404) throw new SpreadsheetNotFoundError();
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Failed to write header row: ${response.status} ${body}`);
+    throw await providerApiError('Failed to write header row', response);
   }
 };
 
@@ -238,8 +237,7 @@ const readHeaderRow = async (spreadsheetId: string, accessToken: string): Promis
   if (response.status === 404) throw new SpreadsheetNotFoundError();
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Failed to read header row: ${response.status} ${body}`);
+    throw await providerApiError('Failed to read header row', response);
   }
 
   const data = await response.json() as any;
@@ -279,8 +277,7 @@ const appendDataRows = async (
   if (response.status === 404) throw new SpreadsheetNotFoundError();
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Failed to append data row(s): ${response.status} ${body}`);
+    throw await providerApiError('Failed to append data row(s)', response);
   }
 
   const data = await response.json() as any;
@@ -362,12 +359,30 @@ const resolveFieldValue = (field: any, rawValue: any): string => {
 };
 
 
+/** The old Integrations keep their token and file inside the plugin config. */
+const createConfigStore = (
+  pluginId: string,
+  config: GoogleSheetsPluginConfig,
+  context: Parameters<PluginHandler>[2]
+): SheetStore => {
+  let token = config.googleToken!;
+  return {
+    getAccessToken: async () => {
+      const refreshed = await refreshTokenIfNeeded(pluginId, config, context);
+      if (refreshed) token = refreshed;
+      return refreshed?.accessToken ?? null;
+    },
+    document: config,
+    saveDocument: (changes: SheetDocument) => context.updatePluginConfig({ ...config, googleToken: token, ...changes }),
+  };
+};
+
 export const googleSheetsHandler: PluginHandler = async (plugin, event, context) => {
   const syncedAt = new Date().toISOString();
   const config = plugin.config as GoogleSheetsPluginConfig;
 
   // 1. Validate connection
-  if (!config.googleToken) {
+  if (!context.sheetStore && !config.googleToken) {
     context.logger.warn('Google Sheets: plugin not connected to Google', {
       pluginId: plugin.id,
     });
@@ -378,10 +393,12 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
     } satisfies GoogleSheetsResult;
   }
 
+  const store = context.sheetStore ?? createConfigStore(plugin.id, config, context);
+
   try {
     // 2. Refresh token if within 5 minutes of expiry
-    const freshToken = await refreshTokenIfNeeded(plugin.id, config, context);
-    if (!freshToken) {
+    const accessToken = await store.getAccessToken();
+    if (!accessToken) {
       return {
         success: false,
         error: 'Failed to refresh Google access token',
@@ -389,16 +406,14 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
       } satisfies GoogleSheetsResult;
     }
 
-    const accessToken = freshToken.accessToken;
-
     if (event.type === 'plugin.rename') {
       const name = normalizeFileName(config.spreadsheetName);
-      if (!config.spreadsheetId || !name) {
+      if (!store.document.spreadsheetId || !name) {
         return { success: false, error: 'Nothing to rename', syncedAt } satisfies GoogleSheetsResult;
       }
-      await renameSpreadsheet(config.spreadsheetId, name, accessToken);
-      context.logger.info('Google Sheets: spreadsheet renamed', { pluginId: plugin.id, spreadsheetId: config.spreadsheetId });
-      return { success: true, spreadsheetId: config.spreadsheetId, syncedAt } satisfies GoogleSheetsResult;
+      await renameSpreadsheet(store.document.spreadsheetId, name, accessToken);
+      context.logger.info('Google Sheets: spreadsheet renamed', { pluginId: plugin.id, spreadsheetId: store.document.spreadsheetId });
+      return { success: true, spreadsheetId: store.document.spreadsheetId, syncedAt } satisfies GoogleSheetsResult;
     }
 
     // Fetch the response(s) to build row values. A digest batch (schedule automation with an
@@ -406,9 +421,10 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
     // event.data.__digestResponses instead of exactly one event.data.responseId.
     // `plugin.provision` only creates/syncs the spreadsheet so its link exists before any response.
     const isProvision = event.type === 'plugin.provision';
+    const isBatchEvent = event.type === 'schedule' || event.type === 'automation.backfill';
     const rawDigestResponses =
-      isProvision || event.type !== 'schedule' ? undefined : (event.data as Record<string, any>).__digestResponses;
-    const digestResponses = Array.isArray(rawDigestResponses)
+      isProvision || !isBatchEvent ? undefined : (event.data as Record<string, any>).__digestResponses;
+    let digestResponses = Array.isArray(rawDigestResponses)
       ? (rawDigestResponses as unknown[]).filter(isValidDigestResponseEntry)
       : null;
     if (Array.isArray(rawDigestResponses) && digestResponses!.length < rawDigestResponses.length) {
@@ -419,6 +435,13 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
       });
     }
 
+    // A digest window can be covered twice (a later step failed and held the watermark), so rows the
+    // file already holds are left out.
+    if (digestResponses && store.receipts) {
+      const unsent = await store.receipts.unsent(digestResponses.map((entry) => entry.id));
+      digestResponses = digestResponses.filter((entry) => unsent.has(entry.id));
+    }
+
     let singleResponse: Awaited<ReturnType<typeof context.getResponseById>> | null = null;
     if (!digestResponses && !isProvision) {
       if (!event.data.responseId) {
@@ -427,6 +450,19 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
           error: 'No responseId in event data',
           syncedAt,
         } satisfies GoogleSheetsResult;
+      }
+
+      // Every edit is a new row by design, so only submissions are written once.
+      if (event.type !== 'response.edited' && store.receipts) {
+        const unsent = await store.receipts.unsent([event.data.responseId]);
+        if (!unsent.has(event.data.responseId)) {
+          return {
+            success: true,
+            spreadsheetId: store.document.spreadsheetId,
+            alreadyAdded: true,
+            syncedAt,
+          } satisfies GoogleSheetsResult;
+        }
       }
 
       singleResponse = await context.getResponseById(event.data.responseId);
@@ -463,7 +499,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
     })();
 
     // 3. Auto-create spreadsheet on first ever submission (or recreate if deleted)
-    let spreadsheetId = config.spreadsheetId;
+    let spreadsheetId = store.document.spreadsheetId;
 
     const form = await context.getFormById(event.formId);
     const formSchema = form?.formSchema ? deserializeFormSchema(form.formSchema) : null;
@@ -472,7 +508,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
     const schemaFields = collectSchemaFields(formSchema, fallbackKeys, answeredIds);
     const fieldsById = new Map(schemaFields.map((f) => [f.id, f.field]));
     // Settled before any row is built: rows are laid out strictly by this list.
-    let columns: SheetColumn[] = config.sheetColumns ?? [];
+    let columns: SheetColumn[] = store.document.sheetColumns ?? [];
 
     const initSpreadsheet = async (): Promise<{ spreadsheetId: string; spreadsheetUrl: string }> => {
       const formTitle = form?.title?.trim() || 'Form Responses';
@@ -498,13 +534,12 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
       if (columns.length === 0) columns = buildInitialColumns(schemaFields, answeredIds);
       await writeHeaderRow(created.spreadsheetId, columnHeaders(columns), accessToken);
 
-      await context.updatePluginConfig({
-        ...config,
-        googleToken: freshToken,
+      const file: SheetDocument = {
         spreadsheetId: created.spreadsheetId,
         spreadsheetUrl: created.spreadsheetUrl,
         sheetColumns: columns,
-      });
+      };
+      await store.saveDocument(file, sheetTitle);
 
       context.logger.info('Google Sheets: spreadsheet created and header row written', {
         pluginId: plugin.id,
@@ -532,7 +567,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
       if (!stored) {
         columns = buildInitialColumns(schemaFields, answeredIds);
         await writeHeaderRow(spreadsheetId!, columnHeaders(columns), accessToken);
-        await context.updatePluginConfig({ ...config, googleToken: freshToken, sheetColumns: columns });
+        await store.saveDocument({ sheetColumns: columns });
         return;
       }
 
@@ -547,7 +582,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
         });
       }
       if (reconciled.changed || recovered) {
-        await context.updatePluginConfig({ ...config, googleToken: freshToken, sheetColumns: columns });
+        await store.saveDocument({ sheetColumns: columns });
       }
     };
 
@@ -603,7 +638,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
     // would start from chunk 3 onward. So the per-chunk loop runs OUTSIDE any recovery: a 404
     // anywhere in it aborts the whole loop, the spreadsheet is recreated once, and every chunk is
     // re-appended from the start against the new (empty) spreadsheet.
-    const appendAllRowsChunked = async (rows: string[][]): Promise<number | undefined> => {
+    const appendAllRowsChunked = async (rows: string[][], responseIds: string[]): Promise<number | undefined> => {
       if (rows.length === 0) return undefined;
 
       const writeAllChunks = async (): Promise<number | undefined> => {
@@ -611,6 +646,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
         for (let i = 0; i < rows.length; i += MAX_ROWS_PER_APPEND_REQUEST) {
           const chunk = rows.slice(i, i + MAX_ROWS_PER_APPEND_REQUEST);
           const result = await appendDataRows(spreadsheetId!, chunk, accessToken);
+          await store.receipts?.markSent(responseIds.slice(i, i + MAX_ROWS_PER_APPEND_REQUEST));
           if (i === 0) firstRowNumber = result;
         }
         return firstRowNumber;
@@ -639,7 +675,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
       // Chunked into MAX_ROWS_PER_APPEND_REQUEST-row requests (not one call per response) — a
       // 1000-response digest would otherwise be 1000 sequential HTTP calls, risking the Sheets
       // API's per-minute write quota and a step that never finishes within a reasonable time.
-      if (rows.length > 0) await appendAllRowsChunked(rows);
+      if (rows.length > 0) await appendAllRowsChunked(rows, digestResponses.map((entry) => entry.id));
       const rowsAppended = rows.length;
 
       context.logger.info('Google Sheets: digest rows appended', {
@@ -662,6 +698,7 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
     );
     const rowValues = buildRow(responseData, event.data.responseId, submittedAt);
     const rowNumber = await appendRowsWithRecovery([rowValues]);
+    await store.receipts?.markSent([event.data.responseId]);
 
     context.logger.info('Google Sheets: row appended', {
       pluginId: plugin.id,
@@ -681,10 +718,6 @@ export const googleSheetsHandler: PluginHandler = async (plugin, event, context)
       error: error.message,
     });
 
-    return {
-      success: false,
-      error: error.message,
-      syncedAt,
-    } satisfies GoogleSheetsResult;
+    return { ...(await describeSheetFailure(error, store)), syncedAt } satisfies GoogleSheetsResult;
   }
 };

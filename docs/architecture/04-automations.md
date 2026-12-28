@@ -185,23 +185,55 @@ initiating user's `testUserEmail`) and changes five things:
 A schedule automation is tested with no triggering response at all, matching what
 a real cron tick does — so it is testable on a form that has never been submitted.
 
-### Where an action's config gets written back
+### Spreadsheet steps: accounts, files and receipts
 
-Some handlers need to persist config as a side effect — Google Sheets creates a
-spreadsheet on first run and must reuse it afterwards; OAuth tokens get refreshed.
-Handlers do this through `context.updatePluginConfig`, and for automations that
-writes to **two** places inside one transaction:
+Google Sheets and Excel steps need a login and own a file. Neither lives in the
+graph, which only holds what a person chose: `connectionId`, a file name and a
+folder.
 
-- `AutomationRun.graphSnapshot` for *this* run, so a retry after a transient
-  network failure reuses the spreadsheet that was already created instead of
-  making a second one.
-- `Automation.graph`, the live graph, so the *next* run — which snapshots fresh
-  from that column — reuses it too.
+| What | Where | Notes |
+|---|---|---|
+| The login | `connection` | One row per person, provider and account. Tokens are sealed and never sent to the browser, except `connectionPickerToken` for the person who connected it |
+| The file a step created | `automation_step_state` | Keyed by automation and node id, so it survives edits and republishing |
+| Which responses are in the file | `automation_step_receipt` | One row per response |
+| "Add earlier responses" | `automation_backfill_job` | Progress of the pg-boss job |
 
-This is why `updatePluginConfig` exists as a context method rather than handlers
-writing to `prisma.formPlugin` directly: an action node has no `FormPlugin` row,
-and a handler that assumed one would throw "record not found" the moment it ran
-inside an automation.
+`sheetSteps.ts:runSheetStep` is the only way to a sheet handler from here. It
+takes a short **lease** in the state row, so two runs cannot both create a file,
+then calls the handler with a `SheetStore`. The handler reads its token, file and
+receipts from that store. The old Integrations have no store and still use the
+plugin config.
+
+- **Runs use the live step.** A step removed since the run started is skipped.
+- **A new account or folder means a new file**, and the receipts start over. A new
+  name only renames the file.
+- **Publishing or switching on** creates or renames the file (best effort) and
+  deletes the state of steps no longer in the graph. Saving or discarding a draft
+  touches nothing.
+- **Submissions, digests and backfills write a response once.** An edited response
+  always adds another row. A crash between the write and the receipt can repeat a
+  row.
+- **A backfill** sends 50 responses per job and queues the next batch itself. It
+  can be cancelled, and is resumed after a restart. It follows conditions (or the
+  digest filters of a schedule) and runs only the one step.
+
+**Who may use an account.** Accounts are private until the person who connected
+them shares them; nobody else can, organization owners included (`canShare`).
+Owners can stop sharing an account, see where it is used and delete it when it is
+unused (`canManage`). Once the connector has left, an account can be unshared or
+deleted but never newly shared. A user may put an account in a step
+only if they may use it; a step that already had a colleague's account may keep it
+as long as its folder and file name stay the same. `findConnectionErrors` checks
+this on every draft save, update and publish, and tokens are only ever fetched for
+the automation's own organization.
+
+**When access is revoked** the account becomes `NEEDS_RECONNECT` and the step fails
+without retries. Connecting the same account again repairs the same row.
+
+**Connecting** starts with `startConnection`, which returns a path holding a signed
+ticket for that user and organization. The start and the callback both require the
+browser to be signed in as that user (`connectionOAuthFlow.ts`), so nobody can be
+tricked into connecting an account for somebody else.
 
 ### Surviving a crash mid-step
 
@@ -293,7 +325,7 @@ What this depends on:
 | Depends on | Owned by | Why |
 |---|---|---|
 | `getPluginHandler` | `plugins/core/registry.ts` | Every action node is a plugin handler |
-| `createPluginContext` | `plugins/core/context.ts` | Supplies the automation-specific `updatePluginConfig` |
+| `createPluginContext` | `plugins/core/context.ts` | Supplies the handler context, with a `SheetStore` for spreadsheet steps |
 | The `plugin:event` emitter | `plugins/core/events.ts` | Event-triggered runs |
 | `substituteMentions` | `@dculus/utils` | Field mentions inside action config |
 | `DIRECT_URL` | Environment | pg-boss cannot use the PgBouncer-pooled connection |
@@ -302,9 +334,11 @@ What this depends on:
 
 | Model | Access |
 |---|---|
-| `Automation` | RW — read at trigger, written by `updatePluginConfig` and the digest watermark |
+| `Automation` | RW — read at trigger, written on save, publish and by the digest watermark |
 | `AutomationRun` | RW |
 | `AutomationStepRun` | W |
+| `Connection` | RW — token refresh and status |
+| `AutomationStepState`, `AutomationStepReceipt`, `AutomationBackfillJob` | RW |
 | `pgboss.*` schema | RW |
 
 ## Failure & retry behavior
@@ -317,6 +351,7 @@ What this depends on:
 | Action handler returns `skipped` (no recipient, email quota reached) | `SKIPPED` step, run settles `PARTIAL`, watermark held for the next tick |
 | Action handler throws on the final attempt | `FAILED` step recorded, run marked `FAILED`, no rethrow |
 | Node id missing from the snapshot | `FAILED` step + `FAILED` run, written in one transaction so redelivery can't duplicate it |
+| Action failure marked `nonRetryable` (account missing or revoked) | `FAILED` step and run at once, no retry |
 | Automation no longer `ACTIVE` | Step `SKIPPED`, run `CANCELLED` |
 | A scheduled tick fires while the previous run is still going | No run started; a `SKIPPED` run records why |
 | A run fails | Recorded on the automation; owner emailed on the first failure of a streak |
@@ -354,8 +389,8 @@ What this depends on:
 - **The trigger node never executes.** It's a graph marker. `enqueueFirstStep`
   skips straight past it.
 - **A synthetic plugin id reaches handlers as `runId:nodeId`.** A handler that
-  tries to load a `FormPlugin` by that id will not find one — that's what
-  `context.updatePluginConfig` is for.
+  tries to load a `FormPlugin` by that id will not find one — spreadsheet
+  steps keep their data in `context.sheetStore` instead.
 - **Schedule automations get empty trigger data.** `graphValidator` rejects
   response-dependent conditions and actions on them at activation time, so every
   reachable action must tolerate `{}`.

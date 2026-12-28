@@ -1,8 +1,10 @@
 import {
   isCredentialEncryptionEnabled,
   openAutomationGraph,
+  openConnectionCredentials,
   openPluginConfig,
   sealAutomationGraph,
+  sealConnectionCredentials,
   sealPluginConfig,
 } from './credentialCrypto.js';
 
@@ -19,12 +21,14 @@ const SEAL: Record<string, FieldTransforms> = {
   formPlugin: { config: sealPluginConfig },
   automation: { graph: sealAutomationGraph, draftGraph: sealAutomationGraph },
   automationRun: { graphSnapshot: sealAutomationGraph },
+  connection: { credentials: sealConnectionCredentials },
 };
 
 const OPEN: Record<string, FieldTransforms> = {
   formPlugin: { config: openPluginConfig },
   automation: { graph: openAutomationGraph, draftGraph: openAutomationGraph },
   automationRun: { graphSnapshot: openAutomationGraph },
+  connection: { credentials: openConnectionCredentials },
 };
 
 /** Relations that can be loaded alongside a row and carry credential columns of their own. */
@@ -39,6 +43,8 @@ const NESTED_WRITE_GUARD: Record<string, string[]> = {
   form: ['plugins', 'automations'],
   automation: ['runs'],
   automationRun: ['automation'],
+  organization: ['connections'],
+  user: ['connections'],
 };
 
 const isRow = (value: unknown): value is Row => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -90,7 +96,10 @@ interface OperationParams {
 
 export const withCredentialEncryption = async ({ model, operation, args, query }: OperationParams) => {
   const modelKey = model.charAt(0).toLowerCase() + model.slice(1);
-  if (!SEAL[modelKey] && !NESTED[modelKey]) return query(args);
+  if (!SEAL[modelKey] && !NESTED[modelKey]) {
+    if (NESTED_WRITE_GUARD[modelKey] && isCredentialEncryptionEnabled()) assertNoNestedCredentialWrites(modelKey, (args ?? {}) as Row);
+    return query(args);
+  }
 
   const nextArgs: Row = { ...(args as Row) };
   // With no key configured nothing is sealed, so a nested write cannot bypass anything.

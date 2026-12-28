@@ -10,7 +10,7 @@ import {
 } from '../automationService.js';
 import { automationRepository } from '../../repositories/index.js';
 import { getAvailablePluginTypes } from '../../plugins/core/registry.js';
-import { validateAutomationGraph, validateWebhookDestinations } from '../automation/graphValidator.js';
+import { findConnectionErrors, validateAutomationGraph, validateWebhookDestinations } from '../automation/graphValidator.js';
 import { scheduleAutomationCron } from '../automation/triggerService.js';
 import { copyAutomation } from '../automation/copyAutomation.js';
 import { audit } from '../../lib/audit.js';
@@ -45,6 +45,7 @@ const editedGraph = {
 
 const automation = (overrides: Record<string, unknown> = {}) => ({
   id: 'automation-1',
+  organizationId: 'org-1',
   status: 'ACTIVE',
   triggerType: 'form.submitted',
   graph: liveGraph,
@@ -72,6 +73,7 @@ describe('automation draft / publish', () => {
     vi.mocked(getAvailablePluginTypes).mockReturnValue(['email', 'webhook']);
     vi.mocked(validateAutomationGraph).mockReturnValue({ valid: true, errors: [] });
     vi.mocked(validateWebhookDestinations).mockResolvedValue([]);
+    vi.mocked(findConnectionErrors).mockReturnValue([]);
     vi.mocked(automationRepository.updateIfDraftRevision).mockImplementation(
       async (id: string, _base: number | null, data: any) => ({ id, status: 'ACTIVE', version: 4, ...data }) as any
     );
@@ -409,7 +411,8 @@ describe('automation draft / publish', () => {
         expect.objectContaining({ graph: editedGraph, triggerConfig: { cron: '0 10 * * *' } }),
         'form-1',
         'user-1',
-        'Welcome (Copy)'
+        'Welcome (Copy)',
+        new Set()
       );
     });
   });

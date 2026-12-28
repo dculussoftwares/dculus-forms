@@ -87,6 +87,16 @@ export const mapConfigCredentials = <T>(config: T, transform: (value: string) =>
   return mapped as T;
 };
 
+/** Applies `transform` to the tokens of a `connection.credentials` value (one flat token object). */
+export const mapConnectionCredentials = <T>(credentials: T, transform: (value: string) => string): T => {
+  if (!isRecord(credentials)) return credentials;
+  const mapped: ConfigRecord = { ...credentials };
+  for (const field of TOKEN_SECRET_FIELDS) {
+    if (typeof mapped[field] === 'string' && mapped[field] !== '') mapped[field] = transform(mapped[field]);
+  }
+  return mapped as T;
+};
+
 const mergeToken = (existing: unknown, incoming: unknown): unknown => {
   if (!isRecord(incoming)) return incoming;
   const previous = isRecord(existing) ? existing : undefined;
