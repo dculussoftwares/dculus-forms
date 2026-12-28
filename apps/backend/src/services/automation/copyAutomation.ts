@@ -2,6 +2,7 @@ import { generateId } from '@dculus/utils';
 import type { Prisma } from '#prisma-client';
 import { automationRepository } from '../../repositories/index.js';
 import { logger } from '../../lib/logger.js';
+import { isSheetAction } from './sheetGraph.js';
 import type { AutomationGraph } from './types.js';
 
 /**
@@ -28,6 +29,8 @@ const EXTERNALLY_BOUND_CONFIG_KEYS = [
   // Documents the action created and now owns — see the doc comment above.
   'spreadsheetId',
   'spreadsheetUrl',
+  // The account a step delivers with; see `keepConnectionIds` for the one exception.
+  'connectionId',
   'workbookId',
   'workbookUrl',
   'workbookFolderUrl',
@@ -58,9 +61,13 @@ function stripValue(value: unknown): unknown {
   return value;
 }
 
-function stripExternalBindings(config: Record<string, any>): Record<string, any> {
+function stripExternalBindings(config: Record<string, any>, keep: readonly string[] = []): Record<string, any> {
   const copy: Record<string, any> = {};
   for (const [key, value] of Object.entries(config)) {
+    if (keep.includes(key)) {
+      copy[key] = value;
+      continue;
+    }
     if ((EXTERNALLY_BOUND_CONFIG_KEYS as readonly string[]).includes(key)) continue;
     if (CREDENTIAL_KEY_PATTERN.test(key)) continue;
     copy[key] = stripValue(value);
@@ -68,15 +75,24 @@ function stripExternalBindings(config: Record<string, any>): Record<string, any>
   return copy;
 }
 
+const keptKeys = (data: Record<string, any>, keepConnectionIds: ReadonlySet<string>): string[] =>
+  isSheetAction(data.actionType) && keepConnectionIds.has(data.config.connectionId)
+    ? ['connectionId', 'destinationFolder']
+    : [];
+
 /**
  * Deep-copies a graph, giving every node and edge a fresh id.
  *
  * Ids only need to be unique within one graph, so reusing them would work — but a run's step rows
  * are keyed by node id, and sharing ids across two automations makes any future cross-automation
  * lookup (or a human reading two run histories side by side) quietly ambiguous. Fresh ids cost
- * nothing here.
+ * nothing here. They also mean a copied spreadsheet step starts without the original's file and
+ * receipts, which are keyed by node id.
+ *
+ * `keepConnectionIds` lists accounts the person making the copy may use; steps using one keep the
+ * account and its folder.
  */
-export function copyAutomationGraph(source: unknown): AutomationGraph {
+export function copyAutomationGraph(source: unknown, keepConnectionIds: ReadonlySet<string> = new Set()): AutomationGraph {
   // `graph` is a JSON column, so its shape is only as good as whatever last wrote it. A malformed
   // one must not take out an unrelated form duplication, so anything that is not an array is
   // treated as absent rather than mapped over.
@@ -93,7 +109,7 @@ export function copyAutomationGraph(source: unknown): AutomationGraph {
       ...node,
       id: newId,
       ...(node.type === 'action' && data?.config
-        ? { data: { ...data, config: stripExternalBindings(data.config) } }
+        ? { data: { ...data, config: stripExternalBindings(data.config, keptKeys(data, keepConnectionIds)) } }
         : {}),
     };
   }) as AutomationGraph['nodes'];
@@ -128,7 +144,8 @@ export async function copyAutomation(
   },
   targetFormId: string,
   createdBy: string,
-  name?: string
+  name?: string,
+  keepConnectionIds?: ReadonlySet<string>
 ) {
   return automationRepository.createAutomation({
     id: generateId(),
@@ -138,7 +155,7 @@ export async function copyAutomation(
     status: 'DRAFT',
     triggerType: source.triggerType,
     triggerConfig: (source.triggerConfig ?? undefined) as Prisma.InputJsonValue | undefined,
-    graph: copyAutomationGraph(source.graph) as unknown as Prisma.InputJsonValue,
+    graph: copyAutomationGraph(source.graph, keepConnectionIds) as unknown as Prisma.InputJsonValue,
     version: 1,
     createdBy,
   });

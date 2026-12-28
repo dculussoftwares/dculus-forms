@@ -1,6 +1,7 @@
 import { Prisma } from '#prisma-client';
 import { resolvePrisma, type RepositoryContext } from './baseRepository.js';
 import { sealPluginConfig } from '../lib/credentialCrypto.js';
+import { stripSheetBindings } from '../services/automation/sheetGraph.js';
 
 const ACTIVE_RUN_STATUSES = ['RUNNING', 'WAITING'] as const;
 
@@ -95,8 +96,9 @@ export const createAutomationRepository = (context?: RepositoryContext) => {
       select: { id: true },
     });
 
+  /** Snapshots never hold account tokens or file ids an older graph may still carry inline. */
   const createRun = async (data: Prisma.AutomationRunCreateArgs['data']) =>
-    prisma.automationRun.create({ data });
+    prisma.automationRun.create({ data: { ...data, graphSnapshot: stripSheetBindings(data.graphSnapshot) } });
 
   /**
    * Takes a transaction-scoped advisory lock naming this automation's scheduled tick, returning
@@ -245,35 +247,6 @@ export const createAutomationRepository = (context?: RepositoryContext) => {
     });
 
   /**
-   * Atomically replaces one node's `data.config` inside a `{ nodes: [...], edges: [...] }`
-   * JSON column, leaving every other node untouched. `SET column = jsonb_set(column, ...)`
-   * re-reads the row's latest *committed* value at execution time, so concurrent writes
-   * targeting different nodes in the same graph correctly compose.
-   */
-  const setNodeConfigInGraph = async (
-    automationId: string,
-    nodeId: string,
-    config: Prisma.InputJsonValue
-  ) =>
-    prisma.$executeRaw(Prisma.sql`
-      UPDATE ${Prisma.raw('"automation"')}
-      SET ${Prisma.raw('"graph"')} = jsonb_set(
-        ${Prisma.raw('"graph"')},
-        '{nodes}',
-        (
-          SELECT COALESCE(jsonb_agg(
-            CASE WHEN elem->>'id' = ${nodeId}
-              THEN jsonb_set(elem, '{data,config}', ${JSON.stringify(sealPluginConfig(config))}::jsonb, true)
-              ELSE elem
-            END
-          ), '[]'::jsonb)
-          FROM jsonb_array_elements(${Prisma.raw('"graph"')}->'nodes') AS elem
-        )
-      )
-      WHERE id = ${automationId}
-    `);
-
-  /**
    * Compare-and-swap on the draft revision: applies `data` only if `draftRevision` still equals
    * `baseRevision` (pass null to skip the check — a forced overwrite). Returns the updated row, or
    * null when another writer got there first.
@@ -290,7 +263,10 @@ export const createAutomationRepository = (context?: RepositoryContext) => {
     return count === 0 ? null : prisma.automation.findUnique({ where: { id } });
   };
 
-  /** Same as {@link setNodeConfigInGraph}, scoped to a single run's frozen `graphSnapshot`. */
+  /**
+   * Atomically replaces one node's `data.config` inside a run's frozen `graphSnapshot`, leaving
+   * every other node untouched (retryAutomationRun: the failed step picks up the live settings).
+   */
   const setNodeConfigInRunSnapshot = async (
     runId: string,
     nodeId: string,
@@ -355,8 +331,6 @@ export const createAutomationRepository = (context?: RepositoryContext) => {
     findStepRunByNode,
     findLatestFailedStepRun,
 
-    // Transaction-participating raw writes (see engine.ts updateAutomationNodeConfig)
-    setNodeConfigInGraph,
     setNodeConfigInRunSnapshot,
     updateIfDraftRevision,
   };

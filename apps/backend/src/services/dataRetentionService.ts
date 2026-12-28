@@ -32,6 +32,7 @@ export const purgeResponseSideData = async (responseIds: string[]): Promise<void
   for (const ids of chunk(responseIds, PURGE_PAGE_SIZE)) {
     await dataRetentionRepository.deletePluginDeliveriesForResponses(ids);
     await dataRetentionRepository.deleteFinishedAutomationRunsForResponses(ids);
+    await dataRetentionRepository.deleteStepReceiptsForResponses(ids);
     await dataRetentionRepository.deleteEditHistoryForResponses(ids);
   }
 };

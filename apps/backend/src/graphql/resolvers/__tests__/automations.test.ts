@@ -340,11 +340,11 @@ describe('Automations Resolvers', () => {
       );
 
       expect(automationService.getAutomationById).toHaveBeenCalledWith('automation-123');
-      expect(automationService.updateAutomation).toHaveBeenCalledWith(mockAutomation, {
-        name: 'Renamed',
-        graph: undefined,
-        triggerConfig: undefined,
-      });
+      expect(automationService.updateAutomation).toHaveBeenCalledWith(
+        mockAutomation,
+        { name: 'Renamed', graph: undefined, triggerConfig: undefined },
+        mockContext.auth.user!.id
+      );
       expect(result).toEqual({ ...updated, _revealSecrets: false });
     });
 

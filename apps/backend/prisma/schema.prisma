@@ -42,6 +42,7 @@ model User {
   aiChatConversations AIChatConversation[]
   responseDrafts      ResponseDraft[]
   responseFileExports ResponseFileExport[]
+  connections         Connection[]
 
   @@map("user")
 }
@@ -101,6 +102,7 @@ model Organization {
   aiUsages            AIUsage[]
   aiChatConversations AIChatConversation[]
   brandKits           OrganizationBrandKit[]
+  connections         Connection[]
   /// When true, forms must follow a brand kit and only owners can change it
   brandLocked         Boolean                @default(false)
 
@@ -785,8 +787,11 @@ model Automation {
   publishedById      String?
 
   // Relations
-  form Form              @relation(fields: [formId], references: [id], onDelete: Cascade)
-  runs AutomationRun[]
+  form         Form                    @relation(fields: [formId], references: [id], onDelete: Cascade)
+  runs         AutomationRun[]
+  stepStates   AutomationStepState[]
+  stepReceipts AutomationStepReceipt[]
+  backfillJobs AutomationBackfillJob[]
 
   @@index([formId])
   @@index([organizationId])
@@ -835,6 +840,80 @@ model AutomationStepRun {
   @@index([runId])
   @@index([runId, nodeId])
   @@map("automation_step_run")
+}
+
+/// A Google / Microsoft account an organization's automations can deliver to. Private to the person
+/// who connected it unless `shared`. `credentials` is encrypted (lib/credentialEncryptionExtension.ts)
+/// and only ever read by services/connectionCredentials.ts.
+model Connection {
+  id             String   @id @default(cuid())
+  organizationId String
+  provider       String // "google" | "microsoft"
+  accountEmail   String
+  credentials    Json
+  shared         Boolean  @default(false)
+  status         String   @default("ACTIVE") // ACTIVE | NEEDS_RECONNECT
+  connectedById  String? // null once the person's account is deleted; automations keep running
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  connectedBy  User?        @relation(fields: [connectedById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, provider, accountEmail, connectedById])
+  @@index([connectedById])
+  @@map("connection")
+}
+
+/// What an automation step created outside Dculus (its spreadsheet and column layout). Kept out of
+/// the graph so user edits and machine writes never overwrite each other.
+model AutomationStepState {
+  automationId String
+  nodeId       String
+  data         Json
+  updatedAt    DateTime @updatedAt
+
+  automation Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+
+  @@id([automationId, nodeId])
+  @@map("automation_step_state")
+}
+
+/// Marks a response as already written by a sheet step. Holds no answers; removed with the response,
+/// not by the run-history TTL.
+model AutomationStepReceipt {
+  automationId String
+  nodeId       String
+  responseId   String
+  createdAt    DateTime @default(now())
+
+  automation Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+
+  @@id([automationId, nodeId, responseId])
+  @@index([responseId])
+  @@map("automation_step_receipt")
+}
+
+model AutomationBackfillJob {
+  id             String    @id @default(cuid())
+  automationId   String
+  nodeId         String
+  status         String // running | completed | cancelled | failed
+  totalCount     Int
+  processedCount Int       @default(0)
+  succeededCount Int       @default(0)
+  failedCount    Int       @default(0)
+  errorMessage   String?
+  startedById    String?
+  startedAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  completedAt    DateTime?
+
+  automation Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+
+  @@index([automationId, nodeId, startedAt])
+  @@index([status])
+  @@map("automation_backfill_job")
 }
 
 // Audit Log Model — records sensitive operations for security/compliance tracing

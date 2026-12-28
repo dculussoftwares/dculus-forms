@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const repo = vi.hoisted(() => ({
   deletePluginDeliveriesForResponses: vi.fn().mockResolvedValue(0),
   deleteFinishedAutomationRunsForResponses: vi.fn().mockResolvedValue(0),
+  deleteStepReceiptsForResponses: vi.fn().mockResolvedValue(0),
   deleteEditHistoryForResponses: vi.fn().mockResolvedValue(0),
   deletePluginDeliveriesBefore: vi.fn().mockResolvedValue(0),
   deleteFinishedAutomationRunsBefore: vi.fn().mockResolvedValue(0),
@@ -28,6 +29,7 @@ describe('dataRetentionService', () => {
     await purgeResponseSideData(['r1', 'r2']);
     expect(repo.deletePluginDeliveriesForResponses).toHaveBeenCalledWith(['r1', 'r2']);
     expect(repo.deleteFinishedAutomationRunsForResponses).toHaveBeenCalledWith(['r1', 'r2']);
+    expect(repo.deleteStepReceiptsForResponses).toHaveBeenCalledWith(['r1', 'r2']);
     expect(repo.deleteEditHistoryForResponses).toHaveBeenCalledWith(['r1', 'r2']);
   });
 

@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { mapConfigCredentials, mapGraphCredentials } from './secretRedaction.js';
+import { mapConfigCredentials, mapConnectionCredentials, mapGraphCredentials } from './secretRedaction.js';
 
 /**
  * Encryption at rest for the credentials stored inside plugin configs and automation graphs
@@ -77,3 +77,5 @@ export const sealPluginConfig = <T>(config: T): T => mapConfigCredentials(config
 export const openPluginConfig = <T>(config: T): T => mapConfigCredentials(config, openCredential);
 export const sealAutomationGraph = <T>(graph: T): T => mapGraphCredentials(graph, sealCredential);
 export const openAutomationGraph = <T>(graph: T): T => mapGraphCredentials(graph, openCredential);
+export const sealConnectionCredentials = <T>(credentials: T): T => mapConnectionCredentials(credentials, sealCredential);
+export const openConnectionCredentials = <T>(credentials: T): T => mapConnectionCredentials(credentials, openCredential);

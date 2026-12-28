@@ -9,6 +9,8 @@ import { getFormById } from './formService.js';
 import {
   validateAutomationGraph,
   validateWebhookDestinations,
+  findConnectionErrors,
+  GRAPH_ERROR_CODES,
   findMissingFieldReferences,
   type GraphValidationError,
 } from './automation/graphValidator.js';
@@ -35,7 +37,9 @@ import {
 import { isAutomationEngineEnabled } from './automation/boss.js';
 import { AUTOMATION_TEMPLATE_IDS, getAutomationTemplate } from './automation/templates.js';
 import { copyAutomation } from './automation/copyAutomation.js';
-import { carrySheetColumnsInGraph } from '../plugins/core/sheetColumns.js';
+import { stripSheetBindings } from './automation/sheetGraph.js';
+import { syncSheetSteps } from './automation/sheetSteps.js';
+import { listUsableConnectionIds, loadConnectionFacts } from './connectionService.js';
 import { mergeMaskedGraph } from '../lib/secretRedaction.js';
 import { trackOrgEvent } from '../lib/productAnalyticsContext.js';
 import { usageThresholdCrossed } from '../lib/productAnalyticsEvents.js';
@@ -232,8 +236,8 @@ export async function createAutomation(params: {
 
 /**
  * Duplicates one automation within its own form (gap I) — the cheapest way to build a variant of a
- * flow that already works. Always lands as a DRAFT with integration bindings stripped, so it can
- * never start double-delivering alongside the original the moment it is created.
+ * flow that already works. Always lands as a DRAFT without the original's files (and without any
+ * account the person duplicating may not use), so it can never start double-delivering alongside the original the moment it is created.
  */
 export async function duplicateAutomation(
   automation: {
@@ -252,15 +256,17 @@ export async function duplicateAutomation(
   const organizationCount = await assertAutomationCapacity(automation.formId, automation.organizationId);
 
   // Copy what the author sees in the builder, not the (possibly older) published version.
+  const source = effectiveGraph(automation);
   const copy = await copyAutomation(
     {
       ...automation,
-      graph: effectiveGraph(automation),
+      graph: source,
       triggerConfig: effectiveTriggerConfig(automation),
     },
     automation.formId,
     createdBy,
-    `${automation.name} (Copy)`
+    `${automation.name} (Copy)`,
+    await listUsableConnectionIds(source, automation.organizationId, createdBy)
   );
   trackAutomationCapacity(automation.organizationId, organizationCount);
   return copy;
@@ -272,6 +278,7 @@ const MAX_DRAFT_BYTES = MAX_AUTOMATION_BYTES;
 interface DraftAwareAutomation {
   id: string;
   formId?: string;
+  organizationId: string;
   status: string;
   triggerType: string;
   graph: unknown;
@@ -375,6 +382,17 @@ function collectPublishIssues(
   return issues;
 }
 
+const notAllowedErrors = (errors: GraphValidationError[]) =>
+  errors.filter((error) => error.code === GRAPH_ERROR_CODES.CONNECTION_NOT_ALLOWED);
+
+function connectionNotAllowedError(errors: GraphValidationError[]) {
+  return createGraphQLError(
+    'You cannot use this account here. Choose one of your accounts or a shared one.',
+    GRAPHQL_ERROR_CODES.CONNECTION_NOT_ALLOWED,
+    { extensions: { validationErrors: errors } }
+  );
+}
+
 /** A failed compare-and-swap means a newer draft exists — or the automation was deleted meanwhile. */
 async function conflictOrNotFound(automationId: string) {
   const latest = (await automationRepository.findById(automationId)) as DraftAwareAutomation | null;
@@ -433,12 +451,23 @@ export async function saveAutomationDraft(
   const nextGraph =
     input.graph === undefined
       ? baseGraph
-      : carrySheetColumnsInGraph(baseGraph, mergeMaskedGraph(baseGraph, input.graph));
+      : stripSheetBindings(mergeMaskedGraph(baseGraph, input.graph));
   const nextTrigger = input.triggerConfig === undefined ? effectiveTriggerConfig(automation) : input.triggerConfig;
+
+  const connections = await loadConnectionFacts(nextGraph, automation.organizationId, userId);
+  if (input.graph !== undefined) {
+    // A step may keep the account it has now, live or in the draft being edited; anything else has
+    // to be an account this user may use.
+    const refused = notAllowedErrors(findConnectionErrors(nextGraph, connections, [automation.graph, baseGraph]));
+    if (refused.length > 0) {
+      const isStale = !input.force && (automation.draftRevision ?? 0) !== input.baseRevision;
+      throw isStale ? draftConflictError(automation) : connectionNotAllowedError(refused);
+    }
+  }
 
   // A draft equal to the live version is stored as null, so undoing every edit clears the
   // "unpublished changes" state instead of leaving a redundant copy behind.
-  const graphMatchesLive = stableStringify(comparableGraph(nextGraph)) === stableStringify(comparableGraph(automation.graph));
+  const graphMatchesLive = stableStringify(comparableGraph(nextGraph)) === stableStringify(comparableGraph(stripSheetBindings(automation.graph)));
   const triggerMatchesLive = stableStringify(nextTrigger) === stableStringify(automation.triggerConfig);
   const issues = collectPublishIssues(
     nextGraph,
@@ -446,6 +475,7 @@ export async function saveAutomationDraft(
     automation.triggerType,
     await loadLiveFieldIds(automation.formId)
   );
+  issues.push(...findConnectionErrors(nextGraph, connections, [automation.graph]));
 
   const updated = await automationRepository.updateIfDraftRevision(
     automation.id,
@@ -483,9 +513,7 @@ export async function publishAutomation(
   }
 
   const candidateTrigger = effectiveTriggerConfig(automation);
-  // Engine write-backs (an auto-created spreadsheet's column layout) land on the live graph; keep
-  // them rather than overwriting with the draft's older copy.
-  const candidateGraph = carrySheetColumnsInGraph(automation.graph, effectiveGraph(automation));
+  const candidateGraph = stripSheetBindings(effectiveGraph(automation));
 
   const issues = collectPublishIssues(
     candidateGraph,
@@ -494,6 +522,15 @@ export async function publishAutomation(
     await loadLiveFieldIds(automation.formId)
   );
   issues.push(...(await validateWebhookDestinations(candidateGraph)));
+  // The publisher answers for the accounts: an unpublished draft may still name one that only the
+  // colleague who drafted it may use.
+  issues.push(
+    ...findConnectionErrors(
+      candidateGraph,
+      await loadConnectionFacts(candidateGraph, automation.organizationId, userId),
+      [automation.graph]
+    )
+  );
   if (issues.length > 0) {
     throw createGraphQLError(
       'Automation graph is invalid and cannot be published',
@@ -503,7 +540,8 @@ export async function publishAutomation(
   }
 
   const changed =
-    stableStringify(comparableGraph(candidateGraph)) !== stableStringify(comparableGraph(automation.graph)) ||
+    stableStringify(comparableGraph(candidateGraph)) !==
+      stableStringify(comparableGraph(stripSheetBindings(automation.graph))) ||
     stableStringify(candidateTrigger) !== stableStringify(automation.triggerConfig);
   const activate = input.activate === true;
   const digestWatermark = activate
@@ -546,6 +584,7 @@ export async function publishAutomation(
     toVersion: updated.version,
     activated: activate,
   });
+  await syncSheetSteps(updated, automation.graph);
 
   return updated;
 }
@@ -576,8 +615,9 @@ export async function discardAutomationDraft(automation: { id: string }) {
  * an ACTIVE schedule automation's triggerConfig changes.
  */
 export async function updateAutomation(
-  automation: { id: string; status: string; triggerType: string; graph: unknown },
-  updates: { name?: string; graph?: any; triggerConfig?: any }
+  automation: { id: string; organizationId: string; status: string; triggerType: string; graph: unknown },
+  updates: { name?: string; graph?: any; triggerConfig?: any },
+  userId: string
 ) {
   const { triggerConfig } = updates;
   const name = updates.name === undefined ? undefined : normalizeAutomationName(updates.name);
@@ -600,11 +640,10 @@ export async function updateAutomation(
   if (stableStringify({ g: updates.graph, t: triggerConfig }).length > MAX_AUTOMATION_BYTES) {
     throw createGraphQLError('Automation is too large to save', GRAPHQL_ERROR_CODES.AUTOMATION_DRAFT_TOO_LARGE);
   }
-  // The builder saves the whole graph, including the sheet layout it loaded; keep the latest one.
   const graph =
     updates.graph === undefined
       ? undefined
-      : carrySheetColumnsInGraph(automation.graph, mergeMaskedGraph(automation.graph, updates.graph));
+      : stripSheetBindings(mergeMaskedGraph(automation.graph, updates.graph));
   const data: Record<string, any> = { updatedAt: new Date() };
 
   if (name !== undefined) data.name = name;
@@ -615,12 +654,20 @@ export async function updateAutomation(
     data.triggerConfig = triggerConfig;
   }
   if (graph !== undefined) {
+    const connectionErrors = findConnectionErrors(
+      graph,
+      await loadConnectionFacts(graph, automation.organizationId, userId),
+      [automation.graph]
+    );
+    const refused = notAllowedErrors(connectionErrors);
+    if (refused.length > 0) throw connectionNotAllowedError(refused);
+
     if (automation.status === 'ACTIVE') {
       const result = validateAutomationGraph(graph, {
         pluginTypes: getAvailablePluginTypes(),
         triggerType: automation.triggerType,
       });
-      const errors = [...result.errors, ...(await validateWebhookDestinations(graph))];
+      const errors = [...result.errors, ...connectionErrors, ...(await validateWebhookDestinations(graph))];
       if (errors.length > 0) {
         throw createGraphQLError(
           'Automation graph is invalid and cannot be saved while this automation is active',
@@ -644,6 +691,7 @@ export async function updateAutomation(
   if (automation.triggerType === 'schedule' && triggerConfig !== undefined && updated.status === 'ACTIVE') {
     await scheduleAutomationCron(updated.id, triggerConfig.cron, triggerConfig.timezone);
   }
+  if (graph !== undefined) await syncSheetSteps(updated, automation.graph);
 
   return updated;
 }
@@ -680,6 +728,7 @@ function resolveActivationDigestWatermark(automation: {
 export async function setAutomationStatus(
   automation: {
     id: string;
+    organizationId: string;
     status?: string;
     triggerType: string;
     graph: unknown;
@@ -721,6 +770,12 @@ export async function setAutomationStatus(
       ...result.errors,
       ...(liveFieldIds ? findMissingFieldReferences(automation.graph, liveFieldIds) : []),
       ...(await validateWebhookDestinations(automation.graph)),
+      // Nobody picks an account by switching an automation on, so only "is there one" is checked.
+      ...findConnectionErrors(
+        automation.graph,
+        await loadConnectionFacts(automation.graph, automation.organizationId, null),
+        [automation.graph]
+      ),
     ];
     if (errors.length > 0) {
       throw createGraphQLError(
@@ -752,6 +807,7 @@ export async function setAutomationStatus(
       await unscheduleAutomationCron(automation.id);
     }
   }
+  if (status === 'ACTIVE') await syncSheetSteps(updated);
 
   return updated;
 }
@@ -895,8 +951,7 @@ export async function listStepRuns(runId: string) {
  * Retries are most often triggered by a fix — a corrected webhook URL, a reconnected integration —
  * and replaying the frozen config would fail again for the same reason. Only that one node's
  * config moves; the rest of the snapshot stays frozen, so the graph this run executes is still the
- * one it started with. (`setNodeConfigInRunSnapshot` is the same mechanism a handler already uses
- * to persist an auto-created spreadsheet id back into a running snapshot.)
+ * one it started with.
  */
 export async function retryAutomationRun(runId: string) {
   const run = await automationRepository.findRunByIdWithAutomation(runId);
@@ -942,7 +997,7 @@ export async function retryAutomationRun(runId: string) {
     );
   }
 
-  const liveNode = ((run.automation.graph as unknown as AutomationGraph)?.nodes ?? []).find(
+  const liveNode = (stripSheetBindings(run.automation.graph as unknown as AutomationGraph)?.nodes ?? []).find(
     (node) => node.id === failedStep.nodeId
   );
   if (liveNode?.type === 'action') {
