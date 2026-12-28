@@ -13,6 +13,7 @@ import {
   toastError,
 } from '@dculus/ui';
 import { SET_CONNECTION_SHARED, type Connection } from '../../graphql/connections';
+import { useErrorText } from '../../hooks/useErrorText';
 import { useTranslation } from '../../hooks/useTranslation';
 
 /**
@@ -21,6 +22,7 @@ import { useTranslation } from '../../hooks/useTranslation';
  */
 export const ShareAccountSwitch: React.FC<{ connection: Connection }> = ({ connection }) => {
   const { t } = useTranslation('connections');
+  const errorText = useErrorText();
   const id = useId();
   const [setShared, { loading }] = useMutation(SET_CONNECTION_SHARED, { errorPolicy: 'none' });
   const [confirming, setConfirming] = useState(false);
@@ -34,7 +36,7 @@ export const ShareAccountSwitch: React.FC<{ connection: Connection }> = ({ conne
       const result = await setShared({ variables: { id: connection.id, shared } });
       if (result.error) throw result.error;
     } catch (error: unknown) {
-      toastError(t('share.error'), error instanceof Error ? error.message : '');
+      toastError(t('share.error'), errorText(error));
     }
   };
 

@@ -247,6 +247,18 @@ describe('useAutomationAutosave', () => {
     expect(store().saveState).toBe('error');
   });
 
+  test('a refused account is reported on its step', async () => {
+    const issue = { nodeId: 'delay', code: 'CONNECTION_NOT_ALLOWED', message: 'Account not allowed' };
+    saveMock.mockResolvedValue({
+      error: new FakeCombinedGraphQLErrors([{ extensions: { code: 'CONNECTION_NOT_ALLOWED', validationErrors: [issue] } }]),
+    });
+    renderHook(() => useAutomationAutosave({ enabled: true }));
+    edit(2);
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    expect(store().saveState).toBe('error');
+    expect(store().validationErrorsByNode.delay).toEqual([issue]);
+  });
+
   test('flush saves immediately without waiting for the debounce', async () => {
     const { result } = renderHook(() => useAutomationAutosave({ enabled: true }));
 

@@ -4,6 +4,7 @@ import { Button, Progress, toastError } from '@dculus/ui';
 import { ExternalLink } from 'lucide-react';
 import { CANCEL_BACKFILL, GET_BACKFILL_JOB, START_BACKFILL } from '../../../graphql/connections';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
+import { useErrorText } from '../../../hooks/useErrorText';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { Notice } from '../../connections/Notice';
 import { useStepStates } from './useStepStates';
@@ -13,6 +14,7 @@ const POLL_MS = 2000;
 /** The file a published spreadsheet step writes to, and the responses it is still missing. */
 export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }> = ({ automationId, nodeId }) => {
   const { t } = useTranslation('connections');
+  const errorText = useErrorText();
   const { canEdit, userPermission } = useFormPermissions();
   const { states, isOn, refetch: refetchStates } = useStepStates(automationId);
   const {
@@ -51,7 +53,7 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
       const result = await start({ variables: { automationId, nodeId } });
       if (result.error) throw result.error;
     } catch (error: unknown) {
-      toastError(t('backfill.startError'), error instanceof Error ? error.message : '');
+      toastError(t('backfill.startError'), errorText(error));
     }
     // A short job can be over already, and a refusal can mean one is running.
     await Promise.all([refetchJob(), refetchStates()]);
@@ -63,7 +65,7 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
       const result = await cancel({ variables: { jobId: job.id } });
       if (result.error) throw result.error;
     } catch (error: unknown) {
-      toastError(t('backfill.cancelError'), error instanceof Error ? error.message : '');
+      toastError(t('backfill.cancelError'), errorText(error));
       void refetchJob();
     }
   };

@@ -119,7 +119,8 @@ describe('step catalog', () => {
     ['webhook', { url: 'https://example.com' }, false],
     ['google-sheets', {}, true],
     ['google-sheets', { connectionId: 'c1' }, false],
-    ['microsoft-sheets', { microsoftToken: 'x' }, false],
+    ['microsoft-sheets', { microsoftToken: 'x' }, true],
+    ['microsoft-sheets', { connectionId: 'c1' }, false],
   ])('%s with %j needs setup: %s', (type, config, expected) => {
     const node = action('a', type, config);
     expect(definitionForNode(node, 'form.submitted').needsSetup(node.data, { triggerConfig: null })).toBe(expected);

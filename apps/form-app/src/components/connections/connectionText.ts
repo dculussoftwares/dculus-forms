@@ -28,5 +28,6 @@ const ERROR_CODES = new Set([
 ]);
 
 /** Codes come back in the URL, so anything unfamiliar gets the general message. */
-export const connectErrorText = (code: string, t: Translate): string =>
-  t(`errors.${ERROR_CODES.has(code) ? code : 'unknown'}`);
+export const knownConnectError = (code: string): string => (ERROR_CODES.has(code) ? code : 'unknown');
+
+export const connectErrorText = (code: string, t: Translate): string => t(`errors.${knownConnectError(code)}`);

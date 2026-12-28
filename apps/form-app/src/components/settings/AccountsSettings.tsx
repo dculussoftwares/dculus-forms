@@ -28,8 +28,9 @@ import {
   type ConnectionUsage,
 } from '../../graphql/connections';
 import { useConnectAccount } from '../../hooks/useConnectAccount';
+import { useConnectionReturn } from '../../hooks/useConnectionReturn';
+import { useErrorText } from '../../hooks/useErrorText';
 import { useTranslation } from '../../hooks/useTranslation';
-import { clearConnectionReturn, readConnectionReturn } from '../../lib/connectionReturn';
 import { availableAccountProviders } from '../../lib/edition';
 import { connectedByText, connectErrorText, connectorName } from '../connections/connectionText';
 import { Notice } from '../connections/Notice';
@@ -72,6 +73,7 @@ interface AccountRowProps {
 
 const AccountRow: React.FC<AccountRowProps> = ({ connection, onReconnect, isConnecting, onRemoved }) => {
   const { t } = useTranslation('connections');
+  const errorText = useErrorText();
   const [confirming, setConfirming] = useState(false);
   const [blockedBy, setBlockedBy] = useState<ConnectionUsage[] | null>(null);
   const [remove, { loading: isRemoving }] = useMutation(DELETE_CONNECTION, { errorPolicy: 'none' });
@@ -93,7 +95,7 @@ const AccountRow: React.FC<AccountRowProps> = ({ connection, onReconnect, isConn
     } catch (error: unknown) {
       const automations = automationsInUse(error);
       if (automations) setBlockedBy(automations);
-      else toastError(t('settings.removeError'), error instanceof Error ? error.message : '');
+      else toastError(t('settings.removeError'), errorText(error));
     }
   };
 
@@ -202,10 +204,9 @@ export function AccountsSettings() {
     fetchPolicy: 'cache-and-network',
   });
 
-  const [returned] = useState(() => readConnectionReturn());
+  const returned = useConnectionReturn();
   const [connectError, setConnectError] = useState(returned?.errorCode ?? null);
   useEffect(() => {
-    clearConnectionReturn();
     if (returned?.connectionId) toastSuccess(t('settings.connected'));
   }, [returned]);
   const { connect, connecting } = useConnectAccount(organizationId, setConnectError);

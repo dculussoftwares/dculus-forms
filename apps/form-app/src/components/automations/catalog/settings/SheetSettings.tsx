@@ -3,8 +3,8 @@ import { useQuery } from '@apollo/client/react';
 import { Button, Input, Label, LoadingSpinner } from '@dculus/ui';
 import { GET_CONNECTIONS, GET_STEP_CONNECTION, type ConnectionProvider } from '../../../../graphql/connections';
 import { useConnectAccount } from '../../../../hooks/useConnectAccount';
+import { useConnectionReturn } from '../../../../hooks/useConnectionReturn';
 import { useTranslation } from '../../../../hooks/useTranslation';
-import { clearConnectionReturn, readConnectionReturn } from '../../../../lib/connectionReturn';
 import { useAutomationBuilderStore } from '../../../../store/useAutomationBuilderStore';
 import { canUse, connectedByText, connectErrorText, connectorName } from '../../../connections/connectionText';
 import { Notice } from '../../../connections/Notice';
@@ -60,7 +60,7 @@ export function createSheetSettings({ provider, nameKey, hasWorksheet = false }:
     const config = (data as AutomationActionNodeData).config ?? {};
     const saved = toFields(config, nameKey);
 
-    const [returned] = useState(() => (readOnly ? null : readConnectionReturn(nodeId)));
+    const returned = useConnectionReturn(nodeId);
     const [fields, setFields] = useState<Fields>(() => {
       const typed: Fields = { ...saved, ...(returned?.fields as Partial<Fields> | undefined) };
       const { connectionId } = returned ?? {};
@@ -71,7 +71,6 @@ export function createSheetSettings({ provider, nameKey, hasWorksheet = false }:
     const [connectError, setConnectError] = useState(returned?.errorCode ?? null);
     const [isReplacing, setIsReplacing] = useState(false);
     const [showRequired, setShowRequired] = useState(false);
-    useEffect(clearConnectionReturn, []);
 
     const accountsQuery = useQuery(GET_CONNECTIONS, {
       variables: { organizationId: organizationId ?? '', provider },
