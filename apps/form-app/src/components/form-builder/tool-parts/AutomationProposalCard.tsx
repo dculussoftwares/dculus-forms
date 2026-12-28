@@ -6,6 +6,7 @@ import { useMutation } from '@apollo/client/react';
 import { useNavigate } from 'react-router';
 import { Button, toastSuccess, toastError } from '@dculus/ui';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
+import { proposalsForForm } from '../../../store/proposalsForForm';
 import { useTranslation } from '@/hooks';
 import type { AutomationCreateProposal, AutomationProposal } from '@/store/types/store.types.ts';
 import {
@@ -43,7 +44,7 @@ const PROPOSAL_TYPE: Record<AutomationProposal['kind'], AIProposalType> = {
 const AutomationProposalCard: React.FC<{ formId: string }> = ({ formId }) => {
   const { t } = useTranslation('aiAutomationProposal');
   const { pendingAutomationProposals, resolveAutomationProposal } = useFormBuilderStore();
-  const proposals = (pendingAutomationProposals ?? []).filter((proposal) => proposal.formId === formId);
+  const proposals = proposalsForForm(pendingAutomationProposals, formId);
   const navigate = useNavigate();
   const [busyId, setBusyId] = useState<string | null>(null);
   // proposal id -> created automation id, so the card can offer "Open in editor" after creating

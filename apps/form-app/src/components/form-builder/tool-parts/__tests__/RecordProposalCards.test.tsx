@@ -33,10 +33,11 @@ jest.mock('@dculus/ui', () => {
   };
 });
 
-const brandLink: RecordProposal = { id: 'b1', kind: 'brandKit', kitId: 'kit-a', kitName: 'Acme', previousKitName: null, rationale: 'Match the brand' };
-const brandDetach: RecordProposal = { id: 'b2', kind: 'brandKit', kitId: null, kitName: null, previousKitName: 'Acme', rationale: '' };
+const brandLink: RecordProposal = { id: 'b1', formId: 'form-1', kind: 'brandKit', kitId: 'kit-a', kitName: 'Acme', previousKitName: null, rationale: 'Match the brand' };
+const brandDetach: RecordProposal = { id: 'b2', formId: 'form-1', kind: 'brandKit', kitId: null, kitName: null, previousKitName: 'Acme', rationale: '' };
 const settingsChange: RecordProposal = {
   id: 's1',
+  formId: 'form-1',
   kind: 'settings',
   settings: { submissionLimits: { maxResponses: { enabled: true, limit: 100 } }, saveProgress: { enabled: false } },
   changes: [

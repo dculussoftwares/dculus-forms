@@ -4,7 +4,7 @@ import DestructiveActionCard from '../DestructiveActionCard';
 import type { DestructiveAction } from '../../../../store/types/store.types';
 
 const mockTrackEvent = jest.fn();
-let mockStore: Record<string, jest.Mock | unknown[]> = {};
+let mockStore: Record<string, unknown> = {};
 
 jest.mock('@dculus/utils', () => ({
   ...jest.requireActual('@dculus/utils'),
@@ -25,8 +25,11 @@ jest.mock('@dculus/ui', () => {
   };
 });
 
+(global as any).fetch = jest.fn(() => Promise.resolve({ ok: true }));
+
 const deleteFields: DestructiveAction = {
   id: 'a1',
+  formId: 'form-1',
   kind: 'delete-fields',
   fields: [
     { fieldId: 'f1', label: 'Secret label one', responseCount: 3 },
@@ -36,6 +39,7 @@ const deleteFields: DestructiveAction = {
 
 const deletePage: DestructiveAction = {
   id: 'a2',
+  formId: 'form-1',
   kind: 'delete-page',
   pageId: 'p2',
   pageTitle: 'Page two',
@@ -45,6 +49,7 @@ const deletePage: DestructiveAction = {
 
 const convert: DestructiveAction = {
   id: 'a3',
+  formId: 'form-1',
   kind: 'convert',
   fieldId: 'f1',
   label: 'Age',
@@ -55,6 +60,7 @@ const convert: DestructiveAction = {
 
 function setup(actions: DestructiveAction[]) {
   mockStore = {
+    formId: 'form-1',
     pages: [
       { id: 'p1', fields: [{ id: 'f1' }, { id: 'f2' }] },
       { id: 'p2', fields: [] },
@@ -123,6 +129,7 @@ describe('DestructiveActionCard layout blocks', () => {
     setup([
       {
         id: 'a4',
+  formId: 'form-1',
         kind: 'delete-fields',
         fields: [
           { fieldId: 'g1', label: 'g1', responseCount: 0, kind: 'grid', columns: 2 },
