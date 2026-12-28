@@ -216,11 +216,6 @@ export interface SelectionSlice {
 }
 
 /**
- * AI Slice
- *
- * Manages AI-driven field highlighting and pending validation suggestions
- */
-/**
  * Pending AI proposals outlive the builder, and duplicated forms share field and rule ids, so each
  * one names the form it was made for. Read them through `proposalsForForm`.
  */
@@ -368,6 +363,11 @@ export type RecordProposal = FormScopedProposal & (
     }
 );
 
+/**
+ * AI Slice
+ *
+ * Manages AI-driven field highlighting and pending AI proposals
+ */
 export interface AISlice {
   aiHighlightedFieldId: string | null;
   setAIHighlightedFieldId: (id: string | null) => void;
