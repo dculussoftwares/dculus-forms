@@ -227,7 +227,7 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
         <>
             {/* ── Typeform-style top bar: 3-column (left | center | right) ── */}
             <header
-                className="bg-white dark:bg-card sticky top-0 z-50 flex items-stretch"
+                className="bg-white dark:bg-card sticky top-0 z-50 flex shrink-0 items-stretch overflow-x-auto md:overflow-visible"
                 style={{
                     height: '56px',
                     borderBottom: '1px solid var(--tf-border)',

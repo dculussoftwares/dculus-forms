@@ -20,7 +20,7 @@ export const EndNode: React.FC<NodeProps<AutomationNode>> = ({ selected }) => {
       <Handle type="target" position={Position.Left} className="!bg-[var(--tf-light-muted)]" />
       <Flag className="h-3.5 w-3.5" style={{ color: 'var(--tf-muted)' }} />
       <span className="text-xs font-medium" style={{ color: 'var(--tf-muted)' }}>
-        {t('builder.nodes.end.title')}
+        {t('steps.end.name')}
       </span>
     </div>
   );

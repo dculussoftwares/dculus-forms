@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import {
   Button,
@@ -26,8 +26,9 @@ import {
   DialogDescription,
   DialogFooter,
   Label,
+  Switch,
 } from '@dculus/ui';
-import { MoreVertical, Trash2, Power, PowerOff, PencilLine, Loader2, Workflow, History, AlertTriangle, Copy, Rocket, Undo2 } from 'lucide-react';
+import { MoreVertical, Trash2, PencilLine, Loader2, History, AlertTriangle, Copy, Rocket, Undo2 } from 'lucide-react';
 import {
   UPDATE_AUTOMATION,
   SET_AUTOMATION_STATUS,
@@ -39,9 +40,18 @@ import {
 } from '../../graphql/automations';
 import { useTranslation } from '../../hooks/useTranslation';
 import { useFormPermissions } from '../../hooks/useFormPermissions';
-import { triggerTypeI18nKey } from './triggerTypes';
+import { definitionForNode, graphDeliversOffPlatform, type StepContext } from './catalog';
+import { describeAutomation } from './catalog/sentence';
+import type { GraphEdge, GraphNode } from './builder/graphPath';
+import { StepIcon } from './builder/StepIcon';
+import { needsAttention } from './automationFilters';
 import { extractValidationErrors } from './builder/validation';
 import { formatRelativeTime } from './relativeTime';
+
+interface Graph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
 
 export interface Automation {
   id: string;
@@ -49,6 +59,11 @@ export interface Automation {
   name: string;
   status: 'DRAFT' | 'ACTIVE' | 'PAUSED';
   triggerType: string;
+  triggerConfig?: Record<string, any> | null;
+  graph?: Graph | null;
+  /** Withheld from viewers. */
+  draftGraph?: Graph | null;
+  draftTriggerConfig?: Record<string, any> | null;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -67,23 +82,12 @@ export interface Automation {
 
 interface AutomationCardProps {
   automation: Automation;
+  createContext: (triggerConfig: Record<string, any> | null, hasDigest: boolean) => StepContext;
 }
 
-const statusStyle = (status: Automation['status']) => {
-  switch (status) {
-    case 'ACTIVE':
-      return { backgroundColor: 'var(--tf-green-bg)', color: 'var(--tf-green)', border: '1px solid var(--tf-green-bg-md)' };
-    case 'PAUSED':
-      return { backgroundColor: 'rgba(190,153,58,0.08)', color: '#7a5c0f', border: '1px solid rgba(190,153,58,0.16)' };
-    default:
-      return { backgroundColor: 'var(--tf-faint)', color: 'var(--tf-muted)', border: '1px solid var(--tf-border)' };
-  }
-};
-
-export const AutomationCard: React.FC<AutomationCardProps> = ({ automation }) => {
+export const AutomationCard: React.FC<AutomationCardProps> = ({ automation, createContext }) => {
   const { t, locale } = useTranslation('automations');
-  const { canEdit } = useFormPermissions();
-  const navigate = useNavigate();
+  const { canEdit, userPermission } = useFormPermissions();
 
   const [isTogglingStatus, setIsTogglingStatus] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -111,11 +115,26 @@ export const AutomationCard: React.FC<AutomationCardProps> = ({ automation }) =>
   // only means something once it has been activated at least once.
   const hasUnpublished = !!automation.hasUnpublishedChanges && !isNeverPublished;
 
-  const openBuilder = () => navigate(`/dashboard/form/${automation.formId}/builder/automations/${automation.id}`);
-  const openRuns = () => navigate(`/dashboard/form/${automation.formId}/builder/automations/${automation.id}/runs`);
+  // A draft has nothing live yet, so its sentence describes what it would do.
+  const shownGraph = (isNeverPublished && automation.draftGraph) || automation.graph;
+  const shownConfig = (isNeverPublished && automation.draftTriggerConfig) || automation.triggerConfig;
+  const sentence = describeAutomation(
+    shownGraph,
+    automation.triggerType,
+    createContext(shownConfig ?? null, !!shownGraph?.nodes?.some((n) => n.type === 'digest'))
+  );
+  const mainNode = shownGraph?.nodes?.find((n) => n.type === 'action') ?? { id: '', type: 'trigger' };
 
-  const handlePublish = async (e: React.MouseEvent, activate: boolean) => {
-    e.stopPropagation();
+  // The server refuses these for editors; say so up front instead of failing on click.
+  const isOwner = userPermission === 'OWNER';
+  const isOn = automation.status === 'ACTIVE';
+  const needsOwnerToTurnOn = canEdit && !isOwner && !isOn && graphDeliversOffPlatform(shownGraph);
+  const needsOwnerToPublish = !isOwner && graphDeliversOffPlatform(automation.draftGraph ?? automation.graph);
+
+  const builderPath = `/dashboard/form/${automation.formId}/builder/automations/${automation.id}`;
+  const runsPath = `${builderPath}/runs`;
+
+  const handlePublish = async (activate: boolean) => {
     setIsPublishing(true);
     try {
       const result = await publishAutomation({
@@ -159,8 +178,7 @@ export const AutomationCard: React.FC<AutomationCardProps> = ({ automation }) =>
     }
   };
 
-  const handleToggleStatus = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleToggleStatus = async () => {
     const nextStatus = automation.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
     setIsTogglingStatus(true);
     try {
@@ -181,8 +199,7 @@ export const AutomationCard: React.FC<AutomationCardProps> = ({ automation }) =>
     }
   };
 
-  const handleDuplicate = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDuplicate = async () => {
     setIsDuplicating(true);
     try {
       const { data, error } = await duplicateAutomation({ variables: { id: automation.id }, refetchQueries });
@@ -236,160 +253,159 @@ export const AutomationCard: React.FC<AutomationCardProps> = ({ automation }) =>
     }
   };
 
-  // Only unhealthy outcomes are surfaced: a green "last run succeeded" line on every card is
-  // noise, whereas a failure that nobody sees is the entire problem this solves.
   const failures = automation.consecutiveFailureCount ?? 0;
-  const healthLabel =
-    failures >= 1
+  const attention = !needsAttention(automation)
+    ? null
+    : failures >= 1
       ? t('card.health.failing', { values: { count: failures } })
-      : automation.lastRunStatus === 'PARTIAL'
-        ? t('card.health.partial')
-        : null;
-  const healthColor = failures >= 1 ? 'var(--tf-error)' : '#7a5c0f';
+      : t('card.health.partial');
 
-  const formatDate = (value: string) =>
-    new Date(value).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' });
-
-  const metaLabel = (() => {
-    if (hasUnpublished && automation.draftUpdatedAt) {
-      return t('card.meta.publishedEdited', {
+  const lastRun = automation.lastRunAt
+    ? t('card.health.lastRun', {
         values: {
-          version: automation.version,
-          time: formatRelativeTime(automation.draftUpdatedAt, locale),
-          name: automation.draftUpdatedBy?.name ?? t('card.meta.unknownEditor'),
+          time: formatRelativeTime(automation.lastRunAt, locale),
+          status: t(`runs.statuses.${automation.lastRunStatus}`, { defaultValue: automation.lastRunStatus ?? '' }),
         },
-      });
-    }
-    if (!isNeverPublished && automation.publishedAt) {
-      return t('card.meta.published', {
-        values: { version: automation.version, date: formatDate(automation.publishedAt) },
-      });
-    }
-    const editedAt = automation.draftUpdatedAt ?? automation.updatedAt;
-    return t('card.meta.edited', { values: { date: formatDate(editedAt) } });
-  })();
+      })
+    : t('card.health.neverRun');
+  const stateLine = automation.status === 'PAUSED' ? t('card.health.pausedNote') : isNeverPublished ? null : lastRun;
+
+  const editedLabel =
+    hasUnpublished && automation.draftUpdatedAt
+      ? t('card.meta.publishedEdited', {
+          values: {
+            version: automation.version,
+            time: formatRelativeTime(automation.draftUpdatedAt, locale),
+            name: automation.draftUpdatedBy?.name ?? t('card.meta.unknownEditor'),
+          },
+        })
+      : undefined;
+
+  const isSwitching = isTogglingStatus || isPublishing;
 
   return (
     <>
       <div
-        className="flex items-center gap-4 px-5 py-4 cursor-pointer transition-colors hover:bg-[rgba(87,84,91,0.03)]"
-        onClick={openBuilder}
-        role="button"
-        aria-label={automation.name}
+        className="relative flex items-start gap-3 px-4 py-4 transition-colors hover:bg-[rgba(87,84,91,0.03)] sm:gap-4 sm:px-5"
+        data-testid="automation-row"
       >
-        <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-          style={{ backgroundColor: '#e8eaf6' }}
-        >
-          <Workflow className="h-5 w-5" style={{ color: '#3949ab' }} />
-        </div>
+        <StepIcon definition={definitionForNode(mainNode, automation.triggerType)} size="lg" />
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-0.5">
-            <span className="text-sm font-medium truncate text-primary">{automation.name}</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium" style={statusStyle(automation.status)}>
-              {t(`statuses.${automation.status}`)}
-            </span>
-            {hasUnpublished && (
-              <span
-                className="px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0"
-                style={{ backgroundColor: 'rgba(190,153,58,0.08)', color: '#7a5c0f', border: '1px solid rgba(190,153,58,0.16)' }}
-                data-testid="automation-unpublished-chip"
-              >
-                {t('builder.header.unpublishedChip')}
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t(`triggerTypes.${triggerTypeI18nKey(automation.triggerType)}`, { defaultValue: automation.triggerType })}
-            {' · '}
-            {metaLabel}
+        <div className="flex-1 min-w-0 space-y-0.5">
+          {/* The link covers the whole row; the controls to its right sit above it. */}
+          <Link
+            to={builderPath}
+            className="block break-words text-sm font-medium text-primary after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+          >
+            {sentence}
+          </Link>
+          <p className="text-xs text-muted-foreground break-words">
+            {automation.name}
+            {stateLine && ` · ${stateLine}`}
           </p>
 
-          {/* Health of the last run. Without this an automation whose integration expired looks
-              identical to a healthy one until someone opens its run history. */}
-          {healthLabel && (
-            <p className="text-xs mt-1 flex items-center gap-1" style={{ color: healthColor }}>
-              <AlertTriangle className="h-3 w-3 shrink-0" />
-              {healthLabel}
+          {attention && (
+            <p
+              className="text-xs flex flex-wrap items-center gap-x-1.5"
+              style={{ color: failures >= 1 ? 'var(--tf-error)' : '#7a5c0f' }}
+            >
+              <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" />
+              {attention}
+              <Link to={runsPath} className="relative z-10 underline underline-offset-2">
+                {t('card.health.seeRuns')}
+              </Link>
+            </p>
+          )}
+          {hasUnpublished && (
+            <p
+              className="text-xs"
+              style={{ color: '#7a5c0f' }}
+              title={editedLabel}
+              data-testid="automation-unpublished-chip"
+            >
+              {t('builder.header.unpublishedChip')}
+              {automation.status === 'PAUSED' &&
+                `. ${t('card.actions.resumeVersionHint', { values: { version: automation.version } })}`}
+            </p>
+          )}
+          {needsOwnerToTurnOn && (
+            <p id={`ask-owner-${automation.id}`} className="text-xs text-muted-foreground">
+              {t('card.askOwner')}
             </p>
           )}
         </div>
 
-        <div className="shrink-0 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        <div className="relative z-10 shrink-0 flex items-center gap-2">
+          <span className="hidden text-xs text-muted-foreground sm:inline">{t(`statuses.${automation.status}`)}</span>
+          {canEdit && (
+            <Switch
+              checked={isOn}
+              disabled={isSwitching || needsOwnerToTurnOn}
+              onCheckedChange={() => void (isNeverPublished ? handlePublish(true) : handleToggleStatus())}
+              aria-label={t('card.switchLabel', { values: { name: automation.name } })}
+              aria-describedby={needsOwnerToTurnOn ? `ask-owner-${automation.id}` : undefined}
+              data-testid="automation-switch"
+            />
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="h-8 w-8 flex items-center justify-center rounded-lg p-0">
+              <Button
+                variant="ghost"
+                className="h-9 w-9 flex items-center justify-center rounded-lg p-0"
+                aria-label={t('card.actions.menu', { values: { name: automation.name } })}
+              >
                 <MoreVertical className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); openRuns(); }}>
-                <History className="mr-2 h-4 w-4" />
-                {t('card.actions.runHistory')}
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem asChild>
+                <Link to={runsPath}>
+                  <History className="mr-2 h-4 w-4" />
+                  {t('card.actions.runHistory')}
+                </Link>
               </DropdownMenuItem>
               {canEdit && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={(e) => (isNeverPublished ? handlePublish(e, true) : handleToggleStatus(e))}
-                    disabled={isTogglingStatus || isPublishing}
-                  >
-                    {isTogglingStatus || isPublishing
-                      ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      : automation.status === 'ACTIVE'
-                        ? <PowerOff className="mr-2 h-4 w-4" />
-                        : <Power className="mr-2 h-4 w-4" />}
-                    {automation.status === 'ACTIVE'
-                      ? t('card.actions.pause')
-                      : automation.status === 'PAUSED' && hasUnpublished
-                        ? t('card.actions.resumeVersion', { values: { version: automation.version } })
-                        : t('card.actions.activate')}
-                  </DropdownMenuItem>
-                  {automation.status === 'PAUSED' && hasUnpublished && (
-                    <p className="px-2 pb-1 -mt-1 pl-8 text-[11px] text-muted-foreground">
-                      {t('card.actions.resumeVersionHint')}
-                    </p>
-                  )}
                   {hasUnpublished && (
                     <>
                       <DropdownMenuItem
-                        onClick={(e) => handlePublish(e, false)}
-                        disabled={isPublishing || (automation.draftIssueCount ?? 0) > 0}
+                        onClick={() => void handlePublish(false)}
+                        disabled={isPublishing || needsOwnerToPublish || (automation.draftIssueCount ?? 0) > 0}
                       >
-                        {isPublishing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Rocket className="mr-2 h-4 w-4" />}
-                        {t('card.actions.publish')}
+                        <Rocket className="mr-2 h-4 w-4" />
+                        {needsOwnerToPublish ? t('card.askOwnerPublish') : t('card.actions.publish')}
                       </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={(e) => { e.stopPropagation(); setShowDiscardDialog(true); }}
-                        disabled={isDiscarding}
-                      >
-                        {isDiscarding ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Undo2 className="mr-2 h-4 w-4" />}
+                      <DropdownMenuItem onClick={() => setShowDiscardDialog(true)} disabled={isDiscarding}>
+                        <Undo2 className="mr-2 h-4 w-4" />
                         {t('card.actions.discard')}
                       </DropdownMenuItem>
                     </>
                   )}
                   <DropdownMenuItem
-                    onClick={(e) => { e.stopPropagation(); setRenameValue(automation.name); setShowRenameDialog(true); }}
+                    onClick={() => {
+                      setRenameValue(automation.name);
+                      setShowRenameDialog(true);
+                    }}
                   >
                     <PencilLine className="mr-2 h-4 w-4" />
                     {t('card.actions.rename')}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={handleDuplicate} disabled={isDuplicating}>
-                    {isDuplicating
-                      ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      : <Copy className="mr-2 h-4 w-4" />}
+                  <DropdownMenuItem onClick={() => void handleDuplicate()} disabled={isDuplicating}>
+                    {isDuplicating ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Copy className="mr-2 h-4 w-4" />
+                    )}
                     {t('card.actions.duplicate')}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    onClick={(e) => { e.stopPropagation(); setShowDeleteDialog(true); }}
+                    onClick={() => setShowDeleteDialog(true)}
                     disabled={isDeleting}
                     className="text-destructive focus:text-destructive"
                   >
-                    {isDeleting
-                      ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      : <Trash2 className="mr-2 h-4 w-4" />}
+                    <Trash2 className="mr-2 h-4 w-4" />
                     {t('card.actions.delete')}
                   </DropdownMenuItem>
                 </>

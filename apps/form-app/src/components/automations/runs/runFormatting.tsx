@@ -1,6 +1,6 @@
 import React from 'react';
-import { Clock, Filter, Flag, GitBranch, Loader2, Webhook, Zap, type LucideIcon } from 'lucide-react';
-import { ACTION_ICON_MAP, getActionManifest } from '../builder/actionCatalog';
+import { Loader2 } from 'lucide-react';
+import { definitionForNode, stepName, type StepDefinition } from '../catalog';
 
 export const ACTIVE_RUN_STATUSES = ['RUNNING', 'WAITING'];
 
@@ -61,24 +61,15 @@ export function getRunStatusIcon(status: string) {
   return null;
 }
 
-export function getStepIcon(nodeType: string): LucideIcon {
-  if (nodeType === 'trigger') return Zap;
-  if (nodeType === 'delay') return Clock;
-  if (nodeType === 'condition') return GitBranch;
-  if (nodeType === 'digest') return Filter;
-  if (nodeType === 'end') return Flag;
-  if (nodeType.startsWith('action:')) {
-    const actionType = nodeType.slice('action:'.length);
-    const manifest = getActionManifest(actionType);
-    return manifest ? (ACTION_ICON_MAP[manifest.icon] ?? Webhook) : Webhook;
-  }
-  return Webhook;
+/** Step runs record `action:<type>` for actions and the plain node type for everything else. */
+export function getStepRunDefinition(nodeType: string): StepDefinition {
+  const [type, actionType] = nodeType.split(':');
+  return definitionForNode({ id: '', type, data: { actionType } }, 'form.submitted');
 }
 
-export function getStepLabel(nodeType: string): string {
-  if (nodeType.startsWith('action:')) {
-    const actionType = nodeType.slice('action:'.length);
-    return getActionManifest(actionType)?.name ?? actionType;
-  }
-  return nodeType;
+export function getStepRunLabel(nodeType: string, t: Translate): string {
+  // A run doesn't say whether a condition was a split, or which trigger started it.
+  if (nodeType === 'condition' || nodeType === 'trigger') return t(`runs.stepTypes.${nodeType}`);
+  const definition = getStepRunDefinition(nodeType);
+  return definition.id === 'unknown' ? nodeType.replace(/^action:/, '') : stepName(definition, t);
 }

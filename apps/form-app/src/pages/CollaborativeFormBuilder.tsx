@@ -687,8 +687,8 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
           data-testid="collaborative-form-builder"
           className={`min-h-screen bg-background dark:bg-background ${className || ''}`}
         >
-          {/* Mobile — show friendly notice instead of broken canvas */}
-          <div className="md:hidden fixed inset-0 z-50 flex flex-col items-center justify-center bg-background p-8 text-center">
+          {/* Mobile — show friendly notice instead of broken canvas. Automations work on a phone (Steps view). */}
+          <div className={`${activeTab === 'automations' ? 'hidden' : 'flex'} md:hidden fixed inset-0 z-50 flex-col items-center justify-center bg-background p-8 text-center`}>
             <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-5 bg-muted">
               <svg className="w-8 h-8 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
