@@ -1,6 +1,6 @@
 import { Prisma } from '#prisma-client';
 import { resolvePrisma, type RepositoryContext } from './baseRepository.js';
-import { sealPluginConfig } from '../lib/credentialCrypto.js';
+import { sealActionConfig } from '../lib/credentialCrypto.js';
 import { stripSheetBindings } from '../services/automation/sheetGraph.js';
 
 const ACTIVE_RUN_STATUSES = ['RUNNING', 'WAITING'] as const;
@@ -280,7 +280,7 @@ export const createAutomationRepository = (context?: RepositoryContext) => {
         (
           SELECT COALESCE(jsonb_agg(
             CASE WHEN elem->>'id' = ${nodeId}
-              THEN jsonb_set(elem, '{data,config}', ${JSON.stringify(sealPluginConfig(config))}::jsonb, true)
+              THEN jsonb_set(elem, '{data,config}', ${JSON.stringify(sealActionConfig(config))}::jsonb, true)
               ELSE elem
             END
           ), '[]'::jsonb)

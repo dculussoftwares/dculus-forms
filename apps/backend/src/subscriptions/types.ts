@@ -59,7 +59,7 @@ export interface FormSubmittedEvent extends SubscriptionEvent {
 export interface EmailSentEvent extends SubscriptionEvent {
   type: SubscriptionEventType.EMAIL_SENT;
   data: {
-    source: 'plugin' | 'response_copy';
+    source: 'automation' | 'response_copy';
   };
 }
 

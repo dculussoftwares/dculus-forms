@@ -711,7 +711,7 @@ describe('automationService', () => {
       vi.mocked(automationRepository.createRun).mockResolvedValue({ id: 'run-1' } as any);
       vi.mocked(enqueueFirstStep).mockResolvedValue(undefined as any);
 
-      await testAutomation({ ...automation, triggerType: 'schedule' }, undefined, 'tester@example.com');
+      await testAutomation({ ...automation, triggerType: 'schedule' }, undefined, 'tester@example.com', 'editor-1');
 
       expect(responseRepository.findFirst).not.toHaveBeenCalled();
       expect(automationRepository.createRun).toHaveBeenCalledWith(
@@ -720,6 +720,7 @@ describe('automationService', () => {
           context: expect.objectContaining({
             test: true,
             testUserEmail: 'tester@example.com',
+            testAccountUserId: 'editor-1',
             triggerData: {},
           }),
         })

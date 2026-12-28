@@ -89,7 +89,7 @@ never the inner braces of a legacy `{{fieldId}}` — a token named the same as a
 field id would otherwise corrupt the third convention.
 
 **3. Legacy `{{fieldId}}` placeholders** typed directly into text content. Same
-convention as the email plugin and the thank-you page, but plain text — no HTML
+convention as the email step and the thank-you page, but plain text — no HTML
 escaping.
 
 Elements marked `readOnly` render from their own content and are deliberately

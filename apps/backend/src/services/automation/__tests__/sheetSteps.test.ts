@@ -23,6 +23,7 @@ const repo = vi.hoisted(() => ({
 }));
 const getHandler = vi.hoisted(() => vi.fn());
 const accessToken = vi.hoisted(() => vi.fn());
+const canUseConnectionId = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../repositories/automationStepRepository.js', () => ({
   automationStepRepository: repo,
@@ -36,8 +37,9 @@ vi.mock('../../../lib/prisma.js', () => {
 vi.mock('../../../lib/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('../../../plugins/core/registry.js', () => ({ getPluginHandler: getHandler }));
 vi.mock('../../../plugins/core/context.js', () => ({
-  createPluginContext: (_update: unknown, _key: unknown, _analytics: unknown, sheetStore: unknown) => ({ sheetStore }),
+  createPluginContext: (_key: unknown, _analytics: unknown, sheetStore: unknown) => ({ sheetStore }),
 }));
+vi.mock('../../connectionService.js', () => ({ canUseConnectionId }));
 vi.mock('../../connectionCredentials.js', () => ({
   getConnectionAccessToken: accessToken,
   missingConnectionMessage: () => 'Choose an account',
@@ -175,6 +177,20 @@ describe('sheet steps', () => {
       expect(db.receipts.get('s')).toEqual(new Set(ids));
       expect(JSON.parse(db.states.get('s').binding)[1]).toBe('c2');
     });
+  });
+
+  it('checks the published account when a test run is limited to one person', async () => {
+    const old = automation({ connectionId: 'mine' });
+    automation({ connectionId: 'published-later' });
+    canUseConnectionId.mockImplementation(async (id: string) => id === 'mine');
+    const run = () => runSheetStep(old, 's', event(), 'd', undefined, 'bob');
+    expect(await run()).toMatchObject({ success: false, nonRetryable: true });
+    expect(canUseConnectionId).toHaveBeenCalledWith('published-later', 'o1', 'bob', expect.anything());
+    expect(accessToken).not.toHaveBeenCalled();
+    expect(db.states.size).toBe(0);
+
+    canUseConnectionId.mockResolvedValue(true);
+    expect(await run()).toMatchObject({ success: true });
   });
 
   it('takes over from a worker that died holding the lease', async () => {

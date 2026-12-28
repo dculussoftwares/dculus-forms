@@ -12,7 +12,7 @@ const submittedAt = new Date('2026-01-01T00:00:00Z');
 const event = (type: string, data: Record<string, unknown>) =>
   ({ type, formId: 'f1', organizationId: 'o1', timestamp: submittedAt, data }) as any;
 
-/** The path automations use: tokens, file and receipts come from the store, never from the config. */
+/** Tokens, file and receipts come from the store, never from the config. */
 describe.each([
   ['google', googleSheetsHandler, { spreadsheetId: 'file-1', spreadsheetUrl: 'u' }],
   ['microsoft', microsoftSheetsHandler, { workbookId: 'file-1', workbookUrl: 'u' }],
@@ -46,7 +46,6 @@ describe.each([
       logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
       getFormById: vi.fn().mockResolvedValue({ id: 'f1', title: 'Form', formSchema: {} }),
       getResponseById: vi.fn(async (id: string) => ({ id, data: {}, submittedAt })),
-      updatePluginConfig: vi.fn(),
       sheetStore: store,
     };
   });
@@ -58,7 +57,6 @@ describe.each([
     expect(await run(event('form.submitted', { responseId: 'r1' }))).toMatchObject({ success: true, alreadyAdded: true });
 
     expect(fetchMock.mock.calls.length).toBe(before);
-    expect(context.updatePluginConfig).not.toHaveBeenCalled();
   });
 
   it('adds a new row for an edited response', async () => {
@@ -72,7 +70,7 @@ describe.each([
     const rows = ['r1', 'r2', 'r3'].map((id) => ({ id, data: {}, submittedAt: submittedAt.toISOString() }));
     const result = await run(event('automation.backfill', { __digestResponses: rows }));
     expect(result).toMatchObject({ success: true, rowsAppended: 2 });
-    expect(store.receipts!.markSent).toHaveBeenCalledWith(['r2', 'r3']);
+    expect(store.receipts.markSent).toHaveBeenCalledWith(['r2', 'r3']);
   });
 
   it('records nothing when the provider refuses the row', async () => {

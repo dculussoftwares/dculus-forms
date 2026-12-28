@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { googleSheetsHandler } from '../handler.js';
 import type { PluginEvent, PluginContext } from '../../core/types.js';
+import type { SheetStore } from '../../core/sheetStore.js';
 import type { GoogleSheetsPluginConfig } from '../types.js';
 
 vi.mock('@dculus/types', async (importOriginal) => ({
@@ -19,11 +20,23 @@ const FIXED_COLUMNS = [
 
 describe('Google Sheets Handler', () => {
   let mockContext: PluginContext;
+  let store: SheetStore;
   let mockEvent: PluginEvent;
   let config: GoogleSheetsPluginConfig;
 
   beforeEach(() => {
     vi.clearAllMocks();
+
+    store = {
+      getAccessToken: vi.fn().mockResolvedValue('token-abc'),
+      document: {
+        spreadsheetId: 'sheet-1',
+        spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-1',
+        sheetColumns: [{ id: 'name', label: 'name' }, ...FIXED_COLUMNS],
+      },
+      saveDocument: vi.fn(),
+      receipts: { unsent: async (ids) => new Set(ids), markSent: vi.fn() },
+    };
 
     mockContext = {
       logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
@@ -33,21 +46,12 @@ describe('Google Sheets Handler', () => {
       getOrganization: vi.fn(),
       getUserById: vi.fn(),
       sendEmail: vi.fn(),
-      updatePluginConfig: vi.fn().mockResolvedValue(undefined),
+      sheetStore: store,
       prisma: {} as any,
     };
 
     config = {
       type: 'google-sheets',
-      googleToken: {
-        accessToken: 'token-abc',
-        refreshToken: 'refresh-abc',
-        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
-        email: 'user@example.com',
-      },
-      spreadsheetId: 'sheet-1',
-      spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-1',
-      sheetColumns: [{ id: 'name', label: 'name' }, ...FIXED_COLUMNS],
     };
 
     vi.mocked(deserializeFormSchema).mockReturnValue({ pages: [] } as any);
@@ -162,72 +166,19 @@ describe('Google Sheets Handler', () => {
       } as any);
     });
 
-    it('returns "Not connected to Google" when no googleToken is configured', async () => {
-      config.googleToken = undefined;
-      const result = await googleSheetsHandler({ id: 'plugin-1', config }, mockEvent, mockContext);
+    it('fails without retrying when the step has no account', async () => {
+      const result = await googleSheetsHandler({ id: 'plugin-1', config }, mockEvent, { ...mockContext, sheetStore: undefined });
 
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Not connected to Google');
+      expect(result).toMatchObject({ success: false, error: 'No account is connected', nonRetryable: true });
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('refreshes an expiring token, persists it via updatePluginConfig, and uses it for the append call', async () => {
-      config.googleToken!.expiresAt = new Date(Date.now() + 60_000).toISOString(); // <5min left
-
-      global.fetch = vi.fn().mockImplementation((url: string) => {
-        // Exact hostname match, not a substring check — a substring match on a URL is an
-        // incomplete-sanitization anti-pattern CodeQL flags even in test mocks (a URL like
-        // "https://evil.com/oauth2.googleapis.com" would also satisfy .includes()).
-        if (new URL(url).hostname === 'oauth2.googleapis.com') {
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            json: async () => ({ access_token: 'new-token', expires_in: 3600 }),
-            text: async () => '',
-          });
-        }
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: async () => ({ updates: { updatedRange: 'Sheet1!A2:Z2' } }),
-          text: async () => '',
-        });
-      }) as any;
-
+    it('fails when the store has no usable token', async () => {
+      vi.mocked(store.getAccessToken).mockResolvedValue(null);
       const result = await googleSheetsHandler({ id: 'plugin-1', config }, mockEvent, mockContext);
 
-      expect(result.success).toBe(true);
-      expect(mockContext.updatePluginConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ googleToken: expect.objectContaining({ accessToken: 'new-token' }) })
-      );
-      const appendCall = vi.mocked(global.fetch).mock.calls.find(([url]) => (url as string).includes('append'));
-      expect((appendCall?.[1] as RequestInit).headers).toMatchObject({ Authorization: 'Bearer new-token' });
-    });
-
-    it('returns "Failed to refresh" when the token refresh request is rejected by Google', async () => {
-      config.googleToken!.expiresAt = new Date(Date.now() + 60_000).toISOString();
-
-      global.fetch = vi.fn().mockResolvedValue({
-        ok: false,
-        status: 401,
-        json: async () => ({}),
-        text: async () => 'invalid_grant',
-      }) as any;
-
-      const result = await googleSheetsHandler({ id: 'plugin-1', config }, mockEvent, mockContext);
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Failed to refresh Google access token');
-    });
-
-    it('returns "Failed to refresh" when the token refresh request throws', async () => {
-      config.googleToken!.expiresAt = new Date(Date.now() + 60_000).toISOString();
-      global.fetch = vi.fn().mockRejectedValue(new Error('network down')) as any;
-
-      const result = await googleSheetsHandler({ id: 'plugin-1', config }, mockEvent, mockContext);
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Failed to refresh Google access token');
+      expect(result).toMatchObject({ success: false, error: 'Failed to refresh Google access token' });
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 
@@ -252,8 +203,8 @@ describe('Google Sheets Handler', () => {
     });
 
     it('auto-creates a spreadsheet and writes the header row when spreadsheetId is not yet configured', async () => {
-      config.spreadsheetId = undefined;
-      config.sheetColumns = undefined;
+      store.document.spreadsheetId = undefined;
+      store.document.sheetColumns = undefined;
       vi.mocked(mockContext.getResponseById).mockResolvedValue({
         id: 'response-1',
         data: { name: 'Ada' },
@@ -284,8 +235,9 @@ describe('Google Sheets Handler', () => {
 
       expect(result.success).toBe(true);
       expect(result.spreadsheetId).toBe('new-sheet-1');
-      expect(mockContext.updatePluginConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ spreadsheetId: 'new-sheet-1' })
+      expect(store.saveDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ spreadsheetId: 'new-sheet-1' }),
+        expect.any(String)
       );
       const createCall = vi.mocked(global.fetch).mock.calls.find(([url]) => (url as string).endsWith('/spreadsheets'));
       expect(createCall).toBeDefined();
@@ -362,9 +314,9 @@ describe('Google Sheets Handler', () => {
       }) as any;
 
     beforeEach(() => {
-      config.spreadsheetId = undefined;
-      config.spreadsheetUrl = undefined;
-      config.sheetColumns = undefined;
+      store.document.spreadsheetId = undefined;
+      store.document.spreadsheetUrl = undefined;
+      store.document.sheetColumns = undefined;
     });
 
     it('creates the spreadsheet without any response and returns its id', async () => {
@@ -375,8 +327,9 @@ describe('Google Sheets Handler', () => {
 
       expect(result).toMatchObject({ success: true, spreadsheetId: 'new-sheet' });
       expect(mockContext.getResponseById).not.toHaveBeenCalled();
-      expect(mockContext.updatePluginConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ spreadsheetId: 'new-sheet', spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/new-sheet' })
+      expect(store.saveDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ spreadsheetId: 'new-sheet', spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/new-sheet' }),
+        expect.any(String)
       );
       expect(calls.some((c) => c.includes('/drive/v3'))).toBe(false);
     });
@@ -451,7 +404,7 @@ describe('Google Sheets Handler', () => {
 
       expect(result.success).toBe(false);
       expect(calls).toContain('DELETE https://www.googleapis.com/drive/v3/files/new-sheet');
-      expect(mockContext.updatePluginConfig).not.toHaveBeenCalled();
+      expect(store.saveDocument).not.toHaveBeenCalled();
     });
   });
 
@@ -512,7 +465,7 @@ describe('Google Sheets Handler', () => {
         { id: 'attachment', label: 'Attachment', type: 'file_upload_field' },
       ];
       vi.mocked(deserializeFormSchema).mockReturnValue({ pages: [{ fields }] } as any);
-      config.sheetColumns = [
+      store.document.sheetColumns = [
         { id: 'color', label: 'Favorite Color' },
         { id: 'toppings', label: 'Toppings' },
         { id: 'attachment', label: 'Attachment' },
@@ -543,8 +496,8 @@ describe('Google Sheets Handler', () => {
     });
 
     it('skips a grid layout field in both the header row and the data row so columns stay aligned', async () => {
-      config.spreadsheetId = undefined;
-      config.sheetColumns = undefined;
+      store.document.spreadsheetId = undefined;
+      store.document.sheetColumns = undefined;
       const mockEvent: PluginEvent = {
         type: 'form.submitted',
         formId: 'form-1',
@@ -606,7 +559,7 @@ describe('Google Sheets Handler', () => {
     const isAppend = (url: string) => url.includes('append');
 
     it('appends a new field at the right end, rewrites the header and fills its value', async () => {
-      config.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
+      store.document.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
       vi.mocked(deserializeFormSchema).mockReturnValue({
         pages: [{ fields: [
           { id: 'name', label: 'Name', type: 'text_input_field' },
@@ -623,7 +576,7 @@ describe('Google Sheets Handler', () => {
       expect(result.success).toBe(true);
       expect(bodyOf(isHeaderWrite)[0]).toEqual(['Name', 'Submitted At', 'Response ID', 'City']);
       expect(bodyOf((url) => isAppend(url))[0]).toEqual(['Ada', '2026-01-01T00:00:00.000Z', 'response-1', 'Pune']);
-      expect(mockContext.updatePluginConfig).toHaveBeenCalledWith(
+      expect(store.saveDocument).toHaveBeenCalledWith(
         expect.objectContaining({
           sheetColumns: [
             { id: 'name', label: 'Name' },
@@ -635,7 +588,7 @@ describe('Google Sheets Handler', () => {
     });
 
     it('keeps a soft-deleted field in its column and marks it deleted', async () => {
-      config.sheetColumns = [
+      store.document.sheetColumns = [
         { id: 'name', label: 'Name' },
         { id: 'old', label: 'Old' },
         ...FIXED_COLUMNS,
@@ -658,7 +611,7 @@ describe('Google Sheets Handler', () => {
     });
 
     it('gives answers for fields the schema no longer has at all a column at the right end', async () => {
-      config.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
+      store.document.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
       vi.mocked(deserializeFormSchema).mockReturnValue({
         pages: [{ fields: [{ id: 'name', label: 'Name', type: 'text_input_field' }] }],
       } as any);
@@ -680,7 +633,7 @@ describe('Google Sheets Handler', () => {
     });
 
     it('adds a column for a deleted field only when a response answered it', async () => {
-      config.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
+      store.document.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
       vi.mocked(deserializeFormSchema).mockReturnValue({
         pages: [{ fields: [
           { id: 'name', label: 'Name', type: 'text_input_field' },
@@ -699,7 +652,7 @@ describe('Google Sheets Handler', () => {
     });
 
     it('does not touch the header when the layout is already current', async () => {
-      config.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
+      store.document.sheetColumns = [{ id: 'name', label: 'Name' }, ...FIXED_COLUMNS];
       vi.mocked(deserializeFormSchema).mockReturnValue({
         pages: [{ fields: [{ id: 'name', label: 'Name', type: 'text_input_field' }] }],
       } as any);
@@ -711,11 +664,11 @@ describe('Google Sheets Handler', () => {
       await googleSheetsHandler({ id: 'plugin-1', config }, event, mockContext);
 
       expect(global.fetch).toHaveBeenCalledTimes(1);
-      expect(mockContext.updatePluginConfig).not.toHaveBeenCalled();
+      expect(store.saveDocument).not.toHaveBeenCalled();
     });
 
     it('recovers the layout of a sheet created before layouts were stored, then appends new fields', async () => {
-      config.sheetColumns = undefined;
+      store.document.sheetColumns = undefined;
       vi.mocked(deserializeFormSchema).mockReturnValue({
         pages: [{ fields: [
           { id: 'name', label: 'Name', type: 'text_input_field' },

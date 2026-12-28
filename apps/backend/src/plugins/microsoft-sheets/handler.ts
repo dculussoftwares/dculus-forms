@@ -5,7 +5,6 @@ import type { PluginHandler } from '../core/types.js';
 import type {
   MicrosoftSheetsPluginConfig,
   MicrosoftSheetsResult,
-  MicrosoftToken,
 } from './types.js';
 import {
   bootstrapColumnsFromHeader,
@@ -18,7 +17,7 @@ import {
   type SheetColumn,
 } from '../core/sheetColumns.js';
 import { toOneDriveFileName } from '../core/fileName.js';
-import { describeSheetFailure, providerApiError, type SheetDocument, type SheetStore } from '../core/sheetStore.js';
+import { describeSheetFailure, providerApiError, type SheetDocument } from '../core/sheetStore.js';
 import { neutralizeFormula } from '../../lib/spreadsheetSafety.js';
 
 /** One response embedded in a digest node's output (see services/automation/types.ts DigestResponseSummary). */
@@ -47,69 +46,6 @@ function isValidDigestResponseEntry(entry: unknown): entry is DigestResponseEntr
 }
 
 const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
-const MS_TOKEN_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
-
-// ─── Token refresh ────────────────────────────────────────────────────────────
-
-const refreshMicrosoftTokenIfNeeded = async (
-  pluginId: string,
-  config: MicrosoftSheetsPluginConfig,
-  context: Parameters<PluginHandler>[2]
-): Promise<MicrosoftToken | null> => {
-  const token = config.microsoftToken!;
-  const expiresAt = new Date(token.expiresAt).getTime();
-  const now = Date.now();
-
-  if (expiresAt - now > 300_000) {
-    // Token still valid for more than 5 minutes
-    return token;
-  }
-
-  context.logger.info('Microsoft Sheets: refreshing access token', { pluginId });
-
-  try {
-    const response = await fetch(MS_TOKEN_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: token.refreshToken,
-        client_id: process.env.MICROSOFT_CLIENT_ID ?? '',
-        client_secret: process.env.MICROSOFT_CLIENT_SECRET ?? '',
-        scope: 'Files.ReadWrite User.Read offline_access',
-      }),
-    });
-
-    if (!response.ok) {
-      const body = await response.text();
-      context.logger.error('Microsoft Sheets: token refresh failed', {
-        status: response.status,
-        body,
-      });
-      return null;
-    }
-
-    const data = await response.json() as any;
-
-    const newToken: MicrosoftToken = {
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token ?? token.refreshToken,
-      expiresAt: new Date(Date.now() + (data.expires_in ?? 3600) * 1000).toISOString(),
-      email: token.email,
-      displayName: token.displayName,
-    };
-
-    await context.updatePluginConfig({ ...config, microsoftToken: newToken });
-
-    context.logger.info('Microsoft Sheets: token refreshed successfully', { pluginId });
-    return newToken;
-  } catch (error: any) {
-    context.logger.error('Microsoft Sheets: token refresh threw an error', {
-      error: error.message,
-    });
-    return null;
-  }
-};
 
 // ─── Graph API helpers ────────────────────────────────────────────────────────
 
@@ -383,45 +319,24 @@ const resolveFieldValue = (field: any, rawValue: any): string => {
 
 // ─── Main handler ─────────────────────────────────────────────────────────────
 
-/** The old Integrations keep their token and file inside the plugin config. */
-const createConfigStore = (
-  pluginId: string,
-  config: MicrosoftSheetsPluginConfig,
-  context: Parameters<PluginHandler>[2]
-): SheetStore => {
-  let token = config.microsoftToken!;
-  return {
-    getAccessToken: async () => {
-      const refreshed = await refreshMicrosoftTokenIfNeeded(pluginId, config, context);
-      if (refreshed) token = refreshed;
-      return refreshed?.accessToken ?? null;
-    },
-    document: config,
-    saveDocument: (changes: SheetDocument) => context.updatePluginConfig({ ...config, microsoftToken: token, ...changes }),
-  };
-};
-
 export const microsoftSheetsHandler: PluginHandler = async (plugin, event, context) => {
   const syncedAt = new Date().toISOString();
   const config = plugin.config as MicrosoftSheetsPluginConfig;
   const worksheetName = config.worksheetName?.trim() || 'Sheet1';
 
-  // 1. Validate connection
-  if (!context.sheetStore && !config.microsoftToken) {
-    context.logger.warn('Microsoft Sheets: plugin not connected to Microsoft 365', {
-      pluginId: plugin.id,
-    });
+  // 1. The automation supplies the account and the file (services/automation/sheetSteps.ts)
+  const store = context.sheetStore;
+  if (!store) {
     return {
       success: false,
-      error: 'Not connected to Microsoft 365',
+      error: 'No account is connected',
+      nonRetryable: true,
       syncedAt,
     } satisfies MicrosoftSheetsResult;
   }
 
-  const store = context.sheetStore ?? createConfigStore(plugin.id, config, context);
-
   try {
-    // 2. Refresh token if within 5 minutes of expiry
+    // 2. Get a token that is valid for at least a few minutes
     const accessToken = await store.getAccessToken();
     if (!accessToken) {
       return {
@@ -462,7 +377,7 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
 
     // A digest window can be covered twice (a later step failed and held the watermark), so rows the
     // file already holds are left out.
-    if (digestResponses && store.receipts) {
+    if (digestResponses) {
       const unsent = await store.receipts.unsent(digestResponses.map((entry) => entry.id));
       digestResponses = digestResponses.filter((entry) => unsent.has(entry.id));
     }
@@ -478,7 +393,7 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
       }
 
       // Every edit is a new row by design, so only submissions are written once.
-      if (event.type !== 'response.edited' && store.receipts) {
+      if (event.type !== 'response.edited') {
         const unsent = await store.receipts.unsent([event.data.responseId]);
         if (!unsent.has(event.data.responseId)) {
           return {
@@ -543,8 +458,7 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
       // `${runId}:${nodeId}` plugin id (see services/automation/engine.ts) — prefer the
       // trailing node-id segment, which stays stable across re-runs, over the whole composite
       // (which would otherwise change every run, since it used to take the first 8 chars of
-      // the *whole* id — effectively the run id, not the node id). Legacy standalone plugins
-      // use a plain FormPlugin id with no colon, so this is a no-op there.
+      // the *whole* id — effectively the run id, not the node id).
       const idParts = plugin.id.split(':');
       const idSuffix = (idParts[idParts.length - 1] || plugin.id).slice(0, 8);
       const workbookTitle = toOneDriveFileName(config.workbookName) || `${formTitle} — Responses (${idSuffix})`;
@@ -670,7 +584,7 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
         for (let i = 0; i < rows.length; i += MAX_ROWS_PER_APPEND_REQUEST) {
           const chunk = rows.slice(i, i + MAX_ROWS_PER_APPEND_REQUEST);
           await appendDataRows(workbookId!, worksheetName, chunk, accessToken);
-          await store.receipts?.markSent(responseIds.slice(i, i + MAX_ROWS_PER_APPEND_REQUEST));
+          await store.receipts.markSent(responseIds.slice(i, i + MAX_ROWS_PER_APPEND_REQUEST));
         }
       };
 
@@ -720,7 +634,7 @@ export const microsoftSheetsHandler: PluginHandler = async (plugin, event, conte
     );
     const rowValues = buildRow(responseData, event.data.responseId, submittedAt);
     await appendRowsWithRecovery([rowValues]);
-    await store.receipts?.markSent([event.data.responseId]);
+    await store.receipts.markSent([event.data.responseId]);
 
     context.logger.info('Microsoft Sheets: row appended', {
       pluginId: plugin.id,

@@ -41,7 +41,7 @@ src/components/
 ├── Responses/              # Response management UI
 ├── FormDashboard/          # Dashboard stats grid
 ├── sharing/                # Form sharing/permission UI
-├── plugins/                # Plugin configuration UI
+├── automations/            # Automation list, builder and run history
 ├── subscription/           # Subscription management
 ├── organization/           # Organization management
 ├── response-history/       # Response edit history
@@ -60,7 +60,6 @@ All page components in `src/pages/`:
 - `ResponseEditHistory.tsx` — Edit audit trail
 - `FormAnalytics.tsx` — Detailed analytics
 - `ResponsesAnalytics.tsx` — Response analytics
-- `Plugins.tsx` / `PluginConfiguration.tsx` — Plugin management
 - `FormSettings.tsx` — Form settings
 - `Templates.tsx` — Template gallery
 - `SignIn.tsx` / `SignUp.tsx` — Authentication

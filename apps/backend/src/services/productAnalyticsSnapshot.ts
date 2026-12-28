@@ -49,8 +49,8 @@ export interface SnapshotInputs {
   views30d: Array<{ formId: string; count: number }>;
   automations: Array<{ id: string; organizationId: string; status: string }>;
   automationRuns1d: Array<{ automationId: string; status: string; count: number }>;
-  plugins: Array<{ id: string; formId: string; type: string; enabled: boolean }>;
-  failedDeliveries1d: Array<{ pluginId: string; count: number }>;
+  /** Connected Google and Microsoft accounts. */
+  connections: Array<{ organizationId: string; count: number }>;
   /** Credits used in the current AI-usage period, per organization. */
   aiUsage: Array<{ organizationId: string; creditsUsedMilli: number }>;
   /**
@@ -68,11 +68,6 @@ export interface OrgSnapshot {
   properties: ProductEventProperties;
 }
 
-/** Event-property-safe suffix for a plugin type (`google-sheets` → `google_sheets`). */
-export function integrationKey(type: string): string {
-  return `integrations_${type.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'other'}`;
-}
-
 function add(map: Map<string, number>, key: string | undefined, amount: number): void {
   if (!key) return;
   map.set(key, (map.get(key) ?? 0) + amount);
@@ -88,11 +83,6 @@ function latest(a: Date | null | undefined, b: Date | null | undefined): Date | 
 export function buildOrgSnapshots(inputs: SnapshotInputs): OrgSnapshot[] {
   const formOrg = new Map(inputs.forms.map((form) => [form.id, form.organizationId]));
   const automationOrg = new Map(inputs.automations.map((automation) => [automation.id, automation.organizationId]));
-  const pluginOrg = new Map<string, string>();
-  for (const plugin of inputs.plugins) {
-    const organizationId = formOrg.get(plugin.formId);
-    if (organizationId) pluginOrg.set(plugin.id, organizationId);
-  }
   const generatorOrg = new Map<string, string>();
   for (const generator of inputs.pdfGenerators) {
     const organizationId = formOrg.get(generator.formId);
@@ -133,18 +123,7 @@ export function buildOrgSnapshots(inputs: SnapshotInputs): OrgSnapshot[] {
     if (row.status === 'FAILED') add(failures1d, organizationId, row.count);
   }
 
-  const activeIntegrations = new Map<string, number>();
-  const integrationsByType = new Map<string, Map<string, number>>();
-  for (const plugin of inputs.plugins) {
-    const organizationId = pluginOrg.get(plugin.id);
-    if (!organizationId || !plugin.enabled) continue;
-    add(activeIntegrations, organizationId, 1);
-    const byType = integrationsByType.get(organizationId) ?? new Map<string, number>();
-    add(byType, integrationKey(plugin.type), 1);
-    integrationsByType.set(organizationId, byType);
-  }
-  const deliveriesFailed = new Map<string, number>();
-  for (const row of inputs.failedDeliveries1d) add(deliveriesFailed, pluginOrg.get(row.pluginId), row.count);
+  const connections = new Map(inputs.connections.map((row) => [row.organizationId, row.count]));
 
   const aiCredits = new Map<string, number>();
   for (const row of inputs.aiUsage) add(aiCredits, row.organizationId, row.creditsUsedMilli);
@@ -170,8 +149,7 @@ export function buildOrgSnapshots(inputs: SnapshotInputs): OrgSnapshot[] {
       active_automations: activeAutomations.get(id) ?? 0,
       automation_runs_1d: runs1d.get(id) ?? 0,
       automation_failures_1d: failures1d.get(id) ?? 0,
-      active_integrations: activeIntegrations.get(id) ?? 0,
-      deliveries_failed_1d: deliveriesFailed.get(id) ?? 0,
+      connected_accounts: connections.get(id) ?? 0,
       emails_used: subscription?.emailsUsed,
       emails_limit: subscription?.emailsLimit,
       submissions_used: subscription?.submissionsUsed,
@@ -181,7 +159,6 @@ export function buildOrgSnapshots(inputs: SnapshotInputs): OrgSnapshot[] {
       pdf_generated_1d: pdfGenerated.get(id) ?? 0,
       days_since_last_activity: Math.max(0, Math.floor((inputs.now.getTime() - lastActive.getTime()) / DAY_MS)),
     };
-    for (const [key, count] of integrationsByType.get(id) ?? []) properties[key] = count;
     return { organizationId: id, properties };
   });
 }
@@ -201,8 +178,7 @@ export async function loadSnapshotInputs(now: Date = new Date()): Promise<Snapsh
     views30dGroups,
     automations,
     runGroups,
-    plugins,
-    failedDeliveryGroups,
+    connectionGroups,
     aiUsage,
     pdfGenerators,
     pdfResultGroups,
@@ -256,12 +232,7 @@ export async function loadSnapshotInputs(now: Date = new Date()): Promise<Snapsh
       where: { startedAt: { gte: dayAgo } },
       _count: { _all: true },
     }),
-    prisma.formPlugin.findMany({ select: { id: true, formId: true, type: true, enabled: true } }),
-    prisma.pluginDelivery.groupBy({
-      by: ['pluginId'],
-      where: { status: 'failed', deliveredAt: { gte: dayAgo } },
-      _count: { _all: true },
-    }),
+    prisma.connection.groupBy({ by: ['organizationId'], _count: { _all: true } }),
     prisma.aIUsage.findMany({
       where: { periodStart: { lte: now }, periodEnd: { gt: now } },
       select: { organizationId: true, creditsUsedMilli: true },
@@ -291,8 +262,7 @@ export async function loadSnapshotInputs(now: Date = new Date()): Promise<Snapsh
     views30d: views30dGroups.map((row) => ({ formId: row.formId, count: row._count._all })),
     automations,
     automationRuns1d: runGroups.map((row) => ({ automationId: row.automationId, status: row.status, count: row._count._all })),
-    plugins,
-    failedDeliveries1d: failedDeliveryGroups.map((row) => ({ pluginId: row.pluginId, count: row._count._all })),
+    connections: connectionGroups.map((row) => ({ organizationId: row.organizationId, count: row._count._all })),
     aiUsage,
     pdfGenerators,
     pdfResults1d: pdfResultGroups.map((row) => ({ generatorId: row.generatorId, count: row._count._all })),

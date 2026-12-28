@@ -41,7 +41,8 @@ Resolvers in `src/graphql/resolvers/`:
 - `forms.ts` — Form CRUD, publishing, duplication
 - `responses.ts` — Response submission, editing, pagination, filtering
 - `templates.ts` — Template gallery CRUD
-- `plugins.ts` — Form plugin management
+- `automations.ts` — Automations and runs
+- `connections.ts` — Connected Google/Microsoft accounts, backfill
 - `admin.ts` — Admin-only queries (requires `superAdmin` role)
 - `analytics.ts` — Form view/submission tracking
 - `fieldAnalytics.ts` — Per-field analytics (text, number, selection, etc.)
@@ -138,13 +139,9 @@ Services in `src/services/` contain business logic:
 - `fileUploadService.ts` — File handling
 - `unifiedExportService.ts` — Export generation
 
-## Plugin System
+## Automation Actions
 
-Plugin handlers in `src/plugins/`:
-- Each plugin type has a `handler.ts`
-- Register in `src/plugins/registry.ts`
-- Plugins fire on events: `form.submitted`, `plugin.test`
-- Results stored in `Response.metadata` JSON field
+Outbound actions are handlers in `src/plugins/{type}/handler.ts`, registered through `src/plugins/core/registry.ts` and called by `src/services/automation/engine.ts`. See `docs/architecture/05-action-handlers.md`.
 
 ## Environment Variables
 

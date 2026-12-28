@@ -292,6 +292,17 @@ export const listUsableConnectionIds = async (
   return new Set([...facts].filter(([, fact]) => fact.usable).map(([id]) => id));
 };
 
+/** The same question for one account, asked when a step is about to run with it. */
+export const canUseConnectionId = async (
+  id: string,
+  organizationId: string,
+  userId: string,
+  context?: RepositoryContext
+): Promise<boolean> => {
+  const connection = await createConnectionRepository(context).findById(id);
+  return !connection || connection.organizationId !== organizationId || canUseConnection(connection, userId);
+};
+
 /** Whether the user may use every account the graph's steps would run with. A deleted account runs nothing. */
 export const canUseStepAccounts = async (graph: unknown, organizationId: string, userId: string): Promise<boolean> =>
   [...(await loadConnectionFacts(graph, organizationId, userId)).values()].every((fact) => fact.usable);

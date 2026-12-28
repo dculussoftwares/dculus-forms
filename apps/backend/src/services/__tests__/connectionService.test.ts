@@ -192,6 +192,13 @@ describe('connectionService', () => {
     expect(await service.canUseStepAccounts(sheetGraph('c1'), 'o1', 'bob')).toBe(true);
   });
 
+  it('canUseConnectionId answers for one account of this organization', async () => {
+    expect(await service.canUseConnectionId('c1', 'o1', 'ann')).toBe(true);
+    expect(await service.canUseConnectionId('c1', 'o1', 'bob')).toBe(false);
+    repo.findById.mockResolvedValue(connection({ shared: true }));
+    expect(await service.canUseConnectionId('c1', 'o1', 'bob')).toBe(true);
+  });
+
   describe('getPickerToken', () => {
     it('is for the connector alone, even when the account is shared', async () => {
       repo.findById.mockResolvedValue(connection({ shared: true }));

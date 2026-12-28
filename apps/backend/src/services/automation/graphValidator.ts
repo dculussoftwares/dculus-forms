@@ -158,12 +158,8 @@ const DIGEST_SCALAR_MENTION_KEYS = new Set([
   '__digestTruncated',
 ]);
 
-// Per-type action config schemas — mirror what plugins/*/handler.ts reads from plugin.config.
-// Types without a dedicated schema here (quiz-grading, google-sheets, …) still get
-// the generic ActionDataSchema.config check above; only well-known automation actions get
-// stricter per-type validation. quiz-grading is deprecated (#303 — native quiz mode replaces
-// it) and isn't even in AUTOMATION_ACTION_TYPES on the frontend, so it never reaches here in
-// practice; the schema is left generic rather than adding dedicated validation for it.
+// Per-type action config schemas — mirror what plugins/*/handler.ts reads from its config.
+// Types without one (the spreadsheet steps) still get the generic ActionDataSchema.config check.
 const EmailActionConfigSchema = z
   .object({
     // A comma/semicolon/whitespace-separated list of fixed addresses (one is the common case) —
@@ -202,8 +198,7 @@ const WebhookActionConfigSchema = z.object({
   headers: z.record(z.string(), z.string()).optional(),
 });
 
-// Slack has no backend plugin handler yet (packages/plugins/src/manifests/slack.ts marks it
-// comingSoon); this schema documents the intended config shape ahead of that handler landing.
+// Slack has no backend handler yet; this schema documents the intended config shape ahead of that handler landing.
 const SlackActionConfigSchema = z.object({
   webhookUrl: z.url(),
   channel: z.string().optional(),
@@ -229,11 +224,11 @@ const SheetActionConfigSchema = z.object({
  * normal state while editing, so drafts are refused for it too.
  */
 export function findSheetConfigErrors(graph: unknown): GraphValidationError[] {
-  const nodes = (graph as { nodes?: Array<{ id?: string; type?: string; data?: any }> } | null)?.nodes;
+  const nodes = (graph as { nodes?: Array<{ id?: string; type?: string; data?: { actionType?: unknown; config?: unknown } }> } | null)?.nodes;
   if (!Array.isArray(nodes)) return [];
   return nodes
     .filter((node) => node?.type === 'action' && isSheetAction(node.data?.actionType))
-    .filter((node) => !SheetActionConfigSchema.safeParse(node.data.config ?? {}).success)
+    .filter((node) => !SheetActionConfigSchema.safeParse(node.data?.config ?? {}).success)
     .map((node) => ({
       nodeId: node.id,
       code: GRAPH_ERROR_CODES.INVALID_ACTION_CONFIG,

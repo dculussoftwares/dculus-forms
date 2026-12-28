@@ -1724,49 +1724,6 @@ export const typeDefs = gql`
     enabled: Boolean
   }
 
-  # Plugin System Types
-  type FormPlugin {
-    id: ID!
-    formId: ID!
-    type: String!
-    name: String!
-    enabled: Boolean!
-    config: JSON!
-    events: [String!]!
-    createdAt: String!
-    updatedAt: String!
-  }
-
-  type PluginDelivery {
-    id: ID!
-    pluginId: ID!
-    eventType: String!
-    status: String!
-    payload: JSON!
-    response: JSON
-    errorMessage: String
-    deliveredAt: String!
-  }
-
-  type PluginBackfillJob {
-    id: ID!
-    pluginId: ID!
-    formId: ID!
-    status: String!
-    totalCount: Int!
-    processedCount: Int!
-    succeededCount: Int!
-    failedCount: Int!
-    errorMessage: String
-    startedAt: String!
-    completedAt: String
-  }
-
-  type PluginMutationResponse {
-    success: Boolean!
-    message: String!
-  }
-
   # Automation System Types
   type Automation {
     id: ID!
@@ -2034,23 +1991,6 @@ export const typeDefs = gql`
     hasPreviousPage: Boolean!
   }
 
-  # Plugin System Input Types
-  input CreateFormPluginInput {
-    formId: ID!
-    type: String!
-    name: String!
-    config: JSON!
-    events: [String!]!
-    enabled: Boolean
-  }
-
-  input UpdateFormPluginInput {
-    name: String
-    config: JSON
-    events: [String!]
-    enabled: Boolean
-  }
-
   # How this instance is deployed. Public: the sign-up page reads it before sign-in.
   type InstanceConfig {
     # 'cloud' (dculus.com) or 'selfhosted'
@@ -2185,12 +2125,6 @@ export const typeDefs = gql`
     allFieldsAnalytics(formId: ID!, filters: [ResponseFilterInput!], dateRange: DateRangeInput): AllFieldsAnalytics!
     # Responses matching ALL filters and the date range (previous-period comparison)
     analyticsResponseCount(formId: ID!, filters: [ResponseFilterInput!], dateRange: DateRangeInput): Int!
-
-    # Plugin Queries
-    formPlugins(formId: ID!): [FormPlugin!]!
-    formPlugin(id: ID!): FormPlugin
-    pluginDeliveries(pluginId: ID!, limit: Int): [PluginDelivery!]!
-    pluginBackfillStatus(pluginId: ID!): PluginBackfillJob
 
     # Automation Queries
     formAutomations(formId: ID!): [Automation!]!
@@ -2509,14 +2443,6 @@ export const typeDefs = gql`
     trackFormSubmission(
       input: TrackFormSubmissionInput!
     ): TrackFormViewResponse!
-
-    # Plugin Mutations
-    createFormPlugin(input: CreateFormPluginInput!): FormPlugin!
-    updateFormPlugin(id: ID!, input: UpdateFormPluginInput!): FormPlugin!
-    deleteFormPlugin(id: ID!): PluginMutationResponse!
-    testFormPlugin(id: ID!): PluginMutationResponse!
-    startPluginBackfill(pluginId: ID!): PluginBackfillJob!
-    cancelPluginBackfill(jobId: ID!): PluginBackfillJob!
 
     # Automation Mutations
     """The template arg selects a starter graph and pins its own triggerType (see automation/templates.ts)."""

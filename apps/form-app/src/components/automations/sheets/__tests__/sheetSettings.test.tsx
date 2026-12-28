@@ -36,7 +36,7 @@ jest.mock('../../../../lib/googlePicker', () => ({
   pickGoogleDriveFolder: (...args: unknown[]) => mockPickGoogle(...args),
 }));
 jest.mock('../../../../lib/oneDrivePicker', () => ({ isOneDrivePickerConfigured: () => true, createOneDrivePickerSession: jest.fn() }));
-jest.mock('../../../plugins/shared/OneDriveFolderPicker', () => ({ OneDriveFolderPicker: () => null }));
+jest.mock('../OneDriveFolderPicker', () => ({ OneDriveFolderPicker: () => null }));
 jest.mock('../../catalog/digestCountField', () => ({ createDigestCountField: () => ({ id: 'x', type: 'number_field', label: 'x' }) }));
 
 if (typeof (global as any).structuredClone !== 'function') {

@@ -87,8 +87,7 @@ apps/[app-name]/src/
 packages/
 ├── ui/                 # UI components only
 ├── utils/              # Utility functions
-├── types/              # Type definitions
-└── plugins/            # Plugin system
+└── types/              # Type definitions
 ```
 
 **Rule**: Never duplicate code between apps. Extract to shared packages.
@@ -337,7 +336,7 @@ Feature: Form Creation
 ### Commit Messages
 Follow Conventional Commits:
 ```
-feat: add quiz grading plugin
+feat: add native quiz grading
 fix: resolve form submission error
 chore: update dependencies
 docs: add deployment guide

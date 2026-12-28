@@ -137,7 +137,6 @@ All 12 launch blockers resolved before go-live.
 - `clearAll()` called on "Submit Another Response" (prevents stale field pre-population)
 
 ### Backend & Infrastructure Housekeeping (PR #45)
-- GIN index on `FormPlugin.events` for efficient event-based plugin queries
 - Y.js document compaction before store (delta chain discarded, binary blobs stay bounded)
 - Docker Compose `trust` mode warning comments added
 - `unsafe-inline` removed from production CSP `script-src` directives

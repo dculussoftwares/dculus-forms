@@ -251,7 +251,7 @@ export const findBackfillJob = (jobId: string) => automationStepRepository.findJ
 export const getLatestBackfillJob = (automationId: string, nodeId: string) =>
   automationStepRepository.findLatestJob(automationId, nodeId);
 
-/** Sets the job's total before its first batch, or again when that batch is retried. False when nothing is missing. */
+/** Sets the job's total before its first batch, or again when that batch is retried. False when there is nothing to write. */
 const countJob = async (
   automation: BackfillAutomation,
   node: SheetNode,
@@ -259,7 +259,8 @@ const countJob = async (
 ): Promise<boolean> => {
   const pending = (await countPending(automation, [node.id])).get(node.id) ?? 0;
   const totalCount = record.processedCount + pending;
-  await automationStepRepository.updateRunningJob(record.id, { totalCount });
+  // Cancelled while counting: nothing may be written any more.
+  if (!(await automationStepRepository.updateRunningJob(record.id, { totalCount }))) return false;
   if (record.totalCount === 0) {
     trackOrgEvent('automation_backfill_run', automation.organizationId, {
       profileId: record.startedById ?? undefined,

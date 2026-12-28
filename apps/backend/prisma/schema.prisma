@@ -177,7 +177,6 @@ model Form {
   analytics           FormViewAnalytics[]
   submissionAnalytics FormSubmissionAnalytics[]
   permissions         FormPermission[]
-  plugins             FormPlugin[]
   tags                ResponseTag[]
   aiChatConversations AIChatConversation[]
   pdfTemplates        PdfTemplate[]
@@ -207,7 +206,7 @@ model Response {
   id               String    @id @default(cuid())
   formId           String
   data             Json
-  metadata         Json? // Generic plugin metadata storage
+  metadata         Json? // Where the response came from (preview, AI-generated); old ones may hold quiz grades (quiz/legacyGrades.ts)
   respondentUserId String? // Set only when the form's accessControl setting is enabled
   respondentEmail  String? // Snapshot of the verified email at submission time, not a live join
   // Client-generated idempotency key, one per submit attempt: a retry after a
@@ -670,74 +669,6 @@ model PdfGenerationResult {
   @@index([generatorId])
   @@index([responseId])
   @@map("pdf_generation_result")
-}
-
-// Plugin System Models
-
-model FormPlugin {
-  id        String   @id @default(cuid())
-  formId    String // Reference to Form
-  type      String // Plugin type: "webhook", "email", "slack", etc.
-  name      String // User-friendly name
-  enabled   Boolean  @default(true)
-  config    Json // Plugin-specific configuration (flexible JSON)
-  events    String[] // Events that trigger this plugin: ["form.submitted", "plugin.test"]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  // Relations
-  form         Form                @relation(fields: [formId], references: [id], onDelete: Cascade)
-  deliveries   PluginDelivery[]
-  backfillJobs PluginBackfillJob[]
-
-  @@index([formId])
-  @@index([type])
-  @@index([enabled])
-  @@map("form_plugin")
-}
-
-model PluginDelivery {
-  id           String   @id @default(cuid())
-  pluginId     String // Reference to FormPlugin
-  responseId   String? // Reference to Response this delivery was for (null for plugin.test events)
-  eventType    String // "form.submitted", "plugin.test", etc.
-  status       String // "success", "failed"
-  payload      Json // Event data sent to plugin
-  response     Json? // Response from plugin (if applicable)
-  errorMessage String? // Error details if failed
-  deliveredAt  DateTime @default(now())
-
-  // Relations
-  plugin FormPlugin @relation(fields: [pluginId], references: [id], onDelete: Cascade)
-
-  @@index([pluginId])
-  @@index([pluginId, responseId])
-  @@index([eventType])
-  @@index([status])
-  @@index([deliveredAt])
-  @@map("plugin_delivery")
-}
-
-model PluginBackfillJob {
-  id             String    @id @default(cuid())
-  pluginId       String // Reference to FormPlugin
-  formId         String // Reference to Form (denormalized for querying without a join)
-  status         String // "running" | "cancelling" | "cancelled" | "completed" | "failed"
-  totalCount     Int
-  processedCount Int       @default(0)
-  succeededCount Int       @default(0)
-  failedCount    Int       @default(0)
-  errorMessage   String?
-  startedAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  completedAt    DateTime?
-
-  // Relations
-  plugin FormPlugin @relation(fields: [pluginId], references: [id], onDelete: Cascade)
-
-  @@index([pluginId])
-  @@index([formId])
-  @@map("plugin_backfill_job")
 }
 
 // Automation System Models

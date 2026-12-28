@@ -58,7 +58,12 @@
     "newFile": "This starts a new file. The current file stays as it is.",
     "pickError": "Couldn't open the folder picker",
     "createError": "Couldn't create the folder",
-    "tryAgain": "Try again in a moment."
+    "tryAgain": "Try again in a moment.",
+    "oneDrive": {
+      "title": "Choose a OneDrive folder",
+      "signInHint": "Sign in to Microsoft to browse your OneDrive folders.",
+      "signInButton": "Sign in"
+    }
   },
   "step": {
     "apply": "Apply",

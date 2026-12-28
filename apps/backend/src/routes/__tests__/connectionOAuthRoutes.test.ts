@@ -50,10 +50,10 @@ describe.each(['google', 'microsoft'] as const)('%s connection flow', (provider)
     mocks.saveConnection.mockResolvedValue({ connection: { id: 'conn-1' }, reconnected: false });
   });
 
-  const start = async (ticket?: string) =>
+  const start = async () =>
     request(server)
       .get(`/api/integrations/${provider}/auth`)
-      .query({ ticket: ticket ?? (await issueConnectionTicket('start', intent)) });
+      .query({ ticket: await issueConnectionTicket('start', intent) });
 
   const begin = async () => {
     const res = await start();
@@ -113,9 +113,22 @@ describe.each(['google', 'microsoft'] as const)('%s connection flow', (provider)
     expect(mocks.exchange).not.toHaveBeenCalled();
   });
 
-  it('refuses a forged or expired ticket instead of falling back to the old flow', async () => {
-    const res = await start('forged.ticket');
+  it.each([
+    ['no ticket', { return_to: '/forms/1' }],
+    ['a forged ticket', { ticket: 'forged.ticket' }],
+  ])('refuses to start with %s', async (_label, query) => {
+    const res = await request(server).get(`/api/integrations/${provider}/auth`).query(query);
+
     expect(res.headers.location).toBe('http://app.test/#connection_error=expired');
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('refuses a state that carries no ticket, even when the nonce matches', async () => {
+    const state = Buffer.from(JSON.stringify({ n: 'nonce', r: '/forms/1' })).toString('base64url');
+    const res = await callback(state, `dculus_oauth_state_${provider}=nonce`);
+
+    expect(res.headers.location).toBe('http://app.test/#connection_error=invalid_state');
+    expect(mocks.exchange).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -3,7 +3,7 @@ import { submissionLifecycle } from './submissionLifecycle';
 import { eventFanout } from './eventFanout';
 import { requestAnatomy } from './requestAnatomy';
 import { automations } from './automations';
-import { pluginPipeline } from './pluginPipeline';
+import { actionHandlers } from './actionHandlers';
 import { pdfGeneration } from './pdfGeneration';
 import { collaboration } from './collaboration';
 import { aiFormEditor } from './aiFormEditor';
@@ -32,9 +32,9 @@ export const docPages: DocPageMeta[] = [
   },
   {
     slug: 'event-fanout',
-    title: 'One Event, Three Listeners',
+    title: 'One Event, Many Listeners',
     summary:
-      'Why Integrations, Automations and PDF generation all fire on submit, without any of them appearing in the submission code.',
+      'Why automations, PDF generation and live insights all fire on submit, without any of them appearing in the submission code.',
     tier: 'The spine',
     markdownFile: '02-event-fanout.md',
     order: 2,
@@ -61,12 +61,12 @@ export const docPages: DocPageMeta[] = [
     diagramSection: 'The flow',
   },
   {
-    slug: 'plugin-pipeline',
-    title: 'The Plugin Pipeline',
+    slug: 'action-handlers',
+    title: 'Action Handlers',
     summary:
-      'A Map, a sequential loop, and a delivery log — how a form reaches webhooks, email, spreadsheets and quiz grading.',
+      'One registry and one function signature — how an automation step reaches webhooks, email and spreadsheets.',
     tier: 'Feature engines',
-    markdownFile: '05-plugin-pipeline.md',
+    markdownFile: '05-action-handlers.md',
     order: 5,
     diagramSection: 'The flow',
   },
@@ -157,7 +157,7 @@ export const docDiagrams: Record<string, DocDiagram> = {
   'event-fanout': eventFanout,
   'request-anatomy': requestAnatomy,
   automations,
-  'plugin-pipeline': pluginPipeline,
+  'action-handlers': actionHandlers,
   'pdf-generation': pdfGeneration,
   'realtime-collaboration': collaboration,
   'ai-form-editor': aiFormEditor,

@@ -39,7 +39,7 @@ You are the owning engineer for the **PDF Templates** feature of dculus-forms �
 
 1. **Bound field** — text element with `dculusFieldId`. `content` = the field's label (display only, re-synced on load). Generation outputs the formatted response value; deleted/unanswered → `''`.
 2. **Inline tokens** — text element with `dculusTextTemplate` ("Dear {full_name}, …") + `dculusFieldVars` ({token → fieldId}). `content` = display string with **labels** inline (what the canvas shows) — regenerated from the template on load and on save. Generation substitutes tokens in the template; unmapped `{braces}` stay literal. Editing a bound element **converts** it to this model (removes `dculusFieldId`).
-3. **Legacy/manual `{{fieldId}}`** in plain content — shared convention with the email plugin / thank-you page (`substitutePlaceholdersPlainText` from `@dculus/utils`). Kept as a power path, not a data-migration shim.
+3. **Legacy/manual `{{fieldId}}`** in plain content — shared convention with the email step / thank-you page (`substitutePlaceholdersPlainText` from `@dculus/utils`). Kept as a power path, not a data-migration shim.
 
 Custom props survive because pdfme's schema zod object is `.passthrough()` — verified through `checkTemplate()` and full Designer round-trips. Never store binding data anywhere pdfme owns semantically (name, content is display-only for bound/token elements).
 

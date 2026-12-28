@@ -1,21 +1,14 @@
 import { automationRepository } from '../repositories/automationRepository.js';
-import { pluginRepository } from '../repositories/pluginRepository.js';
 import { cancelRunsForAutomation } from './automation/triggerService.js';
 import { unscheduleAutomationCron } from './automation/cronSchedule.js';
 import { logger } from '../lib/logger.js';
 
 /**
- * A soft-deleted form must stop emailing, posting and syncing its responses: disables its
- * plugins and pauses its active automations, cancelling their in-flight runs and cron schedules.
+ * A soft-deleted form must stop emailing, posting and syncing its responses: pauses its
+ * active automations, cancelling their in-flight runs and cron schedules.
  * Best-effort per step so a failure here never blocks the deletion itself.
  */
-export const disableFormIntegrations = async (formId: string): Promise<void> => {
-  try {
-    await pluginRepository.disableAllByForm(formId);
-  } catch (error) {
-    logger.error(`Failed to disable plugins for deleted form ${formId}:`, error);
-  }
-
+export const stopFormAutomations = async (formId: string): Promise<void> => {
   try {
     const active = await automationRepository.listActiveIdsByForm(formId);
     if (active.length === 0) return;

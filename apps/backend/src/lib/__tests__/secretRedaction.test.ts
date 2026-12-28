@@ -4,7 +4,7 @@ import {
   mergeMaskedConfig,
   mergeMaskedGraph,
   redactAutomationGraph,
-  redactPluginConfig,
+  redactActionConfig,
   redactRunOutput,
 } from '../secretRedaction.js';
 
@@ -21,9 +21,9 @@ const sheetsConfig = {
   googleToken: { accessToken: 'ya29.access', refreshToken: '1//refresh', email: 'me@example.com', expiresAt: 123 },
 };
 
-describe('redactPluginConfig', () => {
+describe('redactActionConfig', () => {
   it('masks the webhook secret and header values but keeps what the UI needs', () => {
-    const redacted = redactPluginConfig(webhookConfig) as any;
+    const redacted = redactActionConfig(webhookConfig) as any;
     expect(redacted.url).toBe(webhookConfig.url);
     expect(redacted.secret).toBe(SECRET_MASK);
     expect(redacted.hasSecret).toBe(true);
@@ -34,11 +34,11 @@ describe('redactPluginConfig', () => {
   });
 
   it('reports hasSecret=false when none is configured', () => {
-    expect((redactPluginConfig({ url: 'https://x.test', secret: '' }) as any).hasSecret).toBe(false);
+    expect((redactActionConfig({ url: 'https://x.test', secret: '' }) as any).hasSecret).toBe(false);
   });
 
   it('masks OAuth tokens and exposes the connected account', () => {
-    const redacted = redactPluginConfig(sheetsConfig) as any;
+    const redacted = redactActionConfig(sheetsConfig) as any;
     expect(redacted.googleToken.accessToken).toBe(SECRET_MASK);
     expect(redacted.googleToken.refreshToken).toBe(SECRET_MASK);
     expect(redacted.googleToken.email).toBe('me@example.com');
@@ -47,22 +47,22 @@ describe('redactPluginConfig', () => {
     expect(JSON.stringify(redacted)).not.toContain('ya29.access');
     expect(JSON.stringify(redacted)).not.toContain('1//refresh');
 
-    const ms = redactPluginConfig({ microsoftToken: { accessToken: 'ms-a', refreshToken: 'ms-r' } }) as any;
+    const ms = redactActionConfig({ microsoftToken: { accessToken: 'ms-a', refreshToken: 'ms-r' } }) as any;
     expect(ms.microsoftToken).toEqual({ accessToken: SECRET_MASK, refreshToken: SECRET_MASK });
   });
 
   it('does not mutate its input and tolerates non-objects', () => {
     const copy = JSON.parse(JSON.stringify(webhookConfig));
-    redactPluginConfig(webhookConfig);
+    redactActionConfig(webhookConfig);
     expect(webhookConfig).toEqual(copy);
-    expect(redactPluginConfig(null)).toBeNull();
-    expect(redactPluginConfig('x')).toBe('x');
+    expect(redactActionConfig(null)).toBeNull();
+    expect(redactActionConfig('x')).toBe('x');
   });
 });
 
 describe('mergeMaskedConfig', () => {
   it('restores stored credentials the client sent back as the mask', () => {
-    const roundTripped = redactPluginConfig({ ...webhookConfig });
+    const roundTripped = redactActionConfig({ ...webhookConfig });
     const merged = mergeMaskedConfig(webhookConfig, { ...(roundTripped as object), url: 'https://example.com/new' }) as any;
     expect(merged.url).toBe('https://example.com/new');
     expect(merged.secret).toBe('hmac-secret');
@@ -93,13 +93,13 @@ describe('mergeMaskedConfig', () => {
   });
 
   it('restores OAuth tokens and strips the derived connectedEmail', () => {
-    const merged = mergeMaskedConfig(sheetsConfig, redactPluginConfig(sheetsConfig)) as any;
+    const merged = mergeMaskedConfig(sheetsConfig, redactActionConfig(sheetsConfig)) as any;
     expect(merged.googleToken).toEqual(sheetsConfig.googleToken);
     expect(merged).not.toHaveProperty('connectedEmail');
   });
 
   it('drops a masked token that has no stored counterpart', () => {
-    const merged = mergeMaskedConfig({}, redactPluginConfig(sheetsConfig)) as any;
+    const merged = mergeMaskedConfig({}, redactActionConfig(sheetsConfig)) as any;
     expect(merged).not.toHaveProperty('googleToken');
   });
 

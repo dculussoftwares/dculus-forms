@@ -3,7 +3,6 @@
  *
  * Generates dynamic table columns for the responses table based on:
  * - Form schema (base columns + field columns)
- * - Enabled plugins (plugin-specific columns)
  * - Actions column
  */
 
@@ -76,7 +75,6 @@ import {
   TimeField,
 } from '@dculus/types';
 import { formatFieldValue as formatFieldValueUtil } from '@dculus/utils';
-import { getPluginColumns, PluginInstance } from '../plugins/core/registry';
 import { planResponseFieldColumns } from './responseFieldColumns';
 import { buildFieldDisplayLabels } from './responseFieldLabels';
 import { formatLocalizedYesNo } from '../lib/yesNoLabels';
@@ -84,7 +82,6 @@ import { formatRelativeFromNow } from '../lib/relativeTime';
 import { TagsCell } from '../components/Responses/TagsCell';
 import { PdfGeneratorResultCell } from '../components/Responses/PdfGeneratorResultCell';
 import { ResponseFileLink } from '../components/Responses/files/ResponseFileLink';
-import '../plugins/index';
 
 interface ResponseTagItem {
   id: string;
@@ -101,7 +98,6 @@ interface PdfGeneratorColumnItem {
 interface CreateResponsesColumnsOptions {
   formSchema: any; // serialized form schema
   formId: string;
-  pluginsData: any;
   locale: string;
   formTags?: ResponseTagItem[];
   generators?: PdfGeneratorColumnItem[];
@@ -120,11 +116,6 @@ interface CreateResponsesColumnsOptions {
   onViewGrade?: (responseId: string) => void;
   // Opens the read-only response drawer (the eye icon); Edit is a separate action.
   onViewResponse?: (response: FormResponse) => void;
-  onPluginClick: (
-    pluginType: string,
-    metadata: any,
-    responseId: string
-  ) => void;
   onDeleteResponse: (responseId: string) => void;
   responses?: FormResponse[];
   // Soft-deleted field ids that at least one response (across the whole form,
@@ -808,11 +799,9 @@ const createActionsColumn = (
 export const createResponsesColumns = ({
   formSchema,
   formId,
-  pluginsData,
   locale,
   formTags = [],
   generators = [],
-  onPluginClick,
   onDeleteResponse,
   responses = [],
   answeredDeletedFieldIds,
@@ -919,22 +908,6 @@ export const createResponsesColumns = ({
   // array here, so its column set/layout is unchanged from before.
   const gradeColumns = quizEnabled ? createGradeColumns(onViewGrade, quizGradeRelease, t) : [];
 
-  // Plugin columns — pass full plugin instances so column titles can be
-  // derived from each plugin's stored config (e.g. quiz columnName setting)
-  const enabledPluginInstances: PluginInstance[] =
-    pluginsData?.formPlugins
-      ?.filter((plugin: any) => plugin.enabled)
-      ?.map((plugin: any) => ({
-        type: plugin.type,
-        id: plugin.id,
-        config: plugin.config ?? {},
-      })) || [];
-
-  const pluginColumns = getPluginColumns<FormResponse>(
-    enabledPluginInstances,
-    onPluginClick
-  );
-
   // PDF Generator columns — one per enabled generator, header defaults to the
   // generator's name when no custom columnName is set. The cell handles its
   // own generate/download state (see PdfGeneratorResultCell).
@@ -962,12 +935,11 @@ export const createResponsesColumns = ({
   // Actions column
   const actionsColumn = createActionsColumn(formId, onDeleteResponse, quizEnabled, onViewGrade, onViewResponse, t);
 
-  // Checkbox first, then respondent email, field/plugin/generator columns, Submitted At + Edit Status, tags, actions
+  // Checkbox first, then respondent email, field/generator columns, Submitted At + Edit Status, tags, actions
   return [
     selectColumn,
     ...(showRespondentEmail ? [respondentEmailColumn] : []),
     ...fieldColumns,
-    ...pluginColumns,
     ...generatorColumns,
     ...gradeColumns,
     ...metaColumns,

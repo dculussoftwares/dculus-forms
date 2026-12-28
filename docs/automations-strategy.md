@@ -2,8 +2,9 @@
 
 > Typeform/Jotform-style workflow automations for dculus-forms: **trigger → rules (delay, condition) → actions (email, webhook, integrations)**, built on the existing plugin system.
 
-- **Status**: Proposed (decisions confirmed 2026-07-24)
-- **Decisions locked**: pg-boss execution engine (Postgres-only, no Redis) · MVP = delay + condition branches + actions + multiple triggers (no approvals in v1) · Automations **coexist** with the existing Plugins feature · No billing gating in v1 (hook points documented)
+- **Status**: Shipped. This is the original plan, kept for its reasoning. For how things work now, read [Automations](./architecture/04-automations.md) and [Action Handlers](./architecture/05-action-handlers.md).
+- **Changed since**: the Plugins (Integrations) feature this plan reuses and coexists with has been removed. Its executor, delivery log, backfill, export registry, pages and `packages/plugins` are gone; only the action handlers and the event emitter in `apps/backend/src/plugins/` remain.
+- **Decisions locked**: pg-boss execution engine (Postgres-only, no Redis) · MVP = delay + condition branches + actions + multiple triggers (no approvals in v1) · Automations **coexist** with the Plugins feature (no longer true, see above) · No billing gating in v1 (hook points documented)
 
 ---
 
@@ -27,7 +28,7 @@ From the Typeform screenshots (`screenshot/`) and Jotform Workflows research:
 
 ---
 
-## 2. Current architecture — what exists and what we reuse
+## 2. Architecture before automations — what existed and what we reuse
 
 ### 2.1 Backend plugin system (`apps/backend/src/plugins/`)
 
