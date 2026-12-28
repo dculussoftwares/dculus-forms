@@ -399,7 +399,10 @@ describe('Unified Export Service', () => {
         expect(csv).not.toContain('AI Tag');
         expect(csv).not.toContain('Urgent');
       } else {
-        expect(result.buffer).toBeDefined();
+        const rows = JSON.stringify(getLastWorkbook().worksheets[0].addRow.mock.calls);
+        expect(rows).toContain('Jane Smith');
+        expect(rows).not.toContain('AI Tag');
+        expect(rows).not.toContain('Urgent');
       }
     });
 

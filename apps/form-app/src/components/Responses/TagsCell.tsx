@@ -296,6 +296,8 @@ export const TagsCell: React.FC<TagsCellProps> = ({ response, formId, formTags, 
                   {filtered.map((tag) => (
                     <CommandItem
                       key={tag.id}
+                      value={tag.id}
+                      keywords={[tag.name]}
                       onSelect={() => handleToggle(tag)}
                       className="flex items-center gap-2 cursor-pointer"
                     >
@@ -317,6 +319,8 @@ export const TagsCell: React.FC<TagsCellProps> = ({ response, formId, formTags, 
                         aria-label={t('table.tags.deleteTag', { values: { name: tag.name } })}
                         title={t('table.tags.deleteTagHint')}
                         disabled={loading}
+                        // The Command root turns Enter into "select the row" and cancels the button's own click
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.stopPropagation(); }}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (confirmDeleteId === tag.id) handleDelete(tag.id);

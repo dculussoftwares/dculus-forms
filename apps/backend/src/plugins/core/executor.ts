@@ -1,12 +1,9 @@
 import { prisma } from '../../lib/prisma.js';
 import { getPluginHandler } from './registry.js';
 import { createPluginContext } from './context.js';
-import type { PluginEvent, PluginConfig } from './types.js';
+import { RETIRED_PLUGIN_TYPES, type PluginEvent, type PluginConfig } from './types.js';
 import { generateId } from '@dculus/utils';
 import * as Sentry from '@sentry/node';
-
-/** Types whose feature was removed. Rows may still exist, so they are skipped instead of failing on every submission. */
-const RETIRED_PLUGIN_TYPES = ['ai-tagger'];
 
 export const executePlugin = async (
   pluginId: string,
