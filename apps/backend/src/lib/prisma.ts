@@ -52,7 +52,7 @@ if (!appConfig.isProduction) {
   globalThis.prisma = baseClient;
 }
 
-// Plugin / automation credentials are encrypted at rest; see lib/credentialCrypto.ts. The extended
+// Automation and connected-account credentials are encrypted at rest; see lib/credentialCrypto.ts. The extended
 // client is exposed as a PrismaClient so existing repository / transaction typings keep working.
 const prisma = baseClient.$extends(credentialEncryption) as unknown as PrismaClient;
 

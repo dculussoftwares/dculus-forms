@@ -11,9 +11,8 @@ export interface SheetDocument {
 }
 
 /**
- * Where a sheet handler gets its token from and keeps its file. The old Integrations keep both in
- * the plugin config; automations keep them in `connection` and `automation_step_state`
- * (services/automation/sheetSteps.ts). The handlers themselves do not know which.
+ * Where a sheet handler gets its token from and keeps its file: `connection` and
+ * `automation_step_state` (services/automation/sheetSteps.ts).
  */
 export interface SheetStore {
   /** A token valid for at least a few minutes, or null when it could not be refreshed. */
@@ -23,8 +22,8 @@ export interface SheetStore {
   /** As loaded when the handler was called. */
   document: SheetDocument;
   saveDocument(changes: SheetDocument, fileName?: string): Promise<void>;
-  /** Tracks which responses the file already holds. Absent for the old Integrations. */
-  receipts?: {
+  /** Tracks which responses the file already holds. */
+  receipts: {
     /** The given responses that were not written yet. */
     unsent(responseIds: string[]): Promise<Set<string>>;
     markSent(responseIds: string[]): Promise<void>;

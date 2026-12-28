@@ -92,8 +92,8 @@ template** — forms copied from it and the landing sync rely on them.
 
 Write for people first: plain words, short sentences, no "unlock/seamless/supercharge".
 Every claim in tips/FAQ must be true of the product (check before writing — e.g. response
-limits and time windows live in Form Settings, respondent emails use the email plugin's
-"recipient from field", Google/Microsoft Sheets are plugins).
+limits and time windows live in Form Settings, respondent emails use an automation email step's
+"recipient from field", Google Sheets and Excel are automation steps).
 
 ## 4. Fields — which type when
 

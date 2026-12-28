@@ -18,10 +18,7 @@ import type { AutomationRunContext } from './types.js';
 type ScheduledJobData = { automationId: string };
 
 /**
- * Additional listener on the shared plugin EventEmitter (apps/backend/src/plugins/core/events.ts).
- * This is deliberately a *second* `plugin:event` listener alongside the one registered by
- * initializePluginEvents() — it must never touch that listener or its behavior, so form
- * submission latency and the existing Plugins feature stay unchanged.
+ * Starts automations from the shared form event emitter (plugins/core/events.ts).
  */
 export function initializeAutomationTriggers(): void {
   logger.info('[Automation Triggers] Initializing automation trigger listener...');

@@ -90,7 +90,6 @@ const { getFormattedResponses } = useFormResponseUtils();
 - `src/index.ts` — Main types and FormField class hierarchy (26KB)
 - `src/validation.ts` — Zod validation schemas (16KB)
 - `src/graphql.ts` — GraphQL type helpers
-- `src/plugins.ts` — Plugin type definitions
 - `src/formHookUtils.ts` — Form hook utilities
 
 ### FormField Class Hierarchy

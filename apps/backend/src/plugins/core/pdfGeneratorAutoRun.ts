@@ -9,11 +9,7 @@ import type { PluginEvent } from './types.js';
 /**
  * Auto-generates PDFs for newly-submitted responses that match a
  * PdfGenerator's filter with autoRunOnSubmit enabled. A parallel listener on
- * the same plugin event emitter used by executePluginsForForm — deliberately
- * NOT modeled as a FormPlugin (see PDF Generators design notes): plugin
- * management is EDITOR/OWNER-scoped and framed around third-party
- * integrations, whereas this is a same-form-owner feature with its own
- * VIEWER-level single-response generation semantics.
+ * the shared form event emitter.
  *
  * Note: this taps plugins/core/events.ts's emitFormSubmitted, not the
  * unrelated subscriptions/events.ts emitFormSubmitted (usage tracking) —

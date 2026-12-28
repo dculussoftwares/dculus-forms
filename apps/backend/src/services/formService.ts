@@ -18,7 +18,7 @@ import { checkFormAccess, PermissionLevel } from '../graphql/resolvers/formShari
 import { randomUUID } from 'crypto';
 import { getFormSchemaFromHocuspocus } from './hocuspocus.js';
 import { copyFileForForm } from './fileUploadService.js';
-import { disableFormIntegrations } from './formDeletionCleanup.js';
+import { stopFormAutomations } from './formDeletionCleanup.js';
 import { formRepository, createFormRepository } from '../repositories/index.js';
 import type { Prisma } from '#prisma-client';
 import { withPrisma } from '../repositories/baseRepository.js';
@@ -33,7 +33,6 @@ import {
   hasCollectRespondentEmailChanged,
 } from '../lib/formSettingsAccess.js';
 import { copyAutomationsToForm } from './automation/copyAutomation.js';
-import { copyPluginsToForm } from './copyFormPlugins.js';
 import { copyPdfTemplatesToForm } from './copyPdfTemplates.js';
 
 export interface Form extends Omit<IForm, 'formSchema'> {
@@ -326,22 +325,17 @@ export const duplicateForm = async (formId: string, userId: string): Promise<For
     }
   }
 
-  // Automations, plugins, and PDF templates were all silently dropped by form duplication
-  // until now — a customer who built a multi-step flow, wired submission-notification
-  // emails, or set up certificate generation and cloned the form for next quarter lost all
-  // of it with no warning. Each copier is best-effort (logs, never throws) so a failure in
-  // one never fails the whole duplication:
+  // The copy also gets the form's automations and PDF templates. Each copier is best-effort
+  // (logs, never throws) so a failure in one never fails the whole duplication:
   //   - automations land as DRAFTs with integration bindings stripped
-  //   - plugins land disabled
   //   - PDF generators land with autoRunOnSubmit off
   // so a clone can never start delivering alongside the original on its own.
   //
   // Run them independently (allSettled): the copiers already swallow their own errors, but
   // if a regression ever let one reject, a sequential `await` chain would skip the rest —
-  // an unrelated plugin-copy failure must not also cost the clone its PDF templates.
+  // an unrelated automation-copy failure must not also cost the clone its PDF templates.
   const copyOutcomes = await Promise.allSettled([
     copyAutomationsToForm(formId, newFormId, userId),
-    copyPluginsToForm(formId, newFormId),
     copyPdfTemplatesToForm(formId, newFormId, userId),
     // Field Insights dashboard layout: field ids are preserved on duplication, so no remapping.
     // The public live-results link is deliberately NOT copied.
@@ -498,7 +492,7 @@ export const deleteForm = async (id: string, userId?: string): Promise<boolean> 
     }
 
     await formRepository.deleteForm(id); // Soft delete: sets deletedAt timestamp
-    await disableFormIntegrations(id);
+    await stopFormAutomations(id);
     await audit('form.deleted', 'Form', id, userId);
     return true;
   } catch (error) {

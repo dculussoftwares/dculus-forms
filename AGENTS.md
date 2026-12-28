@@ -5,7 +5,7 @@ Compact guide for AI agents. Deeper, domain-specific guidance already exists in 
 - `CLAUDE.md` — full architecture, commands, conventions, env vars, authorization model, worktree setup
 - `.github/copilot-instructions.md` and `.github/instructions/*.md` — per-domain guides: `backend`, `frontend`, `graphql`, `database`, `authentication`, `i18n`, `shared-packages`, `testing`
 - `.github/agents/*.agent.md` (`code-reviewer`, `debugger`, `feature-developer`, `deployment-guide`, `Explore`) and `.claude/agents/*.md` (feature personas: `pdf-template-expert`, `plugin-generator`, `new-field-generator`, `subscription-billing-expert`, `auth-permission-auditor`, `response-filter-auditor`, `e2e-test-writer`)
-- `docs/architecture/` — 12 end-to-end walkthroughs (submission lifecycle, event fan-out, automations, plugins, PDF, collaboration, AI editor, authorization, billing, storage)
+- `docs/architecture/` — 12 end-to-end walkthroughs (submission lifecycle, event fan-out, automations, action handlers, PDF, collaboration, AI editor, authorization, billing, storage)
 - `apps/backend/prisma/schema.prisma` — canonical data model
 
 This file captures only what those don't make obvious.
@@ -21,7 +21,7 @@ This file captures only what those don't make obvious.
 - `apps/form-app` — main React form builder, :3000 (dev-proxies `/api` + `/graphql` → :4000)
 - `apps/form-viewer` — public form submission app, :5173
 - `apps/admin-app` — admin dashboard, :3002
-- `packages/{types,ui,utils,plugins}` — shared packages
+- `packages/{types,ui,utils}` — shared packages
 - `pnpm dev` starts backend + all three apps + `@dculus/ui` Storybook (:6006)
 
 ## Runtime
@@ -34,11 +34,11 @@ This file captures only what those don't make obvious.
 
 ## Shared packages: source vs dist (easy to get wrong)
 
-`@dculus/types`, `@dculus/ui`, `@dculus/utils`, `@dculus/plugins` all declare `main: dist/index.js`.
+`@dculus/types`, `@dculus/ui`, `@dculus/utils` all declare `main: dist/index.js`.
 
-- **Frontend apps alias `@dculus/*` to package SOURCE** (see each `apps/*/vite.config.ts`; form-app also aliases `@dculus/plugins`). Editing a shared package is picked up by frontend dev/build immediately — no package build needed.
+- **Frontend apps alias `@dculus/*` to package SOURCE** (see each `apps/*/vite.config.ts`). Editing a shared package is picked up by frontend dev/build immediately — no package build needed.
 - **Backend resolves `@dculus/types` / `@dculus/utils` to built `dist/`** (node module resolution). After editing those, rebuild (`pnpm --filter @dculus/types build`) before backend dev/build/start will see the change.
-- `pnpm dev` does **not** build or watch the shared packages — the `ui` filter starts Storybook; `types`/`utils`/`plugins` aren't watched at all. Run `pnpm --filter @dculus/<pkg> build` (or `dev` for `@dculus/types`) manually.
+- `pnpm dev` does **not** build or watch the shared packages — the `ui` filter starts Storybook; `types`/`utils` aren't watched at all. Run `pnpm --filter @dculus/<pkg> build` (or `dev` for `@dculus/types`) manually.
 - Import only via package names (`@dculus/ui`, `@dculus/utils`, `@dculus/types`); never relative paths into `packages/*/src`.
 
 ## Verification — what actually runs where
@@ -77,9 +77,7 @@ This file captures only what those don't make obvious.
 - Frontend (form-app): designer in `src/components/pdf-designer/`; pages `src/pages/PdfTemplateDesigner.tsx`, `PdfTemplates.tsx`; bulk UI `src/components/PdfGenerators/`; per-response button `src/components/Responses/GeneratePdfButton.tsx`; i18n namespaces `pdfTemplates` + `pdfGenerators`.
 - Worker asset gotcha: `@pdfme/converter`'s PDF-render worker is served via a Vite fallback (`vite-pdfme-worker-fallback.ts`) in dev — don't delete it expecting pdfme to "just work."
 
-**Plugins** — manifests (UI metadata, used by form-app's plugin gallery): `packages/plugins/src/manifests/*`; backend handlers: `apps/backend/src/plugins/{type}/`, registered via `apps/backend/src/plugins/core/registry.ts`. Only two events exist: `form.submitted`, `plugin.test`. Plugins for a form run sequentially (intentional — avoids response-metadata write races); don't parallelize. The `slack` manifest is a UI-only "coming soon" placeholder with no backend handler — don't use it as a scaffold template. Read `.claude/agents/plugin-generator.md` before adding one.
-
-**Automations** — backend `src/services/automation/` + `resolvers/automations.ts`; builder UI `apps/form-app/src/components/automations/`; see `docs/architecture/04-automations.md`.
+**Automations** — backend `src/services/automation/` + `resolvers/automations.ts`; builder UI `apps/form-app/src/components/automations/`; see `docs/architecture/04-automations.md`. Outbound actions (webhook, email, Google Sheets, Excel) are handlers in `apps/backend/src/plugins/{type}/`, registered via `plugins/core/registry.ts`; there is no separate Integrations feature. Read `.claude/agents/plugin-generator.md` before adding a step.
 
 ## Conventions that differ from defaults
 

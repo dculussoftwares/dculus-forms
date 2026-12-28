@@ -1,7 +1,7 @@
 /**
- * Public projection of plugin / automation configuration.
+ * Public projection of automation configuration.
  *
- * Plugin and action configs hold credentials inline (webhook HMAC secret, receiver auth headers,
+ * Action configs hold credentials inline (webhook HMAC secret, receiver auth headers,
  * Google / Microsoft OAuth tokens). Callers who are not allowed to manage the integration get the
  * configuration with every credential masked; the shape is preserved so read-only UI keeps
  * rendering, and booleans (`hasSecret`, `connectedEmail`) say what is configured.
@@ -38,7 +38,7 @@ const redactToken = (token: unknown): unknown => {
   return redacted;
 };
 
-export const redactPluginConfig = <T>(config: T): T => {
+export const redactActionConfig = <T>(config: T): T => {
   if (!isRecord(config)) return config;
 
   const redacted: ConfigRecord = { ...config };
@@ -62,7 +62,7 @@ export const redactPluginConfig = <T>(config: T): T => {
   return redacted as T;
 };
 
-/** Applies `transform` to every credential string of a plugin / action config, leaving the rest as is. */
+/** Applies `transform` to every credential string of an action config, leaving the rest as is. */
 export const mapConfigCredentials = <T>(config: T, transform: (value: string) => string): T => {
   if (!isRecord(config)) return config;
 
@@ -174,7 +174,7 @@ export const mapGraphCredentials = <T>(graph: T, transform: (value: string) => s
   mapActionConfigs(graph, (_node, config) => mapConfigCredentials(config, transform));
 
 export const redactAutomationGraph = <T>(graph: T): T =>
-  mapActionConfigs(graph, (_node, config) => redactPluginConfig(config));
+  mapActionConfigs(graph, (_node, config) => redactActionConfig(config));
 
 /** Graph counterpart of {@link mergeMaskedConfig}: matches nodes by id against the stored graph. */
 export const mergeMaskedGraph = <T>(existingGraph: unknown, incomingGraph: T): T => {

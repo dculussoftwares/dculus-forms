@@ -4,10 +4,9 @@ import {
   isSealed,
   openAutomationGraph,
   openCredential,
-  openPluginConfig,
+  sealActionConfig,
   sealAutomationGraph,
   sealCredential,
-  sealPluginConfig,
 } from '../credentialCrypto.js';
 import { withCredentialEncryption } from '../credentialEncryptionExtension.js';
 
@@ -19,6 +18,9 @@ const webhookConfig = {
   secret: 'hmac-secret',
   headers: { Authorization: 'Bearer abc', 'X-Trace': 'on' },
 };
+
+const graphOf = (config: unknown) => ({ nodes: [{ id: 'a', type: 'action', data: { config } }], edges: [] });
+const configOf = (graph: any) => graph.nodes[0].data.config;
 
 describe('credentialCrypto', () => {
   beforeEach(() => {
@@ -58,24 +60,24 @@ describe('credentialCrypto', () => {
     expect(() => openCredential(sealed)).toThrow(CredentialCryptoError);
   });
 
-  it('seals only credential fields of a plugin config', () => {
-    const sealed = sealPluginConfig(webhookConfig) as typeof webhookConfig;
+  it('seals only credential fields of an action config', () => {
+    const sealed = sealActionConfig(webhookConfig) as typeof webhookConfig;
 
     expect(isSealed(sealed.secret)).toBe(true);
     expect(isSealed(sealed.headers.Authorization)).toBe(true);
     expect(sealed.url).toBe(webhookConfig.url);
     expect(sealed.type).toBe('webhook');
-    expect(openPluginConfig(sealed)).toEqual(webhookConfig);
+    expect(configOf(openAutomationGraph(graphOf(sealed)))).toEqual(webhookConfig);
   });
 
   it('seals OAuth tokens but leaves the connected account readable', () => {
     const config = { googleToken: { accessToken: 'at', refreshToken: 'rt', email: 'a@example.com' } };
-    const sealed = sealPluginConfig(config);
+    const sealed = sealActionConfig(config);
 
     expect(isSealed(sealed.googleToken.accessToken)).toBe(true);
     expect(isSealed(sealed.googleToken.refreshToken)).toBe(true);
     expect(sealed.googleToken.email).toBe('a@example.com');
-    expect(openPluginConfig(sealed)).toEqual(config);
+    expect(configOf(openAutomationGraph(graphOf(sealed)))).toEqual(config);
   });
 
   it('seals every action node of an automation graph', () => {
@@ -107,18 +109,18 @@ describe('withCredentialEncryption (Prisma extension)', () => {
     let stored: any;
     const query = vi.fn(async (args: any) => {
       stored = args.data;
-      return { id: 'p1', config: args.data.config };
+      return { id: 'a1', graph: args.data.graph };
     });
 
     const result: any = await withCredentialEncryption({
-      model: 'FormPlugin',
+      model: 'Automation',
       operation: 'create',
-      args: { data: { id: 'p1', config: webhookConfig } },
+      args: { data: { id: 'a1', graph: graphOf(webhookConfig) } },
       query,
     });
 
-    expect(isSealed(stored.config.secret)).toBe(true);
-    expect(result.config).toEqual(webhookConfig);
+    expect(isSealed(configOf(stored.graph).secret)).toBe(true);
+    expect(configOf(result.graph)).toEqual(webhookConfig);
   });
 
   it('opens rows from list reads and nested automation relations', async () => {
@@ -136,28 +138,28 @@ describe('withCredentialEncryption (Prisma extension)', () => {
     expect(run.graphSnapshot.nodes[0].data.config).toEqual(webhookConfig);
     expect(run.automation.graph.nodes[0].data.config).toEqual(webhookConfig);
 
-    const plugins: any = await withCredentialEncryption({
-      model: 'FormPlugin',
+    const automations: any = await withCredentialEncryption({
+      model: 'Automation',
       operation: 'findMany',
       args: {},
-      query: async () => [{ id: 'p1', config: sealPluginConfig(webhookConfig) }, null],
+      query: async () => [{ id: 'a1', graph: sealedGraph }, null],
     });
-    expect(plugins[0].config).toEqual(webhookConfig);
+    expect(configOf(automations[0].graph)).toEqual(webhookConfig);
   });
 
   it('seals both branches of an upsert and leaves other models alone', async () => {
     const seen: any[] = [];
     await withCredentialEncryption({
-      model: 'FormPlugin',
+      model: 'Automation',
       operation: 'upsert',
-      args: { create: { config: webhookConfig }, update: { config: webhookConfig } },
+      args: { create: { graph: graphOf(webhookConfig) }, update: { graph: graphOf(webhookConfig) } },
       query: async (args: any) => {
         seen.push(args);
         return null;
       },
     });
-    expect(isSealed(seen[0].create.config.secret)).toBe(true);
-    expect(isSealed(seen[0].update.config.secret)).toBe(true);
+    expect(isSealed(configOf(seen[0].create.graph).secret)).toBe(true);
+    expect(isSealed(configOf(seen[0].update.graph).secret)).toBe(true);
 
     const args = { data: { config: webhookConfig } };
     const query = vi.fn(async () => null);
@@ -169,10 +171,10 @@ describe('withCredentialEncryption (Prisma extension)', () => {
     const form: any = await withCredentialEncryption({
       model: 'Form',
       operation: 'findUnique',
-      args: { include: { plugins: true } },
-      query: async () => ({ id: 'f1', plugins: [{ id: 'p1', config: sealPluginConfig(webhookConfig) }] }),
+      args: { include: { automations: true } },
+      query: async () => ({ id: 'f1', automations: [{ id: 'a1', graph: sealAutomationGraph(graphOf(webhookConfig)) }] }),
     });
-    expect(form.plugins[0].config).toEqual(webhookConfig);
+    expect(configOf(form.automations[0].graph)).toEqual(webhookConfig);
 
     const automation: any = await withCredentialEncryption({
       model: 'Automation',
@@ -215,7 +217,7 @@ describe('withCredentialEncryption (Prisma extension)', () => {
     await withCredentialEncryption({
       model: 'Form',
       operation: 'create',
-      args: { data: { plugins: { create: [{ config: webhookConfig }] } } },
+      args: { data: { automations: { create: [{ graph: graphOf(webhookConfig) }] } } },
       query,
     });
     expect(query).toHaveBeenCalledTimes(1);
@@ -227,7 +229,7 @@ describe('withCredentialEncryption (Prisma extension)', () => {
       withCredentialEncryption({
         model: 'Form',
         operation: 'create',
-        args: { data: { plugins: { create: [{ config: webhookConfig }] } } },
+        args: { data: { automations: { create: [{ graph: graphOf(webhookConfig) }] } } },
         query,
       })
     ).rejects.toThrow(/bypass credential encryption/);
@@ -236,7 +238,7 @@ describe('withCredentialEncryption (Prisma extension)', () => {
     await withCredentialEncryption({
       model: 'Form',
       operation: 'update',
-      args: { data: { plugins: { disconnect: [{ id: 'p1' }] } } },
+      args: { data: { automations: { disconnect: [{ id: 'a1' }] } } },
       query,
     });
     expect(query).toHaveBeenCalledTimes(1);

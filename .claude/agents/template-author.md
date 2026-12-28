@@ -37,7 +37,7 @@ two existing files in `apps/backend/seed-data/public-templates/` closest to the 
    contact sheet if you can view images, pick by the photo rules, pin 1 primary + 1 Pexels
    fallback. Pixabay downloads can 429 from servers — fallback is mandatory for Pixabay picks.
 3. Write the JSON (new unique uuid for every page and field; file name = slug). Only claim product features that exist — grep the code first
-   (e.g. `maxResponses`/`timeWindow` in `packages/types/src/index.ts`, plugins in
+   (e.g. `maxResponses`/`timeWindow` in `packages/types/src/index.ts`, automation steps in
    `apps/backend/src/plugins/`).
 4. `cd apps/backend && npx vitest run src/publicTemplates` — must pass.
 5. `pnpm templates:preview --only=<slug> --out=<scratch dir>` and **look at** the card,

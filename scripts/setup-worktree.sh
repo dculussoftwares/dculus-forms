@@ -93,8 +93,8 @@ if [ ! -d "$WORKTREE_ROOT/node_modules" ]; then
   echo
 fi
 
-echo "==> Building workspace packages (@dculus/types, @dculus/utils, @dculus/ui, @dculus/plugins)"
-pnpm --filter @dculus/types --filter @dculus/utils --filter @dculus/ui --filter @dculus/plugins build
+echo "==> Building workspace packages (@dculus/types, @dculus/utils, @dculus/ui)"
+pnpm --filter @dculus/types --filter @dculus/utils --filter @dculus/ui build
 echo
 
 echo "==> Generating Prisma client"

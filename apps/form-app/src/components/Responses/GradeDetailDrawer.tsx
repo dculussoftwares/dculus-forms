@@ -3,9 +3,7 @@
  *
  * Native Quiz (epic #289, Story 11): per-response grade breakdown — score,
  * pass/fail, and a per-question comparison of the respondent's answer against
- * the answer key. Adapted from apps/form-app/src/plugins/quiz/ResultsDialog.tsx
- * into a native component; does not import from the plugin directory, which
- * Story 14 (#303) deprecates.
+ * the answer key.
  *
  * Also the manual-grading + release surface that completes the
  * `gradeRelease: 'afterReview'` flow: any question can be scored/rescored

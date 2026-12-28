@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import { mapConfigCredentials, mapConnectionCredentials, mapGraphCredentials } from './secretRedaction.js';
 
 /**
- * Encryption at rest for the credentials stored inside plugin configs and automation graphs
+ * Encryption at rest for the credentials stored inside automation graphs
  * (webhook secrets, header values, OAuth tokens). Which values count as credentials is decided by
  * lib/secretRedaction.ts, so the API masking and the database encryption always agree.
  *
@@ -73,8 +73,7 @@ export const openCredential = (value: string): string => {
   }
 };
 
-export const sealPluginConfig = <T>(config: T): T => mapConfigCredentials(config, sealCredential);
-export const openPluginConfig = <T>(config: T): T => mapConfigCredentials(config, openCredential);
+export const sealActionConfig = <T>(config: T): T => mapConfigCredentials(config, sealCredential);
 export const sealAutomationGraph = <T>(graph: T): T => mapGraphCredentials(graph, sealCredential);
 export const openAutomationGraph = <T>(graph: T): T => mapGraphCredentials(graph, openCredential);
 export const sealConnectionCredentials = <T>(credentials: T): T => mapConnectionCredentials(credentials, sealCredential);

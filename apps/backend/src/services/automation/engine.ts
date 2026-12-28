@@ -326,8 +326,7 @@ function describeHandlerFailure(result: unknown): string {
  * Rewrites an action's config for a TEST run so a rehearsal can never reach a real respondent.
  *
  * Only email is rewritten, and deliberately so: a webhook or Sheets action delivers into the
- * customer's *own* endpoint or spreadsheet (and the standalone Plugins "Test" button already fires
- * those for real), whereas an email action's recipient is typically the person who filled in the
+ * customer's *own* endpoint or spreadsheet, whereas an email action's recipient is typically the person who filled in the
  * form. So email is redirected to whoever pressed Test, and the subject is marked, while
  * everything else executes normally with `__isTest` set on the event.
  *
@@ -814,7 +813,7 @@ async function handleActionNode(
       result = await handler(
         { id: deliveryId, config: substitutedConfig },
         event,
-        createPluginContext(undefined, deliveryId, { kind: 'automation', organizationId: event.organizationId })
+        createPluginContext(deliveryId, { kind: 'automation', organizationId: event.organizationId })
       );
     }
   } catch (error: any) {

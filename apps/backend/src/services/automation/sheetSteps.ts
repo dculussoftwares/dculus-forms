@@ -222,7 +222,6 @@ export const runSheetStep = async (
       { id: deliveryId, config: toHandlerConfig(node) },
       event,
       createPluginContext(
-        undefined,
         deliveryId,
         { kind: 'automation', organizationId: automation.organizationId },
         createStore(automation, node, owner, state)

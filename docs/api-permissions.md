@@ -28,7 +28,7 @@ Three layers must all pass. A request is rejected if any layer fails.
 
 | Permission | Level | Description |
 |------------|-------|-------------|
-| `OWNER` | 3 | Edit schema, settings, plugins, delete form, view/export all responses. Implicitly held by `form.createdById`. |
+| `OWNER` | 3 | Edit schema, settings, switch on automations that send answers out, delete form, view/export all responses. Implicitly held by `form.createdById`. |
 | `EDITOR` | 2 | Edit schema, view/manage responses. Cannot delete or change sharing settings. |
 | `VIEWER` | 1 | Read-only access to form and responses. |
 | `NO_ACCESS` | 0 | Explicitly blocked, even when org-wide sharing would otherwise grant access. |
@@ -167,17 +167,29 @@ Uses the comprehensive `checkFormAccess` from `formSharing.ts` (respects `NO_ACC
 
 ---
 
-### `resolvers/plugins.ts` — Form Plugins (Webhooks, Email, Quiz)
+### `resolvers/automations.ts` — Automations
 
 | Operation | Type | Guard | Notes |
 |-----------|------|-------|-------|
-| `formPlugins(formId)` | Query | `requireAuth` + `checkFormAccess(VIEWER)` | |
-| `formPlugin(id)` | Query | `requireAuth` + `checkFormAccess(VIEWER)` | Looks up form from plugin. |
-| `pluginDeliveries(pluginId, limit)` | Query | `requireAuth` + `checkFormAccess(VIEWER)` | |
-| `createFormPlugin(input)` | Mutation | `requireAuth` + `checkFormAccess(OWNER)` | Plugins can send data to external URLs — OWNER only. |
-| `updateFormPlugin(id, input)` | Mutation | `requireAuth` + `checkFormAccess(OWNER)` | |
-| `deleteFormPlugin(id)` | Mutation | `requireAuth` + `checkFormAccess(OWNER)` | |
-| `testFormPlugin(id)` | Mutation | `requireAuth` + `checkFormAccess(OWNER)` | Triggers a live outbound event. |
+| `formAutomations`, `automation`, `automationRuns`, `automationRun` | Query | `requireAuth` + `checkFormAccess(VIEWER)` | Secrets in step settings are redacted. |
+| `createAutomation`, `duplicateAutomation`, `saveAutomationDraft`, `discardAutomationDraft`, `deleteAutomation` | Mutation | `requireAuth` + `checkFormAccess(EDITOR)` | |
+| `updateAutomation`, `publishAutomation`, `setAutomationStatus` | Mutation | `requireAuth` + `checkFormAccess(EDITOR)` | OWNER when the live automation has a step that sends answers outside dculus (`assertCanPublishDelivery`). |
+| `testAutomation`, `cancelAutomationRun`, `retryAutomationRun` | Mutation | `requireAuth` + `checkFormAccess(EDITOR)` | |
+
+---
+
+### `resolvers/connections.ts` — Connected Accounts and Backfill
+
+| Operation | Type | Guard | Notes |
+|-----------|------|-------|-------|
+| `connections(organizationId)` | Query | `requireOrganizationMembership` | Own accounts and shared ones. |
+| `connectionUsage(id)` | Query | `requireAuth` | Checked per account in `connectionService`. |
+| `connectionPickerToken(id)` | Query | `requireAuth` | Only the person who connected the account. |
+| `automationStepConnection`, `automationStepStates`, `automationBackfillJob` | Query | `requireAuth` + `checkFormAccess(VIEWER)` | |
+| `startConnection` | Mutation | `requireOrganizationMembership` | Returns a path with a signed ticket. |
+| `setConnectionShared(id, shared)` | Mutation | `requireAuth` | Sharing: only the person who connected it. Unsharing: also the org owner. |
+| `deleteConnection(id)` | Mutation | `requireAuth` | The person who connected it, or the org owner. |
+| `startAutomationBackfill`, `cancelAutomationBackfill` | Mutation | `requireAuth` + `checkFormAccess(OWNER)` | Writes earlier responses to an external file. |
 
 ---
 
@@ -289,7 +301,8 @@ Managed by the `better-auth` library. Routes include sign-in, sign-up, email OTP
 | Edit a response | Org member + EDITOR on form |
 | Export responses (Excel/CSV) | EDITOR on form |
 | Edit form schema | EDITOR on form |
-| Manage plugins | OWNER on form |
+| Edit automations | EDITOR on form |
+| Switch on an automation that sends answers outside dculus | OWNER on form |
 | Change sharing settings | OWNER on form |
 | Delete a response | OWNER on form |
 | Delete a form | OWNER on form |

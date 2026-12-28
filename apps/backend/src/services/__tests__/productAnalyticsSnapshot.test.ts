@@ -12,8 +12,7 @@ const { prismaMock, analytics, boss } = vi.hoisted(() => {
       formViewAnalytics: { groupBy: groupBy() },
       automation: { findMany: findMany() },
       automationRun: { groupBy: groupBy() },
-      formPlugin: { findMany: findMany() },
-      pluginDelivery: { groupBy: groupBy() },
+      connection: { groupBy: groupBy() },
       aIUsage: { findMany: findMany() },
       pdfGenerator: { findMany: findMany() },
       pdfGenerationResult: { groupBy: groupBy() },
@@ -36,7 +35,6 @@ vi.mock('../aiUsageService.js', () => ({ effectiveCreditLimit: vi.fn() }));
 import {
   buildOrgSnapshots,
   initializeProductAnalyticsSnapshot,
-  integrationKey,
   loadSnapshotInputs,
   PRODUCT_ANALYTICS_SNAPSHOT_QUEUE,
   runOrgDailySnapshot,
@@ -93,12 +91,7 @@ function inputs(overrides: Partial<SnapshotInputs> = {}): SnapshotInputs {
       { automationId: 'a1', status: 'FAILED', count: 2 },
       { automationId: 'a2', status: 'FAILED', count: 1 },
     ],
-    plugins: [
-      { id: 'p1', formId: 'f1', type: 'webhook', enabled: true },
-      { id: 'p2', formId: 'f2', type: 'google-sheets', enabled: true },
-      { id: 'p3', formId: 'f1', type: 'webhook', enabled: false },
-    ],
-    failedDeliveries1d: [{ pluginId: 'p1', count: 3 }],
+    connections: [{ organizationId: 'o1', count: 2 }],
     aiUsage: [{ organizationId: 'o1', creditsUsedMilli: 12500 }],
     aiCreditLimits: [
       { organizationId: 'o1', limit: 200 },
@@ -129,10 +122,7 @@ describe('buildOrgSnapshots', () => {
       active_automations: 1,
       automation_runs_1d: 8,
       automation_failures_1d: 3,
-      active_integrations: 2,
-      integrations_webhook: 1,
-      integrations_google_sheets: 1,
-      deliveries_failed_1d: 3,
+      connected_accounts: 2,
       emails_used: 12,
       emails_limit: 500,
       submissions_used: 40,
@@ -150,7 +140,7 @@ describe('buildOrgSnapshots', () => {
       total_forms: 1,
       live_forms: 0,
       views_30d: 4,
-      active_integrations: 0,
+      connected_accounts: 0,
       ai_credits_used: 0,
       ai_credits_limit: 50,
       days_since_last_activity: 1,
@@ -180,12 +170,6 @@ describe('buildOrgSnapshots', () => {
     );
     expect(snapshot.properties.days_since_last_activity).toBe(12);
   });
-
-  it('sanitizes integration keys', () => {
-    expect(integrationKey('google-sheets')).toBe('integrations_google_sheets');
-    expect(integrationKey('Microsoft Sheets')).toBe('integrations_microsoft_sheets');
-    expect(integrationKey('--')).toBe('integrations_other');
-  });
 });
 
 describe('loadSnapshotInputs', () => {
@@ -193,6 +177,7 @@ describe('loadSnapshotInputs', () => {
 
   it('maps grouped Prisma rows into snapshot inputs', async () => {
     prismaMock.member.groupBy.mockResolvedValueOnce([{ organizationId: 'o1', _count: { _all: 2 } }]);
+    prismaMock.connection.groupBy.mockResolvedValueOnce([{ organizationId: 'o1', _count: { _all: 1 } }]);
     prismaMock.organization.findMany.mockResolvedValueOnce([
       { id: 'o1', createdAt: NOW, subscription: { planId: 'starter', status: 'active', aiCreditsLimit: null } },
       { id: 'o2', createdAt: NOW, subscription: { planId: 'starter', status: 'active', aiCreditsLimit: null } },
@@ -213,6 +198,7 @@ describe('loadSnapshotInputs', () => {
     const loaded = await loadSnapshotInputs(NOW);
 
     expect(loaded.memberCounts).toEqual([{ organizationId: 'o1', count: 2 }]);
+    expect(loaded.connections).toEqual([{ organizationId: 'o1', count: 1 }]);
     expect(loaded.responses1d).toEqual([{ formId: 'f1', count: 1 }]);
     expect(loaded.responses30d).toEqual([{ formId: 'f1', count: 4 }]);
     expect(loaded.lastResponses).toEqual([{ formId: 'f1', lastSubmittedAt: daysAgo(45) }]);

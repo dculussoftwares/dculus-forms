@@ -1,9 +1,4 @@
-import {
-  MY_DRIVE_URL,
-  createGoogleDriveFolder,
-  fetchGoogleDriveParentId,
-  getDriveFolderUrl,
-} from '../googleDrive';
+import { createGoogleDriveFolder } from '../googleDrive';
 
 const originalFetch = global.fetch;
 
@@ -12,13 +7,6 @@ const respond = (ok: boolean, status: number, body: unknown) =>
 
 afterEach(() => {
   global.fetch = originalFetch;
-});
-
-describe('getDriveFolderUrl', () => {
-  it('links to the folder when an id is known and to My Drive otherwise', () => {
-    expect(getDriveFolderUrl('abc 1')).toBe('https://drive.google.com/drive/folders/abc%201');
-    expect(getDriveFolderUrl()).toBe(MY_DRIVE_URL);
-  });
 });
 
 describe('createGoogleDriveFolder', () => {
@@ -52,21 +40,5 @@ describe('createGoogleDriveFolder', () => {
     global.fetch = respond(false, 403, {}) as any;
 
     await expect(createGoogleDriveFolder('tok', 'Reports')).rejects.toThrow('403');
-  });
-});
-
-describe('fetchGoogleDriveParentId', () => {
-  it('returns the first parent', async () => {
-    global.fetch = respond(true, 200, { parents: ['p1', 'p2'] }) as any;
-
-    await expect(fetchGoogleDriveParentId('tok', 'file-1')).resolves.toBe('p1');
-  });
-
-  it('returns null when the file is unreadable or the call fails', async () => {
-    global.fetch = respond(false, 404, {}) as any;
-    await expect(fetchGoogleDriveParentId('tok', 'file-1')).resolves.toBeNull();
-
-    global.fetch = jest.fn().mockRejectedValue(new Error('offline')) as any;
-    await expect(fetchGoogleDriveParentId('tok', 'file-1')).resolves.toBeNull();
   });
 });

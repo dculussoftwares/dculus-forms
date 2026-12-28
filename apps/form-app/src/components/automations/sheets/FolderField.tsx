@@ -14,7 +14,7 @@ import {
 } from '../../../lib/oneDrivePicker';
 import { extractGraphQLErrorCode } from '../../../utils/graphqlErrors';
 import { connectorName } from '../../connections/connectionText';
-import { OneDriveFolderPicker } from '../../plugins/shared/OneDriveFolderPicker';
+import { OneDriveFolderPicker } from './OneDriveFolderPicker';
 
 interface FolderFieldProps {
   connection: Connection;

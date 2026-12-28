@@ -4,7 +4,6 @@
  * Manages all state for the Responses page including:
  * - Pagination, sorting, and filtering
  * - Column visibility + order (persisted to localStorage)
- * - Plugin dialogs
  * - Export functionality
  */
 
@@ -141,18 +140,6 @@ export interface UseResponsesStateReturn {
   columnSizing: ColumnSizingState;
   onColumnSizingChange: OnChangeFn<ColumnSizingState>;
 
-  // Plugin dialogs
-  pluginDialogState: {
-    pluginType: string | null;
-    metadata: any;
-    responseId: string | null;
-  };
-  setPluginDialogState: React.Dispatch<React.SetStateAction<{
-    pluginType: string | null;
-    metadata: any;
-    responseId: string | null;
-  }>>;
-
   // Export
   isExporting: boolean;
   exportToExcel: () => Promise<void>;
@@ -221,17 +208,6 @@ export const useResponsesState = ({ formId }: UseResponsesStateProps): UseRespon
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [filters, setFilters] = useState<Record<string, FilterState>>({});
   const [filterLogic, setFilterLogic] = useState<'AND' | 'OR'>('AND');
-
-  // Plugin metadata dialog state
-  const [pluginDialogState, setPluginDialogState] = useState<{
-    pluginType: string | null;
-    metadata: any;
-    responseId: string | null;
-  }>({
-    pluginType: null,
-    metadata: null,
-    responseId: null,
-  });
 
   // Submission date filter (presets or custom range)
   const [submittedAtFilter, setSubmittedAtFilterRaw] = useState<DateTimeRangeValue | null>(null);
@@ -543,10 +519,6 @@ export const useResponsesState = ({ formId }: UseResponsesStateProps): UseRespon
     // Column sizing
     columnSizing,
     onColumnSizingChange,
-
-    // Plugin dialogs
-    pluginDialogState,
-    setPluginDialogState,
 
     // Export
     isExporting,

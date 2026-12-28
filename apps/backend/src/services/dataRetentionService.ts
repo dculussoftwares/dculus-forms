@@ -8,7 +8,6 @@ const WEBHOOK_EVENT_RETENTION_DAYS = 30;
 
 /** Documented retention schedule; each value can be overridden with the env var shown. */
 export const RETENTION_DEFAULTS = {
-  pluginDeliveryDays: 90, // RETENTION_PLUGIN_DELIVERY_DAYS
   automationRunDays: 90, // RETENTION_AUTOMATION_RUN_DAYS
   aiChatMessageDays: 180, // RETENTION_AI_CHAT_DAYS
 } as const;
@@ -26,11 +25,10 @@ const chunk = <T>(items: T[], size: number): T[][] => {
 
 /**
  * Removes the copies of respondent answers that live outside `response`
- * (plugin payloads, automation context, edit history) for the given responses.
+ * (automation context, edit history) for the given responses.
  */
 export const purgeResponseSideData = async (responseIds: string[]): Promise<void> => {
   for (const ids of chunk(responseIds, PURGE_PAGE_SIZE)) {
-    await dataRetentionRepository.deletePluginDeliveriesForResponses(ids);
     await dataRetentionRepository.deleteFinishedAutomationRunsForResponses(ids);
     await dataRetentionRepository.deleteStepReceiptsForResponses(ids);
     await dataRetentionRepository.deleteEditHistoryForResponses(ids);
@@ -59,9 +57,6 @@ export const runDataRetention = async (now: Date = new Date()): Promise<void> =>
   }
 
   const cutoff = (days: number) => new Date(now.getTime() - days * DAY_MS);
-  const deliveries = await dataRetentionRepository.deletePluginDeliveriesBefore(
-    cutoff(daysFromEnv('RETENTION_PLUGIN_DELIVERY_DAYS', RETENTION_DEFAULTS.pluginDeliveryDays))
-  );
   const runs = await dataRetentionRepository.deleteFinishedAutomationRunsBefore(
     cutoff(daysFromEnv('RETENTION_AUTOMATION_RUN_DAYS', RETENTION_DEFAULTS.automationRunDays))
   );
@@ -71,6 +66,6 @@ export const runDataRetention = async (now: Date = new Date()): Promise<void> =>
   // Chargebee retries a failed event for days at most; keep ids well past that for dedupe.
   await webhookEventRepository.purgeOlderThan(cutoff(WEBHOOK_EVENT_RETENTION_DAYS));
   logger.info(
-    `Data retention: purged ${deliveries} plugin deliveries, ${runs} automation runs, ${messages} AI chat messages past retention`
+    `Data retention: purged ${runs} automation runs, ${messages} AI chat messages past retention`
   );
 };

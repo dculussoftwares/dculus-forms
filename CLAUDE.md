@@ -36,13 +36,13 @@ It copies `.env` files and `.claude/settings.local.json` from the main checkout,
 
 The backend uses a layered pattern: **Resolvers → Services → Repositories → Prisma**.
 
-**Entry point**: `apps/backend/src/index.ts` — Express + Apollo + Hocuspocus setup, Sentry init, plugin/subscription system init.
+**Entry point**: `apps/backend/src/index.ts` — Express + Apollo + Hocuspocus setup, Sentry init, action handler/automation/subscription init.
 
 **GraphQL** (`apps/backend/src/graphql/`):
 - `schema.ts` — code-first type definitions
 - `resolvers.ts` — combines all resolver modules
-- `resolvers/` — 15 resolver files by feature:
-  `admin`, `analytics`, `better-auth`, `fieldAnalytics`, `fileUpload`, `formFiles`, `forms`, `formSharing`, `invitations`, `plugins`, `responses`, `subscriptions`, `templates`, `unifiedExport`
+- `resolvers/` — resolver files by feature, including:
+  `admin`, `analytics`, `automations`, `better-auth`, `connections`, `fieldAnalytics`, `fileUpload`, `formFiles`, `forms`, `formSharing`, `invitations`, `responses`, `subscriptions`, `templates`, `unifiedExport`
 
 **Services** (`apps/backend/src/services/`):
 - `analyticsService.ts` — form view/submission tracking
@@ -64,19 +64,16 @@ The backend uses a layered pattern: **Resolvers → Services → Repositories �
 - `templateService.ts` — form template management (public gallery fields: slug, isPublic, seoTitle/seoDescription, keywords, tags, content, imageCredit, featured, sortOrder)
 - `og/` — `@vercel/og` (satori) image generator: template gallery cards (one composition per layout L1–L9), template share images, published-form share images
 - `temporaryFileService.ts` — temporary export files in private R2 bucket (5h TTL)
-- `unifiedExportService.ts` — Excel/CSV export with plugin columns via ExcelJS
+- `unifiedExportService.ts` — Excel/CSV export via ExcelJS (quiz scores included, also those of old quiz plugin responses)
 
 **Repositories** (`apps/backend/src/repositories/`):
 - `baseRepository.ts`, `collaborativeDocumentRepository.ts`, `formMetadataRepository.ts`, `formRepository.ts`, `formSubmissionAnalyticsRepository.ts`, `formTemplateRepository.ts`, `formViewAnalyticsRepository.ts`, `responseRepository.ts`, `subscriptionRepository.ts`
 
-**Plugins** (`apps/backend/src/plugins/`):
-- `registry.ts` — Map-based plugin type registry
-- `executor.ts` — runs matching plugins for a form event
-- `events.ts` — EventEmitter singleton; `emitFormSubmitted`, `emitPluginTest`
-- `exportRegistry.ts` — plugins register custom Excel/CSV columns here
-- `email/` — email notification plugin handler
-- `quiz/` — quiz grading plugin handler + export column registration
-- `webhooks/` — outbound webhook plugin handler
+**Action handlers** (`apps/backend/src/plugins/`, the name is historical):
+- `core/registry.ts` — Map from action type to handler; `core/context.ts` — what a handler is given
+- `core/events.ts` — EventEmitter singleton (`emitFormSubmitted`, `emitResponseEdited`); automations and PDF auto-run listen to it
+- `core/sheetStore.ts` — account, file and receipts of a spreadsheet step
+- `email/`, `webhook/`, `google-sheets/`, `microsoft-sheets/` — the handlers
 
 **Subscriptions** (`apps/backend/src/subscriptions/`):
 - Event-driven usage tracking via `SubscriptionEventType` enum
@@ -133,7 +130,6 @@ Real-time collaboration syncs store state to Y.js documents. Y.js document names
 - Builder: `CollaborativeFormBuilder`, `FormDashboard`, `FormSettings`, `FormsList`
 - Analytics: `FormAnalytics`, `ResponsesAnalytics`, `ResponsesIndividual`
 - Responses: `Responses`, `ResponseEdit`, `ResponseEditHistory`
-- Plugins: `Plugins`, `PluginConfiguration`
 - Subscription: `Pricing`, `subscription/success`, `subscription/cancel`
 - Admin views: `Templates`, `Settings`
 
@@ -279,23 +275,13 @@ Public templates for dculus.com/forms/templates are seed data — one JSON per t
 
 ---
 
-## Plugin System
+## Automations
 
-Plugins are event-driven. Available events: `form.submitted`, `plugin.test`.  
-Plugin types: `webhook`, `email`, `quiz-grading`.
+Automations are the only way a form sends answers elsewhere; the old Integrations (`FormPlugin`) and the quiz plugin are gone. An automation is a graph with a start (`form.submitted`, `response.edited`, schedule), controls and actions (`webhook`, `email`, `google-sheets`, `microsoft-sheets`). `services/automation/` runs it on pg-boss; each action calls a handler from `apps/backend/src/plugins/`. Spreadsheet steps use a connected account (`Connection`); tokens never go into a graph, a URL or a GraphQL answer.
 
-Adding a new plugin:
-1. Create `apps/backend/src/plugins/{type}/handler.ts`
-2. Register in `apps/backend/src/plugins/registry.ts` via `registerPlugin()`
-3. Add frontend config UI in `apps/form-app/src/components/plugins/`
+A step type is described once in the form app, in `components/automations/catalog/steps.ts`. To add one, follow `.claude/agents/plugin-generator.md`. Details: `docs/architecture/04-automations.md`, `05-action-handlers.md`.
 
-Quiz grading results and webhook status are stored in `Response.metadata` as JSON keyed by plugin type.
-
-**Plugin Export Columns**: To add custom columns to Excel/CSV exports, register in `exportRegistry.ts`:
-```typescript
-import { registerPluginExport } from '../exportRegistry.js';
-registerPluginExport({ pluginType, getColumns(), getValues(metadata) });
-```
+`Response.metadata` marks preview and AI-generated responses, and still holds the grades of old quiz plugin responses (read only, `services/quiz/legacyGrades.ts`).
 
 ---
 

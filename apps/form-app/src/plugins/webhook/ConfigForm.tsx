@@ -9,8 +9,6 @@ import {
   Button,
   Input,
   Label,
-  Checkbox,
-  toastError,
 } from '@dculus/ui';
 import { Webhook, Loader2, Save, X, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -27,17 +25,13 @@ export const WebhookConfigForm: React.FC<ConfigFormProps> = ({
   isSaving,
   onSave,
   onCancel,
-  hideEventsSection,
-  submitLabelOverride,
+  submitLabel,
 }) => {
   const { t } = useTranslation('webhookPluginConfig');
   const [customHeaders, setCustomHeaders] = useState<CustomHeader[]>(
     initialData?.config?.headers
       ? Object.entries(initialData.config.headers).map(([key, value]) => ({ key, value: value as string }))
       : []
-  );
-  const [selectedEvents, setSelectedEvents] = useState<string[]>(
-    initialData?.events || ['form.submitted']
   );
 
   const {
@@ -65,7 +59,6 @@ export const WebhookConfigForm: React.FC<ConfigFormProps> = ({
           ? Object.entries(initialData.config.headers).map(([key, value]) => ({ key, value: value as string }))
           : []
       );
-      setSelectedEvents(initialData.events);
     }
   }, [initialData, reset]);
 
@@ -80,18 +73,7 @@ export const WebhookConfigForm: React.FC<ConfigFormProps> = ({
     setCustomHeaders(updated);
   };
 
-  const toggleEvent = (eventId: string) => {
-    setSelectedEvents((prev) =>
-      prev.includes(eventId) ? prev.filter((e) => e !== eventId) : [...prev, eventId]
-    );
-  };
-
   const onSubmit = async (data: any) => {
-    if (selectedEvents.length === 0) {
-      toastError(t('toasts.validationErrorTitle'), t('validation.noEvents'));
-      return;
-    }
-
     const headers: Record<string, string> = {};
     customHeaders.forEach((h) => { if (h.key && h.value) headers[h.key] = h.value; });
 
@@ -103,7 +85,6 @@ export const WebhookConfigForm: React.FC<ConfigFormProps> = ({
         secret: data.secret || undefined,
         headers: Object.keys(headers).length > 0 ? headers : undefined,
       },
-      events: selectedEvents,
     });
   };
 
@@ -207,36 +188,6 @@ export const WebhookConfigForm: React.FC<ConfigFormProps> = ({
         </CardContent>
       </Card>
 
-      {!hideEventsSection && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">{t('triggerEvents.title')}</CardTitle>
-            <CardDescription>{t('triggerEvents.description')}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {[
-              { id: 'form.submitted', labelKey: 'triggerEvents.formSubmitted.label', descKey: 'triggerEvents.formSubmitted.description' },
-              { id: 'plugin.test', labelKey: 'triggerEvents.testEvent.label', descKey: 'triggerEvents.testEvent.description' },
-            ].map(({ id, labelKey, descKey }) => (
-              <div key={id} className="flex items-start space-x-3 p-3 rounded-lg hover:bg-background transition-colors">
-                <Checkbox
-                  id={id}
-                  checked={selectedEvents.includes(id)}
-                  onCheckedChange={() => toggleEvent(id)}
-                />
-                <div className="flex-1">
-                  <Label htmlFor={id} className="font-medium cursor-pointer">{t(labelKey)}</Label>
-                  <p className="text-sm text-muted-foreground">{t(descKey)}</p>
-                </div>
-              </div>
-            ))}
-            {selectedEvents.length === 0 && (
-              <p className="text-sm text-destructive mt-2">{t('triggerEvents.validation')}</p>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
       <div className="flex items-center justify-end gap-3 pt-4">
         <Button type="button" variant="outline" onClick={onCancel} disabled={isSaving}>
           <X className="h-4 w-4 mr-2" />
@@ -245,7 +196,7 @@ export const WebhookConfigForm: React.FC<ConfigFormProps> = ({
         <Button type="submit" disabled={isSaving}>
           {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {!isSaving && <Save className="mr-2 h-4 w-4" />}
-          {submitLabelOverride ?? (mode === 'create' ? t('actions.create') : t('actions.update'))}
+          {submitLabel}
         </Button>
       </div>
     </form>

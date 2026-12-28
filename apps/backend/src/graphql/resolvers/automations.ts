@@ -56,8 +56,8 @@ export const canEditPermission = (permission: string | null | undefined) =>
   permission === PermissionLevel.OWNER || permission === PermissionLevel.EDITOR;
 
 /**
- * Action configs hold credentials (webhook secret, header values, OAuth tokens). Like plugins,
- * only an OWNER receives them; EDITORs still edit through the masked projection because saves
+ * Action configs hold credentials (webhook secret, header values, OAuth tokens).
+ * Only an OWNER receives them; EDITORs still edit through the masked projection because saves
  * restore any credential that comes back as the mask (see mergeMaskedGraph).
  */
 const canRevealSecrets = (permission: string | null | undefined) => permission === PermissionLevel.OWNER;
@@ -109,7 +109,7 @@ const lookupEditor = async (userId: string | null | undefined) => {
 };
 
 /**
- * Auth gate mirroring plugins.ts's checkFormAccess usage, plus an explicit
+ * checkFormAccess plus an explicit
  * requireOrganizationMembership call per issue #195 (defense in depth — checkFormAccess
  * already denies non-members internally, but the org-membership layer must be checked
  * independently of form-permission resolution).
@@ -134,7 +134,7 @@ export async function assertFormAccess(
 
 /**
  * An EDITOR may build and save drafts, but making a graph that delivers data off-platform
- * (webhook, email, sheets) live needs OWNER — the same bar the equivalent plugins have.
+ * (webhook, email, sheets) live needs OWNER.
  */
 function assertCanPublishDelivery(permission: string | null | undefined, graphs: unknown[], action: string) {
   if (permission === PermissionLevel.OWNER) return;

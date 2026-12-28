@@ -1,15 +1,12 @@
 import { resolvePrisma, type RepositoryContext } from './baseRepository.js';
 
 /**
- * Hard-deletes rows in side tables that duplicate respondent data (plugin payloads,
- * automation run context, edit history, AI chat) and are not soft-deleted with the
+ * Hard-deletes rows in side tables that duplicate respondent data
+ * (automation run context, edit history, AI chat) and are not soft-deleted with the
  * response they came from.
  */
 export const createDataRetentionRepository = (context?: RepositoryContext) => {
   const prisma = resolvePrisma(context);
-
-  const deletePluginDeliveriesForResponses = async (responseIds: string[]) =>
-    (await prisma.pluginDelivery.deleteMany({ where: { responseId: { in: responseIds } } })).count;
 
   // A run that is still active keeps its context until it finishes; the TTL pass removes it later.
   const deleteFinishedAutomationRunsForResponses = async (responseIds: string[]) =>
@@ -25,9 +22,6 @@ export const createDataRetentionRepository = (context?: RepositoryContext) => {
   // ResponseFieldChange rows cascade from the edit history.
   const deleteEditHistoryForResponses = async (responseIds: string[]) =>
     (await prisma.responseEditHistory.deleteMany({ where: { responseId: { in: responseIds } } })).count;
-
-  const deletePluginDeliveriesBefore = async (cutoff: Date) =>
-    (await prisma.pluginDelivery.deleteMany({ where: { deliveredAt: { lt: cutoff } } })).count;
 
   const deleteFinishedAutomationRunsBefore = async (cutoff: Date) =>
     (
@@ -51,11 +45,9 @@ export const createDataRetentionRepository = (context?: RepositoryContext) => {
     ).map(row => row.id);
 
   return {
-    deletePluginDeliveriesForResponses,
     deleteFinishedAutomationRunsForResponses,
     deleteStepReceiptsForResponses,
     deleteEditHistoryForResponses,
-    deletePluginDeliveriesBefore,
     deleteFinishedAutomationRunsBefore,
     deleteAIChatMessagesBefore,
     findSoftDeletedResponseIds,
