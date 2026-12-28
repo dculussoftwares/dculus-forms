@@ -30,8 +30,8 @@ import { useTranslation } from '../../../hooks/useTranslation';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import {
   formatDuration,
-  getStepIcon,
-  getStepLabel,
+  getStepRunDefinition,
+  getStepRunLabel,
   isRunActive,
   runStatusStyle,
   stepStatusStyle,
@@ -229,7 +229,7 @@ export const AutomationRunDetail: React.FC<AutomationRunDetailProps> = ({
             {run?.stepRuns?.length > 0 && (
               <div className="space-y-3">
                 {run.stepRuns.map((step: any) => {
-                  const StepIcon = getStepIcon(step.nodeType);
+                  const StepIcon = getStepRunDefinition(step.nodeType).icon;
                   const duration = formatDuration(step.startedAt, step.finishedAt, t);
                   return (
                     <Collapsible key={step.id}>
@@ -247,7 +247,7 @@ export const AutomationRunDetail: React.FC<AutomationRunDetailProps> = ({
                               <div className="flex items-center justify-between gap-2 mb-1">
                                 <div className="flex items-center gap-2 min-w-0">
                                   {getStepStatusIcon(step.status)}
-                                  <h4 className="font-semibold text-primary truncate">{getStepLabel(step.nodeType)}</h4>
+                                  <h4 className="font-semibold text-primary truncate">{getStepRunLabel(step.nodeType, t)}</h4>
                                   <span
                                     className="px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0"
                                     style={stepStatusStyle(step.status)}

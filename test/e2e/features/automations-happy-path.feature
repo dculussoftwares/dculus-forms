@@ -21,14 +21,16 @@ Feature: Automations linear happy path
     And I should be in the automation builder
     When I add a webhook action step
     Then the action node should show the setup required badge
-    When I close the node config panel
+    When I close the step settings
     And the automation changes are autosaved
     And I try to activate the automation
     Then the automation should still be in Draft status
-    When I configure the webhook action with a test delivery URL
+    When I switch the automation to the canvas
+    And I switch the automation to steps
+    And I configure the webhook action with a test delivery URL
     And the automation changes are autosaved
     And I activate the automation
-    Then the automation status should be Active
+    Then the automation status should be On
     When I get the form short URL
     And I navigate to the form viewer with the short URL
     And I fill and submit the automations happy path form

@@ -2,9 +2,9 @@ import { generateId } from '@dculus/utils';
 import type { AutomationGraph } from './types.js';
 
 /**
- * Starter graphs for the create dialog (gap I).
+ * Starter graphs for the new-automation gallery (gap I).
  *
- * The dialog used to hand over a name box, a trigger dropdown, and an empty canvas — the
+ * The first create dialog handed over a name box, a trigger dropdown, and an empty canvas — the
  * highest-friction possible start, and the reason most automations never got past DRAFT. Each
  * template lays out a shape that is recognisably the thing the user came to build, leaving only
  * the parts that genuinely need a decision: who to email, which webhook URL, what schedule.
@@ -96,6 +96,32 @@ const TEMPLATES: AutomationTemplate[] = [
         {
           type: 'action',
           data: { actionType: 'webhook', name: 'Post to webhook', config: { type: 'webhook' } },
+        },
+        { type: 'end' } as any,
+      ]),
+  },
+  {
+    id: 'google-sheets',
+    triggerType: 'form.submitted',
+    buildGraph: () =>
+      linearGraph([
+        { type: 'trigger', data: { triggerType: 'form.submitted' } },
+        {
+          type: 'action',
+          data: { actionType: 'google-sheets', name: 'Google Sheets', config: { type: 'google-sheets' } },
+        },
+        { type: 'end' } as any,
+      ]),
+  },
+  {
+    id: 'microsoft-sheets',
+    triggerType: 'form.submitted',
+    buildGraph: () =>
+      linearGraph([
+        { type: 'trigger', data: { triggerType: 'form.submitted' } },
+        {
+          type: 'action',
+          data: { actionType: 'microsoft-sheets', name: 'Microsoft Excel', config: { type: 'microsoft-sheets' } },
         },
         { type: 'end' } as any,
       ]),

@@ -7,7 +7,7 @@ export type AutomationEdge = Edge;
 
 // Fallback dims used before React Flow has measured the actual rendered card
 // (node.measured is undefined on the very first layout pass).
-const DEFAULT_DIMENSIONS: Record<AutomationNodeType, { width: number; height: number }> = {
+export const DEFAULT_DIMENSIONS: Record<AutomationNodeType, { width: number; height: number }> = {
   trigger: { width: 300, height: 92 },
   delay: { width: 260, height: 76 },
   condition: { width: 300, height: 116 },

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useApolloClient, useQuery, useMutation } from '@apollo/client/react';
-import { FillableFormField } from '@dculus/types';
+import { useFillableFields } from '../hooks/useFillableFields';
 import { useLiveFormSchema } from '../hooks/useLiveFormSchema';
 import { useTranslation } from '../hooks/useTranslation';
 import { Button, Input, Badge, LoadingSpinner, EmptyState, Tooltip, TooltipContent, TooltipTrigger, toastSuccess, toastError } from '@dculus/ui';
@@ -14,6 +14,10 @@ import { useAutomationBuilderStore } from '../store/useAutomationBuilderStore';
 import { FormPermissionProvider, type PermissionLevel } from '../contexts/FormPermissionContext';
 import { useFormPermissions } from '../hooks/useFormPermissions';
 import { useAutomationAutosave } from '../hooks/useAutomationAutosave';
+import { StepsView } from '../components/automations/builder/steps/StepsView';
+import { UnappliedEditsProvider, useUnappliedEdits } from '../components/automations/builder/UnappliedEdits';
+import { ViewToggle } from '../components/automations/builder/ViewToggle';
+import { useAutomationView } from '../components/automations/builder/useAutomationView';
 import { SaveStatusIndicator } from '../components/automations/builder/SaveStatusIndicator';
 import { IssuesPill } from '../components/automations/builder/IssuesPill';
 import { PublishControls } from '../components/automations/builder/PublishControls';
@@ -52,20 +56,12 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
   const structuralErrors = useAutomationBuilderStore((s) => s.structuralErrors);
   const discardDraft = useAutomationBuilderStore((s) => s.discardDraft);
 
+  const { hasEdits, guard } = useUnappliedEdits();
+  const { isLoaded, view, canShowSteps, setView } = useAutomationView(automationId);
+
   const formSchema = useLiveFormSchema(form);
 
-  // Fillable fields for the condition rule editor's field picker (#200) — same extraction
-  // pattern Responses.tsx uses for its filter panel.
-  const formFields = useMemo(() => {
-    if (!formSchema) return [];
-    const fields: FillableFormField[] = [];
-    formSchema.pages.forEach((page) => {
-      page.fields.forEach((field) => {
-        if (field instanceof FillableFormField && !field.deleted) fields.push(field);
-      });
-    });
-    return fields;
-  }, [formSchema]);
+  const formFields = useFillableFields(formSchema);
 
   // Enabled PDF generators for this form (#347 review) — powers the digest filter editor's
   // per-generator "Has PDF: <name>" meta fields, same extraction pattern Responses.tsx uses.
@@ -213,13 +209,14 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
   // that redirect before the user ever reaches the sign-in page.
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (!useAutomationBuilderStore.getState().isDirty || isIntentionalNavigationPending()) return;
+      if (isIntentionalNavigationPending()) return;
+      if (!useAutomationBuilderStore.getState().isDirty && !hasEdits()) return;
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
-  }, []);
+  }, [hasEdits]);
 
   // Cmd/Ctrl+S: there is no Save button any more, but people press it anyway — flush instead of
   // letting the browser open its "save page" dialog.
@@ -258,13 +255,13 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
 
   return (
     <div className="flex flex-col h-full min-h-[520px]">
-      <div className="flex items-center gap-3 px-1 pb-3 shrink-0">
-        <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground shrink-0" onClick={handleBack}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 pb-3 shrink-0">
+        <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground shrink-0" onClick={() => guard(() => void handleBack())}>
           <ArrowLeft className="h-3.5 w-3.5" />
           {t('builder.backButton')}
         </Button>
 
-        <div className="flex items-center gap-2 flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-1 min-w-[12rem]">
           {isEditingName && canEdit ? (
             <Input
               autoFocus
@@ -326,7 +323,8 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
           )}
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <ViewToggle view={view} canShowSteps={canShowSteps} onChange={(next) => guard(() => setView(next))} noteId="automation-view-note" />
           {canEdit && <SaveStatusIndicator onRetry={() => void retry()} />}
           {canEdit && (
             <IssuesPill
@@ -342,7 +340,7 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
             variant="outline"
             size="sm"
             className="gap-1.5"
-            onClick={() => navigate(`/dashboard/form/${formId}/builder/automations/${automationId}/runs`)}
+            onClick={() => guard(() => navigate(`/dashboard/form/${formId}/builder/automations/${automationId}/runs`))}
           >
             <History className="h-3.5 w-3.5" />
             {t('builder.header.runsButton')}
@@ -360,6 +358,17 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
           )}
         </div>
       </div>
+
+      {!canShowSteps && (
+        <p
+          id="automation-view-note"
+          role="status"
+          className="text-xs text-muted-foreground px-1 pb-2"
+          data-testid="automation-split-note"
+        >
+          {t('builder.view.splitNote')}
+        </p>
+      )}
 
       {!canEdit && (
         <p className="text-xs text-muted-foreground px-1 pb-2" data-testid="automation-builder-readonly-notice">
@@ -384,7 +393,7 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
       )}
 
       <div className="flex-1 min-h-0 rounded-xl overflow-hidden" style={{ border: '1px solid var(--tf-border-medium)' }}>
-        <AutomationCanvas form={form} />
+        {isLoaded && (view === 'steps' ? <StepsView form={form} /> : <AutomationCanvas form={form} />)}
       </div>
     </div>
   );
@@ -450,7 +459,9 @@ const AutomationBuilder: React.FC = () => {
   return (
     <div className="h-full p-4">
       <FormPermissionProvider userPermission={userPermission}>
-        <AutomationBuilderContent form={form} automation={automation} />
+        <UnappliedEditsProvider>
+          <AutomationBuilderContent form={form} automation={automation} />
+        </UnappliedEditsProvider>
       </FormPermissionProvider>
     </div>
   );

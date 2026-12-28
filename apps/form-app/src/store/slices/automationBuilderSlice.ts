@@ -80,6 +80,9 @@ export interface AutomationBuilderState {
   nodes: AutomationNode[];
   edges: AutomationEdge[];
   selectedNodeId: string | null;
+  /** Conditions added as "Split into two paths" whose "No" path is still empty. The saved graph
+   * can't tell those from "Only continue if", so this lasts only as long as the builder is open. */
+  openSplitIds: string[];
   /** True while edits exist that the server has not acknowledged (drives autosave). */
   isDirty: boolean;
   /** Monotonic edit counter — lets an in-flight save tell which edits it actually covered. */
@@ -131,7 +134,12 @@ export interface AutomationBuilderState {
    * right before the node. No-ops if neither positions nor edge bend routes would
    * meaningfully change, so it's safe to call on every dimensions event. */
   applyMeasuredLayout: (measuredNodes: { id: string; width?: number; height?: number }[]) => void;
-  insertStepOnEdge: (edgeId: string, type: AutomationNodeType, data: AutomationNodeData) => string | null;
+  insertStepOnEdge: (
+    edgeId: string,
+    type: AutomationNodeType,
+    data: AutomationNodeData,
+    options?: { asSplit?: boolean }
+  ) => string | null;
   updateNodeData: (nodeId: string, data: Partial<AutomationNodeData>) => void;
   removeNode: (nodeId: string) => void;
   setValidationErrors: (errors: ValidationErrorEntry[]) => void;
@@ -227,6 +235,7 @@ export const createAutomationBuilderSlice = (set: SetState, get: Get): Automatio
   nodes: [],
   edges: [],
   selectedNodeId: null,
+  openSplitIds: [],
   isDirty: false,
   localRevision: 0,
   loadEpoch: 0,
@@ -293,6 +302,7 @@ export const createAutomationBuilderSlice = (set: SetState, get: Get): Automatio
       nodes: layoutedNodes,
       edges: layoutedEdges,
       selectedNodeId,
+      openSplitIds: [],
       isDirty: Boolean(draft),
       localRevision: draft ? 1 : 0,
       loadEpoch: get().loadEpoch + 1,
@@ -344,7 +354,7 @@ export const createAutomationBuilderSlice = (set: SetState, get: Get): Automatio
     set({ nodes: layoutedNodes, edges: layoutedEdges });
   },
 
-  insertStepOnEdge: (edgeId, type, data) => {
+  insertStepOnEdge: (edgeId, type, data, options) => {
     const { nodes, edges, automationId } = get();
     const edge = edges.find((e) => e.id === edgeId);
     if (!edge) return null;
@@ -422,6 +432,7 @@ export const createAutomationBuilderSlice = (set: SetState, get: Get): Automatio
       nodes: layoutedNodes,
       edges: layoutedEdges,
       selectedNodeId: newNodeId,
+      ...(options?.asSplit ? { openSplitIds: [...get().openSplitIds, newNodeId] } : {}),
       ...editedFlags(get()),
     });
 
@@ -527,6 +538,7 @@ export const createAutomationBuilderSlice = (set: SetState, get: Get): Automatio
         nodes: layoutedNodes,
         edges: layoutedEdges,
         selectedNodeId: nextSelectedNodeId,
+        openSplitIds: state.openSplitIds.filter((id) => !deletedNodeIds.has(id)),
         ...editedFlags(state),
         validationErrorsByNode: restErrors,
       };
