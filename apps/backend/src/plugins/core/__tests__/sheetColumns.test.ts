@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   bootstrapColumnsFromHeader,
   carrySheetColumns,
-  carrySheetColumnsInGraph,
   type SchemaFieldInfo,
 } from '../sheetColumns.js';
 
@@ -95,28 +94,5 @@ describe('carrySheetColumns', () => {
     const incoming = { destinationFolder: { id: 'f1', name: 'Reports' } };
 
     expect(carrySheetColumns({ type: 'google-sheets' }, incoming)).toBe(incoming);
-  });
-});
-
-describe('carrySheetColumnsInGraph', () => {
-  const layout = [{ id: 'name', label: 'Name' }];
-  const graphWith = (config: Record<string, unknown>) => ({
-    nodes: [{ id: 'n1', type: 'action', data: { config } }, { id: 'end', type: 'end' }],
-    edges: [],
-  });
-
-  it('restores the layout on the matching action node', () => {
-    const existing = graphWith({ spreadsheetId: 's1', sheetColumns: layout });
-    const next = graphWith({ spreadsheetId: 's1' });
-
-    const result = carrySheetColumnsInGraph(existing, next);
-
-    expect(result.nodes[0].data?.config).toEqual({ spreadsheetId: 's1', sheetColumns: layout });
-  });
-
-  it('returns the same graph object when nothing needs carrying', () => {
-    const next = graphWith({ spreadsheetId: 's1' });
-
-    expect(carrySheetColumnsInGraph(graphWith({ spreadsheetId: 's1' }), next)).toBe(next);
   });
 });

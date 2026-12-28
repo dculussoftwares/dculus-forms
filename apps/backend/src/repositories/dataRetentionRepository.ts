@@ -19,6 +19,9 @@ export const createDataRetentionRepository = (context?: RepositoryContext) => {
       })
     ).count;
 
+  const deleteStepReceiptsForResponses = async (responseIds: string[]) =>
+    (await prisma.automationStepReceipt.deleteMany({ where: { responseId: { in: responseIds } } })).count;
+
   // ResponseFieldChange rows cascade from the edit history.
   const deleteEditHistoryForResponses = async (responseIds: string[]) =>
     (await prisma.responseEditHistory.deleteMany({ where: { responseId: { in: responseIds } } })).count;
@@ -50,6 +53,7 @@ export const createDataRetentionRepository = (context?: RepositoryContext) => {
   return {
     deletePluginDeliveriesForResponses,
     deleteFinishedAutomationRunsForResponses,
+    deleteStepReceiptsForResponses,
     deleteEditHistoryForResponses,
     deletePluginDeliveriesBefore,
     deleteFinishedAutomationRunsBefore,

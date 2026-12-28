@@ -9,6 +9,7 @@ import {
 import { sendEmail, type EmailAnalyticsContext, type EmailOptions } from '../../services/emailService.js';
 import { logger } from '../../lib/logger.js';
 import type { PluginConfig } from './types.js';
+import type { SheetStore } from './sheetStore.js';
 
 export interface PluginContext {
   prisma: PrismaClient;
@@ -24,13 +25,8 @@ export interface PluginContext {
    * equivalent of "save this back to wherever my config actually lives."
    *
    * Handlers must go through this instead of writing `context.prisma.formPlugin.update(...)`
-   * directly: the legacy standalone Plugins system backs each plugin with a real `FormPlugin`
-   * row, but the Automations system has no such row — action-node config lives inline inside
-   * `Automation.graph`'s JSON — so a handler that assumes a `FormPlugin` row always exists
-   * throws "record not found" the moment it runs inside an automation (see google-sheets and
-   * microsoft-sheets handlers). Each caller of `createPluginContext` supplies the persistence
-   * strategy appropriate to how it invoked the handler (see `executor.ts` vs
-   * `services/automation/engine.ts`).
+   * directly, since only `executor.ts` runs handlers with a `FormPlugin` row behind them.
+   * Automations never write to a step's config: sheet steps get a {@link SheetStore} instead.
    */
   updatePluginConfig: (config: PluginConfig) => Promise<void>;
   /**
@@ -47,6 +43,8 @@ export interface PluginContext {
    * optional rather than assume it is always present.
    */
   idempotencyKey?: string;
+  /** Set when a sheet step runs inside an automation; otherwise the plugin config is the store. */
+  sheetStore?: SheetStore;
   logger: {
     info: (message: string, meta?: any) => void;
     error: (message: string, error?: any) => void;
@@ -80,7 +78,8 @@ export const createPluginContext = (
   },
   idempotencyKey?: string,
   /** Labels the emails this handler sends for product analytics (`email_sent` kind + org). */
-  emailAnalytics?: EmailAnalyticsContext
+  emailAnalytics?: EmailAnalyticsContext,
+  sheetStore?: SheetStore
 ): PluginContext => ({
   prisma,
   getFormById: getFormWithLiveSchema,
@@ -101,6 +100,8 @@ export const createPluginContext = (
   updatePluginConfig,
 
   idempotencyKey,
+
+  ...(sheetStore ? { sheetStore } : {}),
 
   logger: {
     info: (message, meta?) => logger.info(`[Plugin] ${message}`, meta ?? ''),

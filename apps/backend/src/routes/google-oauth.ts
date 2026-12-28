@@ -1,7 +1,12 @@
 import express, { Router } from 'express';
 import { buildAuthUrl, exchangeCode } from '../plugins/google-sheets/oauth.js';
 import { logger } from '../lib/logger.js';
-import { createOAuthState, consumeOAuthState } from '../lib/oauthState.js';
+import { consumeOAuthState, createOAuthState, isTicketedState } from '../lib/oauthState.js';
+import {
+  beginConnection,
+  CONNECTION_ERROR_FRAGMENT,
+  completeConnection,
+} from '../services/connectionOAuthFlow.js';
 
 const router: Router = express.Router();
 
@@ -9,7 +14,14 @@ const router: Router = express.Router();
 const safeOAuthError = (error: unknown): string =>
   typeof error === 'string' && /^[a-z_]{1,64}$/.test(error) ? error : error ? 'oauth_error' : 'missing_code';
 
-router.get('/integrations/google/auth', (req, res) => {
+router.get('/integrations/google/auth', async (req, res) => {
+  if (req.query.ticket !== undefined) {
+    await beginConnection('google', req, res);
+    return;
+  }
+
+  // Legacy Integrations pages: the token returns to the browser in the URL fragment.
+  // REMOVE with those pages; automations always arrive with a ticket.
   // state binds this flow to the browser that started it and carries the return path
   const state = createOAuthState('google', req.query.return_to, res);
   res.redirect(buildAuthUrl(state));
@@ -20,12 +32,20 @@ router.get('/integrations/google/callback', async (req, res) => {
   const error = req.query.error as string;
   const frontendUrl = (process.env.FORM_APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 
-  const returnPath = consumeOAuthState('google', req.query.state, req, res);
-  if (returnPath === null) {
+  const state = consumeOAuthState('google', req.query.state, req, res);
+  if (state === null) {
     logger.warn('[Google OAuth] Callback rejected: state missing or not bound to this browser');
-    res.redirect(`${frontendUrl}/#google_oauth_error=invalid_state`);
+    res.redirect(`${frontendUrl}/#${isTicketedState(req.query.state) ? CONNECTION_ERROR_FRAGMENT : 'google_oauth_error'}=invalid_state`);
     return;
   }
+
+  if (state.ticket) {
+    await completeConnection('google', state.ticket, req, res);
+    return;
+  }
+
+  // Legacy flow from here on (see above). REMOVE with the Integrations pages.
+  const { returnPath } = state;
 
   if (error || !code) {
     logger.warn('[Google OAuth] Callback received error or missing code', { error });

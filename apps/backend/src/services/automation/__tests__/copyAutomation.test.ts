@@ -51,6 +51,31 @@ describe('copyAutomationGraph', () => {
     expect(copy.edges[0].sourceHandle).toBe('false');
   });
 
+  it('drops the account of a spreadsheet step unless the person copying may use it, and always the file', () => {
+    const source = {
+      nodes: [
+        {
+          id: 's',
+          type: 'action',
+          data: {
+            actionType: 'google-sheets',
+            config: { connectionId: 'c1', destinationFolder: { id: 'f' }, spreadsheetName: 'Leads', spreadsheetId: 's1' },
+          },
+        },
+      ],
+      edges: [],
+    };
+    const configOf = (keep?: Set<string>) => (copyAutomationGraph(source, keep).nodes[0] as any).data.config;
+
+    expect(configOf()).toEqual({ spreadsheetName: 'Leads' });
+    expect(configOf(new Set(['other']))).toEqual({ spreadsheetName: 'Leads' });
+    expect(configOf(new Set(['c1']))).toEqual({
+      connectionId: 'c1',
+      destinationFolder: { id: 'f' },
+      spreadsheetName: 'Leads',
+    });
+  });
+
   // A copy that kept the spreadsheet id would append the new form's responses into the ORIGINAL
   // form's sheet — two forms writing into one document with nothing in the UI to suggest it.
   it('strips integration bindings that point outside the new form', () => {
