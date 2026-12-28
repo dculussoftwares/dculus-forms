@@ -61,8 +61,8 @@ describe('connectionService', () => {
 
     it('shows a shared account to all, manageable by the connector and owners only', async () => {
       repo.listByOrganization.mockResolvedValue([connection({ shared: true })]);
-      expect(await service.listConnections('bob', 'o1')).toMatchObject([{ isMine: false, canManage: false }]);
-      expect(await service.listConnections('olga', 'o1')).toMatchObject([{ isMine: false, canManage: true }]);
+      expect(await service.listConnections('bob', 'o1')).toMatchObject([{ isMine: false, canManage: false, canShare: false }]);
+      expect(await service.listConnections('olga', 'o1')).toMatchObject([{ isMine: false, canManage: true, canShare: false }]);
     });
 
     it('tells owners about accounts whose connector left or was deleted', async () => {
@@ -77,6 +77,44 @@ describe('connectionService', () => {
     it('never returns credentials', async () => {
       repo.listByOrganization.mockResolvedValue([connection({ credentials: { accessToken: 'secret' } })]);
       expect(JSON.stringify(await service.listConnections('ann', 'o1'))).not.toContain('secret');
+    });
+  });
+
+  describe('setConnectionShared', () => {
+    beforeEach(() => repo.setShared.mockImplementation(async (_id, shared) => connection({ shared })));
+
+    it('lets the connector share and stop sharing', async () => {
+      expect((await service.setConnectionShared('c1', true, 'ann')).view).toMatchObject({ shared: true, canShare: true });
+      expect((await service.setConnectionShared('c1', false, 'ann')).view.shared).toBe(false);
+    });
+
+    it("does not let an organization owner share a member's private account", async () => {
+      await expect(service.setConnectionShared('c1', true, 'olga')).rejects.toMatchObject(code('CONNECTION_NOT_ALLOWED'));
+      expect(repo.setShared).not.toHaveBeenCalled();
+    });
+
+    it('lets an organization owner stop sharing, without being able to undo it', async () => {
+      repo.findById.mockResolvedValue(connection({ shared: true }));
+      expect((await service.setConnectionShared('c1', false, 'olga')).view).toMatchObject({
+        shared: false,
+        canManage: true,
+        canShare: false,
+      });
+    });
+
+    it.each([
+      ['left', { connectedById: 'gone', connectedBy: { id: 'gone', name: 'Gone' } }],
+      ['was deleted', { connectedById: null, connectedBy: null }],
+    ])('an account whose connector %s can be unshared or deleted by an owner, never shared', async (_label, gone) => {
+      repo.findById.mockResolvedValue(connection({ ...gone, shared: true }));
+      for (const userId of ['olga', 'gone', 'bob']) {
+        await expect(service.setConnectionShared('c1', true, userId)).rejects.toThrow();
+      }
+      expect(repo.setShared).not.toHaveBeenCalled();
+      await service.setConnectionShared('c1', false, 'olga');
+      expect(repo.setShared).toHaveBeenCalledWith('c1', false);
+      await service.deleteConnection('c1', 'olga');
+      expect(repo.deleteById).toHaveBeenCalledWith('c1');
     });
   });
 
@@ -162,12 +200,12 @@ describe('connectionService', () => {
   describe('startConnection', () => {
     const input = { organizationId: 'o1', provider: 'google', returnTo: 'https://evil.test' };
 
-    it('returns a signed path and never an outside return address', () => {
+    it('returns a signed path and never an outside return address', async () => {
       Object.assign(process.env, { GOOGLE_CLIENT_ID: 'i', GOOGLE_CLIENT_SECRET: 's', GOOGLE_REDIRECT_URI: 'u' });
-      const url = service.startConnection('ann', input);
+      const url = await service.startConnection('ann', input);
       expect(url).toMatch(/^\/api\/integrations\/google\/auth\?ticket=/);
       const ticket = new URL(url, 'http://x').searchParams.get('ticket');
-      expect(verifyConnectionTicket('start', 'google', ticket)).toEqual({
+      expect(await verifyConnectionTicket('start', 'google', ticket)).toEqual({
         userId: 'ann',
         organizationId: 'o1',
         provider: 'google',
@@ -175,10 +213,10 @@ describe('connectionService', () => {
       });
     });
 
-    it('refuses unknown and unconfigured providers', () => {
+    it('refuses unknown and unconfigured providers', async () => {
       delete process.env.GOOGLE_REDIRECT_URI;
-      expect(() => service.startConnection('ann', input)).toThrow(/not set up/);
-      expect(() => service.startConnection('ann', { ...input, provider: 'toString' })).toThrow(/Unknown provider/);
+      await expect(service.startConnection('ann', input)).rejects.toThrow(/not set up/);
+      await expect(service.startConnection('ann', { ...input, provider: 'toString' })).rejects.toThrow(/Unknown provider/);
     });
   });
 });

@@ -32,6 +32,21 @@ Feature: Connected accounts for automations
     And I save a draft with a spreadsheet step using the connected account
     Then the saved draft should hold the account but no token or file
 
+  Scenario: An organization owner cannot share a member's private account
+    Given I switch back to the organization owner
+    When I try to share the connected account
+    Then the operation should fail with error "CONNECTION_NOT_ALLOWED"
+    And I should see 0 connected accounts
+
+  Scenario: An organization owner can stop sharing but not share again
+    Given I switch to user "conn-editor@test.com"
+    And I share the connected account
+    When I switch back to the organization owner
+    And I stop sharing the connected account
+    Then I should see 0 connected accounts
+    When I try to share the connected account
+    Then the operation should fail with error "CONNECTION_NOT_ALLOWED"
+
   Scenario: Sharing lets a colleague use the account but not its picker token
     Given I switch to user "conn-editor@test.com"
     And I share the connected account

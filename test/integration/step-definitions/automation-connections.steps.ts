@@ -61,8 +61,11 @@ const saveDraft = async (world: CustomWorld) => {
   await request(world, mutation, { id: automation.id, graph, baseRevision: draftRevision });
 };
 
-const share = (world: CustomWorld) =>
-  request(world, `mutation ($id: ID!) { setConnectionShared(id: $id, shared: true) { shared } }`, { id: connectionId(world) });
+const share = (world: CustomWorld, shared = true) =>
+  request(world, `mutation ($id: ID!, $shared: Boolean!) { setConnectionShared(id: $id, shared: $shared) { shared } }`, {
+    id: connectionId(world),
+    shared,
+  });
 
 Given('{string} has connected the Google account {string}', async function (this: CustomWorld, email: string, account: string) {
   const user = await this.prisma.user.findUniqueOrThrow({ where: { email } });
@@ -120,6 +123,10 @@ Then('the saved draft should hold the account but no token or file', async funct
 
 When('I share the connected account', async function (this: CustomWorld) {
   await share(this);
+});
+
+When('I stop sharing the connected account', async function (this: CustomWorld) {
+  await share(this, false);
 });
 
 When('I try to share the connected account', async function (this: CustomWorld) {

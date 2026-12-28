@@ -50,8 +50,10 @@ describe.each(['google', 'microsoft'] as const)('%s connection flow', (provider)
     mocks.saveConnection.mockResolvedValue({ connection: { id: 'conn-1' }, reconnected: false });
   });
 
-  const start = (ticket = issueConnectionTicket('start', intent)) =>
-    request(server).get(`/api/integrations/${provider}/auth`).query({ ticket });
+  const start = async (ticket?: string) =>
+    request(server)
+      .get(`/api/integrations/${provider}/auth`)
+      .query({ ticket: ticket ?? (await issueConnectionTicket('start', intent)) });
 
   const begin = async () => {
     const res = await start();
