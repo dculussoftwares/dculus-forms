@@ -11,141 +11,23 @@ import {
   createFormViaGraphQL,
   createAutomationsHappyPathFormSchema,
 } from './helpers';
+import {
+  bearer,
+  builderUrl,
+  createAutomation,
+  describeGraph,
+  emailStep,
+  gql,
+  listUrl,
+  page,
+  readAutomation,
+  state,
+  webhookStep,
+  type World,
+} from './helpers/automations';
 
 const OLD_URL = 'https://example.com/hook';
 const NEW_URL = 'https://example.com/new-hook';
-
-interface BuildingState {
-  automationId: string;
-  failingId?: string;
-  colleague?: Page;
-}
-
-type World = CustomWorld & { building?: BuildingState };
-
-const page = (world: CustomWorld): Page => {
-  if (!world.page) throw new Error('Page is not initialized');
-  return world.page;
-};
-
-const state = (world: World): BuildingState =>
-  (world.building ??= { automationId: '' });
-
-const listUrl = (world: CustomWorld) =>
-  `${world.baseUrl}/dashboard/form/${world.currentFormId}/builder/automations`;
-const builderUrl = (world: World, id = state(world).automationId) =>
-  `${listUrl(world)}/${id}`;
-
-const bearer = async (on: Page): Promise<string> =>
-  (await on.evaluate(() => sessionStorage.getItem('bearer_token'))) ?? '';
-
-async function gql<T = any>(
-  world: CustomWorld,
-  query: string,
-  variables: Record<string, unknown> = {},
-  token?: string
-): Promise<T> {
-  const response = await fetch(world.backendUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token ?? (await bearer(page(world)))}`,
-    },
-    body: JSON.stringify({ query, variables }),
-  });
-  const body = (await response.json()) as { data: T; errors?: unknown[] };
-  if (body.errors)
-    throw new Error(`GraphQL error: ${JSON.stringify(body.errors)}`);
-  return body.data;
-}
-
-const readAutomation = async (world: CustomWorld, id: string) =>
-  (
-    await gql(
-      world,
-      `query ($id: ID!) { automation(id: $id) { name status triggerType graph draftGraph } }`,
-      { id }
-    )
-  ).automation;
-
-/** "trigger,email,end": node types, with actions named by what they do, in path order. */
-const describeGraph = (graph: any): string => {
-  const next = (id: string) =>
-    graph.edges.find((e: any) => e.source === id && e.sourceHandle !== 'false')
-      ?.target;
-  const names: string[] = [];
-  for (
-    let id = graph.nodes.find((n: any) => n.type === 'trigger').id;
-    id;
-    id = next(id)
-  ) {
-    const node = graph.nodes.find((n: any) => n.id === id);
-    names.push(node.type === 'action' ? node.data.actionType : node.type);
-  }
-  return names.join(',');
-};
-
-type Step = { type: string; data: Record<string, unknown> };
-
-const emailStep: Step = {
-  type: 'action',
-  data: {
-    actionType: 'email',
-    config: {
-      recipientEmail: 'team@example.com',
-      subject: 'New',
-      message: '<p>New</p>',
-    },
-  },
-};
-const webhookStep = (url: string): Step => ({
-  type: 'action',
-  data: { actionType: 'webhook', config: { url } },
-});
-
-async function createAutomation(
-  world: CustomWorld,
-  name: string,
-  steps: Step[],
-  publish = false
-): Promise<string> {
-  const nodes = [
-    { id: 'trigger', type: 'trigger', data: { triggerType: 'form.submitted' } },
-    ...steps.map((s, i) => ({ id: `step-${i}`, ...s })),
-    { id: 'end', type: 'end' },
-  ];
-  const graph = {
-    nodes,
-    edges: nodes
-      .slice(1)
-      .map((n, i) => ({ id: `edge-${i}`, source: nodes[i].id, target: n.id })),
-  };
-  const { createAutomation: created } = await gql(
-    world,
-    `mutation ($formId: ID!, $name: String!) {
-      createAutomation(formId: $formId, name: $name, triggerType: "form.submitted") { id draftRevision }
-    }`,
-    { formId: world.currentFormId, name }
-  );
-  const saved = await gql(
-    world,
-    `mutation ($id: ID!, $graph: JSON, $revision: Int!) {
-      saveAutomationDraft(id: $id, graph: $graph, baseRevision: $revision) { automation { draftRevision } }
-    }`,
-    { id: created.id, graph, revision: created.draftRevision }
-  );
-  if (publish) {
-    await gql(
-      world,
-      `mutation ($id: ID!, $revision: Int!) { publishAutomation(id: $id, baseRevision: $revision, activate: true) { id } }`,
-      {
-        id: created.id,
-        revision: saved.saveAutomationDraft.automation.draftRevision,
-      }
-    );
-  }
-  return created.id;
-}
 
 const stepCard = (on: Page, type: string) =>
   on.locator(`[data-testid="automation-step"][data-step-type="${type}"]`);
@@ -364,11 +246,9 @@ When(
 
 // The shared AlertDialog has no dialog role, so it is found by its title.
 const question = (on: Page) =>
-  on
-    .locator('div.fixed.inset-0')
-    .filter({
-      has: on.getByRole('heading', { name: 'Apply changes to this step?' }),
-    });
+  on.locator('div.fixed.inset-0').filter({
+    has: on.getByRole('heading', { name: 'Apply changes to this step?' }),
+  });
 
 Then(
   'switching step, view or leaving asks first and keeping keeps what I typed',
