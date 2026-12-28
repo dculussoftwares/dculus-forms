@@ -21,6 +21,7 @@ import {
   listUrl,
   page,
   readAutomation,
+  sheetStep,
   state,
   webhookStep,
   type World,
@@ -750,4 +751,32 @@ Then('the page fits the screen', async function (this: CustomWorld) {
       );
   });
   expect(overflow, 'controls cut off by the screen edge').toEqual([]);
+});
+
+// ─── Limits ──────────────────────────────────────────────────────────────────
+
+Given(
+  'an automation with {int} spreadsheet steps',
+  async function (this: World, count: number) {
+    state(this).automationId = await createAutomation(
+      this,
+      'Many sheets',
+      Array.from({ length: count }, () => sheetStep())
+    );
+  }
+);
+
+Then(
+  'the builder says an automation can hold at most 10 spreadsheet steps',
+  async function (this: CustomWorld) {
+    await expect(
+      page(this)
+        .getByText(/at most 10 spreadsheet steps/i)
+        .first()
+    ).toBeVisible({ timeout: 15_000 });
+  }
+);
+
+When('I try to turn it on', async function (this: CustomWorld) {
+  await page(this).getByTestId('automation-primary-action').click();
 });

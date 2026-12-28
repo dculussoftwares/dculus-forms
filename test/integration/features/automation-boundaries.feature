@@ -42,3 +42,11 @@ Feature: Boundaries around automations
   @E4
   Scenario: E4 Without Google or Microsoft keys the server starts and refuses to connect
     Then a backend without provider keys is healthy and offers no connection
+
+  @B5
+  Scenario: B5 Testing a spreadsheet step needs a form owner or an account the tester may use
+    Given the owner's account delivers a live spreadsheet step
+    Then an editor cannot test it while the account is private
+    And the owner can test it
+    And an editor can test it once the account is shared
+    And an editor cannot retry a test run after sharing stops

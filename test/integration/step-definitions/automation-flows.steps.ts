@@ -1423,3 +1423,89 @@ flow(
     }
   }
 );
+
+// ─── Testing a step, counting, limits ────────────────────────────────────────
+
+const testAs = (w: AutomationLab, who: string) =>
+  w.gql(who, `mutation ($id: ID!) { testAutomation(id: $id) { id } }`, {
+    id: w.automationId,
+  });
+
+flow('an editor cannot test it while the account is private', async (w) => {
+  await w.refused(() => testAs(w, 'editor'), 'CONNECTION_NOT_ALLOWED');
+  assert.equal(await runCount(w, 'RUNNING'), 0);
+});
+
+flow('the owner can test it', async (w) => {
+  // A rehearsal runs against a real response.
+  await w.submit('Tester');
+  assert.ok((await testAs(w, 'owner')).testAutomation.id);
+});
+
+flow('an editor can test it once the account is shared', async (w) => {
+  await w.setShared('owner', w.connectionId, true);
+  const run = (await testAs(w, 'editor')).testAutomation.id;
+  w.world.setSharedTestData('testRun', run);
+});
+
+flow('an editor cannot retry a test run after sharing stops', async (w) => {
+  const id = w.world.getSharedTestData('testRun');
+  await w.prisma.automationRun.update({
+    where: { id },
+    data: { status: 'FAILED' },
+  });
+  await w.setShared('owner', w.connectionId, false);
+  await w.refused(
+    () =>
+      w.gql(
+        'editor',
+        `mutation ($id: ID!) { retryAutomationRun(runId: $id) { id } }`,
+        { id }
+      ),
+    'CONNECTION_NOT_ALLOWED'
+  );
+});
+
+flow('{int} responses that are not in the file', async (w, count: number) => {
+  await insertResponses(w, PAST.slice(0, count));
+});
+
+flow(
+  'starting the backfill returns a running job that has not counted yet',
+  async (w) => {
+    const job = await w.startBackfill();
+    assert.deepEqual(
+      [job.status, job.totalCount, job.processedCount],
+      ['running', 0, 0]
+    );
+  }
+);
+
+flow('the finished job has counted 3 of 3', async (w) => {
+  const job = await w.backfillDone();
+  assert.deepEqual(
+    [job.status, job.totalCount, job.processedCount],
+    ['completed', 3, 3]
+  );
+});
+
+flow('ten spreadsheet steps can be published but not eleven', async (w) => {
+  const account = await w.connect('owner', 'owner@google.test');
+  await w.create('owner');
+  const sheets = (count: number) =>
+    chain(
+      'form.submitted',
+      ...Array.from({ length: count }, (_, i) =>
+        step.sheet(`sheet-${i}`, account)
+      )
+    );
+  const eleven = await w.saveDraft('owner', sheets(11));
+  assert.match(
+    JSON.stringify(eleven.validationErrors),
+    /at most 10 spreadsheet steps/
+  );
+  await assert.rejects(() => w.publish('owner'));
+  const ten = await w.saveDraft('owner', sheets(10));
+  assert.deepEqual(ten.validationErrors, []);
+  await w.publish('owner');
+});

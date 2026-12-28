@@ -122,3 +122,10 @@ Feature: Building automations
     And I add a "delay" step after the "email" step
     Then the steps view lists "form.submitted, email, delay, webhook"
     And the page fits the screen
+
+  @D1
+  Scenario: D1 The builder says why eleven spreadsheet steps cannot be turned on
+    Given an automation with 11 spreadsheet steps
+    When I open that automation
+    And I try to turn it on
+    Then the builder says an automation can hold at most 10 spreadsheet steps

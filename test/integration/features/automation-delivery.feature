@@ -106,3 +106,14 @@ Feature: What ends up in the spreadsheet
     And a first response reached the spreadsheet
     Then discarding a draft keeps the step's file
     And publishing without the step forgets its file and receipts
+
+  @D3
+  Scenario: D3 Adding past responses answers at once and counts in the background
+    Given the owner's account delivers a live spreadsheet step
+    And 3 responses that are not in the file
+    Then starting the backfill returns a running job that has not counted yet
+    And the finished job has counted 3 of 3
+
+  @D1
+  Scenario: D1 An automation holds at most ten spreadsheet steps
+    Then ten spreadsheet steps can be published but not eleven
