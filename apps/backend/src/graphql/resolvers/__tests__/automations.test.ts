@@ -489,7 +489,8 @@ describe('Automations Resolvers', () => {
       expect(automationService.testAutomation).toHaveBeenCalledWith(
         mockAutomation,
         'response-1',
-        'test@example.com'
+        'test@example.com',
+        mockContext.auth.user!.id
       );
       expect(result).toEqual(createdRun);
     });
@@ -522,7 +523,7 @@ describe('Automations Resolvers', () => {
       it('is allowed to an OWNER', async () => {
         grantAccess('OWNER');
         await test();
-        expect(automationService.testAutomation).toHaveBeenCalled();
+        expect(vi.mocked(automationService.testAutomation).mock.lastCall![3]).toBeUndefined();
       });
     });
 

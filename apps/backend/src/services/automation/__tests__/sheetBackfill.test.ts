@@ -223,6 +223,14 @@ describe('sheet backfill', () => {
       expect(boss.send).not.toHaveBeenCalled();
     });
 
+    it('writes nothing when cancelled while counting', async () => {
+      steps.listUnsent.mockResolvedValue([response('r1', 'pro')]);
+      steps.updateRunningJob.mockResolvedValue(false);
+      await backfill.processBackfillBatch(boss as any, job());
+      expect(runSheetStep).not.toHaveBeenCalled();
+      expect(trackOrgEvent).not.toHaveBeenCalled();
+    });
+
     it('counts the rows of a batch that was being written when the job was cancelled', async () => {
       steps.listUnsent.mockResolvedValue([response('r1', 'pro')]);
       runSheetStep.mockImplementation(async () => {
