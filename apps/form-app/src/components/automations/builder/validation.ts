@@ -1,6 +1,11 @@
 import type { ErrorLike } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client';
+import type { Translate } from '../catalog/types';
 import type { ValidationErrorEntry } from './types';
+
+/** The server writes its messages in English; the account ones are common enough to translate. */
+export const issueText = ({ code, message }: ValidationErrorEntry, t: Translate): string =>
+  code === 'CONNECTION_REQUIRED' || code === 'CONNECTION_NOT_ALLOWED' ? t(`builder.issues.${code}`) : message;
 
 /**
  * Pulls the per-node `extensions.validationErrors` array (set by setAutomationStatus in

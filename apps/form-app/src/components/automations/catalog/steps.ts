@@ -77,10 +77,8 @@ const describeRecipient = (data: AutomationActionNodeData, ctx: StepContext): st
 const sheetStep = (
   id: string,
   connection: 'google' | 'microsoft',
-  tokenKey: string,
   nameKey: string,
-  look: Pick<StepDefinition, 'i18nKey' | 'color' | 'background'>,
-  loadForm: Parameters<typeof createActionSettings>[1]
+  look: Pick<StepDefinition, 'i18nKey' | 'color' | 'background'>
 ): StepDefinition => ({
   id,
   kind: 'action',
@@ -95,17 +93,19 @@ const sheetStep = (
   defaultData: () => ({ actionType: id, config: {} }),
   summary: (data, { t }) => {
     const config = actionConfig(data);
-    if (!config[tokenKey] && !config.connectionId) return t('steps.sheets.notConnected');
+    if (!config.connectionId) return t('steps.sheets.notConnected');
     return config[nameKey]
       ? t('steps.sheets.summaryNamed', { values: { file: config[nameKey] } })
       : t('steps.sheets.summary');
   },
   sentence: (_data, { t }) => t('steps.sheets.sentence', { values: { app: t(`steps.${look.i18nKey}.name`) } }),
-  needsSetup: (data) => {
-    const config = actionConfig(data);
-    return !config[tokenKey] && !config.connectionId;
-  },
-  Settings: createActionSettings(look.i18nKey, loadForm),
+  needsSetup: (data) => !actionConfig(data).connectionId,
+  tracksOwnEdits: true,
+  Settings: lazy(() =>
+    import('./settings/SheetSettings').then((m) => ({
+      default: m.createSheetSettings({ provider: connection, nameKey, hasWorksheet: connection === 'microsoft' }),
+    }))
+  ),
 });
 
 export const STEP_DEFINITIONS: readonly StepDefinition[] = [
@@ -196,18 +196,14 @@ export const STEP_DEFINITIONS: readonly StepDefinition[] = [
   sheetStep(
     'google-sheets',
     'google',
-    'googleToken',
     'spreadsheetName',
-    { i18nKey: 'googleSheets', color: '#1a7340', background: '#c8e6c9' },
-    () => import('../../../plugins/google-sheets/ConfigForm').then((m) => ({ default: m.GoogleSheetsConfigForm }))
+    { i18nKey: 'googleSheets', color: '#1a7340', background: '#c8e6c9' }
   ),
   sheetStep(
     'microsoft-sheets',
     'microsoft',
-    'microsoftToken',
     'workbookName',
-    { i18nKey: 'microsoftSheets', color: '#217346', background: '#d6f0e0' },
-    () => import('../../../plugins/microsoft-sheets/ConfigForm').then((m) => ({ default: m.MicrosoftSheetsConfigForm }))
+    { i18nKey: 'microsoftSheets', color: '#217346', background: '#d6f0e0' }
   ),
   {
     id: 'webhook',

@@ -83,9 +83,10 @@ export interface Automation {
 interface AutomationCardProps {
   automation: Automation;
   createContext: (triggerConfig: Record<string, any> | null, hasDigest: boolean) => StepContext;
+  onTurnedOn?: () => void;
 }
 
-export const AutomationCard: React.FC<AutomationCardProps> = ({ automation, createContext }) => {
+export const AutomationCard: React.FC<AutomationCardProps> = ({ automation, createContext, onTurnedOn }) => {
   const { t, locale } = useTranslation('automations');
   const { canEdit, userPermission } = useFormPermissions();
 
@@ -149,6 +150,7 @@ export const AutomationCard: React.FC<AutomationCardProps> = ({ automation, crea
           ? t('toasts.activatedMessage', { values: { name: automation.name } })
           : t('builder.header.publishedToastMessage')
       );
+      if (activate) onTurnedOn?.();
     } catch (error: any) {
       // The list can be stale (another editor saved/published since it loaded) — pull a fresh one
       // so the next attempt uses the current draft revision instead of failing identically.
@@ -192,6 +194,7 @@ export const AutomationCard: React.FC<AutomationCardProps> = ({ automation, crea
           ? t('toasts.activatedMessage', { values: { name: automation.name } })
           : t('toasts.pausedMessage', { values: { name: automation.name } })
       );
+      if (nextStatus === 'ACTIVE') onTurnedOn?.();
     } catch (error: any) {
       toastError(t('toasts.statusErrorTitle'), error.message);
     } finally {

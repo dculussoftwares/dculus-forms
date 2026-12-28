@@ -99,6 +99,30 @@
         "RATE_LIMITED": {
             "title": "Too Many Requests",
             "message": "You've done this too often. Please wait a while and try again."
+        },
+        "AUTOMATION_BACKFILL_RUNNING": {
+            "title": "Already running",
+            "message": "Earlier responses are already being added."
+        },
+        "CONNECTION_NOT_FOUND": {
+            "title": "Account not found",
+            "message": "This account was removed."
+        },
+        "CONNECTION_NOT_ALLOWED": {
+            "title": "Not allowed",
+            "message": "You can't do this with this account."
+        },
+        "CONNECTION_IN_USE": {
+            "title": "Account in use",
+            "message": "Automations still use this account."
+        },
+        "CONNECTION_NEEDS_RECONNECT": {
+            "title": "Reconnect the account",
+            "message": "Access to this account has ended. Reconnect it first."
+        },
+        "CONNECTION_PROVIDER_UNAVAILABLE": {
+            "title": "Not set up",
+            "message": "This account type isn't set up on this server."
         }
     },
     "defaultTitle": "Error",

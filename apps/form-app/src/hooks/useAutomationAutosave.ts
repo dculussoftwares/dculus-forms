@@ -3,6 +3,7 @@ import { useMutation } from '@apollo/client/react';
 import { CombinedGraphQLErrors } from '@apollo/client';
 import { SAVE_AUTOMATION_DRAFT } from '../graphql/automations';
 import { useAutomationBuilderStore } from '../store/useAutomationBuilderStore';
+import { extractValidationErrors } from '../components/automations/builder/validation';
 import type { ValidationErrorEntry } from '../components/automations/builder/types';
 
 export const AUTOSAVE_DEBOUNCE_MS = 800;
@@ -113,6 +114,10 @@ export function useAutomationAutosave({ enabled }: UseAutomationAutosaveOptions)
           });
           return;
         }
+
+        // A refused account: say so on the step rather than only "Couldn't save".
+        const refused = extractValidationErrors(error as Error);
+        if (refused) current.setValidationErrors(refused);
 
         // GraphQL errors (auth, not found, too large) won't fix themselves on retry.
         const isNetworkFailure = !CombinedGraphQLErrors.is(error);
