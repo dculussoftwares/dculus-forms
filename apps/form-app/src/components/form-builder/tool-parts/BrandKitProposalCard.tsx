@@ -4,6 +4,7 @@ import { useMutation } from '@apollo/client/react';
 import { Palette } from 'lucide-react';
 import { Button, toastError, toastSuccess } from '@dculus/ui';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
+import { proposalsForForm } from '../../../store/proposalsForForm';
 import { useTranslation } from '../../../hooks/useTranslation';
 import type { RecordProposal } from '../../../store/types/store.types';
 import { GET_ORGANIZATION_BRAND_SETTINGS, SET_FORM_BRAND_KIT } from '../../../graphql/brandKit';
@@ -19,8 +20,7 @@ type BrandKitProposal = Extract<RecordProposal, { kind: 'brandKit' }>;
 const BrandKitProposalCard: React.FC = () => {
   const { t } = useTranslation('aiRecordProposals');
   const store = useFormBuilderStore();
-  const { pendingRecordProposals, resolveRecordProposal } = store;
-  const formId = (store as { formId?: string }).formId;
+  const { pendingRecordProposals, resolveRecordProposal, formId } = store;
   const [busyId, setBusyId] = useState<string | null>(null);
   // errorPolicy 'none': the client default resolves failed mutations, which would report success
   const [setFormKit] = useMutation(SET_FORM_BRAND_KIT, {
@@ -28,7 +28,7 @@ const BrandKitProposalCard: React.FC = () => {
     errorPolicy: 'none',
   });
 
-  const proposals = (pendingRecordProposals ?? []).filter(
+  const proposals = proposalsForForm(pendingRecordProposals, formId).filter(
     (proposal): proposal is BrandKitProposal => proposal.kind === 'brandKit'
   );
   if (proposals.length === 0) return null;

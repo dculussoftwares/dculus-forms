@@ -5,33 +5,31 @@
  */
 
 import type { AISlice, AutomationProposal, ConditionChangeProposal, ConditionSuggestion, DestructiveAction, RecordProposal, SliceCreator, ValidationSuggestion } from '../types/store.types';
+import { proposalsForForm } from '../proposalsForForm';
 
 export const createAISlice: SliceCreator<AISlice> = (set, get) => ({
   aiHighlightedFieldId: null,
   setAIHighlightedFieldId: (id) => set({ aiHighlightedFieldId: id }),
 
   pendingValidationSuggestions: [],
-  setPendingValidationSuggestions: (suggestions) =>
-    set({ pendingValidationSuggestions: suggestions }),
-
-  acceptValidationSuggestion: (fieldId): ValidationSuggestion | null => {
-    const pendingValidationSuggestions: ValidationSuggestion[] = get().pendingValidationSuggestions;
-    const suggestion = pendingValidationSuggestions.find((s) => s.fieldId === fieldId) ?? null;
+  setPendingValidationSuggestions: (formId, suggestions) =>
     set({
-      pendingValidationSuggestions: pendingValidationSuggestions.filter(
-        (s: ValidationSuggestion) => s.fieldId !== fieldId
-      ),
-    });
+      pendingValidationSuggestions: [
+        ...get().pendingValidationSuggestions.filter((s: ValidationSuggestion) => s.formId !== formId),
+        ...suggestions.map((s) => ({ ...s, formId })),
+      ],
+    }),
+
+  // Keyed by field id, which duplicated forms share: only the open form's suggestion matches
+  acceptValidationSuggestion: (fieldId): ValidationSuggestion | null => {
+    const pending: ValidationSuggestion[] = get().pendingValidationSuggestions;
+    const suggestion = proposalsForForm(pending, get().formId).find((s) => s.fieldId === fieldId) ?? null;
+    set({ pendingValidationSuggestions: pending.filter((s) => s !== suggestion) });
     return suggestion;
   },
 
   dismissValidationSuggestion: (fieldId) => {
-    const pendingValidationSuggestions: ValidationSuggestion[] = get().pendingValidationSuggestions;
-    set({
-      pendingValidationSuggestions: pendingValidationSuggestions.filter(
-        (s: ValidationSuggestion) => s.fieldId !== fieldId
-      ),
-    });
+    get().acceptValidationSuggestion(fieldId);
   },
 
   pendingConditionSuggestions: [],

@@ -72,7 +72,7 @@ describe('ConditionChangeCard', () => {
   });
 
   it('disables a rule on confirm, tracks it and refreshes the AI schema', () => {
-    setup([{ id: 'p1', action: 'disable', ruleId: 'r1', rationale: 'Asked to' }]);
+    setup([{ id: 'p1', formId: 'form-1', action: 'disable', ruleId: 'r1', rationale: 'Asked to' }]);
     expect(screen.getByText('conditionChange.disableTitle')).toBeTruthy();
     expect(screen.getByText('sentence:r1')).toBeTruthy();
     fireEvent.click(screen.getByTestId('condition-change-confirm-p1'));
@@ -88,8 +88,8 @@ describe('ConditionChangeCard', () => {
 
   it('enables and deletes through the conditions slice', () => {
     setup([
-      { id: 'p1', action: 'enable', ruleId: 'r1', rationale: '' },
-      { id: 'p2', action: 'delete', ruleId: 'r1', rationale: '' },
+      { id: 'p1', formId: 'form-1', action: 'enable', ruleId: 'r1', rationale: '' },
+      { id: 'p2', formId: 'form-1', action: 'delete', ruleId: 'r1', rationale: '' },
     ]);
     fireEvent.click(screen.getByTestId('condition-change-confirm-p1'));
     fireEvent.click(screen.getByTestId('condition-change-confirm-p2'));
@@ -99,7 +99,7 @@ describe('ConditionChangeCard', () => {
 
   it('shows the current and replacement rule, and replaces in place', () => {
     const replacement = { ...existing, id: 'r1', terms: [{ fieldId: 'f1', operator: 'isEmpty' as const }] };
-    setup([{ id: 'p1', action: 'replace', ruleId: 'r1', rule: replacement, rationale: 'Fix' }]);
+    setup([{ id: 'p1', formId: 'form-1', action: 'replace', ruleId: 'r1', rule: replacement, rationale: 'Fix' }]);
     expect(screen.getByText('conditionChange.before')).toBeTruthy();
     expect(screen.getByText('conditionChange.after')).toBeTruthy();
     fireEvent.click(screen.getByTestId('condition-change-confirm-p1'));
@@ -107,7 +107,7 @@ describe('ConditionChangeCard', () => {
   });
 
   it('keeps the proposal and warns when collaboration could not write the change', () => {
-    setup([{ id: 'p1', action: 'delete', ruleId: 'r1', rationale: '' }], { removeCondition: jest.fn(() => false) });
+    setup([{ id: 'p1', formId: 'form-1', action: 'delete', ruleId: 'r1', rationale: '' }], { removeCondition: jest.fn(() => false) });
     fireEvent.click(screen.getByTestId('condition-change-confirm-p1'));
     expect(mockToastError).toHaveBeenCalledWith('conditionChange.failedTitle', 'conditionChange.failedOffline');
     expect(mockStore.acceptConditionChange).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ describe('ConditionChangeCard', () => {
   });
 
   it('cannot confirm a change to a rule that no longer exists, but can dismiss it', () => {
-    setup([{ id: 'p1', action: 'delete', ruleId: 'gone', rationale: '' }]);
+    setup([{ id: 'p1', formId: 'form-1', action: 'delete', ruleId: 'gone', rationale: '' }]);
     expect(screen.getByTestId('condition-change-missing-p1')).toBeTruthy();
     expect((screen.getByTestId('condition-change-confirm-p1') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByText('conditionChange.dismiss'));
@@ -128,7 +128,7 @@ describe('ConditionChangeCard', () => {
   });
 
   it('disables confirm while offline', () => {
-    setup([{ id: 'p1', action: 'disable', ruleId: 'r1', rationale: '' }], { isConnected: false });
+    setup([{ id: 'p1', formId: 'form-1', action: 'disable', ruleId: 'r1', rationale: '' }], { isConnected: false });
     expect((screen.getByTestId('condition-change-confirm-p1') as HTMLButtonElement).disabled).toBe(true);
   });
 });
