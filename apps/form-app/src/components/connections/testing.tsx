@@ -2,10 +2,26 @@
 import React from 'react';
 import type { Connection } from '../../graphql/connections';
 
-type Handler = (variables: any) => unknown;
+/** Operations are plain text here: the tests replace `gql` with a function returning its text. */
+type Document = string;
+type Variables = Record<string, unknown>;
+type Handler = (variables: never) => unknown;
+
+interface Answer {
+  data?: unknown;
+  error?: Error;
+}
+interface QueryOptions {
+  skip?: boolean;
+  variables?: Variables;
+}
+interface FakeCache {
+  writeQuery: (options: { query: Document; data: unknown }) => void;
+}
+type Update = (cache: FakeCache, result: Answer) => void;
 
 /** Answers by operation name. A handler returning an Error makes that operation fail. */
-export const server: { handlers: Record<string, Handler>; calls: { name: string; variables: any }[]; polling: number } = {
+export const server: { handlers: Record<string, Handler>; calls: { name: string; variables: Variables }[]; polling: number } = {
   handlers: {},
   calls: [],
   polling: 0,
@@ -28,19 +44,22 @@ export const refresh = () => {
   notify();
 };
 
-const operationName = (document: string) => /(?:query|mutation)\s+(\w+)/.exec(document)![1];
+const operationName = (document: Document) => /(?:query|mutation)\s+(\w+)/.exec(document)![1];
 
-const answer = (document: string, variables: any) => {
+const answer = (document: Document, variables: Variables = {}): Answer => {
   const name = operationName(document);
-  const result = server.handlers[name]?.(variables);
+  const result = server.handlers[name]?.(variables as never);
   return result instanceof Error ? { error: result, data: undefined } : { data: result, error: undefined };
 };
 
-const cache = {
-  writeQuery: ({ query, data }: any) => cached.set(operationName(query), data),
+const cache: FakeCache = {
+  writeQuery: ({ query, data }) => void cached.set(operationName(query), data),
 };
 
-const execute = async (document: string, variables: any, update?: (c: typeof cache, result: any) => void) => {
+/** As if an earlier visit had left this answer in the cache. */
+export const seedCache = (name: string, data: unknown) => cached.set(name, data);
+
+const execute = async (document: Document, variables: Variables = {}, update?: Update) => {
   server.calls.push({ name: operationName(document), variables });
   const result = answer(document, variables);
   if (!result.error) update?.(cache, result);
@@ -67,8 +86,8 @@ const stopPolling = () => {
 const refetch = async () => refresh();
 
 export const apolloReact = {
-  useApolloClient: () => ({ query: ({ query, variables }: any) => execute(query, variables) }),
-  useQuery: (document: any, options: any = {}) => {
+  useApolloClient: () => ({ query: ({ query, variables }: { query: Document; variables: Variables }) => execute(query, variables) }),
+  useQuery: (document: Document, options: QueryOptions = {}) => {
     React.useSyncExternalStore(
       (listener) => {
         listeners.add(listener);
@@ -80,19 +99,17 @@ export const apolloReact = {
     const loading = !options.skip && pendingQueries.has(name);
     const written = cached.get(name);
     const result =
-      options.skip || loading
-        ? { data: undefined, error: undefined }
-        : written
-          ? { data: written, error: undefined }
-          : answer(document, options.variables);
+      options.skip || loading || written
+        ? { data: options.skip ? undefined : written, error: undefined }
+        : answer(document, options.variables);
     return { ...result, loading, refetch, startPolling, stopPolling };
   },
-  useLazyQuery: (document: any) => {
+  useLazyQuery: (document: Document) => {
     const [result, setResult] = React.useState<object>({});
-    return [async ({ variables }: any) => setResult(await execute(document, variables)), result];
+    return [async ({ variables }: { variables: Variables }) => setResult(await execute(document, variables)), result];
   },
-  useMutation: (document: any, options: any = {}) => [
-    ({ variables }: any) => execute(document, variables, options.update),
+  useMutation: (document: Document, options: { update?: Update } = {}) => [
+    ({ variables }: { variables: Variables }) => execute(document, variables, options.update),
     { loading: false },
   ],
 };

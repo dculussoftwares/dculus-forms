@@ -10,6 +10,8 @@ import { Notice } from '../../connections/Notice';
 import { useStepStates } from './useStepStates';
 
 const POLL_MS = 2000;
+/** A little longer than the server reuses a count of missing responses (PENDING_CACHE_MS). */
+export const COUNT_LAG_MS = 11_000;
 
 /** The file a published spreadsheet step writes to, and the responses it is still missing. */
 export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }> = ({ automationId, nodeId }) => {
@@ -42,7 +44,7 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
   const job = data?.automationBackfillJob;
   const isRunning = job?.status === 'running';
   const wasRunning = useRef(false);
-  // The server's count can lag a few seconds behind a job that has just finished.
+  // Covers the server's count while it can still be older than the job that has just finished.
   const [hasJustCompleted, setHasJustCompleted] = useState(false);
 
   useEffect(() => {
@@ -59,6 +61,16 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
     }
     wasRunning.current = isRunning;
   }, [isRunning, job?.status, refetchStates]);
+
+  useEffect(() => {
+    if (!hasJustCompleted) return undefined;
+    const timer = setTimeout(() => {
+      void refetchStates()
+        .catch(() => undefined)
+        .then(() => setHasJustCompleted(false));
+    }, COUNT_LAG_MS);
+    return () => clearTimeout(timer);
+  }, [hasJustCompleted, refetchStates]);
 
   const state = states.find((s) => s.nodeId === nodeId);
   // Still being set up: there is no file, and the responses it lacks are not news yet.
@@ -125,7 +137,7 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
         action={
           isOwner &&
           isOn && (
-            <Button type="button" size="sm" onClick={() => void handleStart()} disabled={isStarting || (isJobLoading && !data)} data-testid="backfill-start">
+            <Button type="button" size="sm" onClick={() => void handleStart()} disabled={isStarting || isJobLoading} data-testid="backfill-start">
               {t(hasFailed ? 'backfill.tryAgain' : 'backfill.add')}
             </Button>
           )
