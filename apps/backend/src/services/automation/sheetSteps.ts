@@ -13,7 +13,7 @@ import {
   createAutomationStepRepository,
 } from '../../repositories/automationStepRepository.js';
 import { getConnectionAccessToken, missingConnectionMessage } from '../connectionCredentials.js';
-import { findSheetNode, listSheetNodes, SHEET_ACTIONS, stepBinding, type SheetNode } from './sheetGraph.js';
+import { findSheetNode, listSheetNodes, SHEET_ACTIONS, stepBinding, toHandlerConfig, type SheetNode } from './sheetGraph.js';
 
 /**
  * Runs spreadsheet steps for automations: live runs, first creation, renames and backfills all go
@@ -42,7 +42,7 @@ interface SheetAutomation {
   id: string;
   formId: string;
   organizationId: string;
-  /** The live graph: a step always follows its published settings, not a run's older snapshot. */
+  /** As the caller loaded it. Steps run with the live graph, read again under the step lock. */
   graph: unknown;
 }
 
@@ -80,11 +80,26 @@ const withStepLock = <T>(automationId: string, nodeId: string, work: (repository
 const save = (repository: StepRepository, automationId: string, nodeId: string, state: SheetStepState) =>
   repository.saveState(automationId, nodeId, state as unknown as Prisma.InputJsonValue);
 
-const claimStep = async (automationId: string, node: SheetNode, owner: string): Promise<SheetStepState> => {
-  const binding = stepBinding(node);
+/**
+ * Takes the lease on the step as it is published now. `state` is absent when there was nothing to
+ * claim: no such step any more (then `node` is absent too), or no account chosen.
+ *
+ * The graph is read under the lock because callers may hold an older one: a run queued before a
+ * publish must neither write to the old place nor reset what the publish set up.
+ */
+const claimStep = async (
+  automationId: string,
+  nodeId: string,
+  owner: string,
+  expectedActionType?: string
+): Promise<{ node?: SheetNode; state?: SheetStepState }> => {
   const deadline = Date.now() + LEASE_WAIT_MS;
   for (;;) {
-    const claimed = await withStepLock(automationId, node.id, async (repository) => {
+    const claimed = await withStepLock(automationId, nodeId, async (repository) => {
+      const node = findSheetNode(await repository.findLiveGraph(automationId), nodeId);
+      if (!node || (expectedActionType && node.actionType !== expectedActionType)) return {};
+      if (!node.connectionId) return { node };
+      const binding = stepBinding(node);
       let state = readState(await repository.findState(automationId, node.id));
       if (state.lease && state.lease.until > Date.now()) return null;
       if (state.binding !== undefined && state.binding !== binding) {
@@ -94,7 +109,7 @@ const claimStep = async (automationId: string, node: SheetNode, owner: string): 
       }
       const next: SheetStepState = { ...state, binding, lease: { owner, until: Date.now() + LEASE_MS } };
       await save(repository, automationId, node.id, next);
-      return next;
+      return { node, state: next };
     });
     if (claimed) return claimed;
     if (Date.now() > deadline) throw new Error('This spreadsheet is busy with other responses; it will be tried again');
@@ -123,7 +138,7 @@ const createStore = (
   state: SheetStepState
 ): SheetStore => {
   const { provider } = SHEET_ACTIONS[node.actionType];
-  const target = { id: node.config.connectionId as string, organizationId: automation.organizationId, provider };
+  const target = { id: node.connectionId, organizationId: automation.organizationId, provider };
   let token = '';
   return {
     getAccessToken: async () => (token = await getConnectionAccessToken(target)),
@@ -155,10 +170,8 @@ const createStore = (
   };
 };
 
-const configuredName = (node: SheetNode): string => {
-  const name = node.config[SHEET_ACTIONS[node.actionType].nameKey];
-  return node.actionType === 'microsoft-sheets' ? toOneDriveFileName(name) : normalizeFileName(name);
-};
+const configuredName = (node: SheetNode): string =>
+  node.actionType === 'microsoft-sheets' ? toOneDriveFileName(node.fileName) : normalizeFileName(node.fileName);
 
 /**
  * Runs one spreadsheet step with its live settings. Failures come back in the result, or are thrown
@@ -172,19 +185,12 @@ export const runSheetStep = async (
   deliveryId: string,
   expectedActionType?: string
 ): Promise<SheetStepResult> => {
-  const node = findSheetNode(automation.graph, nodeId);
-  if (!node || (expectedActionType && node.actionType !== expectedActionType)) {
-    return { skipped: true, skipReason: 'This step was removed from the automation.' };
-  }
-  const { provider } = SHEET_ACTIONS[node.actionType];
-  if (typeof node.config.connectionId !== 'string' || !node.config.connectionId) {
-    return { success: false, error: missingConnectionMessage(provider), nonRetryable: true };
-  }
-  const handler = getPluginHandler(node.actionType);
-  if (!handler) throw new NonRetryableError(`No handler registered for action type: ${node.actionType}`);
-
   const owner = generateId();
-  const state = await claimStep(automation.id, node, owner);
+  const { node, state } = await claimStep(automation.id, nodeId, owner, expectedActionType);
+  if (!node) return { skipped: true, skipReason: 'This step was removed from the automation.' };
+  if (!state) {
+    return { success: false, error: missingConnectionMessage(SHEET_ACTIONS[node.actionType].provider), nonRetryable: true };
+  }
   const heartbeat = setInterval(() => {
     updateClaimed(automation.id, nodeId, owner, async (current) => ({
       ...current,
@@ -194,8 +200,10 @@ export const runSheetStep = async (
   heartbeat.unref?.();
 
   try {
+    const handler = getPluginHandler(node.actionType);
+    if (!handler) throw new NonRetryableError(`No handler registered for action type: ${node.actionType}`);
     return await handler(
-      { id: deliveryId, config: { ...node.config, type: node.actionType } },
+      { id: deliveryId, config: toHandlerConfig(node) },
       event,
       createPluginContext(
         undefined,
@@ -221,13 +229,12 @@ const maintenanceEvent = (automation: SheetAutomation, type: 'plugin.provision' 
 });
 
 /** Forgets what steps no longer in the live graph owned, and what re-pointed steps wrote elsewhere. */
-const dropStaleState = async (automationId: string, nodes: SheetNode[]): Promise<void> => {
-  const live = new Map(nodes.map((node) => [node.id, stepBinding(node)]));
+const dropStaleState = async (automationId: string): Promise<void> => {
   for (const nodeId of await automationStepRepository.listOwnedNodeIds(automationId)) {
     await withStepLock(automationId, nodeId, async (repository) => {
       const { binding } = readState(await repository.findState(automationId, nodeId));
-      const liveBinding = live.get(nodeId);
-      if (liveBinding !== undefined && (binding === undefined || binding === liveBinding)) return;
+      const node = findSheetNode(await repository.findLiveGraph(automationId), nodeId);
+      if (node && (binding === undefined || binding === stepBinding(node))) return;
       await repository.deleteStates(automationId, [nodeId]);
       await repository.deleteReceipts(automationId, [nodeId]);
       await repository.deleteJobs(automationId, [nodeId]);
@@ -250,7 +257,10 @@ const prepareFile = async (automation: SheetAutomation & { status: string }, nod
   if (!hasFile) return;
   await withStepLock(automation.id, node.id, async (repository) => {
     const current = readState(await repository.findState(automation.id, node.id));
-    if (current.binding === state.binding) await save(repository, automation.id, node.id, { ...current, fileName: name });
+    const live = findSheetNode(await repository.findLiveGraph(automation.id), node.id);
+    // A newer name published meanwhile is applied by that publish.
+    if (current.binding !== state.binding || !live || configuredName(live) !== name) return;
+    await save(repository, automation.id, node.id, { ...current, fileName: name });
   });
 };
 
@@ -267,9 +277,9 @@ export const syncSheetSteps = async (
   if (nodes.length === 0 && listSheetNodes(previousGraph).length === 0) return;
 
   const work = (async () => {
-    await dropStaleState(automation.id, nodes);
+    await dropStaleState(automation.id);
     for (const node of nodes) {
-      if (!node.config.connectionId) continue;
+      if (!node.connectionId) continue;
       await prepareFile(automation, node).catch((error) =>
         logger.warn(`[Sheet Steps] Preparing ${automation.id}:${node.id} failed: ${error.message}`)
       );

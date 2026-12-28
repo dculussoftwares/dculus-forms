@@ -34,7 +34,7 @@ describe('connections resolvers', () => {
     vi.resetAllMocks();
     vi.mocked(automationService.getAutomationById).mockResolvedValue(automation as any);
     vi.mocked(backfill.findBackfillJob).mockResolvedValue({ id: 'j1', automationId: 'a1' } as any);
-    vi.mocked(backfill.startAutomationBackfill).mockResolvedValue({ job: { id: 'j1', totalCount: 1 }, actionType: 'x' } as any);
+    vi.mocked(backfill.startAutomationBackfill).mockResolvedValue({ id: 'j1' } as any);
   });
 
   it.each([
@@ -85,5 +85,13 @@ describe('connections resolvers', () => {
     await Query.connectionPickerToken({}, { id: 'c1' }, context);
     expect(connectionService.deleteConnection).toHaveBeenCalledWith('c1', 'u1');
     expect(connectionService.getPickerToken).toHaveBeenCalledWith('c1', 'u1');
+  });
+
+  it('gives no picker token to an administrator acting as the user', async () => {
+    const impersonated = { auth: { ...context.auth, session: { impersonatedBy: 'admin' } } } as any;
+    await expect(Query.connectionPickerToken({}, { id: 'c1' }, impersonated)).rejects.toMatchObject({
+      extensions: { code: 'CONNECTION_NOT_ALLOWED' },
+    });
+    expect(connectionService.getPickerToken).not.toHaveBeenCalled();
   });
 });

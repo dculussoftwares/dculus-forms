@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { HTTP_STATUS } from '@dculus/utils';
 import { appConfig } from '../lib/env.js';
 import { logger } from '../lib/logger.js';
+import { requestPath } from '../lib/requestPath.js';
 
 export interface AppError extends Error {
   statusCode?: number;
@@ -20,7 +21,7 @@ export const errorHandler = (
   logger.error('Error:', {
     message: error.message,
     stack: error.stack,
-    url: req.url,
+    url: requestPath(req),
     method: req.method,
   });
 

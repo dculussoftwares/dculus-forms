@@ -225,7 +225,7 @@ describe('errorHandler middleware', () => {
     });
 
     it('should log request URL and method', () => {
-      mockRequest.url = '/api/users/123';
+      mockRequest.url = '/api/users/123?code=secret&state=secret';
       mockRequest.method = 'POST';
 
       const error = new Error('Test error') as AppError;

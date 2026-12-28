@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const repo = vi.hoisted(() => ({ updateIfDraftRevision: vi.fn(), updateAutomation: vi.fn(), createAutomation: vi.fn(), count: vi.fn() }));
-const connections = vi.hoisted(() => ({ loadConnectionFacts: vi.fn(), listUsableConnectionIds: vi.fn() }));
+const connections = vi.hoisted(() => ({ loadConnectionFacts: vi.fn(), listUsableConnectionIds: vi.fn(), writeUsingConnections: vi.fn() }));
 const syncSheetSteps = vi.hoisted(() => vi.fn());
 
 vi.mock('../../repositories/index.js', () => ({ automationRepository: repo, responseRepository: {} }));
@@ -60,6 +60,7 @@ describe('accounts in automation saves', () => {
     connections.loadConnectionFacts.mockImplementation(allow);
     repo.updateIfDraftRevision.mockImplementation(async (id, _revision, data) => automation({ ...data, id }));
     repo.updateAutomation.mockImplementation(async (id, data) => automation({ ...data, id }));
+    connections.writeUsingConnections.mockImplementation((_ids, write) => write());
     repo.count.mockResolvedValue(0);
   });
 
@@ -99,6 +100,54 @@ describe('accounts in automation saves', () => {
       await service.discardAutomationDraft({ id: 'a1' });
       expect(syncSheetSteps).not.toHaveBeenCalled();
     });
+  });
+
+  describe('settings of the wrong type', () => {
+    const live = graph({ connectionId: 'ann-private' });
+    const refused = {
+      extensions: {
+        code: 'AUTOMATION_INVALID_GRAPH',
+        validationErrors: [expect.objectContaining({ nodeId: 's', code: 'INVALID_ACTION_CONFIG' })],
+      },
+    };
+    const wrong = [
+      { destinationFolder: { id: ['mine'], name: 'Mine' } },
+      { destinationFolder: { id: { a: 1 }, name: 'Mine' } },
+      { destinationFolder: { id: 'mine' } },
+      { destinationFolder: 'mine' },
+      { spreadsheetName: ['Leads'] },
+      { worksheetName: 7 },
+      { connectionId: ['ann-private'] },
+    ].map((change) => graph({ connectionId: 'ann-private', ...change }));
+
+    it.each(wrong)('are refused on draft save, update and publish %#', async (bad) => {
+      const source = automation({ graph: live });
+      await expect(service.saveAutomationDraft(source, { graph: bad, baseRevision: 3 }, 'bob')).rejects.toMatchObject(refused);
+      await expect(service.updateAutomation(source, { graph: bad }, 'bob')).rejects.toMatchObject(refused);
+      await expect(
+        service.publishAutomation(automation({ graph: bad, draftGraph: bad }), { baseRevision: 3 }, 'ann')
+      ).rejects.toMatchObject({ extensions: { code: 'AUTOMATION_INVALID_GRAPH' } });
+      expect(repo.updateIfDraftRevision).not.toHaveBeenCalled();
+      expect(repo.updateAutomation).not.toHaveBeenCalled();
+    });
+
+    it('do not include an unfinished step', async () => {
+      const unfinished = graph({ connectionId: null, destinationFolder: null, spreadsheetName: '' });
+      await expect(
+        service.saveAutomationDraft(automation(), { graph: unfinished, baseRevision: 3 }, 'bob')
+      ).resolves.toMatchObject({ validationErrors: [{ code: 'CONNECTION_REQUIRED' }] });
+    });
+  });
+
+  it('writes every graph that names an account while that account cannot be deleted', async () => {
+    const live = graph({ connectionId: 'shared' });
+    await service.saveAutomationDraft(automation(), { graph: live, baseRevision: 3 }, 'bob');
+    await service.updateAutomation(automation(), { graph: live }, 'bob');
+    await service.publishAutomation(automation({ draftGraph: live }), { baseRevision: 3 }, 'bob');
+    connections.listUsableConnectionIds.mockResolvedValue(new Set(['shared']));
+    await service.duplicateAutomation(automation({ graph: live }), 'bob');
+    expect(connections.writeUsingConnections).toHaveBeenCalledTimes(4);
+    for (const [ids] of connections.writeUsingConnections.mock.calls) expect([...ids]).toContain('shared');
   });
 
   describe('publishAutomation', () => {
