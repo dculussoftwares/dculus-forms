@@ -23,7 +23,7 @@ const IFRAME_NAME = 'onedrive-folder-picker';
 
 /** Hosts the OneDrive File Picker v8 in an iframe and answers its postMessage commands. */
 export const OneDriveFolderPicker: React.FC<OneDriveFolderPickerProps> = ({ session, onClose, onPicked }) => {
-  const { t } = useTranslation('pluginDestination');
+  const { t } = useTranslation('connections');
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -60,7 +60,7 @@ export const OneDriveFolderPicker: React.FC<OneDriveFolderPickerProps> = ({ sess
           try {
             onPicked({ id: item.id, name: item.name ?? (await session.getFolderName(item.id)) });
           } catch (error) {
-            toastError(t('errors.pickFailed'), (error as Error).message);
+            toastError(t('folder.pickError'), (error as Error).message);
             onClose();
           }
           break;
@@ -105,7 +105,7 @@ export const OneDriveFolderPicker: React.FC<OneDriveFolderPickerProps> = ({ sess
       const form = document.createElement('form');
       form.method = 'POST';
       form.target = IFRAME_NAME;
-      form.action = buildPickerUrl(session, channelId, t('oneDrive.title'));
+      form.action = buildPickerUrl(session, channelId, t('folder.oneDrive.title'));
       const input = document.createElement('input');
       input.type = 'hidden';
       input.name = 'access_token';
@@ -130,26 +130,26 @@ export const OneDriveFolderPicker: React.FC<OneDriveFolderPickerProps> = ({ sess
       await session.getToken(session.baseUrl, true);
       setAttempt((value) => value + 1);
     } catch (error) {
-      toastError(t('errors.pickFailed'), (error as Error).message);
+      toastError(t('folder.pickError'), (error as Error).message);
     }
   };
 
   return (
     <Dialog open={!!session} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-[1100px] p-0 gap-0 overflow-hidden">
-        <DialogTitle className="sr-only">{t('oneDrive.title')}</DialogTitle>
+        <DialogTitle className="sr-only">{t('folder.oneDrive.title')}</DialogTitle>
         {needsSignIn && (
           <div className="flex flex-col items-center gap-3 p-10 text-center">
-            <p className="text-sm text-muted-foreground">{t('oneDrive.signInHint')}</p>
+            <p className="text-sm text-muted-foreground">{t('folder.oneDrive.signInHint')}</p>
             <Button type="button" onClick={handleSignIn}>
-              {t('oneDrive.signInButton')}
+              {t('folder.oneDrive.signInButton')}
             </Button>
           </div>
         )}
         <iframe
           ref={iframeRef}
           name={IFRAME_NAME}
-          title={t('oneDrive.title')}
+          title={t('folder.oneDrive.title')}
           className={needsSignIn ? 'hidden' : 'w-full h-[680px] border-0'}
         />
       </DialogContent>

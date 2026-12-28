@@ -100,7 +100,6 @@ export const UnappliedEditsProvider: React.FC<{ children: React.ReactNode }> = (
             <Button variant="outline" onClick={discard}>
               {t('builder.panel.action.discardEdits')}
             </Button>
-            {/* The Sheets editors aren't native <form>s, so there is nothing to submit for them. */}
             {blocked?.form && (
               <AlertDialogAction onClick={apply}>{t('builder.panel.action.applyButton')}</AlertDialogAction>
             )}

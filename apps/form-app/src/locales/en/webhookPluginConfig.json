@@ -7,10 +7,10 @@
   "basicInformation": {
     "title": "Basic Information",
     "name": {
-      "label": "Plugin Name",
+      "label": "Step name",
       "placeholder": "e.g., Send to Zapier, API Integration",
-      "required": "Plugin name is required",
-      "hint": "A descriptive name to identify this webhook"
+      "required": "Step name is required",
+      "hint": "Shown on the step in the automation"
     },
     "url": {
       "label": "Webhook URL",
@@ -30,13 +30,10 @@
     "description": "Add custom HTTP headers to your webhook requests",
     "keyPlaceholder": "Header name (e.g., X-API-Key)",
     "valuePlaceholder": "Header value",
-    "addButton": "Add Header",
-    "empty": "No custom headers added"
+    "addButton": "Add Header"
   },
   "actions": {
-    "cancel": "Cancel",
-    "create": "Create Plugin",
-    "update": "Update Plugin"
+    "cancel": "Cancel"
   },
   "required": "*"
 }

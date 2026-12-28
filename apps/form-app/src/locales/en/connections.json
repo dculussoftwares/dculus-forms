@@ -1,0 +1,137 @@
+{
+  "account": {
+    "title": "Account",
+    "connectedByYou": "Connected by you",
+    "connectedBy": "Connected by {{name}}",
+    "connectedByFormer": "Connected by someone who left",
+    "shared": "Shared",
+    "needsReconnect": "Needs reconnecting",
+    "needsReplacing": "Needs replacing",
+    "none": {
+      "google": "Connect a Google account to save responses to a spreadsheet.",
+      "microsoft": "Connect a Microsoft account to save responses to a spreadsheet."
+    },
+    "connect": {
+      "google": "Connect Google account",
+      "microsoft": "Connect Microsoft account"
+    },
+    "connectAnother": "Connect another account",
+    "loadError": "Couldn't load your accounts.",
+    "retry": "Try again",
+    "removed": "The account this step used is no longer available. Choose another.",
+    "required": "Choose an account first.",
+    "notChosen": "No account chosen",
+    "someone": "someone"
+  },
+  "reconnect": {
+    "mine": "Access to {{email}} has ended. No rows are added until you reconnect it.",
+    "theirs": "Access to this account has ended. Ask {{name}} to reconnect it, or choose another account.",
+    "button": "Reconnect"
+  },
+  "replace": {
+    "note": "The person who connected this account left the organization. It still works for now, but choose another account soon."
+  },
+  "locked": {
+    "body": "You can't change this step's settings because it uses {{name}}'s account. Every other step is yours to edit.",
+    "choose": "Choose another account",
+    "keep": "Keep the current account"
+  },
+  "fields": {
+    "fileName": "File name",
+    "fileNameHint": "Leave empty to use the form's name.",
+    "worksheet": "Worksheet",
+    "folder": "Folder"
+  },
+  "folder": {
+    "root": {
+      "google": "My Drive",
+      "microsoft": "My files (OneDrive)"
+    },
+    "choose": "Choose folder",
+    "new": "New folder",
+    "newName": "New folder name",
+    "create": "Create folder",
+    "cancel": "Cancel",
+    "useRoot": "Use {{root}}",
+    "onlyConnector": "Only {{name}} can choose the folder, because they connected this account.",
+    "newFile": "This starts a new file. The current file stays as it is.",
+    "pickError": "Couldn't open the folder picker",
+    "createError": "Couldn't create the folder",
+    "tryAgain": "Try again in a moment.",
+    "oneDrive": {
+      "title": "Choose a OneDrive folder",
+      "signInHint": "Sign in to Microsoft to browse your OneDrive folders.",
+      "signInButton": "Sign in"
+    }
+  },
+  "step": {
+    "apply": "Apply",
+    "cancel": "Cancel"
+  },
+  "share": {
+    "label": "Share with organization",
+    "description": "Members can save responses to this account from their own automations.",
+    "onlyConnector": "Only the person who connected this account can share it.",
+    "confirmTitle": "Share {{email}}?",
+    "confirmBody": "Everyone in your organization will be able to save responses to this account. If you stop sharing later, automations that already use it keep running.",
+    "cancel": "Cancel",
+    "confirm": "Share",
+    "error": "Couldn't change sharing"
+  },
+  "errors": {
+    "title": "Couldn't connect the account",
+    "expired": "Signing in took too long. Try again.",
+    "invalid_state": "We couldn't match this sign-in to your browser. Try again.",
+    "session_mismatch": "You are signed in to dculus as someone else. Sign in again, then connect the account.",
+    "not_a_member": "You are no longer a member of this organization.",
+    "unavailable": "The sign-in page couldn't be opened. Try again in a moment.",
+    "access_denied": "You cancelled, so nothing was connected.",
+    "oauth_error": "The provider refused the connection. Try again.",
+    "missing_code": "The provider didn't finish signing you in. Try again.",
+    "incomplete_access": "Some permissions were left out. Connect again and allow everything on the list.",
+    "exchange_failed": "The account couldn't be connected. Try again.",
+    "provider_unavailable": "This account type isn't set up on this server.",
+    "unknown": "Something went wrong. Try again."
+  },
+  "file": {
+    "open": "Open spreadsheet"
+  },
+  "backfill": {
+    "pendingOne": "1 earlier response is not in the sheet yet.",
+    "pendingMany": "{{count}} earlier responses are not in the sheet yet.",
+    "add": "Add them",
+    "note": "Only the spreadsheet is filled. Nobody is emailed.",
+    "askOwner": "Only an owner of this form can add them.",
+    "turnOn": "Turn this automation on to add them.",
+    "progress": "{{done}} of {{total}} added",
+    "cancel": "Cancel",
+    "failed": "Couldn't add the earlier responses",
+    "cancelled": "Stopped. Responses already on their way may still be added.",
+    "tryAgain": "Try again",
+    "done": "Every response is in the sheet.",
+    "startError": "Couldn't start adding responses",
+    "cancelError": "Couldn't stop"
+  },
+  "offer": {
+    "title": "\"{{name}}\" is on",
+    "close": "Not now"
+  },
+  "settings": {
+    "title": "Connected accounts",
+    "subtitle": "The Google and Microsoft accounts your automations save to.",
+    "empty": "No accounts yet. Connect one here, or while setting up an automation.",
+    "connected": "Account connected",
+    "remove": "Remove",
+    "removeLabel": "Remove {{email}}",
+    "removeTitle": "Remove {{email}}?",
+    "removeBody": "Files already created stay in the account.",
+    "removed": "Account removed",
+    "removeError": "Couldn't remove the account",
+    "cancel": "Cancel",
+    "inUse": "These automations still use this account. Choose another account in each, then remove it.",
+    "usedIn": "{{automation}} in {{form}}",
+    "showUsage": "See where it's used",
+    "usage": "Used by these automations:",
+    "notUsed": "No automation uses this account."
+  }
+}

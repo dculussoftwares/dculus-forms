@@ -8,11 +8,6 @@ import type { PickedFolder } from './googlePicker';
 const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
 const FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder';
 
-export const MY_DRIVE_URL = 'https://drive.google.com/drive/my-drive';
-
-export const getDriveFolderUrl = (folderId?: string): string =>
-  folderId ? `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}` : MY_DRIVE_URL;
-
 /** Creates a folder inside `parentId`, or in My Drive when no parent is given. */
 export const createGoogleDriveFolder = async (
   accessToken: string,
@@ -29,18 +24,4 @@ export const createGoogleDriveFolder = async (
   }
   const data = (await response.json()) as { id: string; name: string };
   return { id: data.id, name: data.name };
-};
-
-/** The folder a file currently sits in, or null when it can't be read (moved out of reach, deleted, expired token). */
-export const fetchGoogleDriveParentId = async (accessToken: string, fileId: string): Promise<string | null> => {
-  try {
-    const response = await fetch(`${DRIVE_API_BASE}/files/${encodeURIComponent(fileId)}?fields=parents`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!response.ok) return null;
-    const data = (await response.json()) as { parents?: string[] };
-    return data.parents?.[0] ?? null;
-  } catch {
-    return null;
-  }
 };

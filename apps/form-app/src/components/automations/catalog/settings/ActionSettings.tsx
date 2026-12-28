@@ -22,7 +22,7 @@ export function createActionSettings(
     // The forms reset their fields whenever this object changes identity, so it must not be rebuilt
     // by an unrelated store update while someone is typing.
     const initialData = useMemo(
-      () => ({ name: name ?? defaultName, config: config ?? {}, events: ['form.submitted'] }),
+      () => ({ name: name ?? defaultName, config: config ?? {} }),
       [name, config, defaultName]
     );
 
@@ -31,13 +31,11 @@ export function createActionSettings(
         <ConfigForm
           form={form}
           initialData={initialData}
-          instanceKey={nodeId}
           mode={config && Object.keys(config).length > 0 ? 'edit' : 'create'}
           isSaving={false}
-          hideEventsSection
           readOnly={readOnly}
           digestContext={{ available: hasDigest }}
-          submitLabelOverride={t('builder.panel.action.applyButton')}
+          submitLabel={t('builder.panel.action.applyButton')}
           onSave={async (result: { name: string; config: Record<string, any> }) => {
             updateNodeData(nodeId, { name: result.name, config: result.config });
             onApplied();

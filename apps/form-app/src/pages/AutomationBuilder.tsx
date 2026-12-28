@@ -14,6 +14,7 @@ import { useAutomationBuilderStore } from '../store/useAutomationBuilderStore';
 import { FormPermissionProvider, type PermissionLevel } from '../contexts/FormPermissionContext';
 import { useFormPermissions } from '../hooks/useFormPermissions';
 import { useAutomationAutosave } from '../hooks/useAutomationAutosave';
+import { BackfillOffer } from '../components/automations/sheets/BackfillOffer';
 import { StepsView } from '../components/automations/builder/steps/StepsView';
 import { UnappliedEditsProvider, useUnappliedEdits } from '../components/automations/builder/UnappliedEdits';
 import { ViewToggle } from '../components/automations/builder/ViewToggle';
@@ -166,6 +167,7 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
     }
   };
 
+  const [wasTurnedOn, setWasTurnedOn] = useState(false);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [issuesBlockingPublish, setIssuesBlockingPublish] = useState(false);
   const openBlockingIssues = () => {
@@ -354,6 +356,7 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
                 loadFromServer(restored);
               }}
               onBlockedByIssues={openBlockingIssues}
+              onTurnedOn={() => setWasTurnedOn(true)}
             />
           )}
         </div>
@@ -378,6 +381,12 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
       )}
 
       {canEdit && <DraftConflictBanner onLoadLatest={handleLoadLatest} onKeepMine={handleKeepMine} busy={isResolvingConflict} />}
+
+      {wasTurnedOn && (
+        <div className="mb-3 shrink-0">
+          <BackfillOffer automationId={automationId} name={automation.name} onClose={() => setWasTurnedOn(false)} />
+        </div>
+      )}
 
       {structuralErrors.length > 0 && (
         <div

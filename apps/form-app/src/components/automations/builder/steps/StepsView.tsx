@@ -10,6 +10,7 @@ import type { AutomationEdge, AutomationNode } from '../layout';
 import { StepIcon } from '../StepIcon';
 import { StepPicker, useInsertStep } from '../StepPicker';
 import { StepSettings } from '../StepSettings';
+import { issueText } from '../validation';
 import { useUnappliedEdits } from '../UnappliedEdits';
 
 /** The automation as a vertical list. Only for graphs without a split (see useAutomationView). */
@@ -192,7 +193,7 @@ export const StepsView: React.FC<{ form?: any }> = ({ form }) => {
                     {errors.map((error, i) => (
                       <li key={`${error.code}-${i}`} className="flex gap-1.5">
                         <AlertTriangle aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />
-                        {error.message}
+                        {issueText(error, t)}
                       </li>
                     ))}
                   </ul>

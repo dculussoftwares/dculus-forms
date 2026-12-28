@@ -52,7 +52,10 @@
         "title": "Sync to Microsoft Excel",
         "description": "Automatically add new responses as rows in an Excel workbook on OneDrive."
       },
-      "hint": "Opens the integration — connect it, or back-fill existing responses."
+      "newHint": "Sets up an automation.",
+      "openHint": "Opens your spreadsheet.",
+      "stepHint": "Opens the automation that does this.",
+      "manyHint": "Shows the automations that do this."
     },
     "dateRange": {
       "placeholder": "All time",

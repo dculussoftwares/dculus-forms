@@ -8,6 +8,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { PageErrorBoundary } from './components/PageErrorBoundary';
 import { Dashboard, FormsListDashboard } from './components/Dashboard';
 import NotFound from './pages/NotFound';
+import { ConnectionReturnHandler } from './components/connections/ConnectionReturnHandler';
 import { PendingTemplateHandler } from './components/PendingTemplateHandler';
 // Auth pages — kept as static imports (small, needed immediately on page load)
 import { SignUp } from './pages/SignUp';
@@ -66,6 +67,7 @@ function App() {
       <AuthProvider>
         <div className="min-h-screen bg-background">
           <PendingTemplateHandler />
+          <ConnectionReturnHandler />
           <Routes>
           {/* Public routes — static imports, needed immediately */}
           <Route path="/signin" element={<SignIn />} />

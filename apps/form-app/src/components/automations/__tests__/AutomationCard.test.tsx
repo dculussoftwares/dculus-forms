@@ -45,6 +45,7 @@ const graphWith = (actionType?: string) => ({
   nodes: [{ id: 't', type: 'trigger' }, ...(actionType ? [{ id: 'a', type: 'action', data: { actionType } }] : [])],
   edges: [],
 });
+const mockTurnedOn = jest.fn();
 const renderCard = (overrides: object = {}) =>
   render(
     <AutomationCard
@@ -62,12 +63,14 @@ const renderCard = (overrides: object = {}) =>
         ...overrides,
       }}
       createContext={() => ({}) as any}
+      onTurnedOn={mockTurnedOn}
     />
   );
 const lastVariables = () => mockMutate.mock.calls.at(-1)?.[0].variables;
 
 beforeEach(() => {
   mockMutate.mockClear();
+  mockTurnedOn.mockClear();
   mockPermission = 'OWNER';
 });
 
@@ -84,6 +87,7 @@ test.each([
   renderCard({ status });
   fireEvent.click(screen.getByRole('switch'));
   await waitFor(() => expect(lastVariables()).toEqual({ id: 'a1', status: next }));
+  await waitFor(() => expect(mockTurnedOn).toHaveBeenCalledTimes(next === 'ACTIVE' ? 1 : 0));
 });
 
 test('an editor is told to ask an owner before answers leave dculus', () => {

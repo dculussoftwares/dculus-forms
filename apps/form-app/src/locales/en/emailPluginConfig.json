@@ -7,15 +7,14 @@
   "basicInformation": {
     "title": "Basic Information",
     "name": {
-      "label": "Plugin Name",
+      "label": "Step name",
       "placeholder": "e.g., Notify Team, Admin Alert",
-      "required": "Plugin name is required",
-      "hint": "A descriptive name to identify this plugin"
+      "required": "Step name is required",
+      "hint": "Shown on the step in the automation"
     },
     "recipientEmail": {
       "label": "Recipient Email(s) (fixed address)",
       "placeholder": "admin@example.com, team@example.com",
-      "required": "Recipient email is required",
       "invalid": "Invalid email address",
       "invalidList": "Not a valid email address: {{emails}}",
       "tooMany": "At most {{max}} recipients are allowed per email.",
@@ -71,9 +70,7 @@
     "openInDesigner": "Open template in PDF designer"
   },
   "actions": {
-    "cancel": "Cancel",
-    "create": "Create Plugin",
-    "update": "Update Plugin"
+    "cancel": "Cancel"
   },
   "validation": {
     "noMessage": "Please enter an email message",

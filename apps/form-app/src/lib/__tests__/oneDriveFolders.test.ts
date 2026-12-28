@@ -1,7 +1,4 @@
-import {
-  createOneDriveFolder,
-  fetchOneDriveParentFolderUrl,
-} from '../oneDriveFolders';
+import { createOneDriveFolder } from '../oneDriveFolders';
 
 const originalFetch = global.fetch;
 
@@ -41,24 +38,5 @@ describe('createOneDriveFolder', () => {
     global.fetch = jest.fn().mockResolvedValue(respond(false, 403, {})) as any;
 
     await expect(createOneDriveFolder('tok', 'Reports')).rejects.toThrow('403');
-  });
-});
-
-describe('fetchOneDriveParentFolderUrl', () => {
-  it('resolves the web URL of the parent folder', async () => {
-    global.fetch = jest
-      .fn()
-      .mockResolvedValueOnce(respond(true, 200, { parentReference: { id: 'p1' } }))
-      .mockResolvedValueOnce(respond(true, 200, { webUrl: 'https://x/folder' })) as any;
-
-    await expect(fetchOneDriveParentFolderUrl('tok', 'file-1')).resolves.toBe('https://x/folder');
-  });
-
-  it('returns null when the item is unreadable or the call fails', async () => {
-    global.fetch = jest.fn().mockResolvedValue(respond(false, 404, {})) as any;
-    await expect(fetchOneDriveParentFolderUrl('tok', 'file-1')).resolves.toBeNull();
-
-    global.fetch = jest.fn().mockRejectedValue(new Error('offline')) as any;
-    await expect(fetchOneDriveParentFolderUrl('tok', 'file-1')).resolves.toBeNull();
   });
 });

@@ -230,7 +230,10 @@ without retries. Connecting the same account again repairs the same row.
 **Connecting** starts with `startConnection`, which returns a path holding a signed
 ticket for that user and organization. The start and the callback both require the
 browser to be signed in as that user (`connectionOAuthFlow.ts`), so nobody can be
-tricked into connecting an account for somebody else.
+tricked into connecting an account for somebody else. The browser comes back with
+`#connection=<id>` or `#connection_error=<code>`. `lib/connectionReturn.ts` in the
+form app keeps the step and its unapplied values in `sessionStorage` meanwhile, and
+ignores a fragment that this tab did not ask for.
 
 ### Surviving a crash mid-step
 

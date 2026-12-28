@@ -187,7 +187,7 @@
   },
   "hiddenSettings": {
     "notice": "Respondents never see this field. Its value comes from the form link and is saved with each response.",
-    "nameHelp": "Shown as the column name in responses, exports and automations.",
+    "nameHelp": "Shown as the column name in responses, exports and spreadsheets.",
     "exampleLabel": "Add this to the form link:",
     "exampleValue": "value",
     "defaultHelp": "Leave it empty to store nothing when the link has no value.",

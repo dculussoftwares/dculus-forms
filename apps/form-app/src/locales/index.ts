@@ -269,16 +269,12 @@ import enAIRecordProposals from './en/aiRecordProposals.json';
 import taAIRecordProposals from './ta/aiRecordProposals.json';
 import enAskAI from './en/askAI.json';
 import taAskAI from './ta/askAI.json';
-import enPluginGoogleSheets from './en/pluginGoogleSheets.json';
-import taPluginGoogleSheets from './ta/pluginGoogleSheets.json';
-import enPluginDestination from './en/pluginDestination.json';
-import taPluginDestination from './ta/pluginDestination.json';
-import enPluginMicrosoftSheets from './en/pluginMicrosoftSheets.json';
-import taPluginMicrosoftSheets from './ta/pluginMicrosoftSheets.json';
 import enCollectResponses from './en/collectResponses.json';
 import enEmbed from './en/embed.json';
 import enEmbedPreviewSite from './en/embedPreviewSite.json';
 import enAutomations from './en/automations.json';
+import enConnections from './en/connections.json';
+import taConnections from './ta/connections.json';
 import taCollectResponses from './ta/collectResponses.json';
 import taEmbed from './ta/embed.json';
 import taEmbedPreviewSite from './ta/embedPreviewSite.json';
@@ -427,10 +423,8 @@ const enTranslations = {
   aiAutomationProposal: enAIAutomationProposal,
   aiRecordProposals: enAIRecordProposals,
   askAI: enAskAI,
-  pluginGoogleSheets: enPluginGoogleSheets,
-  pluginDestination: enPluginDestination,
-  pluginMicrosoftSheets: enPluginMicrosoftSheets,
   automations: enAutomations,
+  connections: enConnections,
   collectResponses: enCollectResponses,
   embed: enEmbed,
   embedPreviewSite: enEmbedPreviewSite,
@@ -575,10 +569,8 @@ const taTranslations = {
   aiAutomationProposal: taAIAutomationProposal,
   aiRecordProposals: taAIRecordProposals,
   askAI: taAskAI,
-  pluginGoogleSheets: taPluginGoogleSheets,
-  pluginDestination: taPluginDestination,
-  pluginMicrosoftSheets: taPluginMicrosoftSheets,
   automations: taAutomations,
+  connections: taConnections,
   collectResponses: taCollectResponses,
   embed: taEmbed,
   embedPreviewSite: taEmbedPreviewSite,

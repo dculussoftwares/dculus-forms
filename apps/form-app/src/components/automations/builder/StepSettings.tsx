@@ -15,8 +15,6 @@ interface StepSettingsProps {
   onRemoved?: () => void;
 }
 
-const OAUTH_RETURN_HASH = /oauth_token=/;
-
 /** The settings of one step, used inline by Steps and in the side panel by Canvas. Key it by node id. */
 export const StepSettings: React.FC<StepSettingsProps> = ({ node, form, onClose, onRemoved }) => {
   const { t } = useTranslation('automations');
@@ -28,18 +26,13 @@ export const StepSettings: React.FC<StepSettingsProps> = ({ node, form, onClose,
 
   const definition = definitionForNode(node, triggerType, isSplit);
   // Only app editors hold edits back; every other one writes straight to the draft.
-  const holdsEdits = definition.kind === 'action' && !isReadOnly;
+  const holdsEdits = definition.kind === 'action' && !isReadOnly && !definition.tracksOwnEdits;
 
   // Radix controls fire untrusted change events when a value loads in the background, so those only
   // count once the user has touched the editor.
   const interacted = useRef(false);
-  const returnedFromConnect = useRef(OAUTH_RETURN_HASH.test(window.location.hash));
 
-  useEffect(() => {
-    // A newly connected account is an edit too: it is lost unless applied.
-    if (holdsEdits && returnedFromConnect.current) markEdited();
-    return markClean;
-  }, [holdsEdits, markEdited, markClean]);
+  useEffect(() => markClean, [markClean]);
 
   const noteInteraction = () => {
     interacted.current = true;

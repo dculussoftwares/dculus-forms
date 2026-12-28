@@ -74,5 +74,7 @@ export interface StepDefinition {
   sentence: (data: any, ctx: StepContext) => string | null;
   /** Obviously incomplete. The server stays the authority on publishing. */
   needsSetup: (data: any, ctx: Pick<StepContext, 'triggerConfig'>) => boolean;
+  /** The editor reports its unapplied edits itself, instead of any click or change counting as one. */
+  tracksOwnEdits?: boolean;
   Settings: ComponentType<StepSettingsProps>;
 }

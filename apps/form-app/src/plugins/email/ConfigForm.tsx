@@ -75,7 +75,7 @@ export const EmailConfigForm: React.FC<ConfigFormProps> = ({
   onSave,
   onCancel,
   readOnly,
-  submitLabelOverride,
+  submitLabel,
   digestContext,
 }) => {
   const { t } = useTranslation('emailPluginConfig');
@@ -134,7 +134,6 @@ export const EmailConfigForm: React.FC<ConfigFormProps> = ({
       setIncludeDigestTable(Boolean(initialData.config.includeDigestTable));
     }
   }, [initialData, reset]);
-
 
   const onSubmit = async (data: any) => {
     if (!message || message === '<p></p>' || message === '<p class="editor-paragraph"><br></p>') {
@@ -408,7 +407,7 @@ export const EmailConfigForm: React.FC<ConfigFormProps> = ({
         <Button type="submit" disabled={isSaving}>
           {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {!isSaving && <Save className="mr-2 h-4 w-4" />}
-          {submitLabelOverride ?? (mode === 'create' ? t('actions.create') : t('actions.update'))}
+          {submitLabel}
         </Button>
       </div>
     </form>
