@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 
@@ -32,6 +32,9 @@ import { microsoftOAuthRouter } from '../microsoft-oauth.js';
 const app = express();
 app.use('/api', googleOAuthRouter);
 app.use('/api', microsoftOAuthRouter);
+// One server for the file: these tests make many requests and supertest would open a port for each.
+const server = app.listen(0, '127.0.0.1');
+afterAll(() => void server.close());
 
 const TOKEN = { accessToken: 'secret-access', refreshToken: 'secret-refresh', expiresAt: 'x', email: 'me@example.com' };
 
@@ -48,7 +51,7 @@ describe.each(['google', 'microsoft'] as const)('%s connection flow', (provider)
   });
 
   const start = (ticket = issueConnectionTicket('start', intent)) =>
-    request(app).get(`/api/integrations/${provider}/auth`).query({ ticket });
+    request(server).get(`/api/integrations/${provider}/auth`).query({ ticket });
 
   const begin = async () => {
     const res = await start();
@@ -59,7 +62,7 @@ describe.each(['google', 'microsoft'] as const)('%s connection flow', (provider)
   };
 
   const callback = (state: string, cookie: string | undefined, query: Record<string, string> = { code: 'abc' }) => {
-    const req = request(app).get(`/api/integrations/${provider}/callback`).query({ ...query, state });
+    const req = request(server).get(`/api/integrations/${provider}/callback`).query({ ...query, state });
     return cookie ? req.set('Cookie', cookie) : req;
   };
 
@@ -113,7 +116,10 @@ describe.each(['google', 'microsoft'] as const)('%s connection flow', (provider)
     expect(res.headers.location).toBe('http://app.test/#connection_error=expired');
   });
 
-  it.each([{ refreshToken: undefined }, { email: '' }])('refuses incomplete access %j', async (missing) => {
+  it.each([
+    ['refresh token', { refreshToken: undefined }],
+    ['email', { email: '' }],
+  ])('refuses access without a %s', async (_label, missing) => {
     const { state, cookie } = await begin();
     mocks.exchange.mockResolvedValue({ ...TOKEN, ...missing });
     const res = await callback(state, cookie);
