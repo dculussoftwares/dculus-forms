@@ -19,10 +19,7 @@ import {
   DropdownMenuTrigger,
   Input,
   Label,
-  Tooltip,
-  TooltipContent,
   TooltipProvider,
-  TooltipTrigger,
   type DateTimeRangeValue,
 } from '@dculus/ui';
 import {
@@ -42,7 +39,7 @@ import {
 } from 'lucide-react';
 import { FilterState } from '../Filters';
 import { FillableFormField } from '@dculus/types';
-import { GoogleSheetsIcon, MicrosoftExcelIcon } from './SheetsBrandIcons';
+import { SheetSyncButton } from './SheetSyncButton';
 import { isAiAvailable, isIntegrationAvailable } from '../../lib/edition';
 
 interface SortableColumnItemProps {
@@ -120,12 +117,12 @@ interface ResponsesToolbarProps {
   onClearTagFilters: () => void;
   getColumnLabel: (columnId: string) => string;
   isExporting: boolean;
-  /** False when nothing matches (or exists): export and Sheets/Excel sync are disabled. */
+  /** False when nothing matches (or exists): export is disabled. */
   hasResponses: boolean;
   onExportExcel: () => void;
   onExportCsv: () => void;
-  /** Opens the matching integration (existing one, or its setup page). */
-  onSyncTo: (pluginType: 'google-sheets' | 'microsoft-sheets') => void;
+  formId: string;
+  canEdit: boolean;
   /** Rendered at the start of the toolbar (view switch). */
   leadingSlot?: React.ReactNode;
   /** Rendered at the far right of the toolbar (loading spinner, count). */
@@ -161,7 +158,8 @@ export const ResponsesToolbar: React.FC<ResponsesToolbarProps> = ({
   hasResponses,
   onExportExcel,
   onExportCsv,
-  onSyncTo,
+  formId,
+  canEdit,
   leadingSlot,
   trailingSlot,
   isGeneratingFakeResponses,
@@ -504,32 +502,9 @@ export const ResponsesToolbar: React.FC<ResponsesToolbarProps> = ({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* Sync — hands off to the existing Google Sheets / Excel integrations */}
           <TooltipProvider delayDuration={200}>
-            {(
-              [
-                { type: 'google-sheets', key: 'googleSheets', Icon: GoogleSheetsIcon },
-                { type: 'microsoft-sheets', key: 'microsoftExcel', Icon: MicrosoftExcelIcon },
-              ] as const
-            ).filter(({ type }) => isIntegrationAvailable(type)).map(({ type, key, Icon }) => (
-              <Tooltip key={type}>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className="h-9 w-9 p-0 shrink-0"
-                    aria-label={t(`toolbar.sync.${key}.title`)}
-                    disabled={!hasResponses}
-                    onClick={() => onSyncTo(type)}
-                  >
-                    <Icon className="h-6 w-6" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent className="max-w-xs space-y-1">
-                  <p className="font-medium">{t(`toolbar.sync.${key}.title`)}</p>
-                  <p className="text-xs text-muted-foreground">{t(`toolbar.sync.${key}.description`)}</p>
-                  <p className="text-xs text-muted-foreground">{t('toolbar.sync.hint')}</p>
-                </TooltipContent>
-              </Tooltip>
+            {(['google-sheets', 'microsoft-sheets'] as const).filter(isIntegrationAvailable).map((type) => (
+              <SheetSyncButton key={type} type={type} formId={formId} canEdit={canEdit} />
             ))}
           </TooltipProvider>
         </div>

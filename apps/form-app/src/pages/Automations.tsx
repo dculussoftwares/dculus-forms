@@ -11,6 +11,7 @@ import { GET_FORM_AUTOMATIONS } from '../graphql/automations';
 import { Plus, Workflow } from 'lucide-react';
 import { AutomationCard, type Automation } from '../components/automations/AutomationCard';
 import { AUTOMATION_FILTERS, filterAutomations, type AutomationFilter } from '../components/automations/automationFilters';
+import { BackfillOffer } from '../components/automations/sheets/BackfillOffer';
 import { NewAutomationGallery } from '../components/automations/NewAutomationGallery';
 import { useCreateStepContext } from '../components/automations/catalog/useStepContext';
 import { FormPermissionProvider, type PermissionLevel } from '../contexts/FormPermissionContext';
@@ -22,6 +23,8 @@ const AutomationsContent: React.FC<{ form: any; automations: Automation[] }> = (
   // In the URL so the browser's Back button returns from the gallery to the list.
   const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState<AutomationFilter>('all');
+  // Kept here because the row can leave the current filter the moment it is turned on.
+  const [turnedOn, setTurnedOn] = useState<{ id: string; name: string } | null>(null);
 
   const formSchema = useLiveFormSchema(form);
   const createContext = useCreateStepContext(form.title, useFillableFields(formSchema), formSchema);
@@ -76,6 +79,14 @@ const AutomationsContent: React.FC<{ form: any; automations: Automation[] }> = (
         />
       ) : (
         <>
+          {turnedOn && (
+            <BackfillOffer
+              key={turnedOn.id}
+              automationId={turnedOn.id}
+              name={turnedOn.name}
+              onClose={() => setTurnedOn(null)}
+            />
+          )}
           <div role="group" aria-label={t('filters.label')} className="flex flex-wrap gap-2">
             {AUTOMATION_FILTERS.map((option) => (
               <button
@@ -108,7 +119,11 @@ const AutomationsContent: React.FC<{ form: any; automations: Automation[] }> = (
                   key={automation.id}
                   style={{ borderTop: i > 0 ? '1px solid var(--tf-border-light)' : undefined }}
                 >
-                  <AutomationCard automation={automation} createContext={createContext} />
+                  <AutomationCard
+                    automation={automation}
+                    createContext={createContext}
+                    onTurnedOn={() => setTurnedOn({ id: automation.id, name: automation.name })}
+                  />
                 </li>
               ))}
             </ul>

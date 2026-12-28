@@ -56,3 +56,9 @@ export function isIntegrationAvailable(pluginType: string): boolean {
   const key = INTEGRATION_FEATURES[pluginType];
   return !key || isFeatureAvailable(key);
 }
+
+/** Account types an automation can save to on this server. */
+export const availableAccountProviders = (): ('google' | 'microsoft')[] => [
+  ...(isIntegrationAvailable('google-sheets') ? (['google'] as const) : []),
+  ...(isIntegrationAvailable('microsoft-sheets') ? (['microsoft'] as const) : []),
+];

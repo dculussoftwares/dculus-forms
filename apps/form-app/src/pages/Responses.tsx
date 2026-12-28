@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FormNotFoundState } from '../components/FormNotFoundState';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { useQuery, useMutation } from '@apollo/client/react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { CombinedGraphQLErrors } from '@apollo/client';
@@ -158,7 +158,6 @@ const BulkActionBar: React.FC<BulkActionBarProps> = ({
 
 const Responses: React.FC = () => {
   const { formId, id } = useParams<{ formId?: string; id?: string }>();
-  const navigate = useNavigate();
   const { t, locale } = useTranslation('responses');
 
   const actualFormId = formId || id;
@@ -377,21 +376,10 @@ const Responses: React.FC = () => {
     }
   };
 
-  const { data: pluginsData, loading: pluginsLoading } = useQuery(GET_FORM_PLUGINS, {
+  const { data: pluginsData } = useQuery(GET_FORM_PLUGINS, {
     variables: { formId: actualFormId },
     skip: !actualFormId,
   });
-
-  // Existing integration → open its dashboard (has "Backfill existing responses"); otherwise → setup page.
-  const handleSyncTo = (pluginType: 'google-sheets' | 'microsoft-sheets') => {
-    // Before the list resolves, an existing integration would look like none and open a duplicate setup.
-    if (pluginsLoading || !pluginsData) return;
-    const matches = (pluginsData?.formPlugins ?? []).filter((p: any) => p.type === pluginType);
-    const base = `/dashboard/form/${actualFormId}/integrations`;
-    if (matches.length === 0) navigate(`${base}/configure/${pluginType}`);
-    else if (matches.length === 1) navigate(`${base}?open=${matches[0].id}`);
-    else navigate(base);
-  };
 
   const { data: pdfGeneratorsData } = useQuery(GET_PDF_GENERATORS, {
     variables: { formId: actualFormId },
@@ -794,7 +782,8 @@ const Responses: React.FC = () => {
                 hasResponses={(responsePagination?.total ?? 0) > 0}
                 onExportExcel={responsesState.exportToExcel}
                 onExportCsv={responsesState.exportToCsv}
-                onSyncTo={handleSyncTo}
+                formId={form.id}
+                canEdit={form.userPermission === 'EDITOR' || form.userPermission === 'OWNER'}
                 leadingSlot={
                   <>
                     {hasFileUploadFields && (

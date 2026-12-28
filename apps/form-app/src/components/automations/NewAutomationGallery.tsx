@@ -1,15 +1,10 @@
-import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
-import { useMutation } from '@apollo/client/react';
-import { Button, toastError } from '@dculus/ui';
+import React, { useMemo } from 'react';
+import { Button } from '@dculus/ui';
 import { ArrowLeft, Loader2 } from 'lucide-react';
-import { CREATE_AUTOMATION, GET_FORM_AUTOMATIONS } from '../../graphql/automations';
+import { useCreateAutomation } from '../../hooks/useCreateAutomation';
 import { useTranslation } from '../../hooks/useTranslation';
-import { getAutomationStarts, uniqueName, type AutomationStart } from './automationStarts';
-import { persistSelectedNodeId } from './builder/draftStorage';
-import type { GraphNode } from './builder/graphPath';
+import { getAutomationStarts, type AutomationStart } from './automationStarts';
 import { StepIcon } from './builder/StepIcon';
-import { definitionForNode } from './catalog';
 
 interface NewAutomationGalleryProps {
   formId: string;
@@ -20,32 +15,10 @@ interface NewAutomationGalleryProps {
 /** Picks what a new automation does. Choosing one creates a draft and opens it straight away. */
 export const NewAutomationGallery: React.FC<NewAutomationGalleryProps> = ({ formId, existingNames, onBack }) => {
   const { t } = useTranslation('automations');
-  const navigate = useNavigate();
-  const [createAutomation] = useMutation(CREATE_AUTOMATION);
-  const [creatingId, setCreatingId] = useState<string | null>(null);
+  const { create, creatingId } = useCreateAutomation(formId);
   const { byOutcome, flows, empty } = useMemo(() => getAutomationStarts(t), [t]);
 
-  const start = async ({ id, template, triggerType, defaultName }: AutomationStart) => {
-    if (creatingId) return;
-    setCreatingId(id);
-    try {
-      const result = await createAutomation({
-        variables: { formId, name: uniqueName(defaultName, existingNames), triggerType, template },
-        refetchQueries: [{ query: GET_FORM_AUTOMATIONS, variables: { formId } }],
-      });
-      if (result.error) throw result.error;
-      const created = result.data.createAutomation;
-      // Open on the step that still needs the user, so the first thing they see is what to fill in.
-      const unfinished = (created.graph?.nodes ?? []).find((node: GraphNode) =>
-        definitionForNode(node, triggerType).needsSetup(node.data ?? {}, { triggerConfig: null })
-      );
-      if (unfinished) persistSelectedNodeId(created.id, unfinished.id);
-      navigate(`/dashboard/form/${formId}/builder/automations/${created.id}`);
-    } catch (error: unknown) {
-      setCreatingId(null);
-      toastError(t('toasts.createErrorTitle'), error instanceof Error ? error.message : String(error));
-    }
-  };
+  const start = (item: AutomationStart) => create(item, existingNames);
 
   const renderGroup = (title: string, items: AutomationStart[]) => (
     <section key={title} aria-label={title} className="space-y-2">

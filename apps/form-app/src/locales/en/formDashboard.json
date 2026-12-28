@@ -78,13 +78,9 @@
         "title": "Analytics",
         "description": "Insights, charts, and reports"
       },
-      "plugins": {
-        "title": "Integrations",
-        "description": "Connect with external services"
-      },
       "automations": {
         "title": "Automations",
-        "description": "Trigger workflows on form events"
+        "description": "Email, spreadsheets and other apps"
       },
       "pdfTemplates": {
         "title": "PDF Templates",
