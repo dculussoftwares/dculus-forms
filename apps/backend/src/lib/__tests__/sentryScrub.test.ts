@@ -63,6 +63,10 @@ describe('scrubForSentry', () => {
     });
   });
 
+  it('cleans a request target in a message, also without a name', () => {
+    expect(scrubForSentry('Cannot GET /x?SECRET now')).toBe('Cannot GET /x now');
+  });
+
   it.each([
     'Is this ok? a=b',
     'const pattern = /^a?b=c$/;',

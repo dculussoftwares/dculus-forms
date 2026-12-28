@@ -89,11 +89,11 @@ describe('reading a spreadsheet step', () => {
   ])('gives the handler the values that were checked: %s', (_label, change) => {
     const places = [base, { ...base, destinationFolder: null }, { ...base, ...change }].map((config) => {
       const node = read(config);
-      const { destinationFolder, ...rest } = toHandlerConfig(node) as any;
+      const { destinationFolder, ...rest } = toHandlerConfig(node);
       return { checked: stepDestination(node), used: JSON.stringify([node.connectionId, destinationFolder?.id ?? null, rest]) };
     });
     for (const a of places) for (const b of places) expect(a.checked === b.checked).toBe(a.used === b.used);
-    const { destinationFolder, workbookName, worksheetName } = toHandlerConfig(read({ ...base, ...change })) as any;
+    const { destinationFolder, workbookName, worksheetName } = toHandlerConfig(read({ ...base, ...change }));
     for (const value of [destinationFolder?.id, workbookName, worksheetName]) expect(['string', 'undefined']).toContain(typeof value);
   });
 });

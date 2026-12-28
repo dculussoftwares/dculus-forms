@@ -857,7 +857,9 @@ export async function testAutomation(
     triggerType: string;
   },
   responseId?: string,
-  testUserEmail?: string
+  testUserEmail?: string,
+  /** Limits spreadsheet steps to accounts this user may use; left out for a form OWNER. */
+  testAccountUserId?: string
 ) {
   // A schedule automation has no triggering response by design — its digest node is what supplies
   // data, and graphValidator rejects response-dependent steps on it. Demanding a response here
@@ -867,6 +869,7 @@ export async function testAutomation(
     const context: AutomationRunContext = {
       test: true,
       testUserEmail,
+      ...(testAccountUserId ? { testAccountUserId } : {}),
       triggerData: {},
       trigger: { scheduledAt: new Date().toISOString() },
     };
@@ -905,6 +908,7 @@ export async function testAutomation(
   const context: AutomationRunContext = {
     test: true,
     testUserEmail,
+    ...(testAccountUserId ? { testAccountUserId } : {}),
     triggerData: {
       ...(response.data as Record<string, any>),
       responseId: response.id,

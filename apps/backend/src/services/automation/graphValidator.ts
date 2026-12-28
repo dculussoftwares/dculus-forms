@@ -224,11 +224,11 @@ const SheetActionConfigSchema = z.object({
  * normal state while editing, so drafts are refused for it too.
  */
 export function findSheetConfigErrors(graph: unknown): GraphValidationError[] {
-  const nodes = (graph as { nodes?: Array<{ id?: string; type?: string; data?: any }> } | null)?.nodes;
+  const nodes = (graph as { nodes?: Array<{ id?: string; type?: string; data?: { actionType?: unknown; config?: unknown } }> } | null)?.nodes;
   if (!Array.isArray(nodes)) return [];
   return nodes
     .filter((node) => node?.type === 'action' && isSheetAction(node.data?.actionType))
-    .filter((node) => !SheetActionConfigSchema.safeParse(node.data.config ?? {}).success)
+    .filter((node) => !SheetActionConfigSchema.safeParse(node.data?.config ?? {}).success)
     .map((node) => ({
       nodeId: node.id,
       code: GRAPH_ERROR_CODES.INVALID_ACTION_CONFIG,

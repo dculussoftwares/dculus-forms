@@ -7,11 +7,12 @@ import { normalizeFileName, toOneDriveFileName } from '../../plugins/core/fileNa
 import { getPluginHandler } from '../../plugins/core/registry.js';
 import { NonRetryableError, type SheetDocument, type SheetStore } from '../../plugins/core/sheetStore.js';
 import type { PluginEvent } from '../../plugins/core/types.js';
-import { withPrisma } from '../../repositories/baseRepository.js';
+import { withPrisma, type RepositoryContext } from '../../repositories/baseRepository.js';
 import {
   automationStepRepository,
   createAutomationStepRepository,
 } from '../../repositories/automationStepRepository.js';
+import { canUseConnectionId } from '../connectionService.js';
 import { getConnectionAccessToken, missingConnectionMessage } from '../connectionCredentials.js';
 import { findSheetNode, listSheetNodes, SHEET_ACTIONS, stepBinding, toHandlerConfig, type SheetNode } from './sheetGraph.js';
 
@@ -70,11 +71,12 @@ export const readState = (row: { data: unknown } | null | undefined): SheetStepS
 
 type StepRepository = ReturnType<typeof createAutomationStepRepository>;
 
-const withStepLock = <T>(automationId: string, nodeId: string, work: (repository: StepRepository) => Promise<T>): Promise<T> =>
+const withStepLock = <T>(automationId: string, nodeId: string, work: (repository: StepRepository, context: RepositoryContext) => Promise<T>): Promise<T> =>
   prisma.$transaction(async (tx) => {
-    const repository = createAutomationStepRepository(withPrisma(tx as any));
+    const context = withPrisma(tx as any);
+    const repository = createAutomationStepRepository(context);
     await repository.lockStep(automationId, nodeId);
-    return work(repository);
+    return work(repository, context);
   });
 
 const save = (repository: StepRepository, automationId: string, nodeId: string, state: SheetStepState) =>
@@ -82,23 +84,28 @@ const save = (repository: StepRepository, automationId: string, nodeId: string, 
 
 /**
  * Takes the lease on the step as it is published now. `state` is absent when there was nothing to
- * claim: no such step any more (then `node` is absent too), or no account chosen.
+ * claim: no such step any more (then `node` is absent too), no account chosen, or one that
+ * `accountUserId` may not use (`isRefused`).
  *
  * The graph is read under the lock because callers may hold an older one: a run queued before a
  * publish must neither write to the old place nor reset what the publish set up.
  */
 const claimStep = async (
-  automationId: string,
+  { id: automationId, organizationId }: SheetAutomation,
   nodeId: string,
   owner: string,
-  expectedActionType?: string
-): Promise<{ node?: SheetNode; state?: SheetStepState }> => {
+  expectedActionType?: string,
+  accountUserId?: string
+): Promise<{ node?: SheetNode; state?: SheetStepState; isRefused?: boolean }> => {
   const deadline = Date.now() + LEASE_WAIT_MS;
   for (;;) {
-    const claimed = await withStepLock(automationId, nodeId, async (repository) => {
+    const claimed = await withStepLock(automationId, nodeId, async (repository, context) => {
       const node = findSheetNode(await repository.findLiveGraph(automationId), nodeId);
       if (!node || (expectedActionType && node.actionType !== expectedActionType)) return {};
       if (!node.connectionId) return { node };
+      if (accountUserId && !(await canUseConnectionId(node.connectionId, organizationId, accountUserId, context))) {
+        return { node, isRefused: true };
+      }
       const binding = stepBinding(node);
       let state = readState(await repository.findState(automationId, node.id));
       if (state.lease && state.lease.until > Date.now()) return null;
@@ -183,11 +190,20 @@ export const runSheetStep = async (
   event: PluginEvent,
   /** Stable across retries of this delivery. */
   deliveryId: string,
-  expectedActionType?: string
+  expectedActionType?: string,
+  /** For a test run: refuse an account this user may not use, even if it was published after the test began. */
+  accountUserId?: string
 ): Promise<SheetStepResult> => {
   const owner = generateId();
-  const { node, state } = await claimStep(automation.id, nodeId, owner, expectedActionType);
+  const { node, state, isRefused } = await claimStep(automation, nodeId, owner, expectedActionType, accountUserId);
   if (!node) return { skipped: true, skipReason: 'This step was removed from the automation.' };
+  if (isRefused) {
+    return {
+      success: false,
+      error: 'This step uses an account that is not shared with the person testing it.',
+      nonRetryable: true,
+    };
+  }
   if (!state) {
     return { success: false, error: missingConnectionMessage(SHEET_ACTIONS[node.actionType].provider), nonRetryable: true };
   }

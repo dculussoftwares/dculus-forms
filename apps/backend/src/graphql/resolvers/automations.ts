@@ -463,7 +463,13 @@ export const automationsResolvers = {
 
       // Every email action in a test run is redirected to whoever pressed Test, so a rehearsal can
       // never reach a real respondent — the engine skips the send outright if this is missing.
-      return automationService.testAutomation(automation, responseId, context.auth.user!.email);
+      const { id: userId, email } = context.auth.user!;
+      return automationService.testAutomation(
+        automation,
+        responseId,
+        email,
+        permission === PermissionLevel.OWNER ? undefined : userId
+      );
     },
 
     cancelAutomationRun: async (

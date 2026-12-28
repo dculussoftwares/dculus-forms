@@ -129,6 +129,11 @@ export interface AutomationRunContext {
    * safe to send, so it skips the delivery rather than falling back to the real recipient.
    */
   testUserEmail?: string;
+  /**
+   * Set when somebody other than a form OWNER started the test: spreadsheet steps then run only with
+   * accounts this user may use, checked again when the step runs.
+   */
+  testAccountUserId?: string;
   triggerData?: Record<string, any>;
   stepOutputs?: Record<string, any>;
   [key: string]: any;
