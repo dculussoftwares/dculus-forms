@@ -329,6 +329,7 @@ export const EmailConfigForm: React.FC<ConfigFormProps> = ({
               className="w-full"
               editable={!readOnly}
               mentionFields={mentionFields}
+              autoFocus={false}
             />
             <p className="text-xs text-muted-foreground">
               {mentionFields.length > 0 ? (

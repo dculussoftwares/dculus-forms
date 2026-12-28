@@ -50,10 +50,10 @@
     "proposeValidation": "Analysing validation rules…",
     "proposeFieldTypeChange": "Preparing type change…",
     "upsertConditionRule": "Preparing condition suggestion…",
-    "listPlugins": "Reading integrations…",
-    "proposePlugin": "Preparing integration suggestion…",
-    "updatePlugin": "Preparing integration change…",
-    "removePlugin": "Preparing integration removal…",
+    "listAutomations": "Reading automations…",
+    "proposeAutomation": "Preparing automation suggestion…",
+    "updateAutomation": "Preparing automation change…",
+    "removeAutomation": "Preparing automation removal…",
     "addRichText": "Adding text block…",
     "updateRichText": "Updating text block…",
     "createGrid": "Adding grid…",
@@ -143,42 +143,7 @@
     "skip": "Skip",
     "acceptAll": "Accept all"
   },
-  "pluginProposal": {
-    "rationaleUnverified": "AI explanation (unverified — review the settings above):",
-    "title": "Suggested integration",
-    "listed": "Read integrations",
-    "createTitle": "Add {{type}} integration \"{{name}}\"?",
-    "updateTitle": "Update integration \"{{name}}\"?",
-    "deleteTitle": "Delete integration \"{{name}}\"?",
-    "confirm": "Apply",
-    "confirmDelete": "Delete",
-    "dismiss": "Dismiss",
-    "renameTo": "Rename to \"{{name}}\"",
-    "willEnable": "Will be enabled",
-    "willDisable": "Will be disabled",
-    "appliedTitle": "Integration updated",
-    "applied": {
-      "create": "\"{{name}}\" was created.",
-      "update": "\"{{name}}\" was updated.",
-      "delete": "\"{{name}}\" was deleted."
-    },
-    "failedTitle": "Could not apply integration",
-    "types": {
-      "webhook": "webhook",
-      "email": "email notification",
-      "quiz-grading": "quiz grading"
-    },
-    "config": {
-      "url": "URL",
-      "secret": "Secret",
-      "recipient": "Recipient",
-      "recipientField": "Recipient from field",
-      "sendToSubmitter": "Also emails the submitter",
-      "subject": "Subject",
-      "quizFields": "{{count}} graded question(s)",
-      "passThreshold": "Pass threshold"
-    }
-  },
+  "legacyIntegration": "Earlier integration suggestion",
   "conditionChange": {
     "title": "Suggested logic change",
     "listed": "Read logic rules",

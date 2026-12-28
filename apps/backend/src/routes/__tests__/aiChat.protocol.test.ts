@@ -73,7 +73,7 @@ vi.mock('../../lib/prisma.js', () => ({
 }));
 
 import { aiChatRouter } from '../aiChat.js';
-import { saveConversationMessages } from '../../services/aiChatService.js';
+import { loadConversationMessages, saveConversationMessages } from '../../services/aiChatService.js';
 import { recordAITokenUsage } from '../../services/aiUsageService.js';
 
 const USAGE = {
@@ -198,5 +198,30 @@ describe('POST /chat wire protocol (real AI SDK, mock model)', () => {
 
     const [, persisted] = await persistedTurn();
     expect(persisted.parts.some((p) => p.type === 'tool-addField')).toBe(true);
+  });
+
+  it('still answers in a conversation whose history has the removed integration tools', async () => {
+    const legacy = (name: string, input: object, output: object) => ({
+      type: `tool-${name}`, toolCallId: `call-${name}`, state: 'output-available', input, output,
+    });
+    vi.mocked(loadConversationMessages).mockResolvedValueOnce([
+      { id: 'u-old', role: 'user', parts: [{ type: 'text', text: 'add a webhook' }] },
+      {
+        id: 'a-old',
+        role: 'assistant',
+        parts: [
+          legacy('listPlugins', {}, { summary: '0 integrations', plugins: [] }),
+          legacy('proposePlugin', { pluginType: 'webhook' }, { type: 'PROPOSE_CREATE_PLUGIN', name: 'Hook' }),
+          { type: 'text', text: 'Please confirm.' },
+        ],
+      },
+    ] as any);
+    model.current = mockModel(textStep('t3', 'Sure.'));
+
+    const res = await sendChat('make the name field required');
+
+    expect(res.status).toBe(200);
+    const assistant = await readAssistantMessage(res.body);
+    expect(assistant.parts).toContainEqual(expect.objectContaining({ type: 'text', text: 'Sure.' }));
   });
 });

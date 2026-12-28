@@ -12,10 +12,9 @@ export type AIProposalType =
   | 'validation'
   | 'condition_rule'
   | 'condition_change'
-  | 'plugin_create'
-  | 'plugin_update'
-  | 'plugin_delete'
   | 'automation_create'
+  | 'automation_update'
+  | 'automation_delete'
   | 'brand_kit'
   | 'settings_change';
 

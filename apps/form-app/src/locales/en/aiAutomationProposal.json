@@ -12,6 +12,18 @@
   "createdMessage": "\"{{name}}\" was saved as a draft.",
   "failedTitle": "Could not create automation",
   "failedNoId": "The automation was not created.",
+  "updateTitle": "Change automation \"{{name}}\"?",
+  "deleteTitle": "Delete automation \"{{name}}\"?",
+  "renameTo": "Rename to \"{{name}}\"",
+  "willTurnOn": "It will be turned on",
+  "willPause": "It will be paused",
+  "deleteNotice": "Its run history is deleted too. This cannot be undone.",
+  "apply": "Apply",
+  "confirmDelete": "Delete",
+  "updatedTitle": "Automation updated",
+  "deletedTitle": "Automation deleted",
+  "changeFailedTitle": "Could not change automation",
+  "renamedOnlyTitle": "Renamed, but could not turn it on or pause it",
   "conditions": "Only when",
   "and": "and",
   "or": "or",
@@ -55,6 +67,10 @@
     "email": "Send email to {{to}}",
     "fromField": "the address in \"{{field}}\"",
     "subject": "subject",
-    "webhook": "Send to webhook"
+    "webhook": "Send to webhook",
+    "google-sheets": "Add a row to Google Sheets",
+    "microsoft-sheets": "Add a row to Microsoft Excel",
+    "fileName": "file",
+    "chooseAccount": "choose an account in the editor"
   }
 }

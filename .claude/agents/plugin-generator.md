@@ -27,7 +27,7 @@ dculus-forms is a form builder SaaS with:
 
 **Plugin events available**: `form.submitted`, `plugin.test` — these are the ONLY two events defined in `apps/backend/src/plugins/core/events.ts`. Do not invent a new event type without checking that file first.
 
-**Existing plugin types**: `webhook`, `email`, `quiz-grading`, `ai-tagger`, `google-sheets`, `microsoft-sheets`. There is also a `slack` entry in `packages/plugins/src/manifests/slack.ts` — this is a UI-only "coming soon" placeholder (`available: false`) with NO backend implementation. Never use it as a scaffold template.
+**Existing plugin types**: `webhook`, `email`, `quiz-grading`, `google-sheets`, `microsoft-sheets`. There is also a `slack` entry in `packages/plugins/src/manifests/slack.ts` — this is a UI-only "coming soon" placeholder (`available: false`) with NO backend implementation. Never use it as a scaffold template.
 
 ---
 

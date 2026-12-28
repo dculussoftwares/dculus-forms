@@ -34,7 +34,6 @@ describe('instance features', () => {
     expect(isGoogleSignInAvailable()).toBe(false);
     expect(isBotProtectionAvailable()).toBe(false);
     expect(availableImageSearchProviders()).toEqual(['pixabay']);
-    expect(isIntegrationAvailable('ai-tagger')).toBe(false);
     expect(isIntegrationAvailable('microsoft-sheets')).toBe(false);
     expect(isIntegrationAvailable('webhook')).toBe(true);
   });

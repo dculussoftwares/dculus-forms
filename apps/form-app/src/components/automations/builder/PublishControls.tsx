@@ -28,6 +28,9 @@ import {
 } from '../../../graphql/automations';
 import { extractValidationErrors } from './validation';
 import { describeCron } from './cronDescription';
+import { useFormPermissions } from '../../../hooks/useFormPermissions';
+import { graphDeliversOffPlatform } from '../catalog';
+import { useUnappliedEdits } from './UnappliedEdits';
 
 export interface PublishableAutomation {
   id: string;
@@ -69,6 +72,9 @@ export const PublishControls: React.FC<PublishControlsProps> = ({ automation, fl
   const { t } = useTranslation('automations');
   const hasUnpublishedChanges = useAutomationBuilderStore((s) => s.hasUnpublishedChanges);
   const saveState = useAutomationBuilderStore((s) => s.saveState);
+  const { userPermission } = useFormPermissions();
+  const { guard } = useUnappliedEdits();
+  const draftDelivers = useAutomationBuilderStore((s) => graphDeliversOffPlatform(s));
 
   const [publishMutation, { loading: isPublishing }] = useMutation(PUBLISH_AUTOMATION);
   const [statusMutation, { loading: isChangingStatus }] = useMutation(SET_AUTOMATION_STATUS);
@@ -79,6 +85,10 @@ export const PublishControls: React.FC<PublishControlsProps> = ({ automation, fl
   const isNeverPublished = automation.status === 'DRAFT';
   const isActive = automation.status === 'ACTIVE';
   const hasUnpublished = hasUnpublishedChanges && !isNeverPublished;
+  // The server refuses these for editors; say so instead of offering a button that fails.
+  const isOwner = userPermission === 'OWNER';
+  const needsOwnerForDraft = !isOwner && draftDelivers;
+  const needsOwnerToResume = !isOwner && graphDeliversOffPlatform(automation.graph);
   const isBusy = isPublishing || isChangingStatus || isDiscarding;
 
   const reportValidation = (error: unknown, titleKey: string, messageKey: string): boolean => {
@@ -206,21 +216,21 @@ export const PublishControls: React.FC<PublishControlsProps> = ({ automation, fl
   };
 
   // Which button is primary, and what it does.
-  let primary: { label: string; icon: React.ReactNode; onClick: () => void; outline?: boolean };
-  let secondary: { label: string; onClick: () => void }[] = [];
+  let primary: { label: string; icon: React.ReactNode; onClick: () => void; outline?: boolean; needsOwner?: boolean };
+  let secondary: { label: string; onClick: () => void; needsOwner?: boolean }[] = [];
 
   if (isNeverPublished) {
-    primary = { label: t('builder.header.activateButton'), icon: <Play className="h-3.5 w-3.5 mr-1.5" />, onClick: () => handlePublish(true) };
+    primary = { label: t('builder.header.activateButton'), icon: <Play className="h-3.5 w-3.5 mr-1.5" />, onClick: () => guard(() => void handlePublish(true)), needsOwner: needsOwnerForDraft };
   } else if (isActive && !hasUnpublished) {
     primary = { label: t('builder.header.pauseButton'), icon: <Pause className="h-3.5 w-3.5 mr-1.5" />, onClick: () => handleSetStatus('PAUSED'), outline: true };
   } else if (isActive) {
-    primary = { label: t('builder.header.publishButton'), icon: <Rocket className="h-3.5 w-3.5 mr-1.5" />, onClick: () => handlePublish(false) };
+    primary = { label: t('builder.header.publishButton'), icon: <Rocket className="h-3.5 w-3.5 mr-1.5" />, onClick: () => guard(() => void handlePublish(false)), needsOwner: needsOwnerForDraft };
     secondary = [{ label: t('builder.header.pauseButton'), onClick: () => handleSetStatus('PAUSED') }];
   } else if (!hasUnpublished) {
-    primary = { label: t('builder.header.resumeButton'), icon: <Play className="h-3.5 w-3.5 mr-1.5" />, onClick: () => handleSetStatus('ACTIVE') };
+    primary = { label: t('builder.header.resumeButton'), icon: <Play className="h-3.5 w-3.5 mr-1.5" />, onClick: () => handleSetStatus('ACTIVE'), needsOwner: needsOwnerToResume };
   } else {
-    primary = { label: t('builder.header.publishAndResumeButton'), icon: <Rocket className="h-3.5 w-3.5 mr-1.5" />, onClick: () => handlePublish(true) };
-    secondary = [{ label: t('builder.header.publishWithoutResume'), onClick: () => handlePublish(false) }];
+    primary = { label: t('builder.header.publishAndResumeButton'), icon: <Rocket className="h-3.5 w-3.5 mr-1.5" />, onClick: () => guard(() => void handlePublish(true)), needsOwner: needsOwnerForDraft };
+    secondary = [{ label: t('builder.header.publishWithoutResume'), onClick: () => guard(() => void handlePublish(false)), needsOwner: needsOwnerForDraft }];
   }
 
   return (
@@ -230,7 +240,7 @@ export const PublishControls: React.FC<PublishControlsProps> = ({ automation, fl
           variant="ghost"
           size="sm"
           className="gap-1.5 text-muted-foreground"
-          onClick={() => setShowDiscardDialog(true)}
+          onClick={() => guard(() => setShowDiscardDialog(true))}
           disabled={isBusy}
           data-testid="automation-discard-button"
         >
@@ -239,13 +249,20 @@ export const PublishControls: React.FC<PublishControlsProps> = ({ automation, fl
         </Button>
       )}
 
+      {primary.needsOwner && (
+        <span id="automation-ask-owner" className="text-xs text-muted-foreground" data-testid="automation-ask-owner">
+          {t(isActive ? 'card.askOwnerPublish' : 'card.askOwner')}
+        </span>
+      )}
+
       <div className="flex items-center">
         <Button
           size="sm"
           variant={primary.outline ? 'outline' : 'default'}
           className={secondary.length > 0 ? 'rounded-r-none' : undefined}
           onClick={primary.onClick}
-          disabled={isBusy || saveState === 'conflict'}
+          disabled={isBusy || saveState === 'conflict' || primary.needsOwner}
+          aria-describedby={primary.needsOwner ? 'automation-ask-owner' : undefined}
           data-testid="automation-primary-action"
         >
           {isBusy ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : primary.icon}
@@ -265,7 +282,7 @@ export const PublishControls: React.FC<PublishControlsProps> = ({ automation, fl
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {secondary.map((item) => (
-                <DropdownMenuItem key={item.label} onClick={item.onClick}>
+                <DropdownMenuItem key={item.label} onClick={item.onClick} disabled={item.needsOwner}>
                   {item.label}
                 </DropdownMenuItem>
               ))}

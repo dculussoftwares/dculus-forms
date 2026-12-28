@@ -1,34 +1,53 @@
 import React, { useState } from 'react';
 import { FormNotFoundState } from '../components/FormNotFoundState';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@apollo/client/react';
 import { useTranslation } from '../hooks/useTranslation';
+import { useFillableFields } from '../hooks/useFillableFields';
+import { useLiveFormSchema } from '../hooks/useLiveFormSchema';
 import { Button, LoadingSpinner, EmptyState } from '@dculus/ui';
 import { GET_FORM_BY_ID } from '../graphql/queries';
 import { GET_FORM_AUTOMATIONS } from '../graphql/automations';
 import { Plus, Workflow } from 'lucide-react';
 import { AutomationCard, type Automation } from '../components/automations/AutomationCard';
-import { CreateAutomationDialog } from '../components/automations/CreateAutomationDialog';
+import { AUTOMATION_FILTERS, filterAutomations, type AutomationFilter } from '../components/automations/automationFilters';
+import { NewAutomationGallery } from '../components/automations/NewAutomationGallery';
+import { useCreateStepContext } from '../components/automations/catalog/useStepContext';
 import { FormPermissionProvider, type PermissionLevel } from '../contexts/FormPermissionContext';
 import { useFormPermissions } from '../hooks/useFormPermissions';
 
-const AutomationsContent: React.FC<{
-  formId: string;
-  automations: Automation[];
-  onCreateClick: () => void;
-}> = ({ automations, onCreateClick }) => {
+const AutomationsContent: React.FC<{ form: any; automations: Automation[] }> = ({ form, automations }) => {
   const { t } = useTranslation('automations');
   const { canEdit } = useFormPermissions();
+  // In the URL so the browser's Back button returns from the gallery to the list.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [filter, setFilter] = useState<AutomationFilter>('all');
+
+  const formSchema = useLiveFormSchema(form);
+  const createContext = useCreateStepContext(form.title, useFillableFields(formSchema), formSchema);
+
+  if (canEdit && searchParams.has('new')) {
+    return (
+      <NewAutomationGallery
+        formId={form.id}
+        existingNames={automations.map((a) => a.name)}
+        onBack={() => setSearchParams({}, { replace: true })}
+      />
+    );
+  }
+
+  const openGallery = () => setSearchParams({ new: '1' });
+  const visible = filterAutomations(automations, filter);
 
   return (
     <div className="space-y-5 max-w-3xl mx-auto w-full">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-lg font-semibold text-primary">{t('header.title')}</h1>
           <p className="text-sm mt-1 text-muted-foreground">{t('header.description')}</p>
         </div>
         {canEdit && automations.length > 0 && (
-          <Button onClick={onCreateClick} data-testid="create-automation-button">
+          <Button onClick={openGallery} data-testid="create-automation-button">
             <Plus className="mr-1.5 h-4 w-4" />
             {t('header.createButton')}
           </Button>
@@ -48,7 +67,7 @@ const AutomationsContent: React.FC<{
           description={t('emptyState.description')}
           action={
             canEdit ? (
-              <Button onClick={onCreateClick} data-testid="create-automation-empty-button">
+              <Button onClick={openGallery} data-testid="create-automation-empty-button">
                 <Plus className="mr-1.5 h-4 w-4" />
                 {t('emptyState.createButton')}
               </Button>
@@ -56,19 +75,45 @@ const AutomationsContent: React.FC<{
           }
         />
       ) : (
-        <div
-          className="rounded-xl bg-white dark:bg-card overflow-hidden"
-          style={{ border: '1px solid var(--tf-border-medium)', boxShadow: '0 1px 4px var(--tf-overlay)' }}
-        >
-          {automations.map((automation, i) => (
-            <div
-              key={automation.id}
-              style={{ borderTop: i > 0 ? '1px solid var(--tf-border-light)' : undefined }}
+        <>
+          <div role="group" aria-label={t('filters.label')} className="flex flex-wrap gap-2">
+            {AUTOMATION_FILTERS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={filter === option}
+                onClick={() => setFilter(option)}
+                data-testid={`automation-filter-${option}`}
+                className="h-9 rounded-full px-3.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                style={{
+                  color: 'var(--tf-dark)',
+                  border: `1px solid ${filter === option ? 'var(--tf-dark)' : 'var(--tf-border-medium)'}`,
+                  backgroundColor: filter === option ? 'var(--tf-tab-bg)' : undefined,
+                }}
+              >
+                {t(`filters.${option}`)} {filterAutomations(automations, option).length}
+              </button>
+            ))}
+          </div>
+
+          {visible.length === 0 ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">{t('filters.empty')}</p>
+          ) : (
+            <ul
+              className="rounded-xl bg-white dark:bg-card overflow-hidden"
+              style={{ border: '1px solid var(--tf-border-medium)', boxShadow: '0 1px 4px var(--tf-overlay)' }}
             >
-              <AutomationCard automation={automation} />
-            </div>
-          ))}
-        </div>
+              {visible.map((automation, i) => (
+                <li
+                  key={automation.id}
+                  style={{ borderTop: i > 0 ? '1px solid var(--tf-border-light)' : undefined }}
+                >
+                  <AutomationCard automation={automation} createContext={createContext} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );
@@ -76,7 +121,6 @@ const AutomationsContent: React.FC<{
 
 const Automations: React.FC = () => {
   const { formId } = useParams<{ formId: string }>();
-  const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   const { data: formData, loading: formLoading, error: formError } = useQuery(GET_FORM_BY_ID, {
     variables: { id: formId },
@@ -110,20 +154,15 @@ const Automations: React.FC = () => {
   const automations: Automation[] = automationsData?.formAutomations || [];
 
   return (
-    <div className="h-full overflow-y-auto bg-gray-50 dark:bg-gray-950 px-4 py-8">
+    <div className="h-full overflow-y-auto bg-gray-50 dark:bg-gray-950 px-4 pt-8 pb-28">
       <FormPermissionProvider userPermission={userPermission}>
-        {automationsLoading ? (
+        {automationsLoading && !automationsData ? (
           <div className="flex justify-center items-center py-16">
             <LoadingSpinner fullScreen={false} />
           </div>
         ) : (
-          <AutomationsContent
-            formId={formId!}
-            automations={automations}
-            onCreateClick={() => setShowCreateDialog(true)}
-          />
+          <AutomationsContent form={form} automations={automations} />
         )}
-        <CreateAutomationDialog formId={formId!} open={showCreateDialog} onOpenChange={setShowCreateDialog} />
       </FormPermissionProvider>
     </div>
   );

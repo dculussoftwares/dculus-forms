@@ -35,9 +35,13 @@ When('I open the automations tab', async function (this: CustomWorld) {
 When('I create an automation named {string}', async function (this: CustomWorld, name: string) {
   if (!this.page) throw new Error('Page is not initialized');
   await this.page.getByTestId('create-automation-empty-button').click();
-  await this.page.locator('#automation-name-input').fill(name);
-  await this.page.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(this.page).toHaveURL(/\/builder\/automations\/[^/]+$/, { timeout: 20_000 });
+  await this.page.getByTestId('automation-start-empty-formSubmitted').click();
+  await expect(this.page).toHaveURL(/\/builder\/automations\/[^/?]+$/, { timeout: 20_000 });
+  // New automations start with a default name; it is changed in the builder.
+  await this.page.getByRole('button', { name: 'New automation' }).click();
+  await this.page.locator('input:focus').fill(name);
+  await this.page.keyboard.press('Enter');
+  await expect(this.page.getByRole('button', { name, exact: true })).toBeVisible({ timeout: 10_000 });
   this.currentAutomationId = new URL(this.page.url()).pathname.split('/').pop();
 });
 
@@ -96,27 +100,39 @@ Then('the URL should redirect to the automation runs tab', async function (this:
 
 Then('I should be in the automation builder', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
+  await expect(this.page.getByTestId('automation-steps')).toBeVisible({ timeout: 20_000 });
+});
+
+When('I switch the automation to the canvas', async function (this: CustomWorld) {
+  if (!this.page) throw new Error('Page is not initialized');
+  await this.page.getByTestId('automation-view-canvas').click();
   await expect(this.page.getByTestId('automation-canvas')).toBeVisible({ timeout: 20_000 });
+});
+
+When('I switch the automation to steps', async function (this: CustomWorld) {
+  if (!this.page) throw new Error('Page is not initialized');
+  await this.page.getByTestId('automation-view-steps').click();
+  await expect(this.page.getByTestId('automation-steps')).toBeVisible({ timeout: 20_000 });
 });
 
 When('I add a webhook action step', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
   await this.page.getByRole('button', { name: 'Add a step' }).click();
   await this.page.getByRole('button', { name: 'Webhook', exact: true }).click();
-  await expect(this.page.getByTestId('automation-node-config-panel')).toBeVisible({ timeout: 10_000 });
+  await expect(this.page.getByTestId('automation-step-settings')).toBeVisible({ timeout: 10_000 });
 });
 
 Then('the action node should show the setup required badge', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
   await expect(
-    this.page.getByTestId('automation-canvas').getByText('Setup required', { exact: true })
+    this.page.getByTestId('automation-steps').getByText('Setup required', { exact: true })
   ).toBeVisible({ timeout: 10_000 });
 });
 
-When('I close the node config panel', async function (this: CustomWorld) {
+When('I close the step settings', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.getByRole('button', { name: 'Close panel' }).click();
-  await expect(this.page.getByTestId('automation-node-config-panel')).not.toBeVisible({ timeout: 5_000 });
+  await this.page.getByTestId('automation-step').getByRole('button', { name: /^Webhook/ }).click();
+  await expect(this.page.getByTestId('automation-step-settings')).not.toBeVisible({ timeout: 5_000 });
 });
 
 When('the automation changes are autosaved', async function (this: CustomWorld) {
@@ -130,7 +146,7 @@ When('the automation changes are autosaved', async function (this: CustomWorld) 
 
 When('I try to activate the automation', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.getByRole('button', { name: 'Activate', exact: true }).click();
+  await this.page.getByRole('button', { name: 'Turn on', exact: true }).click();
   // Publishing is refused client-side while the draft has validation issues; the issues list opens
   // and says why. (The server-side AUTOMATION_INVALID_GRAPH check is covered by backend tests.)
   await expect(this.page.getByText(/Fix \d+ issue\(s\) before publishing/)).toBeVisible({ timeout: 10_000 });
@@ -139,13 +155,13 @@ When('I try to activate the automation', async function (this: CustomWorld) {
 Then('the automation should still be in Draft status', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
   await expect(this.page.getByText('Draft', { exact: true })).toBeVisible({ timeout: 5_000 });
-  await expect(this.page.getByRole('button', { name: 'Activate', exact: true })).toBeVisible({ timeout: 5_000 });
+  await expect(this.page.getByRole('button', { name: 'Turn on', exact: true })).toBeVisible({ timeout: 5_000 });
 });
 
 When('I configure the webhook action with a test delivery URL', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.getByTestId('automation-canvas').getByText('Webhook', { exact: true }).click();
-  const panel = this.page.getByTestId('automation-node-config-panel');
+  await this.page.getByTestId('automation-step').getByRole('button', { name: /^Webhook/ }).click();
+  const panel = this.page.getByTestId('automation-step-settings');
   await expect(panel).toBeVisible({ timeout: 10_000 });
 
   await panel.locator('#name').fill('Welcome flow webhook');
@@ -156,13 +172,13 @@ When('I configure the webhook action with a test delivery URL', async function (
 
 When('I activate the automation', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.getByRole('button', { name: 'Activate', exact: true }).click();
+  await this.page.getByRole('button', { name: 'Turn on', exact: true }).click();
 });
 
-Then('the automation status should be Active', async function (this: CustomWorld) {
+Then('the automation status should be On', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  // The badge reads "Active · v<n>" once published.
-  await expect(this.page.getByText(/^Active · v\d+$/)).toBeVisible({ timeout: 10_000 });
+  // The badge reads "On · v<n>" once published.
+  await expect(this.page.getByText(/^On · v\d+$/)).toBeVisible({ timeout: 10_000 });
   await expect(this.page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 10_000 });
 });
 
@@ -178,7 +194,7 @@ When('I fill and submit the automations happy path form', async function (this: 
 
 When('I open the automation runs view', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  // The Activate/Publish success toast renders over the header's Runs button, and a resting mouse
+  // The Turn on/Publish success toast renders over the header's Runs button, and a resting mouse
   // pointer hovering that toast keeps it open indefinitely. Move the pointer off it and let the
   // toast dismiss before clicking, as a person would.
   await this.page.mouse.move(0, 0);

@@ -35,15 +35,32 @@ function formatRuleValue(rule: ConditionRule, field: FilterableField | undefined
   return rule.value ?? '';
 }
 
+/** Display name of the question (or response property) a rule or recipient points at. */
+export function describeField(
+  fieldId: string,
+  fields: FilterableField[],
+  t: Translate,
+  tFilter: Translate,
+  labelSource?: RecallLabelSource | null
+): string {
+  const field = fields.find((f) => f.id === fieldId);
+  if (!field) return t('builder.nodes.condition.unknownField');
+  if (isMetaFilterField(field)) return getMetaFieldLabel(field, tFilter);
+  return (
+    resolveLabelForDisplay(
+      field.label,
+      labelSource ?? fieldLabelSource(fields),
+      t('builder.nodes.condition.untitledField')
+    ) || t('builder.nodes.condition.untitledField')
+  );
+}
+
 /**
- * Builds the ConditionNode summary card text (#200), e.g. "If Email contains @acme.com —
- * AND 1 more". Falls back to placeholder copy when a rule's field can no longer be resolved
- * (field deleted from the form after the rule was created) or when rules are still empty.
+ * Describes a condition's rules, e.g. "Email contains @acme.com — AND 1 more". Falls back to
+ * placeholder copy when a rule's field was deleted or when there are no rules yet.
  *
- * The primary sentence and the "N more" suffix are each built from a single interpolated
- * translation key (`summaryPrimary` / `summaryMore`) rather than concatenated from
- * separately-translated fragments — English word order ("If X contains Y") doesn't
- * generalize to other languages, so each locale's JSON controls the full phrase order.
+ * The rule and the "N more" suffix are each one interpolated translation key rather than joined
+ * fragments, so each locale controls its own word order.
  */
 export function summarizeConditionRules(
   rules: ConditionRule[],
@@ -57,22 +74,17 @@ export function summarizeConditionRules(
 
   const [first, ...rest] = rules;
   const field = fields.find((f) => f.id === first.fieldId);
-  const fieldLabel = field
-    ? isMetaFilterField(field)
-      ? getMetaFieldLabel(field, tFilter)
-      : resolveLabelForDisplay(
-          field.label,
-          labelSource ?? fieldLabelSource(fields),
-          t('builder.nodes.condition.untitledField')
-        ) || t('builder.nodes.condition.untitledField')
-    : t('builder.nodes.condition.unknownField');
   const operatorLabel = field && first.operator
     ? (getOperatorOptions(field, tFilter).find((o) => o.value === first.operator)?.label ?? '')
     : '';
-  const valueText = formatRuleValue(first, field, tFilter);
 
-  const primary = t('builder.nodes.condition.summaryPrimary', {
-    values: { field: fieldLabel, operator: operatorLabel, value: valueText },
+  const primary = t('builder.nodes.condition.ruleText', {
+    values: {
+      field: describeField(first.fieldId, fields, t, tFilter, labelSource),
+      // Dropdown labels are capitalised; mid-sentence they should not be.
+      operator: operatorLabel.charAt(0).toLowerCase() + operatorLabel.slice(1),
+      value: formatRuleValue(first, field, tFilter),
+    },
   }).replace(/\s+/g, ' ').trim();
 
   if (rest.length === 0) return primary;

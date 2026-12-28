@@ -15,6 +15,7 @@ import { $generateNodesFromDOM } from '@lexical/html';
 import {
   $getRoot,
   $insertNodes,
+  $setSelection,
   SKIP_DOM_SELECTION_TAG,
   type EditorState,
   type LexicalEditor,
@@ -367,6 +368,8 @@ interface LexicalRichTextEditorProps {
   className?: string;
   editable?: boolean;
   mentionFields?: MentionField[];
+  /** Take focus on mount (editable only). Turn off when the editor is one field of a longer form. */
+  autoFocus?: boolean;
 }
 
 export const LexicalRichTextEditor: React.FC<LexicalRichTextEditorProps> = ({
@@ -376,6 +379,7 @@ export const LexicalRichTextEditor: React.FC<LexicalRichTextEditorProps> = ({
   className,
   editable = true,
   mentionFields = [],
+  autoFocus = true,
 }) => {
   // Capture the initial value at mount time (used by initialConfig.editorState)
   const initialValueRef = useRef(value);
@@ -446,6 +450,8 @@ export const LexicalRichTextEditor: React.FC<LexicalRichTextEditorProps> = ({
           if (nodes.length > 0) {
             $getRoot().clear();
             $insertNodes(nodes);
+            // Inserting leaves a selection behind, and showing it would take focus.
+            if (!autoFocus) $setSelection(null);
           }
         } catch {
           // Fall back to empty editor on parse error
@@ -499,7 +505,7 @@ export const LexicalRichTextEditor: React.FC<LexicalRichTextEditorProps> = ({
             visitor hasn't reached yet. Autofocus and the mentions focus resync are for editing only. */}
         {editable && <FocusResyncPlugin />}
         <HistoryPlugin />
-        {editable && <AutoFocusPlugin />}
+        {editable && autoFocus && <AutoFocusPlugin />}
         <ListPlugin />
         <LinkPlugin />
         {editable && mentionFields.length > 0 && (

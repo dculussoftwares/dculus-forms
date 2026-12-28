@@ -1,13 +1,15 @@
 import type React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import AutomationProposalCard from '../AutomationProposalCard';
-import type { AutomationProposal } from '../../../../store/types/store.types';
+import type { AutomationCreateProposal, AutomationProposal } from '../../../../store/types/store.types';
 
 const mockTrackEvent = jest.fn();
 const mockNavigate = jest.fn();
 const mockCreate = jest.fn();
 const mockSave = jest.fn();
 const mockDelete = jest.fn();
+const mockUpdate = jest.fn();
+const mockSetStatus = jest.fn();
 let mockStore: Record<string, unknown> = {};
 
 jest.mock('@dculus/utils', () => ({
@@ -27,11 +29,15 @@ jest.mock('../../../../graphql/automations', () => ({
   GET_FORM_AUTOMATIONS: 'GET_FORM_AUTOMATIONS',
   SAVE_AUTOMATION_DRAFT: 'SAVE_AUTOMATION_DRAFT',
   DELETE_AUTOMATION: 'DELETE_AUTOMATION',
+  UPDATE_AUTOMATION: 'UPDATE_AUTOMATION',
+  SET_AUTOMATION_STATUS: 'SET_AUTOMATION_STATUS',
 }));
 jest.mock('@apollo/client/react', () => ({
   useMutation: (doc: string) => {
     if (doc.includes('CreateAutomationForProposal')) return [mockCreate];
     if (doc === 'SAVE_AUTOMATION_DRAFT') return [mockSave];
+    if (doc === 'UPDATE_AUTOMATION') return [mockUpdate];
+    if (doc === 'SET_AUTOMATION_STATUS') return [mockSetStatus];
     return [mockDelete];
   },
 }));
@@ -47,8 +53,10 @@ jest.mock('@dculus/ui', () => {
 
 const graph = { nodes: [{ id: 't', type: 'trigger', data: { triggerType: 'form.submitted' } }], edges: [] };
 
-const proposal: AutomationProposal = {
+const proposal: AutomationCreateProposal = {
   id: 'p1',
+  formId: 'form-1',
+  kind: 'create',
   name: 'Newsletter alert',
   triggerType: 'form.submitted',
   triggerConfig: null,
@@ -65,11 +73,10 @@ const proposal: AutomationProposal = {
 
 function setup(proposals: AutomationProposal[] = [proposal]) {
   mockStore = {
-    formId: 'form-1',
     pendingAutomationProposals: proposals,
     resolveAutomationProposal: jest.fn(),
   };
-  render(<AutomationProposalCard />);
+  render(<AutomationProposalCard formId="form-1" />);
 }
 
 describe('AutomationProposalCard', () => {
@@ -82,8 +89,17 @@ describe('AutomationProposalCard', () => {
 
   it('renders nothing without proposals', () => {
     mockStore = { pendingAutomationProposals: [], resolveAutomationProposal: jest.fn() };
-    const { container } = render(<AutomationProposalCard />);
+    const { container } = render(<AutomationProposalCard formId="form-1" />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('hides proposals made for another form, so they cannot be accepted here', () => {
+    setup([
+      { ...proposal, formId: 'form-2' },
+      { id: 'p4', formId: 'form-2', kind: 'delete', automationId: 'a9', name: 'Other', rationale: '' },
+    ]);
+    expect(screen.queryByTestId('automation-proposal-confirm-p1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('automation-proposal-confirm-p4')).not.toBeInTheDocument();
   });
 
   it('shows the steps and that it is created as a draft', () => {
@@ -137,5 +153,32 @@ describe('AutomationProposalCard', () => {
       outcome: 'dismissed',
       item_count: 1,
     });
+  });
+
+  it('says a spreadsheet step still needs an account', () => {
+    setup([{ ...proposal, summary: { ...proposal.summary, actions: [{ type: 'google-sheets', fileName: null }] } }]);
+    expect(screen.getByText(/actions\.google-sheets.*actions\.chooseAccount/)).toBeInTheDocument();
+  });
+
+  it('renames and pauses an automation only after confirmation', async () => {
+    setup([{ id: 'p2', formId: 'form-1', kind: 'update', automationId: 'a1', name: 'CRM', updates: { name: 'CRM sync', enabled: false }, rationale: '' }]);
+    expect(screen.getByText(/willPause/)).toBeInTheDocument();
+    expect(mockSetStatus).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('automation-proposal-confirm-p2'));
+    await waitFor(() => expect(mockStore.resolveAutomationProposal).toHaveBeenCalledWith('p2'));
+    expect(mockUpdate).toHaveBeenCalledWith({ variables: { id: 'a1', name: 'CRM sync' } });
+    expect(mockSetStatus).toHaveBeenCalledWith({ variables: { id: 'a1', status: 'PAUSED' } });
+    expect(mockTrackEvent).toHaveBeenCalledWith('ai_proposal_resolved', {
+      proposal_type: 'automation_update', outcome: 'accepted', item_count: 1,
+    });
+  });
+
+  it('keeps a deletion on screen when the server refuses it', async () => {
+    mockDelete.mockRejectedValueOnce(new Error('Access denied'));
+    setup([{ id: 'p3', formId: 'form-1', kind: 'delete', automationId: 'a1', name: 'CRM', rationale: '' }]);
+    fireEvent.click(screen.getByTestId('automation-proposal-confirm-p3'));
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith({ variables: { id: 'a1' } }));
+    expect(mockStore.resolveAutomationProposal).not.toHaveBeenCalled();
+    expect(mockTrackEvent).not.toHaveBeenCalled();
   });
 });

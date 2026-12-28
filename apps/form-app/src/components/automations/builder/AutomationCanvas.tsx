@@ -13,23 +13,21 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useAutomationBuilderStore } from '../../../store/useAutomationBuilderStore';
-import { TriggerNode } from './nodes/TriggerNode';
-import { DelayNode } from './nodes/DelayNode';
-import { ConditionNode } from './nodes/ConditionNode';
-import { ActionNode } from './nodes/ActionNode';
-import { DigestNode } from './nodes/DigestNode';
+import { StepNode } from './nodes/StepNode';
 import { EndNode } from './nodes/EndNode';
 import { AddStepEdge } from './edges/AddStepEdge';
 import { NodeConfigPanel } from './NodeConfigPanel';
-import { getNodeLabel } from './nodeLabel';
+import { definitionForNode, nodeTitle } from '../catalog';
+import { isSplitCondition } from './graphPath';
+import { useUnappliedEdits } from './UnappliedEdits';
 import { useTranslation } from '../../../hooks/useTranslation';
 
 const nodeTypes = {
-  trigger: TriggerNode,
-  delay: DelayNode,
-  condition: ConditionNode,
-  action: ActionNode,
-  digest: DigestNode,
+  trigger: StepNode,
+  delay: StepNode,
+  condition: StepNode,
+  action: StepNode,
+  digest: StepNode,
   end: EndNode,
 };
 
@@ -50,10 +48,21 @@ const AutomationCanvasInner: React.FC<AutomationCanvasProps> = ({ form }) => {
   const applyMeasuredLayout = useAutomationBuilderStore((s) => s.applyMeasuredLayout);
   const triggerType = useAutomationBuilderStore((s) => s.triggerType);
   const { t } = useTranslation('automations');
+  const openSplitIds = useAutomationBuilderStore((s) => s.openSplitIds);
+  const { guard } = useUnappliedEdits();
   const { fitView } = useReactFlow();
+  // React Flow exposes every node wrapper as a focusable group; unnamed, they all read the same.
   const labelledNodes = useMemo(
-    () => nodes.map((node) => ({ ...node, ariaLabel: getNodeLabel(node, triggerType, t) })),
-    [nodes, triggerType, t]
+    () =>
+      nodes.map((node) => ({
+        ...node,
+        ariaLabel: nodeTitle(
+          node,
+          definitionForNode(node, triggerType, isSplitCondition(node.id, nodes, edges, openSplitIds)),
+          t
+        ),
+      })),
+    [nodes, edges, openSplitIds, triggerType, t]
   );
 
   // dagre lays nodes out using DEFAULT_DIMENSIONS (layout.ts) before React Flow has ever
@@ -101,12 +110,12 @@ const AutomationCanvasInner: React.FC<AutomationCanvasProps> = ({ form }) => {
 
   const onNodeClick = useCallback<NodeMouseHandler>(
     (_event, node) => {
-      setSelectedNodeId(node.id);
+      if (node.id !== selectedNodeId) guard(() => setSelectedNodeId(node.id));
     },
-    [setSelectedNodeId]
+    [selectedNodeId, setSelectedNodeId, guard]
   );
 
-  const onPaneClick = useCallback(() => setSelectedNodeId(null), [setSelectedNodeId]);
+  const onPaneClick = useCallback(() => guard(() => setSelectedNodeId(null)), [setSelectedNodeId, guard]);
 
   // A small closed arrowhead just before each node, matching the reference workflow
   // builder's line language — applied here at render time rather than baked into every
@@ -121,7 +130,7 @@ const AutomationCanvasInner: React.FC<AutomationCanvasProps> = ({ form }) => {
   );
 
   return (
-    <div className="flex h-full w-full overflow-hidden">
+    <div className="relative flex h-full w-full overflow-hidden">
       <div className="flex-1 min-w-0" data-testid="automation-canvas">
         <ReactFlow
           nodes={labelledNodes}

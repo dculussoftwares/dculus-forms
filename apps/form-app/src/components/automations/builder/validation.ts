@@ -1,37 +1,6 @@
 import type { ErrorLike } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client';
-import type { AutomationActionNodeData, ValidationErrorEntry } from './types';
-
-/**
- * Cheap client-side mirror of the per-type config checks in
- * apps/backend/src/services/automation/graphValidator.ts (ACTION_CONFIG_SCHEMAS).
- * Only checks "is this config obviously incomplete" — not full zod validation — so the
- * canvas can show a live "Setup required" badge without round-tripping to the server on
- * every keystroke. The server remains the source of truth on Activate.
- */
-export function isActionConfigIncomplete(data: AutomationActionNodeData): boolean {
-  const { actionType, config } = data;
-  if (!config || Object.keys(config).length === 0) return true;
-
-  switch (actionType) {
-    case 'email':
-      return !(
-        (config.recipientEmail?.trim?.() || config.recipientFieldId) &&
-        config.subject?.trim?.() &&
-        config.message?.trim?.()
-      );
-    case 'webhook':
-      return !/^https:\/\/.+/.test(config.url ?? '');
-    case 'google-sheets':
-      return !config.googleToken;
-    case 'microsoft-sheets':
-      return !config.microsoftToken;
-    case 'slack':
-      return true; // no backend handler yet — always "not set up"
-    default:
-      return false;
-  }
-}
+import type { ValidationErrorEntry } from './types';
 
 /**
  * Pulls the per-node `extensions.validationErrors` array (set by setAutomationStatus in

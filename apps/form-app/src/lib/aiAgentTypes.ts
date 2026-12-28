@@ -167,38 +167,22 @@ export interface ProposeConditionChangeToolPart {
   output?: { type: 'PROPOSE_CONDITION_CHANGE'; action: 'disable' | 'enable' | 'delete' | 'replace'; ruleId: string; ruleSummary: string; rule?: import('@dculus/types').ConditionalRule; newRuleSummary?: string; rationale: string };
 }
 
-// Read-only integration list (OWNER + full tier only).
-export interface ListPluginsToolPart {
-  type: 'tool-listPlugins';
+/**
+ * Integration tools the assistant had before automations replaced them. Nothing emits these any
+ * more; stored conversations still contain them and must keep rendering.
+ */
+export const LEGACY_PLUGIN_TOOL_NAMES = ['listPlugins', 'proposePlugin', 'updatePlugin', 'removePlugin'] as const;
+
+export interface LegacyPluginToolPart {
+  type: `tool-${(typeof LEGACY_PLUGIN_TOOL_NAMES)[number]}`;
   toolCallId: string;
   state: ToolState;
-  input?: Record<string, never>;
-  output?: { summary: string; plugins: string[] };
+  input?: unknown;
+  output?: unknown;
 }
 
-// proposePlugin is a PROPOSAL: Accept applies it via the createFormPlugin GraphQL mutation.
-export interface ProposePluginToolPart {
-  type: 'tool-proposePlugin';
-  toolCallId: string;
-  state: ToolState;
-  input?: Record<string, unknown>;
-  output?: { type: 'PROPOSE_CREATE_PLUGIN'; pluginType: string; name: string; config: Record<string, unknown>; events: string[]; rationale: string };
-}
-
-export interface UpdatePluginToolPart {
-  type: 'tool-updatePlugin';
-  toolCallId: string;
-  state: ToolState;
-  input?: { pluginId: string; name?: string | null; enabled?: boolean | null; rationale: string };
-  output?: { type: 'PROPOSE_UPDATE_PLUGIN'; pluginId: string; pluginType: string; name: string; updates: { name?: string; enabled?: boolean }; rationale: string };
-}
-
-export interface RemovePluginToolPart {
-  type: 'tool-removePlugin';
-  toolCallId: string;
-  state: ToolState;
-  input?: { pluginId: string; rationale: string };
-  output?: { type: 'PROPOSE_DELETE_PLUGIN'; pluginId: string; pluginType: string; name: string; rationale: string };
+export function isLegacyPluginToolPart(part: { type: string }): boolean {
+  return LEGACY_PLUGIN_TOOL_NAMES.some((name) => part.type === `tool-${name}`);
 }
 
 // Read-only automation list (OWNER + full tier only).
@@ -217,6 +201,22 @@ export interface ProposeAutomationToolPart {
   state: ToolState;
   input?: Record<string, unknown>;
   output?: { type: 'PROPOSE_CREATE_AUTOMATION'; name: string; triggerType: string; triggerConfig: unknown; graph: unknown; summary: unknown; rationale: string } | { error: string };
+}
+
+export interface UpdateAutomationToolPart {
+  type: 'tool-updateAutomation';
+  toolCallId: string;
+  state: ToolState;
+  input?: { automationId: string; name?: string | null; enabled?: boolean | null; rationale: string };
+  output?: { type: 'PROPOSE_UPDATE_AUTOMATION'; automationId: string; name: string; updates: { name?: string; enabled?: boolean }; rationale: string } | { error: string };
+}
+
+export interface RemoveAutomationToolPart {
+  type: 'tool-removeAutomation';
+  toolCallId: string;
+  state: ToolState;
+  input?: { automationId: string; rationale: string };
+  output?: { type: 'PROPOSE_DELETE_AUTOMATION'; automationId: string; name: string; rationale: string } | { error: string };
 }
 
 // Layout tools: rich text blocks and grid layouts (applied by applyAILayoutOp.ts)
@@ -331,12 +331,11 @@ export type FormEditToolPart =
   | ProposeValidationToolPart
   | ProposeFieldTypeChangeToolPart
   | UpsertConditionRuleToolPart
-  | ListPluginsToolPart
-  | ProposePluginToolPart
-  | UpdatePluginToolPart
-  | RemovePluginToolPart
+  | LegacyPluginToolPart
   | ListAutomationsToolPart
   | ProposeAutomationToolPart
+  | UpdateAutomationToolPart
+  | RemoveAutomationToolPart
   | ListBrandKitsToolPart
   | ApplyBrandKitToolPart
   | GetFormSettingsToolPart
@@ -379,8 +378,7 @@ export const MUTATION_TOOL_NAMES = new Set([
 export const PROPOSAL_TOOL_NAMES = new Set([
   'proposeValidation', 'removeFields', 'removePage', 'proposeFieldTypeChange',
   'upsertConditionRule',
-  'proposePlugin', 'updatePlugin', 'removePlugin',
-  'proposeAutomation',
+  'proposeAutomation', 'updateAutomation', 'removeAutomation',
   'applyBrandKit', 'proposeSettingsChange',
   'proposeConditionChange',
 ]);

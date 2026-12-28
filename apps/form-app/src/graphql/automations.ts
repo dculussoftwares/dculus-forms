@@ -36,6 +36,10 @@ export const GET_FORM_AUTOMATIONS: TypedDocumentNode<any, any> = gql`
       name
       status
       triggerType
+      triggerConfig
+      graph
+      draftGraph
+      draftTriggerConfig
       version
       createdAt
       updatedAt
@@ -122,6 +126,7 @@ export const CREATE_AUTOMATION: TypedDocumentNode<any, any> = gql`
       name
       status
       triggerType
+      graph
       version
       createdAt
       updatedAt

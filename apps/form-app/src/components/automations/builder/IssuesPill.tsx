@@ -3,6 +3,9 @@ import { AlertTriangle } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@dculus/ui';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { useAutomationBuilderStore } from '../../../store/useAutomationBuilderStore';
+import { definitionForNode, nodeTitle } from '../catalog';
+import { isSplitCondition } from './graphPath';
+import { useUnappliedEdits } from './UnappliedEdits';
 
 interface IssuesPillProps {
   open: boolean;
@@ -19,6 +22,10 @@ interface IssuesPillProps {
 export const IssuesPill: React.FC<IssuesPillProps> = ({ open, onOpenChange, blockingPublish }) => {
   const { t } = useTranslation('automations');
   const nodes = useAutomationBuilderStore((s) => s.nodes);
+  const edges = useAutomationBuilderStore((s) => s.edges);
+  const openSplitIds = useAutomationBuilderStore((s) => s.openSplitIds);
+  const triggerType = useAutomationBuilderStore((s) => s.triggerType);
+  const { guard } = useUnappliedEdits();
   const validationErrorsByNode = useAutomationBuilderStore((s) => s.validationErrorsByNode);
   const structuralErrors = useAutomationBuilderStore((s) => s.structuralErrors);
   const setSelectedNodeId = useAutomationBuilderStore((s) => s.setSelectedNodeId);
@@ -31,8 +38,12 @@ export const IssuesPill: React.FC<IssuesPillProps> = ({ open, onOpenChange, bloc
 
   const nodeLabel = (nodeId: string) => {
     const node = nodes.find((n) => n.id === nodeId);
-    const name = (node?.data as { name?: string } | undefined)?.name;
-    return name ?? (node ? t(`builder.panel.titles.${node.type}`, { defaultValue: String(node.type) }) : null);
+    if (!node) return null;
+    return nodeTitle(
+      node,
+      definitionForNode(node, triggerType, isSplitCondition(nodeId, nodes, edges, openSplitIds)),
+      t
+    );
   };
 
   return (
@@ -61,8 +72,8 @@ export const IssuesPill: React.FC<IssuesPillProps> = ({ open, onOpenChange, bloc
                 type="button"
                 className="w-full px-4 py-2 text-left text-xs hover:bg-[rgba(87,84,91,0.04)]"
                 onClick={() => {
-                  setSelectedNodeId(nodeId);
                   onOpenChange(false);
+                  guard(() => setSelectedNodeId(nodeId));
                 }}
               >
                 {nodeLabel(nodeId) && <span className="block font-medium text-muted-foreground">{nodeLabel(nodeId)}</span>}
