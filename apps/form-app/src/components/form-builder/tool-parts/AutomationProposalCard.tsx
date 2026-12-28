@@ -49,8 +49,10 @@ const AutomationProposalCard: React.FC<{ formId: string }> = ({ formId }) => {
   // proposal id -> created automation id, so the card can offer "Open in editor" after creating
   const [created, setCreated] = useState<Record<string, string>>({});
 
-  const refetch = { refetchQueries: [{ query: GET_FORM_AUTOMATIONS, variables: { formId } }] };
-  const [createAutomation] = useMutation(CREATE_AUTOMATION_FOR_PROPOSAL);
+  // errorPolicy 'none': the client default resolves failed mutations, which would report success
+  const throwing = { errorPolicy: 'none' as const };
+  const refetch = { ...throwing, refetchQueries: [{ query: GET_FORM_AUTOMATIONS, variables: { formId } }] };
+  const [createAutomation] = useMutation(CREATE_AUTOMATION_FOR_PROPOSAL, throwing);
   const [saveDraft] = useMutation(SAVE_AUTOMATION_DRAFT, refetch);
   const [deleteAutomation] = useMutation(DELETE_AUTOMATION, refetch);
   const [updateAutomation] = useMutation(UPDATE_AUTOMATION, refetch);
@@ -94,19 +96,23 @@ const AutomationProposalCard: React.FC<{ formId: string }> = ({ formId }) => {
   const handleChange = async (proposal: Exclude<AutomationProposal, AutomationCreateProposal>) => {
     setBusyId(proposal.id);
     const id = proposal.automationId;
+    let renamed = false;
     try {
       if (proposal.kind === 'delete') {
         await deleteAutomation({ variables: { id } });
       } else {
         const { name, enabled } = proposal.updates;
-        if (name !== undefined) await updateAutomation({ variables: { id, name } });
+        if (name !== undefined) {
+          await updateAutomation({ variables: { id, name } });
+          renamed = true;
+        }
         if (enabled !== undefined) await setStatus({ variables: { id, status: enabled ? 'ACTIVE' : 'PAUSED' } });
       }
       resolveAutomationProposal(proposal.id);
       trackProposalResolved(PROPOSAL_TYPE[proposal.kind], 'accepted', 1);
       toastSuccess(t(proposal.kind === 'delete' ? 'deletedTitle' : 'updatedTitle'), proposal.name);
     } catch (err) {
-      toastError(t('changeFailedTitle'), err instanceof Error ? err.message : String(err));
+      toastError(t(renamed ? 'renamedOnlyTitle' : 'changeFailedTitle'), err instanceof Error ? err.message : String(err));
     } finally {
       setBusyId(null);
     }

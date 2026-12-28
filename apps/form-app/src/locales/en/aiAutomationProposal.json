@@ -23,6 +23,7 @@
   "updatedTitle": "Automation updated",
   "deletedTitle": "Automation deleted",
   "changeFailedTitle": "Could not change automation",
+  "renamedOnlyTitle": "Renamed, but could not turn it on or pause it",
   "conditions": "Only when",
   "and": "and",
   "or": "or",
