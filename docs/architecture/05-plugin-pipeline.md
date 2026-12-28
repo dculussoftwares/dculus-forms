@@ -197,7 +197,7 @@ What this depends on:
 | `FormPlugin` | RW — read to select, written by `updatePluginConfig` |
 | `PluginDelivery` | W |
 | `PluginBackfillJob` | RW |
-| `Response.metadata` | RW — by quiz grading and AI tagging |
+| `Response.metadata` | RW — by quiz grading |
 
 ## Failure & retry behavior
 

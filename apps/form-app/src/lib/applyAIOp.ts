@@ -305,7 +305,7 @@ function applyFieldUpdates(store: AIOpStore, fieldId: string, rawUpdates: unknow
 export function applyAIOp(
   op: any,
   store: AIOpStore,
-  formId?: string,
+  formId = '',
   toolCallId?: string
 ): 'INTRO_RECALL_TOKENS_PRESERVED' | 'THANK_YOU_RECALL_TOKENS_PRESERVED' | void {
   if (!op?.type) return;
@@ -469,7 +469,7 @@ export function applyAIOp(
       const fields = (op.fields ?? []).filter((f: any) => findPageForField(store.pages, f.fieldId));
       if (fields.length === 0) break;
       const id = toolCallId ?? `delete-fields-${fields.map((f: any) => f.fieldId).join(',')}`;
-      store.addPendingDestructiveAction({ id, kind: 'delete-fields', fields });
+      store.addPendingDestructiveAction({ id, formId, kind: 'delete-fields', fields });
       break; // no schema invalidation — nothing changed yet
     }
 
@@ -479,6 +479,7 @@ export function applyAIOp(
       const id = toolCallId ?? `delete-page-${op.pageId}`;
       store.addPendingDestructiveAction({
         id,
+        formId,
         kind: 'delete-page',
         pageId: op.pageId,
         pageTitle: op.pageTitle ?? 'Untitled page',
@@ -494,6 +495,7 @@ export function applyAIOp(
       const id = toolCallId ?? `convert-${op.fieldId}-${op.newFieldType}`;
       store.addPendingDestructiveAction({
         id,
+        formId,
         kind: 'convert',
         fieldId: op.fieldId,
         label: op.label ?? op.fieldId,
@@ -704,7 +706,7 @@ export function applyAIOp(
     }
 
     case 'PROPOSE_VALIDATION': {
-      store.setPendingValidationSuggestions(op.suggestions ?? []);
+      store.setPendingValidationSuggestions(formId, op.suggestions ?? []);
       break;
     }
 
@@ -761,6 +763,7 @@ export function applyAIOp(
       if (op.kitId !== null && typeof op.kitId !== 'string') break;
       store.addPendingRecordProposal({
         id: toolCallId ?? `brand-kit-${op.kitId ?? 'detach'}`,
+        formId,
         kind: 'brandKit',
         kitId: op.kitId,
         kitName: typeof op.kitName === 'string' ? op.kitName : null,
@@ -778,6 +781,7 @@ export function applyAIOp(
       if (changes.length === 0) break;
       store.addPendingRecordProposal({
         id: toolCallId ?? `settings-${changes.map((c: any) => c.setting).join('-')}`,
+        formId,
         kind: 'settings',
         settings: op.settings,
         changes,
@@ -804,6 +808,7 @@ export function applyAIOp(
       if (!rule) break;
       store.addPendingConditionSuggestion({
         id: toolCallId ?? rule.id,
+        formId,
         rule,
         rationale: typeof op.rationale === 'string' ? op.rationale : '',
       });
@@ -822,6 +827,7 @@ export function applyAIOp(
       }
       store.addPendingConditionChange({
         id: toolCallId ?? `condition-change-${op.action}-${op.ruleId}`,
+        formId,
         action: op.action,
         ruleId: op.ruleId,
         ...(rule ? { rule } : {}),

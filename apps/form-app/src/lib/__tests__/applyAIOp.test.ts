@@ -354,9 +354,9 @@ describe('applyAIOp — PROPOSE_CONDITION_RULE (no immediate add)', () => {
 
   it('queues a sanitized suggestion and never adds a rule directly', () => {
     const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_CONDITION_RULE', rule, rationale: 'Only show this in India.' }, store as any, undefined, 'call-condition');
+    applyAIOp({ type: 'PROPOSE_CONDITION_RULE', rule, rationale: 'Only show this in India.' }, store as any, 'form-1', 'call-condition');
     expect(store.addPendingConditionSuggestion).toHaveBeenCalledWith({
-      id: 'call-condition', rule, rationale: 'Only show this in India.',
+      id: 'call-condition', formId: 'form-1', rule, rationale: 'Only show this in India.',
     });
   });
 

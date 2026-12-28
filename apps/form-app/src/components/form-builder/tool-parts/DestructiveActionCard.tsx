@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { Button } from '@dculus/ui';
 import { FieldType, resolveLabelForDisplay } from '@dculus/types';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
+import { proposalsForForm } from '../../../store/proposalsForForm';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { getApiBaseUrl } from '../../../lib/config';
 import type { DestructiveAction } from '../../../store/types/store.types';
@@ -50,18 +51,17 @@ const DestructiveActionCard: React.FC = () => {
   const { t } = useTranslation('aiEditDrawer');
   const store = useFormBuilderStore();
   const {
-    pendingDestructiveActions,
+    formId,
     acceptDestructiveAction,
     dismissDestructiveAction,
   } = store;
+  const actions = proposalsForForm(store.pendingDestructiveActions, formId);
   // The AI proposes raw labels; owners read recall tokens as "Thanks [Full name]!"
   const labelSource = useMemo(() => ({ pages: store.pages }), [store.pages]);
 
-  if (pendingDestructiveActions.length === 0) return null;
+  if (actions.length === 0) return null;
 
   const apply = (action: DestructiveAction) => {
-    const formId = (store as any).formId as string | undefined;
-
     if (action.kind === 'delete-fields') {
       for (const f of action.fields) {
         const pageId = store.pages.find((p) => p.fields?.some((ff) => ff.id === f.fieldId))?.id;
@@ -164,7 +164,7 @@ const DestructiveActionCard: React.FC = () => {
     <div className="mt-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm">
       <p className="mb-2 font-medium text-red-800">⚠ {t('destructive.title')}</p>
       <div className="space-y-2">
-        {pendingDestructiveActions.map((action) => (
+        {actions.map((action) => (
           <div
             key={action.id}
             className="rounded border border-red-100 bg-white p-2"
