@@ -34,10 +34,20 @@ const MACHINE_KEYS = [
   'sheetColumns',
 ] as const;
 
+/**
+ * A spreadsheet step with its settings already read. The raw config is left out on purpose: the
+ * account check, the step's binding and the handler must all act on the same values.
+ */
 export interface SheetNode {
   id: string;
   actionType: string;
-  config: Record<string, any>;
+  /** '' when no account was chosen. */
+  connectionId: string;
+  folder: { id: string; name: string } | null;
+  /** '' when the default name is wanted. */
+  fileName: string;
+  /** '' for actions without worksheets. */
+  worksheetName: string;
 }
 
 interface RawNode {
@@ -54,10 +64,35 @@ const rawNodes = (graph: unknown): RawNode[] => {
 const isRecord = (value: unknown): value is Record<string, any> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** The only reader of a spreadsheet step's settings. Ids are taken exactly as stored, never tidied up. */
+const readSheetNode = (id: string, actionType: string, rawConfig: unknown): SheetNode => {
+  const config = isRecord(rawConfig) ? rawConfig : {};
+  const folder = isRecord(config.destinationFolder) ? config.destinationFolder : {};
+  const folderId = text(folder.id);
+  return {
+    id,
+    actionType,
+    connectionId: text(config.connectionId),
+    folder: folderId ? { id: folderId, name: text(folder.name) } : null,
+    fileName: text(config[SHEET_ACTIONS[actionType].nameKey]).trim(),
+    worksheetName: actionType === 'microsoft-sheets' ? text(config.worksheetName).trim() || 'Sheet1' : '',
+  };
+};
+
+/** What a sheet handler gets as its config, built from the settings that were checked. */
+export const toHandlerConfig = (node: SheetNode) => ({
+  type: node.actionType,
+  [SHEET_ACTIONS[node.actionType].nameKey]: node.fileName || undefined,
+  destinationFolder: node.folder ?? undefined,
+  worksheetName: node.worksheetName || undefined,
+});
+
 export const listSheetNodes = (graph: unknown): SheetNode[] =>
   rawNodes(graph).flatMap((node) =>
     node?.type === 'action' && typeof node.id === 'string' && isSheetAction(node.data?.actionType)
-      ? [{ id: node.id, actionType: node.data!.actionType as string, config: isRecord(node.data?.config) ? node.data!.config : {} }]
+      ? [readSheetNode(node.id, node.data!.actionType as string, node.data!.config)]
       : []
   );
 
@@ -81,17 +116,10 @@ export const stripSheetBindings = <T>(graph: T): T => {
   return changed ? ({ ...graph, nodes } as T) : graph;
 };
 
-const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
-
-const folderId = (config: Record<string, any>): string => text(config.destinationFolder?.id);
-
-const worksheet = ({ actionType, config }: SheetNode): string =>
-  actionType === 'microsoft-sheets' ? text(config.worksheetName) || 'Sheet1' : '';
-
 /** Account + place a step's file belongs to. A step whose binding changes starts over with a new file. */
 export const stepBinding = (node: SheetNode): string =>
-  JSON.stringify([node.actionType, text(node.config.connectionId), folderId(node.config), worksheet(node)]);
+  JSON.stringify([node.actionType, node.connectionId, node.folder?.id ?? '', node.worksheetName]);
 
 /** Everything about where the rows go, the file name included. */
 export const stepDestination = (node: SheetNode): string =>
-  JSON.stringify([stepBinding(node), text(node.config[SHEET_ACTIONS[node.actionType].nameKey])]);
+  JSON.stringify([stepBinding(node), node.fileName]);

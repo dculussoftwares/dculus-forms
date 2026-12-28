@@ -3,6 +3,7 @@ import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { BetterAuthContext, requireAuth, requireOrganizationMembership } from '../../middleware/better-auth-middleware.js';
 import { checkFormAccess, PermissionLevel } from './formSharing.js';
 import * as automationService from '../../services/automationService.js';
+import { canUseStepAccounts } from '../../services/connectionService.js';
 import { userRepository } from '../../repositories/index.js';
 import { graphHasOffPlatformDelivery } from '../../services/automation/externalDelivery.js';
 import { audit } from '../../lib/audit.js';
@@ -60,6 +61,20 @@ export const canEditPermission = (permission: string | null | undefined) =>
  * restore any credential that comes back as the mask (see mergeMaskedGraph).
  */
 const canRevealSecrets = (permission: string | null | undefined) => permission === PermissionLevel.OWNER;
+
+/** A test run really writes to the spreadsheet, so an EDITOR needs to be allowed to use its accounts. */
+const assertCanTestSteps = async (
+  automation: { graph: unknown; organizationId: string },
+  permission: string | null | undefined,
+  userId: string
+): Promise<void> => {
+  if (permission === PermissionLevel.OWNER) return;
+  if (await canUseStepAccounts(automation.graph, automation.organizationId, userId)) return;
+  throw createGraphQLError(
+    'This automation uses an account that is not shared with you. Ask a form owner to test it.',
+    GRAPHQL_ERROR_CODES.CONNECTION_NOT_ALLOWED
+  );
+};
 
 const forEditor = <T extends object>(automation: T, permission: string | null | undefined) => ({
   ...automation,
@@ -438,12 +453,13 @@ export const automationsResolvers = {
     ) => {
       requireAuth(context.auth);
       const automation = await automationService.getAutomationById(id);
-      await assertFormAccess(
+      const { permission } = await assertFormAccess(
         context,
         automation.formId,
         PermissionLevel.EDITOR,
         'Access denied: You need EDITOR access to test this automation'
       );
+      await assertCanTestSteps(automation, permission, context.auth.user!.id);
 
       // Every email action in a test run is redirected to whoever pressed Test, so a rehearsal can
       // never reach a real respondent — the engine skips the send outright if this is missing.
@@ -476,12 +492,15 @@ export const automationsResolvers = {
       requireAuth(context.auth);
       const run = await automationService.getAutomationRunWithAutomation(runId);
 
-      await assertFormAccess(
+      const { permission } = await assertFormAccess(
         context,
         run.automation.formId,
         PermissionLevel.EDITOR,
         'Access denied: You need EDITOR access to retry this automation run'
       );
+      if ((run.context as { test?: boolean } | null)?.test) {
+        await assertCanTestSteps(run.automation, permission, context.auth.user!.id);
+      }
 
       return automationService.retryAutomationRun(runId);
     },

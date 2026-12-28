@@ -16,6 +16,7 @@ import morgan from 'morgan';
 import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import { clusterRateLimitStore } from './lib/redisRateLimitStore.js';
+import { requestPath } from './lib/requestPath.js';
 import { describeTopology } from './lib/cluster.js';
 import { runExclusive } from './lib/clusterLock.js';
 import depthLimit from 'graphql-depth-limit';
@@ -221,7 +222,8 @@ app.use(
 app.use(compression());
 // P3-07: Custom Morgan format — logs path without query strings (which may contain tokens)
 // and omits client IP to reduce PII in logs. 'combined' format exposed both.
-app.use(morgan(':method :url :status :res[content-length] - :response-time ms', {
+morgan.token('path', requestPath);
+app.use(morgan(':method :path :status :res[content-length] - :response-time ms', {
   stream: { write: (msg: string) => logger.info(msg.trim()) }
 }));
 
