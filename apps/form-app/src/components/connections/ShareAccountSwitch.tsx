@@ -1,4 +1,5 @@
 import React, { useId, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation } from '@apollo/client/react';
 import {
   AlertDialog,
@@ -61,18 +62,22 @@ export const ShareAccountSwitch: React.FC<{ connection: Connection }> = ({ conne
         />
       </div>
 
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('share.confirmTitle', { values: { email: connection.accountEmail } })}</AlertDialogTitle>
-            <AlertDialogDescription>{t('share.confirmBody')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirming(false)}>{t('share.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void save(true)}>{t('share.confirm')}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* At the page root: in place, the builder's stacking and spacing cut into the backdrop. */}
+      {createPortal(
+        <AlertDialog open={confirming} onOpenChange={setConfirming}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('share.confirmTitle', { values: { email: connection.accountEmail } })}</AlertDialogTitle>
+              <AlertDialogDescription>{t('share.confirmBody')}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setConfirming(false)}>{t('share.cancel')}</AlertDialogCancel>
+              <AlertDialogAction onClick={() => void save(true)}>{t('share.confirm')}</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>,
+        document.body
+      )}
     </>
   );
 };

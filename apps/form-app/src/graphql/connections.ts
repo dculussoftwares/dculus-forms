@@ -38,7 +38,6 @@ export interface BackfillJob {
   status: 'running' | 'completed' | 'cancelled' | 'failed';
   totalCount: number;
   processedCount: number;
-  succeededCount: number;
   errorMessage: string | null;
 }
 
@@ -63,7 +62,6 @@ const BACKFILL_JOB_FIELDS = `
   status
   totalCount
   processedCount
-  succeededCount
   errorMessage
 `;
 

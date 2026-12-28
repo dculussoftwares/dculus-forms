@@ -66,8 +66,13 @@ test('links to the file and offers the missing responses, saying what will not h
   expect(server.polling).toBe(0);
 });
 
-test('shows nothing for a step that was never published', () => {
+test('shows nothing for a step that was never published or turned on', () => {
   state = null;
+  const { container, unmount } = show();
+  expect(container).toBeEmptyDOMElement();
+  unmount();
+  state = { fileUrl: null, pendingResponses: 12 };
+  status = 'DRAFT';
   expect(show().container).toBeEmptyDOMElement();
 });
 
@@ -89,7 +94,7 @@ test('can be cancelled', async () => {
   job = running;
   show();
   fireEvent.click(button('backfill.cancel')!);
-  await waitFor(() => expect(screen.getByText('backfill.cancelled(10)')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('backfill.cancelled')).toBeInTheDocument());
   expect(callsTo('CancelAutomationBackfill')).toEqual([{ jobId: 'j1' }]);
   expect(button('backfill.add')).toBeInTheDocument();
 });

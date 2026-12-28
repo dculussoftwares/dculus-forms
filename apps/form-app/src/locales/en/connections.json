@@ -101,7 +101,7 @@
     "progress": "{{done}} of {{total}} added",
     "cancel": "Cancel",
     "failed": "Couldn't add the earlier responses",
-    "cancelled": "Stopped. {{count}} added.",
+    "cancelled": "Stopped. Responses already on their way may still be added.",
     "tryAgain": "Try again",
     "done": "Every response is in the sheet.",
     "startError": "Couldn't start adding responses",

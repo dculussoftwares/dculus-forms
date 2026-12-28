@@ -100,7 +100,8 @@ export function createSheetSettings({ provider, nameKey, hasWorksheet = false }:
       void connect(provider, { nodeId, fields: { ...fields } });
     };
 
-    const isDirty = !readOnly && !isSame(fields, saved);
+    // Sharing can stop while someone is typing; there is no form left to apply then.
+    const isDirty = !readOnly && !isLocked && !isSame(fields, saved);
     useEffect(() => {
       if (isDirty) markEdited();
       else markClean();

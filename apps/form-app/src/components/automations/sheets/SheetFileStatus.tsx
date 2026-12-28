@@ -42,8 +42,8 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
   }, [isRunning, refetchStates]);
 
   const state = states.find((s) => s.nodeId === nodeId);
-  // Nothing is published for this step yet, so there is no file and nothing to add.
-  if (!state) return null;
+  // Still being set up: there is no file, and the responses it lacks are not news yet.
+  if (!state || (!state.fileUrl && !isOn)) return null;
 
   const isOwner = userPermission === 'OWNER';
   const pending = state.pendingResponses;
@@ -114,7 +114,7 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
             {job.errorMessage && `: ${job.errorMessage}`}
           </p>
         )}
-        {wasCancelled && <p>{t('backfill.cancelled', { values: { count: job.succeededCount } })}</p>}
+        {wasCancelled && <p>{t('backfill.cancelled')}</p>}
         <p className={hasFailed ? undefined : 'font-medium'}>
           {pending === 1 ? t('backfill.pendingOne') : t('backfill.pendingMany', { values: { count: pending } })}
         </p>

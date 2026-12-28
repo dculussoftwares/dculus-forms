@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { useLazyQuery, useMutation, useQuery } from '@apollo/client/react';
 import { CombinedGraphQLErrors } from '@apollo/client';
@@ -175,20 +176,23 @@ const AccountRow: React.FC<AccountRowProps> = ({ connection, onReconnect, isConn
         )
       )}
 
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('settings.removeTitle', { values: { email: accountEmail } })}</AlertDialogTitle>
-            <AlertDialogDescription>{t('settings.removeBody')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirming(false)}>{t('settings.cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => void handleRemove()}>
-              {t('settings.remove')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {createPortal(
+        <AlertDialog open={confirming} onOpenChange={setConfirming}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('settings.removeTitle', { values: { email: accountEmail } })}</AlertDialogTitle>
+              <AlertDialogDescription>{t('settings.removeBody')}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setConfirming(false)}>{t('settings.cancel')}</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={() => void handleRemove()}>
+                {t('settings.remove')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>,
+        document.body
+      )}
     </Card>
   );
 };
