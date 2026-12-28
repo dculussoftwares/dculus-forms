@@ -34,7 +34,8 @@
   "locked": {
     "body": "You can't change this step's settings because it uses {{name}}'s account. Every other step is yours to edit.",
     "choose": "Choose another account",
-    "keep": "Keep the current account"
+    "keep": "Keep the current account",
+    "share": "To use this account yourself, ask {{name}} to share it with the organization."
   },
   "fields": {
     "fileName": "File name",
@@ -105,7 +106,8 @@
     "tryAgain": "Try again",
     "done": "Every response is in the sheet.",
     "startError": "Couldn't start adding responses",
-    "cancelError": "Couldn't stop"
+    "cancelError": "Couldn't stop",
+    "counting": "Counting responses…"
   },
   "offer": {
     "title": "\"{{name}}\" is on",

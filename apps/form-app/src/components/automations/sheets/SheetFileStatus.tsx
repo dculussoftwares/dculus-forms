@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@apollo/client/react';
 import { Button, Progress, toastError } from '@dculus/ui';
 import { ExternalLink } from 'lucide-react';
@@ -19,16 +19,31 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
   const { states, isOn, refetch: refetchStates } = useStepStates(automationId);
   const {
     data,
+    loading: isJobLoading,
     refetch: refetchJob,
     startPolling,
     stopPolling,
   } = useQuery(GET_BACKFILL_JOB, { variables: { automationId, nodeId }, fetchPolicy: 'cache-and-network' });
-  const [start, { loading: isStarting }] = useMutation(START_BACKFILL, { errorPolicy: 'none' });
+  const [start, { loading: isStarting }] = useMutation(START_BACKFILL, {
+    errorPolicy: 'none',
+    // The new job belongs to another query's result; without this, polling would never begin.
+    update: (cache, result) => {
+      const started = result.data?.startAutomationBackfill;
+      if (!started) return;
+      cache.writeQuery({
+        query: GET_BACKFILL_JOB,
+        variables: { automationId, nodeId },
+        data: { automationBackfillJob: started },
+      });
+    },
+  });
   const [cancel, { loading: isCancelling }] = useMutation(CANCEL_BACKFILL, { errorPolicy: 'none' });
 
   const job = data?.automationBackfillJob;
   const isRunning = job?.status === 'running';
   const wasRunning = useRef(false);
+  // The server's count can lag a few seconds behind a job that has just finished.
+  const [hasJustCompleted, setHasJustCompleted] = useState(false);
 
   useEffect(() => {
     if (!isRunning) return undefined;
@@ -37,16 +52,20 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
   }, [isRunning, startPolling, stopPolling]);
 
   useEffect(() => {
-    if (wasRunning.current && !isRunning) void refetchStates();
+    if (isRunning) setHasJustCompleted(false);
+    else if (wasRunning.current) {
+      setHasJustCompleted(job?.status === 'completed');
+      void refetchStates();
+    }
     wasRunning.current = isRunning;
-  }, [isRunning, refetchStates]);
+  }, [isRunning, job?.status, refetchStates]);
 
   const state = states.find((s) => s.nodeId === nodeId);
   // Still being set up: there is no file, and the responses it lacks are not news yet.
   if (!state || (!state.fileUrl && !isOn)) return null;
 
   const isOwner = userPermission === 'OWNER';
-  const pending = state.pendingResponses;
+  const pending = hasJustCompleted ? 0 : state.pendingResponses;
 
   const handleStart = async () => {
     try {
@@ -54,9 +73,9 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
       if (result.error) throw result.error;
     } catch (error: unknown) {
       toastError(t('backfill.startError'), errorText(error));
+      // A refusal can mean that one is running already.
+      await Promise.all([refetchJob(), refetchStates()]);
     }
-    // A short job can be over already, and a refusal can mean one is running.
-    await Promise.all([refetchJob(), refetchStates()]);
   };
 
   const handleCancel = async () => {
@@ -73,7 +92,11 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
   const renderStatus = () => {
     if (job && isRunning) {
       const percent = job.totalCount > 0 ? Math.min(100, Math.round((job.processedCount / job.totalCount) * 100)) : 0;
-      const label = t('backfill.progress', { values: { done: job.processedCount, total: job.totalCount } });
+      // The total is unknown until the job's first batch has counted.
+      const label =
+        job.totalCount > 0
+          ? t('backfill.progress', { values: { done: job.processedCount, total: job.totalCount } })
+          : t('backfill.counting');
       return (
         <Notice
           action={
@@ -91,7 +114,7 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
       );
     }
     if (pending === 0) {
-      return state.fileUrl ? <p className="text-xs text-muted-foreground">{t('backfill.done')}</p> : null;
+      return state.fileUrl || hasJustCompleted ? <p className="text-xs text-muted-foreground">{t('backfill.done')}</p> : null;
     }
 
     const hasFailed = job?.status === 'failed';
@@ -102,7 +125,7 @@ export const SheetFileStatus: React.FC<{ automationId: string; nodeId: string }>
         action={
           isOwner &&
           isOn && (
-            <Button type="button" size="sm" onClick={() => void handleStart()} disabled={isStarting} data-testid="backfill-start">
+            <Button type="button" size="sm" onClick={() => void handleStart()} disabled={isStarting || (isJobLoading && !data)} data-testid="backfill-start">
               {t(hasFailed ? 'backfill.tryAgain' : 'backfill.add')}
             </Button>
           )

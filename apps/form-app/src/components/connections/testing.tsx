@@ -10,13 +10,22 @@ export const server: { handlers: Record<string, Handler>; calls: { name: string;
   calls: [],
   polling: 0,
 };
+/** Operations whose handler has not answered yet. */
+export const pendingQueries = new Set<string>();
 let version = 0;
+/** What a mutation wrote into the cache; replaced by the next answer from the server. */
+const cached = new Map<string, unknown>();
 const listeners = new Set<() => void>();
 
-/** Re-reads every query, as a poll or a refetch would. */
-export const refresh = () => {
+const notify = () => {
   version += 1;
   listeners.forEach((listener) => listener());
+};
+
+/** Re-reads every query from the server, as a poll or a refetch would. */
+export const refresh = () => {
+  cached.clear();
+  notify();
 };
 
 const operationName = (document: string) => /(?:query|mutation)\s+(\w+)/.exec(document)![1];
@@ -27,10 +36,15 @@ const answer = (document: string, variables: any) => {
   return result instanceof Error ? { error: result, data: undefined } : { data: result, error: undefined };
 };
 
-const execute = async (document: string, variables: any) => {
+const cache = {
+  writeQuery: ({ query, data }: any) => cached.set(operationName(query), data),
+};
+
+const execute = async (document: string, variables: any, update?: (c: typeof cache, result: any) => void) => {
   server.calls.push({ name: operationName(document), variables });
   const result = answer(document, variables);
-  refresh();
+  if (!result.error) update?.(cache, result);
+  notify();
   return result;
 };
 
@@ -40,6 +54,8 @@ export const resetServer = () => {
   server.handlers = {};
   server.calls = [];
   server.polling = 0;
+  pendingQueries.clear();
+  cached.clear();
 };
 
 const startPolling = () => {
@@ -60,14 +76,25 @@ export const apolloReact = {
       },
       () => version
     );
-    const result = options.skip ? { data: undefined, error: undefined } : answer(document, options.variables);
-    return { ...result, loading: false, refetch, startPolling, stopPolling };
+    const name = operationName(document);
+    const loading = !options.skip && pendingQueries.has(name);
+    const written = cached.get(name);
+    const result =
+      options.skip || loading
+        ? { data: undefined, error: undefined }
+        : written
+          ? { data: written, error: undefined }
+          : answer(document, options.variables);
+    return { ...result, loading, refetch, startPolling, stopPolling };
   },
   useLazyQuery: (document: any) => {
     const [result, setResult] = React.useState<object>({});
     return [async ({ variables }: any) => setResult(await execute(document, variables)), result];
   },
-  useMutation: (document: any) => [({ variables }: any) => execute(document, variables), { loading: false }],
+  useMutation: (document: any, options: any = {}) => [
+    ({ variables }: any) => execute(document, variables, options.update),
+    { loading: false },
+  ],
 };
 
 const el =

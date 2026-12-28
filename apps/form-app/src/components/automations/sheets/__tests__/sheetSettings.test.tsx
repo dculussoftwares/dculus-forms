@@ -221,6 +221,7 @@ describe("a colleague's private account", () => {
     serve([connection()], colleaguesConnection());
     await openStep(config);
     expect(screen.getByTestId('sheet-settings-locked')).toHaveTextContent('account.connectedBy(Ravi)');
+    expect(screen.getByText('locked.share(Ravi)')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByTestId('sheet-settings-apply')).toBeNull();
     expect(edits.hasEdits()).toBe(false);
@@ -252,6 +253,8 @@ describe("a colleague's private account", () => {
     serve([], colleaguesConnection({ connectedBy: null, needsReplacing: true }));
     await openStep(config);
     expect(screen.getByText('replace.note')).toBeInTheDocument();
+    // There is nobody left to ask.
+    expect(screen.queryByText(/locked\.share/)).toBeNull();
   });
 
   it('says so when the account no longer exists', async () => {

@@ -285,7 +285,7 @@
     },
     "issues": {
       "CONNECTION_REQUIRED": "Choose an account for this step.",
-      "CONNECTION_NOT_ALLOWED": "You can't use this account here. Choose one of yours or a shared one."
+      "CONNECTION_NOT_ALLOWED": "This step uses an account that isn't shared with you. Choose another account, or ask the person who connected it to share it with the organization."
     }
   },
   "runs": {
