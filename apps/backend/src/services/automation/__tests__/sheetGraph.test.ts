@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findConnectionErrors, type ConnectionFacts } from '../graphValidator.js';
-import { stripSheetBindings } from '../sheetGraph.js';
+import { MAX_SHEET_STEPS, describeGraphSizeViolation } from '../limits.js';
+import { listSheetNodes, stepDestination, stripSheetBindings, toHandlerConfig } from '../sheetGraph.js';
 
 const step = (config: unknown, id = 's', actionType = 'google-sheets') => ({ id, type: 'action', data: { actionType, config } });
 const graph = (...nodes: unknown[]) => ({ nodes, edges: [] });
@@ -34,11 +35,11 @@ describe('findConnectionErrors', () => {
     expect(codes(graph(step({ connectionId: 'mine' })))).toEqual([]);
   });
 
-  it.each([undefined, null, ''])('asks for an account when it is %j', (connectionId) => {
+  it.each([undefined, null, '', { id: 'mine' }])('asks for an account when it is %j', (connectionId) => {
     expect(codes(graph(step({ connectionId })))).toEqual(['CONNECTION_REQUIRED']);
   });
 
-  it.each(['private', 'unknown-or-other-organization', 'microsoft', { id: 'mine' }])('refuses to pick %j', (connectionId) => {
+  it.each(['private', 'unknown-or-other-organization', 'microsoft', ' mine '])('refuses to pick %j', (connectionId) => {
     expect(codes(graph(step({ connectionId })))).toEqual(['CONNECTION_NOT_ALLOWED']);
   });
 
@@ -68,4 +69,37 @@ describe('findConnectionErrors', () => {
     const live = graph(step({ connectionId: 'deleted' }));
     expect(codes(live, live)).toEqual(['CONNECTION_REQUIRED']);
   });
+});
+
+describe('reading a spreadsheet step', () => {
+  const read = (config: unknown, actionType = 'microsoft-sheets') => listSheetNodes(graph(step(config, 's', actionType)))[0];
+  const base = { connectionId: 'c1', destinationFolder: { id: 'f1', name: 'F' }, workbookName: 'Leads', worksheetName: 'Data' };
+
+  // Whatever a handler would act on differently has to be a different destination for the account check.
+  it.each([
+    ['folder id as a list', { destinationFolder: { id: ['x'], name: 'F' } }],
+    ['folder id with spaces', { destinationFolder: { id: ' f1 ', name: 'F' } }],
+    ['folder as text', { destinationFolder: 'x' }],
+    ['worksheet as a list', { worksheetName: ['x'] }],
+    ['worksheet with spaces', { worksheetName: ' Data ' }],
+    ['name as a list', { workbookName: ['x'] }],
+    ['name with spaces', { workbookName: ' Leads ' }],
+    ['account with spaces', { connectionId: ' c1 ' }],
+    ['account as a list', { connectionId: ['c1'] }],
+  ])('gives the handler the values that were checked: %s', (_label, change) => {
+    const places = [base, { ...base, destinationFolder: null }, { ...base, ...change }].map((config) => {
+      const node = read(config);
+      const { destinationFolder, ...rest } = toHandlerConfig(node) as any;
+      return { checked: stepDestination(node), used: JSON.stringify([node.connectionId, destinationFolder?.id ?? null, rest]) };
+    });
+    for (const a of places) for (const b of places) expect(a.checked === b.checked).toBe(a.used === b.used);
+    const { destinationFolder, workbookName, worksheetName } = toHandlerConfig(read({ ...base, ...change })) as any;
+    for (const value of [destinationFolder?.id, workbookName, worksheetName]) expect(['string', 'undefined']).toContain(typeof value);
+  });
+});
+
+it('limits the number of spreadsheet steps', () => {
+  const steps = (count: number) => graph(...Array.from({ length: count }, (_, i) => step({}, `s${i}`)));
+  expect(describeGraphSizeViolation(steps(MAX_SHEET_STEPS))).toBeNull();
+  expect(describeGraphSizeViolation(steps(MAX_SHEET_STEPS + 1))).toMatch(/spreadsheet steps/);
 });

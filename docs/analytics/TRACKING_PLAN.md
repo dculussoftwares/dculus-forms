@@ -80,7 +80,7 @@ Columns: event, source file, properties (besides `organization_id`/`plan`, which
 | `automation_run_finished` | `services/automation/runOutcome.ts` | `automation_id`, `trigger_type`, `status`, `duration_ms`, `steps`, `is_test` |
 | `integration_added` / `integration_removed` | `graphql/resolvers/plugins.ts` | `form_id`, `plugin_type`, `enabled` |
 | `integration_backfill_run` | `graphql/resolvers/plugins.ts` | `form_id`, `plugin_type`, `response_count` |
-| `automation_backfill_run` | `graphql/resolvers/connections.ts` | `automation_id`, `form_id`, `action_type`, `response_count` |
+| `automation_backfill_run` | `services/automation/sheetBackfill.ts` | `automation_id`, `form_id`, `action_type`, `response_count` |
 | `connection_added` | `services/connectionOAuthFlow.ts` | `provider`, `reconnected`. Never the account email. |
 | `connection_shared` / `connection_removed` | `graphql/resolvers/connections.ts` | `provider`, `shared` (shared only) |
 | `pdf_template_created` | `graphql/resolvers/pdfTemplates.ts` | `form_id`, `base` (`uploaded_pdf`/`blank`), `page_count` |

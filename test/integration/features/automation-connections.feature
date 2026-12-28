@@ -66,6 +66,16 @@ Feature: Connected accounts for automations
     And I try to remove the connected account
     Then the connected account should be gone
 
+  Scenario: Spreadsheet settings of the wrong type are refused, even in a draft
+    Given I switch to user "conn-editor@test.com"
+    When I try to save a draft whose spreadsheet folder is not readable
+    Then the operation should fail with error "AUTOMATION_INVALID_GRAPH"
+
+  Scenario: Removing an account while a draft starts using it never leaves a draft without its account
+    Given I switch to user "conn-editor@test.com"
+    When the connected account is removed while a draft using it is saved, 10 times
+    Then no draft should ever have named a removed account
+
   Scenario: Another organization cannot see or manage the account
     Given I switch to user "conn-outsider@test.com"
     When I try to remove the connected account

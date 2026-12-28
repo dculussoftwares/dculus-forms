@@ -4,10 +4,12 @@ import { GraphQLError } from '#graphql-errors';
 import * as betterAuthMiddleware from '../../../middleware/better-auth-middleware.js';
 import * as formSharingResolvers from '../formSharing.js';
 import * as automationService from '../../../services/automationService.js';
+import { canUseStepAccounts } from '../../../services/connectionService.js';
 
 vi.mock('../../../middleware/better-auth-middleware.js');
 vi.mock('../formSharing.js');
 vi.mock('../../../services/automationService.js');
+vi.mock('../../../services/connectionService.js', () => ({ canUseStepAccounts: vi.fn().mockResolvedValue(true) }));
 vi.mock('../../../lib/audit.js', () => ({ audit: vi.fn() }));
 
 describe('Automations Resolvers', () => {
@@ -490,6 +492,38 @@ describe('Automations Resolvers', () => {
         'test@example.com'
       );
       expect(result).toEqual(createdRun);
+    });
+
+    describe('testing with an account the caller may not use', () => {
+      const notAllowed = { extensions: { code: 'CONNECTION_NOT_ALLOWED' } };
+      const test = () => automationsResolvers.Mutation.testAutomation({}, { id: 'automation-123' }, mockContext);
+      const retry = (isTest: boolean) => {
+        const run = { id: 'run-1', automation: mockAutomation, context: { test: isTest } };
+        vi.mocked(automationService.getAutomationRunWithAutomation).mockResolvedValue(run as any);
+        return automationsResolvers.Mutation.retryAutomationRun({}, { runId: 'run-1' }, mockContext);
+      };
+
+      beforeEach(() => {
+        vi.mocked(automationService.getAutomationById).mockResolvedValue(mockAutomation as any);
+        vi.mocked(canUseStepAccounts).mockResolvedValue(false);
+      });
+      afterEach(() => void vi.mocked(canUseStepAccounts).mockResolvedValue(true));
+
+      it('is refused to an EDITOR, for a retried test run too', async () => {
+        grantAccess('EDITOR');
+        await expect(test()).rejects.toMatchObject(notAllowed);
+        await expect(retry(true)).rejects.toMatchObject(notAllowed);
+        expect(automationService.testAutomation).not.toHaveBeenCalled();
+        expect(automationService.retryAutomationRun).not.toHaveBeenCalled();
+        await retry(false);
+        expect(automationService.retryAutomationRun).toHaveBeenCalledWith('run-1');
+      });
+
+      it('is allowed to an OWNER', async () => {
+        grantAccess('OWNER');
+        await test();
+        expect(automationService.testAutomation).toHaveBeenCalled();
+      });
     });
 
     it('testAutomation: denies without EDITOR+ access', async () => {

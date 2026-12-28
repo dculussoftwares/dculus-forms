@@ -145,9 +145,10 @@ export async function copyAutomation(
   targetFormId: string,
   createdBy: string,
   name?: string,
-  keepConnectionIds?: ReadonlySet<string>
+  keepConnectionIds?: ReadonlySet<string>,
+  repository: Pick<typeof automationRepository, 'createAutomation'> = automationRepository
 ) {
-  return automationRepository.createAutomation({
+  return repository.createAutomation({
     id: generateId(),
     formId: targetFormId,
     organizationId: source.organizationId,
