@@ -34,7 +34,7 @@ import { useTranslation } from '../../hooks/useTranslation';
 import { useAIChat, MAX_CHAT_MESSAGE_CHARS } from '../../hooks/useAIChat';
 import { useAIChips } from '../../hooks/useAIChips';
 import { useFormBuilderStore } from '../../store/useFormBuilderStore';
-import { isToolFailed, isToolSettled, type FormEditAgentUIMessage, type FormEditToolPart } from '../../lib/aiAgentTypes';
+import { isLegacyPluginToolPart, isToolFailed, isToolSettled, type FormEditAgentUIMessage, type FormEditToolPart } from '../../lib/aiAgentTypes';
 import { resolveAskAIContextDetail, type AskAIBuilderContext } from '../../lib/askAIContext';
 import MutationToolPart from './tool-parts/MutationToolPart';
 import ListFieldsToolPart from './tool-parts/ListFieldsToolPart';
@@ -42,7 +42,6 @@ import GetFieldToolPart from './tool-parts/GetFieldToolPart';
 import ChangeSummaryCard from './tool-parts/ChangeSummaryCard';
 import ValidationSuggestionCard from './tool-parts/ValidationSuggestionCard';
 import DestructiveActionCard from './tool-parts/DestructiveActionCard';
-import PluginProposalCard from './tool-parts/PluginProposalCard';
 import AutomationProposalCard from './tool-parts/AutomationProposalCard';
 import BrandKitProposalCard from './tool-parts/BrandKitProposalCard';
 import SettingsProposalCard from './tool-parts/SettingsProposalCard';
@@ -239,11 +238,10 @@ function AssistantMessage({
                     </span>
                   );
                 }
-                if (part.type === 'tool-listPlugins') {
-                  if ((part as any).state !== 'output-available') return null;
+                if (isLegacyPluginToolPart(part)) {
                   return (
                     <span key={key} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                      {(part as any).output?.summary ?? t('pluginProposal.listed')}
+                      {t('legacyIntegration')}
                     </span>
                   );
                 }
@@ -257,9 +255,8 @@ function AssistantMessage({
                 }
                 if (
                   part.type === 'tool-proposeAutomation' ||
-                  part.type === 'tool-proposePlugin' ||
-                  part.type === 'tool-updatePlugin' ||
-                  part.type === 'tool-removePlugin'
+                  part.type === 'tool-updateAutomation' ||
+                  part.type === 'tool-removeAutomation'
                 ) {
                   // Error outputs ({ error }) carry no op type — nothing awaits confirmation.
                   if ((part as any).state !== 'output-available' || !(part as any).output?.type) return null;
@@ -612,8 +609,7 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
         {showStatusIndicator && <StatusIndicator />}
         <ValidationSuggestionCard />
         <DestructiveActionCard />
-        <PluginProposalCard />
-        <AutomationProposalCard />
+        <AutomationProposalCard formId={formId} />
         <BrandKitProposalCard />
         <SettingsProposalCard />
         <ConditionChangeCard />

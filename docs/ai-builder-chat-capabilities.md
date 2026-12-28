@@ -10,9 +10,9 @@
 - *core* (simple edits): minimal + `updateFieldsBatch`, `removeFields`, `renamePage`, `reorder`,
   `removePage` (only when the form has more than one page)
 - *full*: core + `relocateField`, `proposeValidation` (more than 2 fields), `proposeFieldTypeChange`,
-  `upsertConditionRule`, and — only for callers who may manage integrations — `listPlugins`,
-  `proposePlugin`, `updatePlugin`, `removePlugin`, `listAutomations`, `proposeAutomation`
-  (everyone else gets a `proposePlugin` and a `proposeAutomation` that refuse, see §11b); plus the brand kit and settings tools
+  `upsertConditionRule`, and — only for form owners — `listAutomations`, `proposeAutomation`,
+  `updateAutomation`, `removeAutomation` (everyone else gets a `proposeAutomation` that refuses,
+  see §11b); plus the brand kit and settings tools
   (`listBrandKits`, `applyBrandKit`, `getFormSettings`, `proposeSettingsChange`,
   `setThankYouMessage`, see §5a and §5b); `listConditionRules` (any form with fields) and
   `proposeConditionChange` (only when the form already has logic rules)
@@ -352,11 +352,13 @@ graph-based automation from a small description; the model never writes the grap
 **Input:** `trigger` (`submission` = each new response, `schedule` = daily/weekly/monthly at a time
 and IANA timezone, default 09:00 UTC), optional `conditions` on answers (field label + operator +
 value, `all`/`any`; on a schedule they narrow the summary and must be `all`), optional
-`waitBefore` (submission only, ≤ 30 days) and 1–3 actions: **email** (`toMe` = the signed-in
+`waitBefore` (submission only, ≤ 30 days) and 1–3 actions (one action and no conditions covers
+"email me when someone submits"): **email** (`toMe` = the signed-in
 user's own address, fixed `recipientEmail`, or — submission only — an email-field answer;
-`{{Field label}}` in the message inserts an answer) or **webhook** (https only, checked by the
-outbound URL guard). Secrets, headers and integration logins are never accepted through chat —
-the owner adds them in the editor.
+`{{Field label}}` in the message inserts an answer), **webhook** (https only, checked by the
+outbound URL guard), **google-sheets** or **microsoft-sheets** (one row per response, optional file
+name; refused when the server has no credentials for the provider). Secrets, headers and spreadsheet
+accounts are never accepted through chat — the owner adds them in the editor.
 
 **Conversion:** submission → `trigger → [condition (false → end)] → [delay] → actions → end`;
 schedule → `trigger → digest (filters = conditions) → "new responses > 0" (false → end) → actions →
@@ -365,6 +367,7 @@ end`, with the digest table included in emails. Condition values are resolved pe
 evaluates. Matrix, ranking, image choice and time fields cannot be used in chat conditions. The
 graph is checked with `validateAutomationGraph` + `validateWebhookDestinations` (the publish
 checks) and the per-form/org automation limits; any problem comes back as a plain `{ error }`.
+Issues on a spreadsheet step are ignored here, because it has no account until the owner picks one.
 
 **Apply:** the proposal appears in `AutomationProposalCard`. **Create draft** calls
 `createAutomation` then `saveAutomationDraft` with the graph (and schedule) — the automation is
@@ -372,11 +375,15 @@ a DRAFT and runs only after the owner opens it in the automation editor and publ
 then links to the editor. Outcome is tracked as `ai_proposal_resolved` with
 `proposal_type: automation_create`.
 
-**Gating:** full tool tier and form OWNER only (same as plugins): every action the chat can
+**Existing automations:** `listAutomations` returns id, name, status, trigger and step types (never
+recipients, URLs or secrets). `updateAutomation` proposes a rename, pause or turn-on (a draft must be
+turned on in the editor) and `removeAutomation` proposes a deletion; the card applies them with
+`updateAutomation`, `setAutomationStatus` and `deleteAutomation`. Steps are changed in the editor.
+
+**Gating:** full tool tier and form OWNER only: every action the chat can
 describe sends data off-platform, which only an OWNER may publish. Non-owners get a
 `proposeAutomation` that refuses, so the reply says the form owner can set it up under
-Automations instead of faking it with a show/hide rule. A plain "email me on every submission"
-may still use `proposePlugin`. Intent routing sends "email me when…", "every Monday…",
+Automations instead of faking it with a show/hide rule. Intent routing sends "email me when…", "every Monday…",
 "weekly digest", "follow-up … later" and "automation" to the full tier.
 
 | # | Prompt (owner) | Expected behaviour |
@@ -386,6 +393,8 @@ may still use `proposePlugin`. Intent routing sends "email me when…", "every M
 | AU3 | "Send a follow-up email to the respondent 3 days after they submit" | submission trigger, wait 3 days, email to the email field |
 | AU4 | "Post to http://… when budget is over 5000" | `{ error }` (https only) → model explains |
 | AU5 | Same as AU1 as an editor | refusal → "the form owner can set it up under Automations" |
+| AU6 | "Send responses to Google Sheets" | one-step `proposeAutomation`; the card says to choose an account in the editor |
+| AU7 | "Turn off the CRM webhook" | `listAutomations` → `updateAutomation` with `enabled: false` |
 
 ---
 

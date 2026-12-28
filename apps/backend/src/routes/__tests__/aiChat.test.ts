@@ -170,7 +170,7 @@ vi.mock('../../lib/aiFormEditTools.js', () => ({
 }));
 
 // Permission threading: the route resolves the caller's form permission (full tier only)
-// to decide whether the plugin tools are offered to the agent.
+// to decide whether the automation tools are offered to the agent.
 vi.mock('../../graphql/resolvers/formSharing.js', () => ({
   checkFormAccess: vi.fn().mockResolvedValue({ hasAccess: true, permission: 'OWNER', form: {} }),
   PermissionLevel: { OWNER: 'OWNER', EDITOR: 'EDITOR', VIEWER: 'VIEWER', NO_ACCESS: 'NO_ACCESS' },
@@ -440,7 +440,7 @@ describe('POST /chat', () => {
     expect(mockAgent.stream).toHaveBeenCalled();
   });
 
-  it('offers plugin tools (canManagePlugins: true) to form owners on complex turns', async () => {
+  it('offers automation tools (canManageAutomations: true) to form owners on complex turns', async () => {
     const { checkFormAccess } = await import('../../graphql/resolvers/formSharing.js');
     vi.mocked(checkFormAccess).mockResolvedValueOnce({ hasAccess: true, permission: 'OWNER', form: {} } as any);
     const mockAgent = {
@@ -460,11 +460,11 @@ describe('POST /chat', () => {
     expect(vi.mocked(checkFormAccess)).toHaveBeenCalledWith('user-1', 'form-1', 'EDITOR');
     expect(vi.mocked(createFormEditAgent)).toHaveBeenLastCalledWith(
       expect.anything(),
-      expect.objectContaining({ toolTier: 'full', canManagePlugins: true })
+      expect.objectContaining({ toolTier: 'full', canManageAutomations: true })
     );
   });
 
-  it('withholds plugin tools (canManagePlugins: false) from non-owners on complex turns', async () => {
+  it('withholds automation tools (canManageAutomations: false) from non-owners on complex turns', async () => {
     const { checkFormAccess } = await import('../../graphql/resolvers/formSharing.js');
     vi.mocked(checkFormAccess).mockResolvedValueOnce({ hasAccess: true, permission: 'EDITOR', form: {} } as any);
     const mockAgent = {
@@ -482,7 +482,7 @@ describe('POST /chat', () => {
     expect(res.status).toBe(200);
     expect(vi.mocked(createFormEditAgent)).toHaveBeenLastCalledWith(
       expect.anything(),
-      expect.objectContaining({ canManagePlugins: false })
+      expect.objectContaining({ canManageAutomations: false })
     );
   });
 
@@ -506,7 +506,7 @@ describe('POST /chat', () => {
     );
   });
 
-  it('withholds plugin tools from owners on simple (non-full-tier) turns', async () => {
+  it('withholds automation tools from owners on simple (non-full-tier) turns', async () => {
     const mockAgent = {
       stream: vi.fn().mockResolvedValue(streamResult()),
     };
@@ -522,7 +522,7 @@ describe('POST /chat', () => {
     expect(res.status).toBe(200);
     expect(vi.mocked(createFormEditAgent)).toHaveBeenLastCalledWith(
       expect.anything(),
-      expect.objectContaining({ toolTier: 'core', canManagePlugins: false })
+      expect.objectContaining({ toolTier: 'core', canManageAutomations: false })
     );
   });
 

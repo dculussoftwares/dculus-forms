@@ -60,19 +60,17 @@ const COMPLEX_PATTERNS: RegExp[] = [
   ),
   // Cross-page move/copy → relocateField (same-page moves stay 'simple' via reorder)
   new RegExp(`${NOT_A_QUESTION}.*\\b(move|copy|duplicate)\\b.{0,50}\\b(to|onto|into)\\b.{0,30}\\bpage\\b`, 'i'),
-  // ── Automation / integration (plugin) requests ──────────────────────────────
-  // Always complex regardless of phrasing simplicity: plugin tools are full-tier only,
-  // and automation has external side effects that warrant the mini model. Patterns are
-  // deliberately scoped to plugin/webhook/notification phrasing so the mini-model cost
-  // doesn't leak onto unrelated requests.
-  //
-  // Note: quiz-grading is a deprecated plugin (native quiz mode replaces it — see Form
-  // Settings → Quiz) and the AI no longer proposes it, so quiz/grading phrasing is
-  // deliberately NOT routed here anymore — it falls through to the default 'simple' tier.
+  // ── Automation requests ─────────────────────────────────────────────────────
+  // Always complex regardless of phrasing simplicity: automation tools are full-tier only,
+  // and automations have external side effects that warrant the mini model. Patterns are
+  // deliberately scoped to webhook/notification/spreadsheet phrasing (users also say "plugin" or
+  // "integration") so the mini-model cost doesn't leak onto unrelated requests.
   /\bwebhooks?\b/i,
   /\b(plugin|integration|automation)s?\b/i,
   /\b(send|sends|fire|trigger|notify|alert)\b.{0,50}\b(email|notification|message)\b/i,
   /\b(email|notify|alert)\b.{0,40}\b(me|us|when|on|after|every)\b.{0,40}\b(submit|submission|response|filled)/i,
+  // "send responses to Google Sheets", "add each submission to an Excel file"
+  new RegExp(`${NOT_A_QUESTION}.*\\b(send|add|save|sync|log|push|export|copy|append|write|connect)\\b.{0,60}\\b(google\\s+sheets?|excel|spreadsheets?)\\b`, 'i'),
   // "email me when someone answers yes": an automation request even without "submit" wording
   new RegExp(`${NOT_A_QUESTION}.*\\b(email|notify|alert)\\s+(me|us)\\b`, 'i'),
   // Scheduled or delayed workflows → proposeAutomation ("every Monday send a summary",
