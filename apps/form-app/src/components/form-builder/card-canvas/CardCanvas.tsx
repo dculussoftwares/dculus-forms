@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo } from 'react';
+import { isDefaultPageTitle } from '@dculus/types';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, EyeOff, Pencil, Plus } from 'lucide-react';
 import { CARD_COLUMN_CLASS, CardStage, buttonTokenClass, useCardStage, useFormTheme } from '@dculus/ui';
 import { type FormLayout, type FormPage, pageHasGrid, resolveCardOptions } from '@dculus/types';
 import { cn } from '@dculus/utils';
+import { PageNameVisibilityToggle } from '../PageNameVisibilityToggle';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
@@ -57,9 +59,7 @@ const CardQuestion: React.FC<CardCanvasProps> = ({
 }) => {
   const { t } = useTranslation('pageBuilderTab');
   const canEdit = useFormPermissions().canEditFields();
-  const updatePageShowName = useFormBuilderStore((state) => state.updatePageShowName);
   const updatePageTitle = useFormBuilderStore((state) => state.updatePageTitle);
-  const nameHidden = page.showPageName === false;
   const [isEditingTitle, setIsEditingTitle] = React.useState(false);
   const [titleDraft, setTitleDraft] = React.useState('');
   const startTitleEdit = () => {
@@ -209,7 +209,7 @@ const CardQuestion: React.FC<CardCanvasProps> = ({
               data-df-muted=""
               className="rounded text-xs font-semibold uppercase tracking-wide text-gray-500 hover:underline dark:text-gray-400"
             >
-              {page.title || t('formArea.untitledPage')}
+              {isDefaultPageTitle(page.title) ? t('formArea.namePagePrompt') : page.title}
             </button>
           )}
           {canEdit && !isEditingTitle && (
@@ -226,25 +226,7 @@ const CardQuestion: React.FC<CardCanvasProps> = ({
             </button>
           )}
           {canEdit && (
-            <button
-              type="button"
-              onClick={() => updatePageShowName(page.id, nameHidden)}
-              aria-label={t(nameHidden ? 'formArea.showPageName' : 'formArea.hidePageName')}
-              title={t(nameHidden ? 'formArea.showPageName' : 'formArea.hidePageName')}
-              data-testid="builder-card-section-visibility"
-              data-df-muted=""
-              className="rounded p-0.5 text-gray-500 hover:bg-black/5 dark:text-gray-400 dark:hover:bg-white/10"
-            >
-              {nameHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            </button>
-          )}
-          {nameHidden && (
-            <span
-              data-testid="builder-card-section-hidden-tag"
-              className="inline-flex items-center rounded-full border border-gray-300 px-2 py-0.5 text-[10px] font-semibold text-gray-600 dark:border-white/30 dark:text-gray-300"
-            >
-              {t('formArea.pageNameHiddenTag')}
-            </span>
+            <PageNameVisibilityToggle page={page} data-testid="builder-card-section-visibility" data-df-muted="" />
           )}
           {card.kind === 'hidden' && (
             <span

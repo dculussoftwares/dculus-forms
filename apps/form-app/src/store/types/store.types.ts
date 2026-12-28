@@ -60,6 +60,7 @@ export interface PagesSlice {
   duplicatePage: (pageId: string) => void;
   updatePageTitle: (pageId: string, title: string) => void;
   updatePageShowName: (pageId: string, showPageName: boolean) => void;
+  resetPageShowName: (pageId: string) => void;
   reorderPages: (oldIndex: number, newIndex: number) => void;
 
   // Internal helpers

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { isPageNameShown } from '@dculus/types';
 import { Copy, Trash2 } from 'lucide-react';
 import { FormPage } from '@dculus/types';
 import { Button, Label, ScrollArea, Switch } from '@dculus/ui';
@@ -27,6 +28,7 @@ export const PageSettingsPanel: React.FC<PageSettingsPanelProps> = ({ page, isCo
 
   const updatePageTitle = useFormBuilderStore((state) => state.updatePageTitle);
   const updatePageShowName = useFormBuilderStore((state) => state.updatePageShowName);
+  const resetPageShowName = useFormBuilderStore((state) => state.resetPageShowName);
   const duplicatePage = useFormBuilderStore((state) => state.duplicatePage);
   const removePage = useFormBuilderStore((state) => state.removePage);
   const conditions = useFormBuilderStore((state) => state.conditions);
@@ -70,12 +72,28 @@ export const PageSettingsPanel: React.FC<PageSettingsPanelProps> = ({ page, isCo
             </Label>
             <Switch
               id="page-settings-show-name"
-              checked={page.showPageName !== false}
+              checked={isPageNameShown(page)}
               disabled={!canEditTitle}
               onCheckedChange={(checked) => updatePageShowName(page.id, checked)}
               data-testid="page-settings-show-name-toggle"
             />
           </div>
+          {page.showPageNameChosen || page.showPageName === false ? (
+            canEditTitle && (
+              <button
+                type="button"
+                onClick={() => resetPageShowName(page.id)}
+                data-testid="page-settings-show-name-reset"
+                className="mt-1 text-xs text-muted-foreground underline hover:text-foreground"
+              >
+                {t('pagePane.resetNameVisibility')}
+              </button>
+            )
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground" data-testid="page-settings-show-name-hint">
+              {t('pagePane.autoNameHint')}
+            </p>
+          )}
         </div>
 
         {!permissions.isReadOnly && (

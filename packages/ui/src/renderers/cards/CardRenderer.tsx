@@ -11,6 +11,7 @@ import {
   stepProgress,
   type FormField,
   type FormPage,
+  isPageNameShown,
 } from '@dculus/types';
 import { RendererMode, cn } from '@dculus/utils';
 import { ArrowDown, ArrowUp, ListOrdered, Loader2 } from 'lucide-react';
@@ -494,7 +495,7 @@ export const CardRenderer: React.FC<PageRendererProps> = ({
   const isLast = flow.isLast;
   const isStatement = step?.kind === 'statement';
   const showsQuestionNumber = cardOptions.showQuestionNumbers && !!step && (step.kind === 'question' || step.kind === 'grid');
-  const showsEyebrow = !!page && page.showPageName !== false && !!page.title;
+  const showsEyebrow = !!page && !!page.title && isPageNameShown(page);
   const actionLabel = isStatement ? 'Continue' : hasAnswer || !allOptional ? 'Next' : 'Skip';
   const mutedClass = mutedTextTokenClass(theme);
   const animation =

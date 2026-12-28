@@ -211,8 +211,24 @@ export interface FormPage {
   title: string;
   fields: FormField[];
   order: number;
-  showPageName?: boolean; // Whether the page title is shown to respondents in the viewer (default: true)
+  showPageName?: boolean; // Whether the page title is shown to respondents; see isPageNameShown
+  showPageNameChosen?: boolean; // Set once the author picks show/hide, ending the automatic behaviour
 }
+
+// The names the builder, server and AI give a new page (and copies of them), in every locale
+const DEFAULT_PAGE_TITLE = /^(page|பக்கம்)(\s*\d+)?(\s*\(copy\))*$/i;
+
+export const isDefaultPageTitle = (title?: string): boolean =>
+  !title?.trim() || DEFAULT_PAGE_TITLE.test(title.trim());
+
+/**
+ * Hidden stays hidden. Otherwise the author's choice wins, and without one only a custom name shows.
+ * A bare `showPageName: true` is not a choice: every new page was saved with it.
+ */
+export const isPageNameShown = (
+  page: Pick<FormPage, 'title' | 'showPageName' | 'showPageNameChosen'>
+): boolean =>
+  page.showPageName !== false && (page.showPageNameChosen === true || !isDefaultPageTitle(page.title));
 
 export type LayoutCode =
   | 'L1'

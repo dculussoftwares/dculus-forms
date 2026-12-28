@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect, useId, useMemo } from 'react';
-import { FormPage, PageModeType, resolvePageMode } from '@dculus/types';
+import { FormPage, PageModeType, resolvePageMode, isPageNameShown } from '@dculus/types';
 import { RendererMode } from '@dculus/utils';
 import { SinglePageForm, LayoutStyles } from './SinglePageForm';
 import { useFormFlow } from '../hooks/useFormFlow';
@@ -268,7 +268,7 @@ const ClassicPageRenderer: React.FC<PageRendererProps> = ({
 
   // Empty unless a custom surface colour is set, so unbranded forms keep their class string
   const mutedClass = mutedTextTokenClass(theme);
-  const showsPageTitle = showPageNavigation && currentPage?.showPageName !== false && !!currentPage?.title;
+  const showsPageTitle = showPageNavigation && !!currentPage?.title && isPageNameShown(currentPage);
 
   const progressPercent = visibleSteps.length > 0
     ? Math.round(((currentPageIndex + 1) / visibleSteps.length) * 100)

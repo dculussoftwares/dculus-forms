@@ -371,6 +371,7 @@ const deserializePagesFromYJS = (
       title: pageMap.get('title') || `${translateOutsideReact('common', 'defaultPageTitle')} ${index + 1}`,
       order: pageMap.get('order') ?? index,
       showPageName: pageMap.get('showPageName') ?? true,
+      ...(pageMap.get('showPageNameChosen') && { showPageNameChosen: true }),
       fields,
     };
   });

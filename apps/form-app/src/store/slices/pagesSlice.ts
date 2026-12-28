@@ -198,6 +198,7 @@ export const createPagesSlice: SliceCreator<PagesSlice> = (set, get) => {
       duplicatePageMap.set('description', originalPageMap.get('description') || '');
       duplicatePageMap.set('order', pageIndex + 1);
       duplicatePageMap.set('showPageName', originalPageMap.get('showPageName') ?? true);
+      if (originalPageMap.get('showPageNameChosen')) duplicatePageMap.set('showPageNameChosen', true);
 
       const originalFieldsArray = originalPageMap.get('fields') as Y.Array<Y.Map<any>>;
       const duplicateFieldsArray = new Y.Array();
@@ -288,6 +289,23 @@ export const createPagesSlice: SliceCreator<PagesSlice> = (set, get) => {
 
       const pageMap = pagesArray.get(pageIndex);
       pageMap.set('showPageName', showPageName);
+      pageMap.set('showPageNameChosen', true);
+    },
+
+    /** Hands the page name's visibility back to the automatic rule (see isPageNameShown) */
+    resetPageShowName: (pageId: string) => {
+      const { _getYDoc, _isYJSReady } = get() as any;
+      const ydoc = _getYDoc();
+      if (!ydoc || !_isYJSReady()) return;
+
+      const pagesArray = getOrCreatePagesArray(ydoc.getMap('formSchema'));
+      const pageMap = pagesArray.toArray().find((map) => map.get('id') === pageId);
+      if (!pageMap) return;
+
+      ydoc.transact(() => {
+        pageMap.set('showPageName', true);
+        pageMap.delete('showPageNameChosen');
+      });
     },
 
     /**
@@ -340,12 +358,14 @@ export const createPagesSlice: SliceCreator<PagesSlice> = (set, get) => {
           title: string;
           description: string;
           showPageName: boolean;
+          showPageNameChosen: boolean;
           fields: FieldData[];
         } = {
           id: oldPageMap.get('id'),
           title: oldPageMap.get('title'),
           description: oldPageMap.get('description') || '',
           showPageName: oldPageMap.get('showPageName') ?? true,
+          showPageNameChosen: oldPageMap.get('showPageNameChosen') === true,
           fields: [],
         };
 
@@ -363,6 +383,7 @@ export const createPagesSlice: SliceCreator<PagesSlice> = (set, get) => {
         pageMap.set('title', pageData.title);
         pageMap.set('description', pageData.description);
         pageMap.set('showPageName', pageData.showPageName);
+        if (pageData.showPageNameChosen) pageMap.set('showPageNameChosen', true);
         pageMap.set('order', newIndex);
 
         const newFieldsArray = new Y.Array();

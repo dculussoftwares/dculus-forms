@@ -684,6 +684,7 @@ export const getFormSchemaFromHocuspocus = async (
               title: pageMap.get('title'),
               order: pageMap.get('order'),
               showPageName: pageMap.get('showPageName') ?? true,
+              ...(pageMap.get('showPageNameChosen') && { showPageNameChosen: true }),
               fields: [] as any[],
             };
 
@@ -1055,6 +1056,7 @@ export const initializeHocuspocusDocument = async (
         pageMap.set('title', page.title);
         pageMap.set('order', page.order);
         pageMap.set('showPageName', page.showPageName ?? true);
+        if (page.showPageNameChosen) pageMap.set('showPageNameChosen', true);
 
         const fieldsArray = new Y.Array();
         if (page.fields && page.fields.length > 0) {

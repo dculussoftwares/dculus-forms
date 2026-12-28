@@ -2620,6 +2620,7 @@ exports[`structural store actions on a grid-less form (golden): removePage 1`] =
       "id": "p1",
       "order": 1,
       "showPageName": false,
+      "showPageNameChosen": true,
       "title": "Renamed",
     },
     {
@@ -3110,6 +3111,7 @@ exports[`structural store actions on a grid-less form (golden): reorderPages 1`]
       "id": "p1",
       "order": 2,
       "showPageName": false,
+      "showPageNameChosen": true,
       "title": "Renamed",
     },
     {
@@ -3537,6 +3539,7 @@ exports[`structural store actions on a grid-less form (golden): updatePageTitle 
       "id": "p1",
       "order": 0,
       "showPageName": false,
+      "showPageNameChosen": true,
       "title": "Renamed",
     },
     {
