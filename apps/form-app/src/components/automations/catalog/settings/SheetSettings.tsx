@@ -200,7 +200,11 @@ export function createSheetSettings({ provider, nameKey, hasWorksheet = false }:
                 </Button>
               }
             >
-              {t('locked.body', { values: { name: connectorName(colleagues, t) } })}
+              <p>{t('locked.body', { values: { name: connectorName(colleagues, t) } })}</p>
+              {/* Nobody can share an account once its connector has left. */}
+              {!colleagues?.needsReplacing && (
+                <p>{t('locked.share', { values: { name: connectorName(colleagues, t) } })}</p>
+              )}
             </Notice>
           )}
         </div>

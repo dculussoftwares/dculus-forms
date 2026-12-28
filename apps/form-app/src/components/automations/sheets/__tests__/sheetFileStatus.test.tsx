@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   apolloReact as mockApollo,
   callsTo,
+  pendingQueries,
   refresh,
   resetServer,
   server,
@@ -88,6 +89,50 @@ test('polls only while the job runs, then says everything is there', async () =>
   act(refresh);
   expect(screen.getByText('backfill.done')).toBeInTheDocument();
   expect(server.polling).toBe(0);
+});
+
+test('polls from the start result alone, while the job is still being counted', async () => {
+  const counting = { ...running, totalCount: 0, processedCount: 0 };
+  // The job query keeps its old answer until the first poll.
+  server.handlers.StartAutomationBackfill = () => ({ startAutomationBackfill: counting });
+  show();
+  fireEvent.click(button('backfill.add')!);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('backfill.counting'));
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+  expect(screen.queryByText(/backfill\.progress/)).toBeNull();
+  expect(server.polling).toBe(1);
+
+  job = { ...running, processedCount: 0 };
+  act(refresh);
+  expect(screen.getByRole('status')).toHaveTextContent('backfill.progress(0,40)');
+  expect(server.polling).toBe(1);
+  job = { ...running, status: 'completed', processedCount: 40 };
+  act(refresh);
+  expect(server.polling).toBe(0);
+});
+
+test('settles when there was nothing to add, even if the count lags behind', async () => {
+  show();
+  server.handlers.StartAutomationBackfill = () => ({ startAutomationBackfill: { ...running, totalCount: 0 } });
+  fireEvent.click(button('backfill.add')!);
+  await waitFor(() => expect(screen.getByText('backfill.counting')).toBeInTheDocument());
+  job = { ...running, status: 'completed', totalCount: 0, processedCount: 0 };
+  act(refresh);
+  expect(state!.pendingResponses).toBe(12);
+  expect(screen.getByText('backfill.done')).toBeInTheDocument();
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  expect(button('backfill.add')).toBeNull();
+  expect(server.polling).toBe(0);
+});
+
+test('cannot start until it is known whether a job is running', () => {
+  pendingQueries.add('GetAutomationBackfillJob');
+  show();
+  // A late "no job" answer would otherwise hide the job just started.
+  expect(button('backfill.add')).toBeDisabled();
+  pendingQueries.clear();
+  act(refresh);
+  expect(button('backfill.add')).toBeEnabled();
 });
 
 test('can be cancelled', async () => {
