@@ -206,7 +206,8 @@ export const handler = async (req, res) => {
   const fault = state.faults.find((entry) => entry.times > 0 && request.includes(entry.match));
   if (fault) {
     fault.times -= 1;
-    if (fault.ms) await new Promise((resolve) => setTimeout(resolve, fault.ms));
+    const delay = Math.min(Number(fault.ms) || 0, 10_000);
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
     if (fault.status) return reply(res, fault.status, { error: { message: 'Injected test failure' } });
   }
   const isMicrosoft = /^\/(login\.microsoftonline|graph\.microsoft)\.com\//.test(url.pathname);
