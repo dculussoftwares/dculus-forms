@@ -39,7 +39,7 @@ core/
   context.ts         plugin logger/context factory
   exportRegistry.ts  plugin export columns for Excel/CSV
   backfill.ts        PluginBackfillJob — re-run plugin over historic responses
-email/  webhook/  quiz/  google-sheets/  microsoft-sheets/  ai-tagger/   (7 registered types incl. slack)
+email/  webhook/  quiz/  google-sheets/  microsoft-sheets/   (6 types incl. slack)
 ```
 
 **Key properties today** (these are the gaps automations must close):

@@ -156,7 +156,7 @@ const DIGEST_SCALAR_MENTION_KEYS = new Set([
 ]);
 
 // Per-type action config schemas — mirror what plugins/*/handler.ts reads from plugin.config.
-// Types without a dedicated schema here (quiz-grading, google-sheets, ai-tagger, …) still get
+// Types without a dedicated schema here (quiz-grading, google-sheets, …) still get
 // the generic ActionDataSchema.config check above; only well-known automation actions get
 // stricter per-type validation. quiz-grading is deprecated (#303 — native quiz mode replaces
 // it) and isn't even in AUTOMATION_ACTION_TYPES on the frontend, so it never reaches here in

@@ -20,3 +20,6 @@ export type PluginHandler = (
   event: PluginEvent,
   context: PluginContext
 ) => Promise<any>;
+
+/** Types whose feature was removed. Rows may still exist, so they are never run. */
+export const RETIRED_PLUGIN_TYPES = ['ai-tagger'];

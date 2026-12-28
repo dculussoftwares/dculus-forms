@@ -129,6 +129,14 @@ describe('startBackfill', () => {
     await expect(startBackfill('plugin-456')).rejects.toThrow('Cannot backfill a disabled plugin');
   });
 
+  it('refuses a removed plugin type before creating a job', async () => {
+    vi.mocked(prisma.formPlugin.findUnique).mockResolvedValue({ ...mockPlugin, type: 'ai-tagger' } as any);
+
+    await expect(startBackfill('plugin-456')).rejects.toThrow('This integration is no longer available');
+    expect(prisma.pluginBackfillJob.create).not.toHaveBeenCalled();
+    expect(executePlugin).not.toHaveBeenCalled();
+  });
+
   it('throws when a job is already running for this plugin', async () => {
     vi.mocked(prisma.formPlugin.findUnique).mockResolvedValue(mockPlugin as any);
     vi.mocked(prisma.pluginBackfillJob.findFirst).mockResolvedValue({ id: 'job-1', status: 'running' } as any);
