@@ -218,7 +218,10 @@ plugin config.
   digest filters of a schedule) and runs only the one step.
 
 **Who may use an account.** Accounts are private until the person who connected
-them, or an organization owner, shares them. A user may put an account in a step
+them shares them; nobody else can, organization owners included (`canShare`).
+Owners can stop sharing an account, see where it is used and delete it when it is
+unused (`canManage`). Once the connector has left, an account can be unshared or
+deleted but never newly shared. A user may put an account in a step
 only if they may use it; a step that already had a colleague's account may keep it
 as long as its folder and file name stay the same. `findConnectionErrors` checks
 this on every draft save, update and publish, and tokens are only ever fetched for

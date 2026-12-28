@@ -1,4 +1,5 @@
-import { createHmac, timingSafeEqual } from 'crypto';
+import { hkdfSync } from 'crypto';
+import { signJWT, verifyJWT } from 'better-auth/crypto';
 import { authConfig } from './env.js';
 
 /**
@@ -20,38 +21,26 @@ export interface ConnectionIntent {
 /** `start` opens the flow; `callback` travels in the OAuth state while the person consents. */
 type TicketPurpose = 'start' | 'callback';
 
-const TTL_MS: Record<TicketPurpose, number> = { start: 5 * 60 * 1000, callback: 10 * 60 * 1000 };
+const TTL_SECONDS: Record<TicketPurpose, number> = { start: 5 * 60, callback: 10 * 60 };
 const MAX_TICKET_LENGTH = 4096;
 
-const sign = (purpose: TicketPurpose, body: string): Buffer => {
-  const key = createHmac('sha256', authConfig.secret).update(`dculus-connection-ticket-v1:${purpose}`).digest();
-  return createHmac('sha256', key).update(body).digest();
+/** One key per purpose, so neither the other ticket nor any other JWT signed with the app secret is accepted. */
+const signingKey = (purpose: TicketPurpose): string =>
+  Buffer.from(hkdfSync('sha256', authConfig.secret, '', `dculus-connection-ticket-v2:${purpose}`, 32)).toString('base64url');
+
+export const issueConnectionTicket = (purpose: TicketPurpose, intent: ConnectionIntent): Promise<string> => {
+  const { userId, organizationId, provider, returnTo } = intent;
+  return signJWT({ userId, organizationId, provider, returnTo }, signingKey(purpose), TTL_SECONDS[purpose]);
 };
 
-export function issueConnectionTicket(purpose: TicketPurpose, intent: ConnectionIntent, now = Date.now()): string {
-  const { userId, organizationId, provider, returnTo } = intent;
-  const body = Buffer.from(
-    JSON.stringify({ u: userId, o: organizationId, p: provider, r: returnTo, e: now + TTL_MS[purpose] })
-  ).toString('base64url');
-  return `${body}.${sign(purpose, body).toString('base64url')}`;
-}
-
 /** The intent, or null when the ticket is malformed, tampered with, expired or for another purpose or provider. */
-export function verifyConnectionTicket(
+export async function verifyConnectionTicket(
   purpose: TicketPurpose,
   provider: ConnectionProvider,
-  ticket: unknown,
-  now = Date.now()
-): ConnectionIntent | null {
+  ticket: unknown
+): Promise<ConnectionIntent | null> {
   if (typeof ticket !== 'string' || ticket.length > MAX_TICKET_LENGTH) return null;
-  const [body, signature, ...rest] = ticket.split('.');
-  if (!body || !signature || rest.length > 0) return null;
-
-  const expected = sign(purpose, body);
-  const given = Buffer.from(signature, 'base64url');
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-
-  const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as Record<string, any>;
-  if (payload.p !== provider || typeof payload.e !== 'number' || payload.e <= now) return null;
-  return { userId: payload.u, organizationId: payload.o, provider, returnTo: payload.r };
+  const claims = await verifyJWT<ConnectionIntent>(ticket, signingKey(purpose));
+  if (!claims || claims.provider !== provider) return null;
+  return { userId: claims.userId, organizationId: claims.organizationId, provider, returnTo: claims.returnTo };
 }

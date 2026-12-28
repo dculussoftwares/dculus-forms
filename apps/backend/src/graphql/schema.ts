@@ -1856,7 +1856,10 @@ export const typeDefs = gql`
     status: String!
     connectedBy: AutomationEditor
     isMine: Boolean!
+    """May see its usage, stop sharing it and delete it when unused: the connector and organization owners."""
     canManage: Boolean!
+    """May start sharing it: only the person who connected it, while a member."""
+    canShare: Boolean!
     """The person who connected it left the organization. Automations using it keep running."""
     needsReplacing: Boolean!
     createdAt: String!
@@ -2545,6 +2548,7 @@ export const typeDefs = gql`
     #connection_error=<code>.
     """
     startConnection(organizationId: ID!, provider: String!, returnTo: String!): String!
+    """Turning sharing on needs canShare; turning it off needs canManage."""
     setConnectionShared(id: ID!, shared: Boolean!): Connection!
     """Fails with CONNECTION_IN_USE (the automations are in extensions.automations) while any uses it."""
     deleteConnection(id: ID!): Boolean!

@@ -26,7 +26,10 @@ export interface ConnectionView {
   status: string;
   connectedBy: { id: string; name: string } | null;
   isMine: boolean;
+  /** See usage, stop sharing, delete when unused. */
   canManage: boolean;
+  /** Start sharing: only ever the connector's own decision. */
+  canShare: boolean;
   needsReplacing: boolean;
   createdAt: string;
 }
@@ -70,6 +73,7 @@ const toView = (connection: ConnectionRecord, userId: string, roles: Map<string,
     connectedBy: connection.connectedBy,
     isMine,
     canManage: isMine || isOwnerRole(roles.get(userId)),
+    canShare: isMine && roles.has(userId),
     needsReplacing: !connection.connectedById || !roles.has(connection.connectedById),
     createdAt: connection.createdAt.toISOString(),
   };
@@ -97,10 +101,10 @@ export const saveConnection = async (
 };
 
 /** Backend path that starts the flow. The caller must already be a verified member of the organization. */
-export const startConnection = (
+export const startConnection = async (
   userId: string,
   input: { organizationId: string; provider: string; returnTo: string }
-): string => {
+): Promise<string> => {
   const provider = parseProvider(input.provider);
   if (PROVIDER_ENV[provider].some((name) => !process.env[name])) {
     throw createGraphQLError(
@@ -108,7 +112,7 @@ export const startConnection = (
       GRAPHQL_ERROR_CODES.CONNECTION_PROVIDER_UNAVAILABLE
     );
   }
-  const ticket = issueConnectionTicket('start', {
+  const ticket = await issueConnectionTicket('start', {
     userId,
     organizationId: input.organizationId,
     provider,
@@ -162,7 +166,13 @@ export const getConnectionUsage = async (id: string, userId: string) => {
 };
 
 export const setConnectionShared = async (id: string, shared: boolean, userId: string) => {
-  const { connection, roles } = await requireManageable(id, userId);
+  const { connection, view, roles } = await requireManageable(id, userId);
+  if (shared && !view.canShare) {
+    throw createGraphQLError(
+      'Only the person who connected this account can share it',
+      GRAPHQL_ERROR_CODES.CONNECTION_NOT_ALLOWED
+    );
+  }
   const updated = await connectionRepository.setShared(connection.id, shared);
   return { connection: updated, view: toView(updated, userId, roles) };
 };

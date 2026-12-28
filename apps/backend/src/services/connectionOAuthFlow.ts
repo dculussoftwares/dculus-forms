@@ -47,7 +47,7 @@ const checkIntent = async (intent: ConnectionIntent, req: Request): Promise<stri
 
 /** `GET /api/integrations/<provider>/auth?ticket=…` */
 export async function beginConnection(provider: ConnectionProvider, req: Request, res: Response): Promise<void> {
-  const intent = verifyConnectionTicket('start', provider, req.query.ticket);
+  const intent = await verifyConnectionTicket('start', provider, req.query.ticket);
   if (!intent) return fail(res, '/', 'expired');
 
   try {
@@ -56,7 +56,7 @@ export async function beginConnection(provider: ConnectionProvider, req: Request
       logger.warn(`[Connections] ${provider} connect refused: ${problem}`);
       return fail(res, intent.returnTo, problem);
     }
-    const state = createOAuthState(provider, intent.returnTo, res, issueConnectionTicket('callback', intent));
+    const state = createOAuthState(provider, intent.returnTo, res, await issueConnectionTicket('callback', intent));
     res.redirect(PROVIDERS[provider].authUrl(state));
   } catch (error) {
     logger.error(`[Connections] ${provider} connect could not start: ${(error as Error).name}`);
@@ -74,7 +74,7 @@ export async function completeConnection(
   req: Request,
   res: Response
 ): Promise<void> {
-  const intent = verifyConnectionTicket('callback', provider, ticket);
+  const intent = await verifyConnectionTicket('callback', provider, ticket);
   if (!intent) return fail(res, '/', 'expired');
 
   const { code, error } = req.query;
