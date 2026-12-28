@@ -282,6 +282,10 @@
       "steps": "Steps",
       "canvas": "Canvas",
       "splitNote": "Two paths, so this opens on the canvas."
+    },
+    "issues": {
+      "CONNECTION_REQUIRED": "Choose an account for this step.",
+      "CONNECTION_NOT_ALLOWED": "You can't use this account here. Choose one of yours or a shared one."
     }
   },
   "runs": {

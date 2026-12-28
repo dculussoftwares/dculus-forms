@@ -303,6 +303,8 @@ import enCollectResponses from './en/collectResponses.json';
 import enEmbed from './en/embed.json';
 import enEmbedPreviewSite from './en/embedPreviewSite.json';
 import enAutomations from './en/automations.json';
+import enConnections from './en/connections.json';
+import taConnections from './ta/connections.json';
 import taCollectResponses from './ta/collectResponses.json';
 import taEmbed from './ta/embed.json';
 import taEmbedPreviewSite from './ta/embedPreviewSite.json';
@@ -467,6 +469,7 @@ const enTranslations = {
   pluginMicrosoftSheets: enPluginMicrosoftSheets,
   pluginDashboard: enPluginDashboard,
   automations: enAutomations,
+  connections: enConnections,
   collectResponses: enCollectResponses,
   embed: enEmbed,
   embedPreviewSite: enEmbedPreviewSite,
@@ -627,6 +630,7 @@ const taTranslations = {
   pluginMicrosoftSheets: taPluginMicrosoftSheets,
   pluginDashboard: taPluginDashboard,
   automations: taAutomations,
+  connections: taConnections,
   collectResponses: taCollectResponses,
   embed: taEmbed,
   embedPreviewSite: taEmbedPreviewSite,

@@ -228,7 +228,8 @@
     "profile": "Profile",
     "members": "Members",
     "billing": "Billing & Plans",
-    "brand": "Brand kit"
+    "brand": "Brand kit",
+    "accounts": "Connected accounts"
   },
   "profile": {
     "title": "Profile",

@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from 'react-router';
 import { cn } from '@dculus/utils';
 import { useTranslation } from '../../hooks/useTranslation';
-import { isBillingUiEnabled } from '../../lib/edition';
+import { availableAccountProviders, isBillingUiEnabled } from '../../lib/edition';
 
 const REDIRECT_MAP: Record<string, string> = {
   account: 'profile',
@@ -16,10 +16,12 @@ export function SettingsNav() {
 
   const resolvedSection = section ? (REDIRECT_MAP[section] ?? section) : 'profile';
 
+  const hasAccounts = availableAccountProviders().length > 0;
   const navItems = [
     { to: 'profile', label: t('nav.profile') },
     { to: 'members', label: t('nav.members') },
     { to: 'brand', label: t('nav.brand') },
+    ...(hasAccounts ? [{ to: 'accounts', label: t('nav.accounts') }] : []),
     ...(isBillingUiEnabled() ? [{ to: 'billing', label: t('nav.billing') }] : []),
   ];
 
@@ -63,6 +65,9 @@ export function SettingsNav() {
         </p>
         <NavItem to="members" label={t('nav.members')} resolvedSection={resolvedSection} navigate={navigate} />
         <NavItem to="brand" label={t('nav.brand')} resolvedSection={resolvedSection} navigate={navigate} />
+        {hasAccounts && (
+          <NavItem to="accounts" label={t('nav.accounts')} resolvedSection={resolvedSection} navigate={navigate} />
+        )}
         {isBillingUiEnabled() && (
           <NavItem to="billing" label={t('nav.billing')} resolvedSection={resolvedSection} navigate={navigate} />
         )}

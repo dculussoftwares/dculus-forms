@@ -4,11 +4,12 @@ import { MainLayout } from '../components/MainLayout';
 import { SettingsNav } from '../components/settings/SettingsNav';
 import { ProfileSettings } from '../components/settings/ProfileSettings';
 import { MembersSettings } from '../components/settings/MembersSettings';
+import { AccountsSettings } from '../components/settings/AccountsSettings';
 import { BillingSettings } from '../components/settings/BillingSettings';
 import { BrandKitSettings } from '../components/settings/brand-kit/BrandKitSettings';
 import { NotFoundContent } from '../components/NotFoundContent';
 import { useTranslation } from '../hooks/useTranslation';
-import { isBillingUiEnabled } from '../lib/edition';
+import { availableAccountProviders, isBillingUiEnabled } from '../lib/edition';
 
 const REDIRECT_MAP: Record<string, string> = {
   account: 'profile',
@@ -16,7 +17,7 @@ const REDIRECT_MAP: Record<string, string> = {
   subscription: 'billing',
 };
 
-const VALID_SECTIONS = new Set(['profile', 'members', 'brand', ...(isBillingUiEnabled() ? ['billing'] : [])]);
+const VALID_SECTIONS = new Set(['profile', 'members', 'brand', ...(availableAccountProviders().length > 0 ? ['accounts'] : []), ...(isBillingUiEnabled() ? ['billing'] : [])]);
 
 const Settings: React.FC = () => {
   const { section } = useParams<{ section?: string }>();
@@ -46,6 +47,7 @@ const Settings: React.FC = () => {
           {resolvedSection === 'profile' && <ProfileSettings />}
           {resolvedSection === 'members' && <MembersSettings />}
           {resolvedSection === 'brand' && <BrandKitSettings />}
+          {resolvedSection === 'accounts' && VALID_SECTIONS.has('accounts') && <AccountsSettings />}
           {resolvedSection === 'billing' && VALID_SECTIONS.has('billing') && <BillingSettings />}
           {!VALID_SECTIONS.has(resolvedSection) && <NotFoundContent />}
         </div>

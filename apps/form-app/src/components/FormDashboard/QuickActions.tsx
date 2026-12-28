@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router';
-import { PencilLine, Database, LineChart, Settings, ArrowRight, Plug, FileText, Workflow } from 'lucide-react';
+import { PencilLine, Database, LineChart, Settings, ArrowRight, FileText, Workflow } from 'lucide-react';
 import AIIcon from '../icons/AIIcon';
 import { Button } from '@dculus/ui';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -110,19 +110,10 @@ export const QuickActions: React.FC<QuickActionsProps> = ({ formId, isFormEmpty 
       testId: 'quick-action-analytics',
     },
     {
-      title: t('quickActions.items.plugins.title'),
-      description: t('quickActions.items.plugins.description'),
-      icon: Plug,
-      iconBg: '#fbe19d',    // yellow — Typeform number-field icon color
-      iconColor: '#8b6a18',
-      path: `/dashboard/form/${formId}/integrations`,
-      testId: 'quick-action-integrations',
-    },
-    {
       title: t('quickActions.items.automations.title'),
       description: t('quickActions.items.automations.description'),
       icon: Workflow,
-      iconBg: '#e8eaf6',    // indigo — distinct from plugins' yellow
+      iconBg: '#e8eaf6',    // indigo
       iconColor: '#3949ab',
       path: `/dashboard/form/${formId}/builder/automations`,
       testId: 'quick-action-automations',

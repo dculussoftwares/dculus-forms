@@ -50,6 +50,7 @@ interface PublishControlsProps {
   onDiscarded: (automation: any) => void;
   /** Called when a publish was refused for validation issues, so the issues list can open. */
   onBlockedByIssues: () => void;
+  onTurnedOn?: () => void;
 }
 
 interface PendingConfirmation {
@@ -68,7 +69,7 @@ const countIssues = () => {
  * whether it has unpublished edits — see the state table in docs/automations-autosave-ux-proposal.md.
  * There is no Save: edits autosave to the draft, and this is the only thing that changes what runs.
  */
-export const PublishControls: React.FC<PublishControlsProps> = ({ automation, flush, onDiscarded, onBlockedByIssues }) => {
+export const PublishControls: React.FC<PublishControlsProps> = ({ automation, flush, onDiscarded, onBlockedByIssues, onTurnedOn }) => {
   const { t } = useTranslation('automations');
   const hasUnpublishedChanges = useAutomationBuilderStore((s) => s.hasUnpublishedChanges);
   const saveState = useAutomationBuilderStore((s) => s.saveState);
@@ -158,6 +159,7 @@ export const PublishControls: React.FC<PublishControlsProps> = ({ automation, fl
           t('builder.header.publishedToastMessage')
         );
       }
+      if (activate) onTurnedOn?.();
     } catch (error: unknown) {
       if (reportConflict(error)) return;
       if (reportValidation(error, 'builder.header.publishErrorTitle', 'builder.header.publishInvalidMessage')) return;
@@ -197,6 +199,7 @@ export const PublishControls: React.FC<PublishControlsProps> = ({ automation, fl
           ? t('toasts.activatedMessage', { values: { name: automation.name } })
           : t('toasts.pausedMessage', { values: { name: automation.name } })
       );
+      if (status === 'ACTIVE') onTurnedOn?.();
     } catch (error: unknown) {
       if (reportValidation(error, 'builder.header.activateInvalidTitle', 'builder.header.activateInvalidMessage')) return;
       toastError(t('toasts.statusErrorTitle'), error instanceof Error ? error.message : String(error));

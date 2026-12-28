@@ -6,6 +6,7 @@ import { useAutomationBuilderStore } from '../../../store/useAutomationBuilderSt
 import { definitionForNode, nodeTitle } from '../catalog';
 import { isSplitCondition } from './graphPath';
 import { useUnappliedEdits } from './UnappliedEdits';
+import { issueText } from './validation';
 
 interface IssuesPillProps {
   open: boolean;
@@ -77,7 +78,7 @@ export const IssuesPill: React.FC<IssuesPillProps> = ({ open, onOpenChange, bloc
                 }}
               >
                 {nodeLabel(nodeId) && <span className="block font-medium text-muted-foreground">{nodeLabel(nodeId)}</span>}
-                {error.message}
+                {issueText(error, t)}
               </button>
             </li>
           ))}
