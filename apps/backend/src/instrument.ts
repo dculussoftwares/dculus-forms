@@ -2,7 +2,7 @@ import 'dotenv/config';
 import * as Sentry from '@sentry/node';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
 import { appConfig } from './lib/env.js';
-import { withoutQueryStrings } from './lib/sentryScrub.js';
+import { scrubForSentry } from './lib/sentryScrub.js';
 
 const sentryDsn = process.env.SENTRY_DSN;
 
@@ -16,11 +16,11 @@ if (sentryDsn) {
     // SENTRY_ENVIRONMENT separates deployments that all run NODE_ENV=production (e.g. dev vs prod).
     environment: process.env.SENTRY_ENVIRONMENT || appConfig.nodeEnv,
     sendDefaultPii: false,
-    // The SDK attaches full request and outgoing URLs whatever `sendDefaultPii` says. A transaction
-    // event carries its spans, and both kinds carry the breadcrumbs.
-    beforeSend: withoutQueryStrings,
-    beforeSendTransaction: withoutQueryStrings,
-    beforeSendLog: withoutQueryStrings,
+    // `sendDefaultPii` alone does not decide what is attached about a request. A transaction event
+    // carries its spans, and both kinds of event carry the breadcrumbs.
+    beforeSend: scrubForSentry,
+    beforeSendTransaction: scrubForSentry,
+    beforeSendLog: scrubForSentry,
     // Capture fewer transactions in production to limit noise
     tracesSampleRate,
     profileSessionSampleRate: profilingSampleRate,

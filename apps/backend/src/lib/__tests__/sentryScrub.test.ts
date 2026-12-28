@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { withoutQueryStrings } from '../sentryScrub.js';
+import { scrubForSentry } from '../sentryScrub.js';
 
 const callback = '/api/integrations/google/callback';
 const query = 'code=SECRET&state=SECRET';
 
-describe('withoutQueryStrings', () => {
+describe('scrubForSentry', () => {
   it('cleans an error event and keeps the paths', () => {
     const event = {
       message: `Cannot GET ${callback}?${query}`,
@@ -17,7 +17,7 @@ describe('withoutQueryStrings', () => {
       exception: { values: [{ value: `fetch "https://provider.test/token?access_token=SECRET" failed` }] },
       breadcrumbs: [{ category: 'http', data: { url: 'https://provider.test/files', 'http.query': '?key=SECRET' } }],
     };
-    const result = withoutQueryStrings(event);
+    const result = scrubForSentry(event);
     expect(JSON.stringify(result)).not.toContain('SECRET');
     expect(result).toEqual({
       message: `Cannot GET ${callback}`,
@@ -49,7 +49,7 @@ describe('withoutQueryStrings', () => {
       'http.status_code': 500,
     };
     expect(
-      withoutQueryStrings({
+      scrubForSentry({
         type: 'transaction',
         transaction: `GET ${callback}?${query}`,
         contexts: { trace: { data: attributes } },
@@ -70,7 +70,7 @@ describe('withoutQueryStrings', () => {
     'SELECT 1 WHERE a = $1',
     'https://api.test/plain',
   ])('leaves %j alone', (text) => {
-    expect(withoutQueryStrings(text)).toBe(text);
+    expect(scrubForSentry(text)).toBe(text);
   });
 
   it('leaves the SDK its own data, does not change the input and keeps other values', () => {
@@ -78,9 +78,63 @@ describe('withoutQueryStrings', () => {
     cyclic.self = cyclic;
     const date = new Date(0);
     const event = { sdkProcessingMetadata: cyclic, timestamp: 1, ok: true, none: null, date, url: '/a?b=c' };
-    const result = withoutQueryStrings(event);
+    const result = scrubForSentry(event);
     expect(result.sdkProcessingMetadata).toBe(cyclic);
     expect(result).toMatchObject({ timestamp: 1, ok: true, none: null, date, url: '/a' });
     expect(event.url).toBe('/a?b=c');
+  });
+
+  const kept = { 'content-type': 'application/json', 'User-Agent': 'node', origin: 'https://app.test' };
+
+  it.each([
+    'cookie',
+    'Set-Cookie',
+    'Authorization',
+    'proxy-authorization',
+    'x-api-key',
+    'x-dculus-signature',
+    'cf-connecting-ip',
+    'x-forwarded-for',
+    'x-real-ip',
+    'x-something-new',
+  ])('drops the %s header everywhere and keeps the useful ones', (name) => {
+    const attribute = name.toLowerCase().replaceAll('-', '_');
+    const event = {
+      request: { headers: { ...kept, [name]: 'SECRET' } },
+      contexts: {
+        response: { headers: { ...kept, [name]: 'SECRET' } },
+        trace: {
+          data: {
+            [`http.request.header.${attribute}`]: 'SECRET',
+            [`http.response.header.${attribute}`]: ['SECRET'],
+            'http.request.header.content_type': 'application/json',
+          },
+        },
+      },
+    };
+    expect(scrubForSentry(event)).toEqual({
+      request: { headers: kept },
+      contexts: { response: { headers: kept }, trace: { data: { 'http.request.header.content_type': 'application/json' } } },
+    });
+  });
+
+  it('drops the body and cookies of a request but not the data of spans and breadcrumbs', () => {
+    expect(
+      scrubForSentry({
+        request: { method: 'POST', data: '{"password":"SECRET"}', cookies: { session: 'SECRET' } },
+        breadcrumbs: [{ data: { status_code: 200 } }],
+        spans: [{ data: { 'http.request.body.data': 'SECRET', 'graphql.variables': 'SECRET', 'graphql.operation.name': 'Q' } }],
+      })
+    ).toEqual({
+      request: { method: 'POST' },
+      breadcrumbs: [{ data: { status_code: 200 } }],
+      spans: [{ data: { 'graphql.operation.name': 'Q' } }],
+    });
+  });
+
+  it.each(['http.client_ip', 'net.peer.ip', 'client.address', 'user.ip_address'])('drops the address in %s', (key) => {
+    expect(scrubForSentry({ attributes: { [key]: '203.0.113.1', 'net.host.port': 4000 } })).toEqual({
+      attributes: { 'net.host.port': 4000 },
+    });
   });
 });
