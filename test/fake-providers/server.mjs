@@ -9,10 +9,13 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
+/** Fixed, so no request can choose how long a timer runs. */
+const SLOW_MS = 2000;
+
 const freshState = () => ({
-  accounts: new Map(), // email -> { revoked, generation }
+  accounts: new Map(), // email -> { revoked, grant, generation }
   files: new Map(), // id -> { id, owner, name, rows, deleted }
-  faults: [], // { match, ms?, status?, times }
+  faults: [], // { match, slow?, status?, times }
   requests: [], // 'METHOD host/path'
   counter: 0,
 });
@@ -20,13 +23,13 @@ const freshState = () => ({
 let state = freshState();
 
 const account = (email) => {
-  if (!state.accounts.has(email)) state.accounts.set(email, { revoked: false, generation: 1 });
+  if (!state.accounts.has(email)) state.accounts.set(email, { revoked: false, grant: 1, generation: 1 });
   return state.accounts.get(email);
 };
 
 const tokens = (email) => ({
   access_token: `fake-access|${email}|${account(email).generation}|${++state.counter}`,
-  refresh_token: `fake-refresh|${email}|${++state.counter}`,
+  refresh_token: `fake-refresh|${email}|${account(email).grant}|${++state.counter}`,
   expires_in: 3600,
 });
 
@@ -71,11 +74,11 @@ const token = (res, form) => {
   if (grant === 'authorization_code') {
     const email = /^account:(.+)$/.exec(form.get('code') ?? '')?.[1];
     if (!email) return reply(res, 400, { error: 'invalid_grant' });
-    account(email).revoked = false; // consenting again restores access
+    account(email).revoked = false; // consenting again restores access, with new tokens only
     return reply(res, 200, tokens(email));
   }
-  const email = String(form.get('refresh_token') ?? '').split('|')[1];
-  if (!email || account(email).revoked) {
+  const [, email, granted] = String(form.get('refresh_token') ?? '').split('|');
+  if (!email || account(email).revoked || Number(granted) !== account(email).grant) {
     return reply(res, 400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
   }
   return reply(res, 200, tokens(email));
@@ -173,6 +176,8 @@ const control = (req, res, url, body) => {
       break;
     case 'revoke': // refresh fails with invalid_grant and every token is refused
       account(input.account).revoked = true;
+      account(input.account).grant += 1;
+      account(input.account).generation += 1;
       break;
     case 'expire-access': // live access tokens get 401, refreshing still works
       account(input.account).generation += 1;
@@ -182,7 +187,7 @@ const control = (req, res, url, body) => {
       break;
     case 'add-folder': // a Drive / OneDrive folder the account may create files in
       return reply(res, 200, { id: newFile(input.account, 'folder').id });
-    case 'fault': // slow (`ms`) or broken (`status`) replies for requests containing `match`
+    case 'fault': // slow (`slow`) or broken (`status`) replies for requests containing `match`
       state.faults.push({ times: Infinity, ...input });
       break;
     case 'clear-faults':
@@ -201,13 +206,12 @@ export const handler = async (req, res) => {
   const body = await readBody(req);
   if (url.pathname.startsWith('/__control/')) return control(req, res, url, body);
 
-  const request = `${req.method} ${decodeURIComponent(url.pathname.slice(1))}`;
+  const request = `${req.method} ${decodeURIComponent(url.pathname.slice(1) + url.search)}`;
   state.requests.push(request);
   const fault = state.faults.find((entry) => entry.times > 0 && request.includes(entry.match));
   if (fault) {
     fault.times -= 1;
-    const delay = Number(fault.ms) || 0;
-    if (delay > 0 && delay <= 10_000) await new Promise((resolve) => setTimeout(resolve, delay));
+    if (fault.slow) await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
     if (fault.status) return reply(res, fault.status, { error: { message: 'Injected test failure' } });
   }
   const isMicrosoft = /^\/(login\.microsoftonline|graph\.microsoft)\.com\//.test(url.pathname);

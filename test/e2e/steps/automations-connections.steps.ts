@@ -47,12 +47,15 @@ const publishForm = (world: World) =>
     }
   );
 
-const submit = (world: World) =>
+const submit = (world: World, name = 'Someone') =>
   gql(
     world,
     `mutation ($input: SubmitResponseInput!) { submitResponse(input: $input) { id } }`,
     {
-      input: { formId: world.currentFormId, data: {} },
+      input: {
+        formId: world.currentFormId,
+        data: { 'automation-e2e-name': name },
+      },
     }
   );
 
@@ -130,7 +133,7 @@ Given(
   'the form already has {int} responses',
   async function (this: World, count: number) {
     await publishForm(this);
-    for (let i = 0; i < count; i += 1) await submit(this);
+    for (let i = 1; i <= count; i += 1) await submit(this, `Person ${i}`);
   }
 );
 
@@ -202,6 +205,10 @@ Then(
     await expect(
       view.getByRole('link', { name: 'Open spreadsheet' })
     ).toBeVisible({ timeout: 30_000 });
+    const [created] = await fakeFiles(accounts(this).second);
+    await expect(
+      view.getByRole('link', { name: 'Open spreadsheet' })
+    ).toHaveAttribute('href', new RegExp(created.id));
     expect(
       (await fakeFiles(accounts(this).second)).map((file) => file.name)
     ).toEqual(['Typed before leaving']);
@@ -444,7 +451,11 @@ Then(
         timeout: 60_000,
       }
     );
-    expect(await rowCount(accounts(this).mine)).toBe(3);
+    const [file] = await fakeFiles(accounts(this).mine);
+    const names = file.rows
+      .slice(1)
+      .map((row) => row.find((cell) => cell.startsWith('Person ')));
+    expect(names.sort()).toEqual(['Person 1', 'Person 2', 'Person 3']);
   }
 );
 

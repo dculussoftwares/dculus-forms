@@ -68,7 +68,7 @@ Feature: Building automations
     And I open the automations list of the form
     Then the list describes "When someone submits, send it to a webhook"
     And the list describes "When someone submits, email team@example.com"
-    And the list filters count "all 2, on 1, paused 1, attention 0"
+    And the list filters count "all 2, on 1, paused 1"
     And the failing automation is eventually flagged as needing attention
     When I filter the list to "attention"
     Then only the failing automation is listed

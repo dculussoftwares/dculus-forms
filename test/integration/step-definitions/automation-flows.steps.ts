@@ -520,7 +520,7 @@ flow(
 flow(
   'two responses arrive at the same moment while the provider is slow',
   async (w) => {
-    await fake.control('fault', { match: 'sheets.googleapis.com', ms: 1500 });
+    await fake.control('fault', { match: 'sheets.googleapis.com', slow: true });
     const ids = await Promise.all([w.submit('one'), w.submit('two')]);
     for (const id of ids)
       assert.equal((await w.runFor(id)).status, 'COMPLETED');
@@ -634,7 +634,7 @@ flow(
 flow(
   'the owner starts adding past responses and cancels after the first batch',
   async (w) => {
-    await fake.control('fault', { match: ':append', ms: 2000 });
+    await fake.control('fault', { match: ':append', slow: true });
     const job = await w.startBackfill();
     await until(
       'the first batch',

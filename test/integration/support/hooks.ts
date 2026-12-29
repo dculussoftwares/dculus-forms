@@ -255,6 +255,9 @@ BeforeAll({ timeout: 120000 }, async function() {
     const postgresUri =
       process.env.DATABASE_URL ||
       'postgresql://dculus:dculus_dev_password@127.0.0.1:5543/dculus_forms?sslmode=disable&gssencmode=disable';
+    // The second backend and the job queue client read these from this process.
+    process.env.DATABASE_URL ||= postgresUri;
+    process.env.DIRECT_URL ||= postgresUri;
     console.log(`✅ Using PostgreSQL at: ${postgresUri.replace(/:[^:]*@/, ':****@')}`);
 
     // Ensure PostgreSQL is reachable before connecting via Prisma
