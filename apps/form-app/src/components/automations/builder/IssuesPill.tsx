@@ -5,6 +5,7 @@ import { useTranslation } from '../../../hooks/useTranslation';
 import { useAutomationBuilderStore } from '../../../store/useAutomationBuilderStore';
 import { definitionForNode, nodeTitle } from '../catalog';
 import { isSplitCondition } from './graphPath';
+import { STEP_PANEL_ID } from './NodeConfigPanel';
 import { useUnappliedEdits } from './UnappliedEdits';
 import { issueText } from './validation';
 
@@ -65,10 +66,14 @@ export const IssuesPill: React.FC<IssuesPillProps> = ({ open, onOpenChange, bloc
       <PopoverContent
         align="end"
         className="w-80 p-0"
-        // A picked issue opens its step's settings, which take the focus instead of the pill.
+        // After picking an issue the focus belongs in its step's settings, which only take it by
+        // themselves when they were not open yet.
         onCloseAutoFocus={(event) => {
-          if (picked.current) event.preventDefault();
+          const panel = picked.current ? document.getElementById(STEP_PANEL_ID) : null;
           picked.current = false;
+          if (!panel) return;
+          event.preventDefault();
+          panel.focus({ preventScroll: true });
         }}
       >
         {blockingPublish && (

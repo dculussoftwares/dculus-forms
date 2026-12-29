@@ -8,6 +8,8 @@ import { isSplitCondition } from './graphPath';
 import { StepSettings } from './StepSettings';
 import { useUnappliedEdits } from './UnappliedEdits';
 
+export const STEP_PANEL_ID = 'automation-step-panel';
+
 /** The canvas's side panel: settings of the selected step. */
 export const NodeConfigPanel: React.FC<{ form?: any }> = ({ form }) => {
   const { t } = useTranslation('automations');
@@ -32,6 +34,7 @@ export const NodeConfigPanel: React.FC<{ form?: any }> = ({ form }) => {
   return (
     <div
       ref={panelRef}
+      id={STEP_PANEL_ID}
       tabIndex={-1}
       role="region"
       aria-label={title}

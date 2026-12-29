@@ -153,6 +153,13 @@ When('I pick the problem of the webhook step', async function (this: CustomWorld
   await this.page.getByRole('listitem').getByRole('button', { name: /^Webhook/ }).first().press('Enter');
 });
 
+When('I pick the problem of the webhook step again', async function (this: CustomWorld) {
+  if (!this.page) throw new Error('Page is not initialized');
+  await this.page.getByTestId('automation-issues-pill').click();
+  await this.page.getByRole('listitem').getByRole('button', { name: /^Webhook/ }).first().press('Enter');
+  await expect(this.page.getByRole('listitem').getByRole('button', { name: /^Webhook/ })).toHaveCount(0);
+});
+
 Then('its settings are open and have the focus', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
   await expect(this.page.getByText(/Fix \d+ issue\(s\) before publishing/)).toHaveCount(0);
