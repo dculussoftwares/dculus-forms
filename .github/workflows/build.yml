@@ -506,6 +506,14 @@ jobs:
       PUBLIC_S3_CDN_URL: http://localhost:9000
       # No bucket behind the stub: the upload-on-pick E2E answers its held uploads itself
       E2E_STUB_UPLOADS: "true"
+      # test/fake-providers plays Google and Microsoft; these are not real OAuth apps
+      FAKE_PROVIDERS_URL: http://127.0.0.1:4790
+      GOOGLE_CLIENT_ID: test-google-client
+      GOOGLE_CLIENT_SECRET: test-google-secret
+      GOOGLE_REDIRECT_URI: http://localhost:4000/api/integrations/google/callback
+      MICROSOFT_CLIENT_ID: test-microsoft-client
+      MICROSOFT_CLIENT_SECRET: test-microsoft-secret
+      MICROSOFT_REDIRECT_URI: http://localhost:4000/api/integrations/microsoft/callback
       # E2E credentials
       E2E_EMAIL: e2e@dculus-ci.test
       E2E_PASSWORD: E2eCiTest123!
@@ -562,7 +570,8 @@ jobs:
             npx tsx src/scripts/create-e2e-user.ts
             cd ../..
 
-            PORT=4000 node apps/backend/dist/apps/backend/src/index.js &
+            node test/fake-providers/server.mjs &
+            PORT=4000 node --import ./test/fake-providers/preload.mjs apps/backend/dist/apps/backend/src/index.js &
 
             for i in {1..30}; do
               if curl -sf http://localhost:4000/health > /dev/null 2>&1; then

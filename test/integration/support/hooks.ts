@@ -4,6 +4,7 @@ import axios from 'axios';
 import path from 'path';
 import fs from 'fs';
 import net from 'net';
+import type { Server } from 'http';
 import { pathToFileURL } from 'url';
 // The backend's Prisma client is generated via the `prisma-client` generator
 // (see apps/backend/prisma/schema.prisma) into apps/backend/src/generated/prisma
@@ -26,6 +27,9 @@ setDefaultTimeout(isRemoteBackend ? 30000 : 10000); // 30s for remote, 10s for l
 let backendProcess: ChildProcess;
 let prisma: PrismaClient;
 let mockSMTPServer: MockSMTPServer;
+let fakeProvidersServer: Server | undefined;
+const fakeProvidersPort = Number(process.env.FAKE_PROVIDERS_PORT ?? 4790);
+const smtpPort = Number(process.env.TEST_SMTP_PORT ?? 1025);
 let mockS3: MockS3Service;
 const shouldManageDocker = process.env.MANAGE_INTEGRATION_DOCKER !== 'false';
 console.log(
@@ -34,6 +38,33 @@ console.log(
   })`
 );
 let startedDockerPostgres = false;
+
+/** Fake OAuth apps, so a real client id in a local .env is never used. */
+export const fakeProviderEnv = (rootDir: string, baseURL: string): Record<string, string> => ({
+  NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import ${pathToFileURL(
+    path.resolve(rootDir, 'test/fake-providers/preload.mjs')
+  ).href}`.trim(),
+  FAKE_PROVIDERS_URL: `http://127.0.0.1:${fakeProvidersPort}`,
+  GOOGLE_CLIENT_ID: 'test-google-client',
+  GOOGLE_CLIENT_SECRET: 'test-google-secret',
+  GOOGLE_REDIRECT_URI: `${baseURL}/api/integrations/google/callback`,
+  MICROSOFT_CLIENT_ID: 'test-microsoft-client',
+  MICROSOFT_CLIENT_SECRET: 'test-microsoft-secret',
+  MICROSOFT_REDIRECT_URI: `${baseURL}/api/integrations/microsoft/callback`,
+});
+
+export const fakeProvidersUrl = (): string => `http://127.0.0.1:${fakeProvidersPort}`;
+
+/** Everything the backend under test has printed, for checking what must never be logged. */
+export const backendLog: string[] = [];
+
+const stopProcessGroup = (child: ChildProcess, signal: NodeJS.Signals) => {
+  try {
+    process.kill(-child.pid!, signal);
+  } catch {
+    // already gone
+  }
+};
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -224,6 +255,9 @@ BeforeAll({ timeout: 120000 }, async function() {
     const postgresUri =
       process.env.DATABASE_URL ||
       'postgresql://dculus:dculus_dev_password@127.0.0.1:5543/dculus_forms?sslmode=disable&gssencmode=disable';
+    // The second backend and the job queue client read these from this process.
+    process.env.DATABASE_URL ||= postgresUri;
+    process.env.DIRECT_URL ||= postgresUri;
     console.log(`✅ Using PostgreSQL at: ${postgresUri.replace(/:[^:]*@/, ':****@')}`);
 
     // Ensure PostgreSQL is reachable before connecting via Prisma
@@ -263,7 +297,13 @@ BeforeAll({ timeout: 120000 }, async function() {
     // Start Mock SMTP Server
     console.log('📧 Starting Mock SMTP Server for integration tests...');
     mockSMTPServer = new MockSMTPServer();
-    await mockSMTPServer.start(1025);
+    await mockSMTPServer.start(smtpPort);
+
+    // Stand-in for Google and Microsoft; the backend is pointed at it by a test-only preload.
+    const { startFakeProviders } = await import(
+      pathToFileURL(path.resolve(rootDir, 'test/fake-providers/server.mjs')).href
+    );
+    fakeProvidersServer = await startFakeProviders(fakeProvidersPort);
 
     // Initialize Mock S3 Service
     console.log('📦 Initializing Mock S3 Service for integration tests...');
@@ -279,15 +319,18 @@ BeforeAll({ timeout: 120000 }, async function() {
     backendProcess = spawn('pnpm', backendCommand, {
       cwd: rootDir,
       stdio: 'pipe',
+      // Own process group, so the watcher and server under pnpm are stopped with it.
+      detached: true,
       env: {
         ...process.env,
         NODE_ENV: 'test',
-        PORT: '4000',
+        PORT: new URL(baseURL).port || '4000',
+        ...fakeProviderEnv(rootDir, baseURL),
         // Use PostgreSQL for local tests
         DATABASE_URL: postgresUri,
         // Use Mock SMTP Server for emails
         EMAIL_HOST: 'localhost',
-        EMAIL_PORT: '1025',
+        EMAIL_PORT: String(smtpPort),
         EMAIL_USER: 'test',
         EMAIL_PASSWORD: 'test',
         EMAIL_FROM: 'noreply@test.com',
@@ -298,10 +341,12 @@ BeforeAll({ timeout: 120000 }, async function() {
 
     // Log server output for debugging
     backendProcess.stdout?.on('data', (data) => {
+      backendLog.push(data.toString());
       console.log(`[Backend]: ${data.toString().trim()}`);
     });
 
     backendProcess.stderr?.on('data', (data) => {
+      backendLog.push(data.toString());
       console.error(`[Backend Error]: ${data.toString().trim()}`);
     });
 
@@ -330,16 +375,17 @@ AfterAll(async function() {
     if (backendProcess) {
       console.log('🛑 Stopping local backend server...');
 
-      backendProcess.kill('SIGTERM');
+      stopProcessGroup(backendProcess, 'SIGTERM');
 
       // Wait a moment for graceful shutdown
       await sleep(2000);
 
       // Force kill if still running
-      if (!backendProcess.killed) {
-        backendProcess.kill('SIGKILL');
-      }
+      stopProcessGroup(backendProcess, 'SIGKILL');
     }
+
+    fakeProvidersServer?.closeAllConnections();
+    fakeProvidersServer?.close();
 
     // Cleanup Mock SMTP Server
     if (mockSMTPServer) {
