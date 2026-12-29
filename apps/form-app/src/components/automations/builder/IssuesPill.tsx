@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@dculus/ui';
 import { useTranslation } from '../../../hooks/useTranslation';
@@ -31,6 +31,8 @@ export const IssuesPill: React.FC<IssuesPillProps> = ({ open, onOpenChange, bloc
   const structuralErrors = useAutomationBuilderStore((s) => s.structuralErrors);
   const setSelectedNodeId = useAutomationBuilderStore((s) => s.setSelectedNodeId);
 
+  const picked = useRef(false);
+
   const nodeIssues = Object.entries(validationErrorsByNode).flatMap(([nodeId, errors]) =>
     errors.map((error) => ({ nodeId, error }))
   );
@@ -60,7 +62,15 @@ export const IssuesPill: React.FC<IssuesPillProps> = ({ open, onOpenChange, bloc
           {t('builder.header.issuesPill', { values: { count: total } })}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
+      <PopoverContent
+        align="end"
+        className="w-80 p-0"
+        // A picked issue opens its step's settings, which take the focus instead of the pill.
+        onCloseAutoFocus={(event) => {
+          if (picked.current) event.preventDefault();
+          picked.current = false;
+        }}
+      >
         {blockingPublish && (
           <p className="px-4 pt-3 text-sm font-medium" style={{ color: 'var(--tf-dark)' }}>
             {t('builder.header.issuesBlockingTitle', { values: { count: total } })}
@@ -73,6 +83,7 @@ export const IssuesPill: React.FC<IssuesPillProps> = ({ open, onOpenChange, bloc
                 type="button"
                 className="w-full px-4 py-2 text-left text-xs hover:bg-[rgba(87,84,91,0.04)]"
                 onClick={() => {
+                  picked.current = true;
                   onOpenChange(false);
                   guard(() => setSelectedNodeId(nodeId));
                 }}

@@ -147,6 +147,18 @@ Then('the automation should still be in Draft status', async function (this: Cus
   await expect(this.page.getByRole('button', { name: 'Turn on', exact: true })).toBeVisible({ timeout: 5_000 });
 });
 
+When('I pick the problem of the webhook step', async function (this: CustomWorld) {
+  if (!this.page) throw new Error('Page is not initialized');
+  // The refused publish has left the issues list open.
+  await this.page.getByRole('listitem').getByRole('button', { name: /^Webhook/ }).first().press('Enter');
+});
+
+Then('its settings are open and have the focus', async function (this: CustomWorld) {
+  if (!this.page) throw new Error('Page is not initialized');
+  await expect(this.page.getByText(/Fix \d+ issue\(s\) before publishing/)).toHaveCount(0);
+  await expect(stepSettings(this.page)).toBeFocused();
+});
+
 When('I configure the webhook action with a test delivery URL', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
   await openStep(this.page, 'webhook');

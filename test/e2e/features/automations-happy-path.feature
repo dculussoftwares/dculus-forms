@@ -25,6 +25,8 @@ Feature: Automations linear happy path
     And the automation changes are autosaved
     And I try to activate the automation
     Then the automation should still be in Draft status
+    When I pick the problem of the webhook step
+    Then its settings are open and have the focus
     When I configure the webhook action with a test delivery URL
     And the automation changes are autosaved
     And I activate the automation

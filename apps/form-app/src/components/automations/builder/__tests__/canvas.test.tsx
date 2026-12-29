@@ -118,6 +118,7 @@ if (typeof (global as any).structuredClone !== 'function') {
 const { useAutomationBuilderStore: store } =
   require('../../../../store/useAutomationBuilderStore') as typeof import('../../../../store/useAutomationBuilderStore');
 const { AutomationCanvas } = require('../AutomationCanvas') as typeof import('../AutomationCanvas');
+const { DEFAULT_DIMENSIONS } = require('../layout') as typeof import('../layout');
 const { UnappliedEditsProvider } = require('../UnappliedEdits') as typeof import('../UnappliedEdits');
 const { isSplitCondition, walkMainPath } = require('../graphPath') as typeof import('../graphPath');
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -220,6 +221,20 @@ describe('split detection', () => {
     expect(walkMainPath([trigger, delay], loop).complete).toBe(false);
     expect(walkMainPath([trigger, delay, end], [{ id: '1', source: 'trigger', target: 'end' }]).complete).toBe(false);
   });
+});
+
+it('keeps the measured size of a card that did not have to move', () => {
+  loadLinear([delay]);
+  const sizes = store.getState().nodes.map((n) => ({ id: n.id, ...DEFAULT_DIMENSIONS[n.type as 'delay'] }));
+  const before = store.getState().nodes.map((n) => n.position);
+  act(() => store.getState().applyMeasuredLayout(sizes));
+
+  const { nodes } = store.getState();
+  expect(nodes.map((n) => n.position)).toEqual(before);
+  expect(nodes.every((n) => n.measured?.width && n.measured.height)).toBe(true);
+  // The same sizes again change nothing, so measuring cannot loop.
+  act(() => store.getState().applyMeasuredLayout(sizes));
+  expect(store.getState().nodes).toBe(nodes);
 });
 
 describe('AutomationCanvas', () => {

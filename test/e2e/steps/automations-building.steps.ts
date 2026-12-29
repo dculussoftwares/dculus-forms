@@ -154,7 +154,13 @@ Then(
     const node = view
       .locator('.react-flow__node')
       .filter({ has: stepCard(view, type) });
-    await node.focus();
+    // Reached with Tab, as only the keyboard shows the focus.
+    await view.locator('.react-flow__node').first().focus();
+    for (let i = 0; i < 10; i += 1) {
+      if (await node.evaluate((el) => el === document.activeElement)) break;
+      await view.keyboard.press('Tab');
+    }
+    await expect(stepCard(view, type)).toHaveCSS('outline-style', 'solid');
     await view.keyboard.press('Enter');
     await expect(stepSettings(view)).toBeFocused();
     await view.keyboard.press('Tab');
@@ -171,7 +177,12 @@ When(
   'I add a {string} step after the {string} step',
   async function (this: CustomWorld, step: string, after: string) {
     await addStepAfter(page(this), after, step);
-    await expect(stepCard(page(this), step)).toBeVisible();
+    // Shown in full beside its settings, at a readable size.
+    const card = stepCard(page(this), step);
+    await expect(card).toBeInViewport({ ratio: 0.99 });
+    await expect
+      .poll(async () => (await card.boundingBox())!.width)
+      .toBeGreaterThan(200);
   }
 );
 
