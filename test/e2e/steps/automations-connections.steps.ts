@@ -6,14 +6,18 @@ import {
   answerConsent,
   connectAccount,
   createAutomation,
+  expectCanvas,
   fakeControl,
   fakeFiles,
   gql,
   listUrl,
+  openStep,
   page,
   readAutomation,
   sheetStep,
   state,
+  stepCard,
+  stepSettings,
   type World,
 } from './helpers/automations';
 
@@ -63,18 +67,10 @@ const submit = (world: World, name = 'Someone') =>
 const rowCount = async (email: string) =>
   ((await fakeFiles(email))[0]?.rows.length ?? 1) - 1;
 
-const stepCard = (on: Page) =>
-  on.locator('[data-testid="automation-step"][data-step-type="google-sheets"]');
-
 async function openSheetStep(world: World, on: Page) {
   await on.goto(`${listUrl(world)}/${state(world).automationId}`);
-  await expect(on.getByTestId('automation-steps')).toBeVisible({
-    timeout: 45_000,
-  });
-  const header = stepCard(on).locator('h3 button');
-  if ((await header.getAttribute('aria-expanded')) !== 'true')
-    await header.click();
-  await expect(on.getByTestId('automation-step-settings')).toBeVisible();
+  await expectCanvas(on);
+  await openStep(on, 'google-sheets');
 }
 
 const accountChoice = (on: Page, email: string) =>
@@ -182,7 +178,7 @@ When(
   async function (this: World) {
     const view = page(this);
     await view.getByTestId('sheet-settings-apply').click();
-    await expect(view.getByTestId('automation-step-settings')).toHaveCount(0);
+    await expect(stepSettings(view)).toHaveCount(0);
     await turnOn(view);
   }
 );
@@ -485,7 +481,7 @@ Then(
     await expect(view).toHaveURL(/\/builder\/automations\/[^/?]+$/, {
       timeout: 30_000,
     });
-    await expect(stepCard(view)).toBeVisible({ timeout: 30_000 });
+    await expect(stepCard(view, 'google-sheets')).toBeVisible({ timeout: 30_000 });
     state(this).automationId = new URL(view.url()).pathname.split('/').pop()!;
   }
 );

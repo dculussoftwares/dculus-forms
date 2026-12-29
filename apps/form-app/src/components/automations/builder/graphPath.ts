@@ -2,7 +2,7 @@
  * Reads the shape of an automation graph.
  *
  * A condition whose "false" edge goes straight to End is "Only continue if". When that edge leads
- * anywhere else it is a two-way split, which only the canvas can draw. The saved graph has no other
+ * anywhere else it is a two-way split. The saved graph has no other
  * marker, so a split that was just added and has an empty "No" path is tracked by the builder store
  * (`openSplitIds`) until its first step makes it one for real.
  */

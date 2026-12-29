@@ -5,6 +5,8 @@ import { AlertTriangle, Check, Copy, X } from 'lucide-react';
 import { useTranslation } from '../../../../hooks/useTranslation';
 
 interface NodeCardProps {
+  /** Catalog id of the step, for tests. */
+  stepType?: string;
   selected?: boolean;
   hasError?: boolean;
   /** One entry per validation error on this node — shown as separate wrapped lines, not just the first. */
@@ -30,6 +32,7 @@ interface NodeCardProps {
  * supply content.
  */
 export const NodeCard: React.FC<NodeCardProps> = ({
+  stepType,
   selected,
   hasError,
   errorMessages,
@@ -81,6 +84,7 @@ export const NodeCard: React.FC<NodeCardProps> = ({
             : '0 1px 3px var(--tf-overlay)',
       }}
       data-testid="automation-node-card"
+      data-step-type={stepType}
     >
       {showTargetHandle && <Handle type="target" position={Position.Left} className="!bg-[var(--tf-light-muted)]" />}
 

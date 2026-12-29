@@ -19,6 +19,7 @@ import { expect } from '@playwright/test';
 import { CustomWorld } from '../support/world';
 import { expectPoll } from '../support/expectPoll';
 import { createFormViaGraphQL, createAutomationsHappyPathFormSchema } from './helpers';
+import { closeStep, expectCanvas, openStep, stepCard, stepSettings } from './helpers/automations';
 
 const WEBHOOK_TEST_URL = 'https://postman-echo.com/post';
 
@@ -100,39 +101,27 @@ Then('the URL should redirect to the automation runs tab', async function (this:
 
 Then('I should be in the automation builder', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await expect(this.page.getByTestId('automation-steps')).toBeVisible({ timeout: 20_000 });
-});
-
-When('I switch the automation to the canvas', async function (this: CustomWorld) {
-  if (!this.page) throw new Error('Page is not initialized');
-  await this.page.getByTestId('automation-view-canvas').click();
-  await expect(this.page.getByTestId('automation-canvas')).toBeVisible({ timeout: 20_000 });
-});
-
-When('I switch the automation to steps', async function (this: CustomWorld) {
-  if (!this.page) throw new Error('Page is not initialized');
-  await this.page.getByTestId('automation-view-steps').click();
-  await expect(this.page.getByTestId('automation-steps')).toBeVisible({ timeout: 20_000 });
+  await expectCanvas(this.page);
 });
 
 When('I add a webhook action step', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.getByRole('button', { name: 'Add a step' }).click();
+  await this.page.getByRole('button', { name: /^Add a step/ }).click();
   await this.page.getByRole('button', { name: 'Webhook', exact: true }).click();
-  await expect(this.page.getByTestId('automation-step-settings')).toBeVisible({ timeout: 10_000 });
+  await expect(stepSettings(this.page)).toBeVisible({ timeout: 10_000 });
 });
 
 Then('the action node should show the setup required badge', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
   await expect(
-    this.page.getByTestId('automation-steps').getByText('Setup required', { exact: true })
+    stepCard(this.page, 'webhook').getByText('Setup required', { exact: true })
   ).toBeVisible({ timeout: 10_000 });
 });
 
 When('I close the step settings', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.getByTestId('automation-step').getByRole('button', { name: /^Webhook/ }).click();
-  await expect(this.page.getByTestId('automation-step-settings')).not.toBeVisible({ timeout: 5_000 });
+  await closeStep(this.page);
+  await expect(stepSettings(this.page)).not.toBeVisible({ timeout: 5_000 });
 });
 
 When('the automation changes are autosaved', async function (this: CustomWorld) {
@@ -160,9 +149,8 @@ Then('the automation should still be in Draft status', async function (this: Cus
 
 When('I configure the webhook action with a test delivery URL', async function (this: CustomWorld) {
   if (!this.page) throw new Error('Page is not initialized');
-  await this.page.getByTestId('automation-step').getByRole('button', { name: /^Webhook/ }).click();
-  const panel = this.page.getByTestId('automation-step-settings');
-  await expect(panel).toBeVisible({ timeout: 10_000 });
+  await openStep(this.page, 'webhook');
+  const panel = stepSettings(this.page);
 
   await panel.locator('#name').fill('Welcome flow webhook');
   await panel.locator('#url').fill(WEBHOOK_TEST_URL);

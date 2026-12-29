@@ -15,10 +15,7 @@ import { FormPermissionProvider, type PermissionLevel } from '../contexts/FormPe
 import { useFormPermissions } from '../hooks/useFormPermissions';
 import { useAutomationAutosave } from '../hooks/useAutomationAutosave';
 import { BackfillOffer } from '../components/automations/sheets/BackfillOffer';
-import { StepsView } from '../components/automations/builder/steps/StepsView';
 import { UnappliedEditsProvider, useUnappliedEdits } from '../components/automations/builder/UnappliedEdits';
-import { ViewToggle } from '../components/automations/builder/ViewToggle';
-import { useAutomationView } from '../components/automations/builder/useAutomationView';
 import { SaveStatusIndicator } from '../components/automations/builder/SaveStatusIndicator';
 import { IssuesPill } from '../components/automations/builder/IssuesPill';
 import { PublishControls } from '../components/automations/builder/PublishControls';
@@ -58,7 +55,8 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
   const discardDraft = useAutomationBuilderStore((s) => s.discardDraft);
 
   const { hasEdits, guard } = useUnappliedEdits();
-  const { isLoaded, view, canShowSteps, setView } = useAutomationView(automationId);
+  // The store outlives this page: until loadGraph runs it still holds the last automation.
+  const isLoaded = useAutomationBuilderStore((s) => s.automationId === automationId);
 
   const formSchema = useLiveFormSchema(form);
 
@@ -326,7 +324,6 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <ViewToggle view={view} canShowSteps={canShowSteps} onChange={(next) => guard(() => setView(next))} noteId="automation-view-note" />
           {canEdit && <SaveStatusIndicator onRetry={() => void retry()} />}
           {canEdit && (
             <IssuesPill
@@ -362,17 +359,6 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
         </div>
       </div>
 
-      {!canShowSteps && (
-        <p
-          id="automation-view-note"
-          role="status"
-          className="text-xs text-muted-foreground px-1 pb-2"
-          data-testid="automation-split-note"
-        >
-          {t('builder.view.splitNote')}
-        </p>
-      )}
-
       {!canEdit && (
         <p className="text-xs text-muted-foreground px-1 pb-2" data-testid="automation-builder-readonly-notice">
           {t('builder.readOnlyNotice')}
@@ -402,7 +388,7 @@ const AutomationBuilderContent: React.FC<{ form: any; automation: any }> = ({ fo
       )}
 
       <div className="flex-1 min-h-0 rounded-xl overflow-hidden" style={{ border: '1px solid var(--tf-border-medium)' }}>
-        {isLoaded && (view === 'steps' ? <StepsView form={form} /> : <AutomationCanvas form={form} />)}
+        {isLoaded && <AutomationCanvas form={form} />}
       </div>
     </div>
   );

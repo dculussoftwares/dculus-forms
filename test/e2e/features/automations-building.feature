@@ -1,26 +1,22 @@
 @automations
 Feature: Building automations
-  The Steps view, the canvas, the gallery and the list at /builder/automations.
+  The canvas, the gallery and the list at /builder/automations.
 
   Background:
     Given I sign in with valid credentials
     And I have a form for automation building
 
   @B1
-  Scenario: B1 Steps and canvas show the same automation, the choice is remembered and a split forces the canvas
+  Scenario: B1 The canvas is the only view, works with the keyboard and shows both paths of a split
     Given an automation with an email step and a webhook step
     When I open that automation
-    Then the steps view lists "form.submitted, email, webhook"
-    When I switch the automation to the canvas
-    Then the canvas shows 4 cards
-    And the canvas is still shown after reloading
-    When I switch the automation to steps
-    Then the steps view lists "form.submitted, email, webhook"
-    When I add a "split" step after the webhook step
-    Then the canvas is forced and steps cannot be chosen
-    When I remove the split on the canvas
-    Then steps can be chosen again
-    And the steps view lists "form.submitted, email, webhook" once steps is chosen
+    Then the canvas lists the steps "form.submitted, email, webhook"
+    And there is no other view to choose
+    And the "email" step opens and closes with the keyboard
+    When I add a "split" step after the "webhook" step
+    Then the canvas shows both paths of the split
+    When I remove the "split" step
+    Then the canvas lists the steps "form.submitted, email, webhook"
 
   @B2
   Scenario: B2 Steps can be added, edited and removed in any position
@@ -28,10 +24,10 @@ Feature: Building automations
     When I open that automation
     And I add a "delay" step after the "form.submitted" step
     And I add a "only-if" step after the "email" step
-    Then the steps view lists "form.submitted, delay, email, only-if, webhook"
+    Then the canvas lists the steps "form.submitted, delay, email, only-if, webhook"
     When I remove the "email" step
     And I remove the "delay" step
-    Then the steps view lists "form.submitted, only-if, webhook"
+    Then the canvas lists the steps "form.submitted, only-if, webhook"
     And the saved draft has the steps "trigger, condition, webhook, end"
 
   @B2
@@ -39,8 +35,8 @@ Feature: Building automations
     Given an automation with an email step and a webhook step
     When I open that automation
     And I type a new address into the webhook step without applying it
-    Then switching step, view or leaving asks first and keeping keeps what I typed
-    When I discard the typed address by switching to the canvas
+    Then switching step or leaving asks first and keeping keeps what I typed
+    When I discard the typed address by closing the step
     Then the webhook step still has its old address
     When I type a new address into the webhook step without applying it
     And I apply it from the question by going back to the list
@@ -120,7 +116,7 @@ Feature: Building automations
     Then the page fits the screen
     When I open that automation
     And I add a "delay" step after the "email" step
-    Then the steps view lists "form.submitted, email, delay, webhook"
+    Then the canvas lists the steps "form.submitted, email, delay, webhook"
     And the page fits the screen
 
   @D1

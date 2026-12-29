@@ -14,8 +14,8 @@ import { useTranslation } from '../../../hooks/useTranslation';
 
 /**
  * App config forms keep typing to themselves until their own Apply button is pressed, so anything
- * that would close the open step has to ask first. Every such action (switching step or view,
- * adding a step, leaving) goes through `guard`.
+ * that would close the open step has to ask first. Every such action (switching step, adding a
+ * step, leaving) goes through `guard`.
  */
 interface UnappliedEdits {
   hasEdits: () => boolean;

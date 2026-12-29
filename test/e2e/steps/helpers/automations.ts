@@ -1,6 +1,6 @@
 /** Shared by the automation step files. */
 import { CustomWorld } from '../../support/world';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 export interface BuildingState {
   runId?: string;
@@ -252,3 +252,46 @@ export const sheetStep = (
     },
   },
 });
+
+// ─── Canvas ──────────────────────────────────────────────────────────────────
+
+/** Every card but End carries its step type; a type may be on the canvas more than once. */
+export const stepCard = (on: Page, type: string) =>
+  on.locator(
+    `[data-testid="automation-node-card"][data-step-type="${type}"]`
+  );
+
+export const stepSettings = (on: Page) =>
+  on.getByTestId('automation-node-config-panel');
+
+export async function expectCanvas(on: Page) {
+  await expect(on.getByTestId('automation-canvas')).toBeVisible({
+    timeout: 45_000,
+  });
+  await expect(on.getByTestId('automation-node-card').first()).toBeVisible();
+}
+
+/** Brings every card into view, as adding a step zooms in on the new one. */
+export async function showWholeCanvas(on: Page) {
+  // The zoom to a new step is animated and would undo this.
+  await on.waitForTimeout(500);
+  await on.locator('.react-flow__controls-fitview').click();
+}
+
+/** Opens a step's settings, or leaves them open. */
+export async function openStep(on: Page, type: string) {
+  const card = stepCard(on, type);
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  const isOpen = await card.evaluate((element) =>
+    element.closest('.react-flow__node')!.classList.contains('selected')
+  );
+  if (!isOpen) {
+    await showWholeCanvas(on);
+    await card.click();
+  }
+  await expect(stepSettings(on)).toBeVisible({ timeout: 10_000 });
+}
+
+export async function closeStep(on: Page) {
+  await stepSettings(on).getByRole('button', { name: 'Close panel' }).click();
+}
