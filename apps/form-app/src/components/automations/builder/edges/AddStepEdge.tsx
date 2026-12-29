@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -69,6 +69,7 @@ export const AddStepEdge: React.FC<EdgeProps> = ({
 }) => {
   const { t } = useTranslation('automations');
   const [open, setOpen] = useState(false);
+  const picked = useRef(false);
   const isReadOnly = useAutomationBuilderStore((s) => s.isReadOnly);
   const nodes = useAutomationBuilderStore((s) => s.nodes);
   const edges = useAutomationBuilderStore((s) => s.edges);
@@ -135,6 +136,7 @@ export const AddStepEdge: React.FC<EdgeProps> = ({
               <PopoverTrigger asChild>
                 <button
                   type="button"
+                  data-testid={`automation-add-after-${source}${sourceHandleId ? `-${sourceHandleId}` : ''}`}
                   aria-label={
                     sourceLabel
                       ? t('builder.addStep.buttonLabelAfter', { values: { step: sourceLabel } })
@@ -146,11 +148,20 @@ export const AddStepEdge: React.FC<EdgeProps> = ({
                   <Plus className="h-3.5 w-3.5" style={{ color: 'white' }} />
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="center" className="w-80 max-h-[min(28rem,var(--radix-popover-content-available-height))] overflow-y-auto p-3">
+              <PopoverContent
+                align="center"
+                // A picked step opens its settings, which take the focus instead of this button.
+                onCloseAutoFocus={(event) => {
+                  if (picked.current) event.preventDefault();
+                  picked.current = false;
+                }}
+                className="w-80 max-h-[min(28rem,var(--radix-popover-content-available-height))] overflow-y-auto p-3"
+              >
                 <StepPicker
                   edge={edge}
                   onClose={() => setOpen(false)}
                   onPick={(definition) => {
+                    picked.current = true;
                     setOpen(false);
                     insertStep(id, definition);
                   }}

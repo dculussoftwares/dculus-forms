@@ -1,5 +1,5 @@
 /**
- * Automations: Steps/canvas, gallery, list, permissions, duplication and phone width.
+ * Automations: canvas, gallery, list, permissions, duplication and phone width.
  * Automations that are only a starting point are created through GraphQL.
  */
 import { DataTable, Given, Then, When } from '@cucumber/cucumber';
@@ -14,27 +14,27 @@ import {
 import {
   bearer,
   builderUrl,
+  closeStep,
   createAutomation,
   describeGraph,
   emailStep,
+  expectCanvas,
   gql,
   listUrl,
+  openStep,
   page,
   readAutomation,
   sheetStep,
+  showWholeCanvas,
   state,
+  stepCard,
+  stepSettings,
   webhookStep,
   type World,
 } from './helpers/automations';
 
 const OLD_URL = 'https://example.com/hook';
 const NEW_URL = 'https://example.com/new-hook';
-
-const stepCard = (on: Page, type: string) =>
-  on.locator(`[data-testid="automation-step"][data-step-type="${type}"]`);
-const stepHeader = (on: Page, type: string) =>
-  stepCard(on, type).locator('h3 button');
-const settings = (on: Page) => on.getByTestId('automation-step-settings');
 
 const saved = (on: Page) =>
   expect(on.getByTestId('automation-save-status')).toHaveAttribute(
@@ -45,15 +45,19 @@ const saved = (on: Page) =>
 
 async function openBuilder(world: World, on: Page) {
   await on.goto(builderUrl(world));
-  await expect(on.getByTestId('automation-steps')).toBeVisible({
-    timeout: 45_000,
-  });
+  await expectCanvas(on);
 }
 
 async function addStepAfter(on: Page, after: string, step: string) {
-  await stepCard(on, after)
-    .locator('xpath=..')
-    .locator('[data-testid^="automation-add-after-"]')
+  // The open step's settings would cover part of the canvas (all of it on a phone).
+  if (await stepSettings(on).isVisible()) await closeStep(on);
+  await showWholeCanvas(on);
+  const nodeId = await stepCard(on, after).evaluate((element) =>
+    element.closest('.react-flow__node')!.getAttribute('data-id')
+  );
+  await on
+    .locator(`[data-testid^="automation-add-after-${nodeId}"]`)
+    .first()
     .click();
   await on.getByTestId(`automation-pick-${step}`).click();
 }
@@ -109,62 +113,63 @@ When(
   }
 );
 
-// ─── Steps and canvas ────────────────────────────────────────────────────────
+// ─── Canvas ──────────────────────────────────────────────────────────────────
 
 Then(
-  'the steps view lists {string}',
+  'the canvas lists the steps {string}',
   async function (this: CustomWorld, expected: string) {
-    const cards = page(this).getByTestId('automation-step');
+    const cards = page(this).locator(
+      '[data-testid="automation-node-card"][data-step-type]'
+    );
     await expect
       .poll(
-        async () =>
-          (
-            await cards.evaluateAll((all) =>
-              all.map((card) => card.getAttribute('data-step-type'))
-            )
-          )
-            .filter((type) => type !== 'end')
-            .join(', '),
+        () =>
+          // The canvas runs from left to right; new cards come last in the page itself.
+          cards.evaluateAll((all) =>
+            all
+              .sort(
+                (a, b) =>
+                  a.getBoundingClientRect().left -
+                  b.getBoundingClientRect().left
+              )
+              .map((card) => card.getAttribute('data-step-type'))
+              .join(', ')
+          ),
         { timeout: 15_000 }
       )
       .toBe(expected);
   }
 );
 
-Then(
-  'the steps view lists {string} once steps is chosen',
-  async function (this: CustomWorld, expected: string) {
-    await page(this).getByTestId('automation-view-steps').click();
-    await expect(page(this).getByTestId('automation-steps')).toBeVisible();
-    for (const type of expected.split(', '))
-      await expect(stepCard(page(this), type)).toBeVisible();
-  }
-);
+Then('there is no other view to choose', async function (this: CustomWorld) {
+  await expect(
+    page(this).getByRole('button', { name: /^(Steps|Canvas)$/ })
+  ).toHaveCount(0);
+});
 
 Then(
-  'the canvas shows {int} cards',
-  async function (this: CustomWorld, count: number) {
-    await expect(page(this).getByTestId('automation-node-card')).toHaveCount(
-      count,
-      { timeout: 15_000 }
-    );
-  }
-);
-
-Then(
-  'the canvas is still shown after reloading',
-  async function (this: CustomWorld) {
-    await page(this).reload();
-    await expect(page(this).getByTestId('automation-canvas')).toBeVisible({
-      timeout: 45_000,
-    });
-  }
-);
-
-When(
-  'I add a {string} step after the webhook step',
-  async function (this: CustomWorld, step: string) {
-    await addStepAfter(page(this), 'webhook', step);
+  'the {string} step opens and closes with the keyboard',
+  async function (this: CustomWorld, type: string) {
+    const view = page(this);
+    const node = view
+      .locator('.react-flow__node')
+      .filter({ has: stepCard(view, type) });
+    // Reached with Tab, as only the keyboard shows the focus.
+    await view.locator('.react-flow__node').first().focus();
+    for (let i = 0; i < 10; i += 1) {
+      if (await node.evaluate((el) => el === document.activeElement)) break;
+      await view.keyboard.press('Tab');
+    }
+    await expect(stepCard(view, type)).toHaveCSS('outline-style', 'solid');
+    await view.keyboard.press('Enter');
+    await expect(stepSettings(view)).toBeFocused();
+    await view.keyboard.press('Tab');
+    await expect(
+      stepSettings(view).getByRole('button', { name: 'Close panel' })
+    ).toBeFocused();
+    await view.keyboard.press('Enter');
+    await expect(stepSettings(view)).toHaveCount(0);
+    await expect(node).toBeFocused();
   }
 );
 
@@ -172,47 +177,35 @@ When(
   'I add a {string} step after the {string} step',
   async function (this: CustomWorld, step: string, after: string) {
     await addStepAfter(page(this), after, step);
-    await expect(stepCard(page(this), step)).toBeVisible();
+    // Shown in full beside its settings, at a readable size.
+    const card = stepCard(page(this), step);
+    await expect(card).toBeInViewport({ ratio: 0.99 });
+    await expect
+      .poll(async () => (await card.boundingBox())!.width)
+      .toBeGreaterThan(200);
   }
 );
 
 Then(
-  'the canvas is forced and steps cannot be chosen',
+  'the canvas shows both paths of the split',
   async function (this: CustomWorld) {
-    await expect(page(this).getByTestId('automation-canvas')).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect(
-      page(this).getByTestId('automation-view-steps')
-    ).toBeDisabled();
-    await expect(page(this).getByTestId('automation-split-note')).toBeVisible();
+    const view = page(this);
+    await expect(stepCard(view, 'split')).toBeVisible();
+    for (const path of ['true', 'false']) {
+      await expect(
+        view.getByTestId(`automation-branch-label-${path}`)
+      ).toBeVisible();
+    }
   }
 );
-
-When('I remove the split on the canvas', async function (this: CustomWorld) {
-  await page(this)
-    .getByRole('button', { name: /^Remove split/ })
-    .click();
-});
-
-Then('steps can be chosen again', async function (this: CustomWorld) {
-  await expect(page(this).getByTestId('automation-view-steps')).toBeEnabled({
-    timeout: 10_000,
-  });
-  await expect(page(this).getByTestId('automation-split-note')).toHaveCount(0);
-});
 
 When(
   'I remove the {string} step',
   async function (this: CustomWorld, type: string) {
-    // A just-added step is already open.
-    if (
-      (await stepHeader(page(this), type).getAttribute('aria-expanded')) !==
-      'true'
-    ) {
-      await stepHeader(page(this), type).click();
-    }
-    await settings(page(this)).getByTestId('automation-remove-step').click();
+    await openStep(page(this), type);
+    await stepSettings(page(this))
+      .getByTestId('automation-remove-step')
+      .click();
     await expect(stepCard(page(this), type)).toHaveCount(0);
   }
 );
@@ -232,16 +225,9 @@ When(
   'I type a new address into the webhook step without applying it',
   async function (this: CustomWorld) {
     const view = page(this);
-    if (!(await view.getByTestId('automation-steps').isVisible())) {
-      await view.getByTestId('automation-view-steps').click();
-    }
-    if (
-      (await stepHeader(view, 'webhook').getAttribute('aria-expanded')) !==
-      'true'
-    ) {
-      await stepHeader(view, 'webhook').click();
-    }
-    await settings(view).locator('#url').fill(NEW_URL);
+    await openStep(view, 'webhook');
+    await stepSettings(view).locator('#url').fill(NEW_URL);
+    await showWholeCanvas(view);
   }
 );
 
@@ -252,12 +238,12 @@ const question = (on: Page) =>
   });
 
 Then(
-  'switching step, view or leaving asks first and keeping keeps what I typed',
+  'switching step or leaving asks first and keeping keeps what I typed',
   async function (this: CustomWorld) {
     const view = page(this);
     const attempts = [
-      () => stepHeader(view, 'email').click(),
-      () => view.getByTestId('automation-view-canvas').click(),
+      () => stepCard(view, 'email').click(),
+      () => closeStep(view),
       () => view.getByRole('button', { name: 'Back to automations' }).click(),
       () => view.getByRole('button', { name: 'Runs', exact: true }).click(),
     ];
@@ -268,24 +254,23 @@ Then(
         .getByRole('button', { name: 'Keep editing' })
         .click();
       await expect(question(view)).toHaveCount(0);
-      await expect(settings(view).locator('#url')).toHaveValue(NEW_URL);
+      await expect(stepSettings(view).locator('#url')).toHaveValue(NEW_URL);
     }
   }
 );
 
 When(
-  'I discard the typed address by switching to the canvas',
+  'I discard the typed address by closing the step',
   async function (this: CustomWorld) {
-    await page(this).getByTestId('automation-view-canvas').click();
+    await closeStep(page(this));
     await question(page(this)).getByRole('button', { name: 'Discard' }).click();
-    await expect(page(this).getByTestId('automation-canvas')).toBeVisible();
+    await expect(stepSettings(page(this))).toHaveCount(0);
   }
 );
 
 Then(
   'the webhook step still has its old address',
   async function (this: CustomWorld) {
-    await page(this).getByTestId('automation-view-steps').click();
     await expect(stepCard(page(this), 'webhook')).toContainText(OLD_URL);
   }
 );
@@ -600,8 +585,7 @@ Then('the colleague cannot change anything', async function (this: World) {
   await expect(
     view.locator('[data-testid^="automation-add-after-"]')
   ).toHaveCount(0);
-  await stepHeader(view, 'email').click();
-  await expect(settings(view)).toBeVisible();
+  await openStep(view, 'email');
   await expect(view.getByTestId('automation-remove-step')).toHaveCount(0);
 
   await view.goto(listUrl(this));
@@ -730,6 +714,8 @@ Then('the page fits the screen', async function (this: CustomWorld) {
       document.querySelectorAll('button, [role="switch"], input')
     )
       .filter((element) => {
+        // The canvas is moved by dragging.
+        if (element.closest('.react-flow__viewport')) return false;
         const box = element.getBoundingClientRect();
         // Things inside a horizontally scrolling strip are reachable by swiping.
         let parent = element.parentElement;

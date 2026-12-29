@@ -12,11 +12,10 @@ interface StepSettingsProps {
   node: AutomationNode;
   form?: any;
   onClose: () => void;
-  onRemoved?: () => void;
 }
 
-/** The settings of one step, used inline by Steps and in the side panel by Canvas. Key it by node id. */
-export const StepSettings: React.FC<StepSettingsProps> = ({ node, form, onClose, onRemoved }) => {
+/** The settings of one step, shown in the canvas's side panel. Key it by node id. */
+export const StepSettings: React.FC<StepSettingsProps> = ({ node, form, onClose }) => {
   const { t } = useTranslation('automations');
   const triggerType = useAutomationBuilderStore((s) => s.triggerType);
   const isReadOnly = useAutomationBuilderStore((s) => s.isReadOnly);
@@ -89,7 +88,6 @@ export const StepSettings: React.FC<StepSettingsProps> = ({ node, form, onClose,
             onClick={() => {
               markClean();
               removeNode(node.id);
-              onRemoved?.();
             }}
           >
             <Trash2 className="h-3.5 w-3.5" />

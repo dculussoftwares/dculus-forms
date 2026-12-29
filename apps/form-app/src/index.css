@@ -283,6 +283,12 @@ svg.lucide {
   }
 }
 
+/* React Flow removes the focus outline of its nodes without giving custom ones another. */
+.react-flow__node:focus-visible > div {
+  outline: 2px solid var(--tf-dark);
+  outline-offset: 3px;
+}
+
 /* Global reduced-motion override (WCAG 2.3.3). Tailwind's animate-ping/pulse/
    bounce, Radix accordion/collapsible keyframes, React Flow animated edges and
    the shine sweep all run unconditionally otherwise. Spinners are kept: they

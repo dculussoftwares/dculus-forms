@@ -3,7 +3,7 @@ import { definitionForNode, type StepContext } from './index';
 
 /**
  * One plain sentence for a whole automation, e.g. "When someone submits, if Attendance equals
- * In person, add a row to Google Sheets". A split ends the sentence: its two paths need the canvas.
+ * In person, add a row to Google Sheets". A split ends the sentence: it has two paths.
  */
 export function describeAutomation(
   graph: { nodes?: GraphNode[]; edges?: GraphEdge[] } | null | undefined,

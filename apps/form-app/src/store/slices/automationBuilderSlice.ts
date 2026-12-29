@@ -349,7 +349,13 @@ export const createAutomationBuilderSlice = (set: SetState, get: Get): Automatio
       const prev = edges[i];
       return JSON.stringify(edge.data?.bendPoints) !== JSON.stringify(prev?.data?.bendPoints);
     });
-    if (!positionsChanged && !bendRoutesChanged) return;
+    // Sizes are kept even when nothing moves: React Flow hides a node object without one until it
+    // has measured it again, which would make cards flash whenever they are rebuilt.
+    const sizesChanged = nodesWithMeasured.some((node, i) => {
+      const prev = nodes[i].measured;
+      return node.measured?.width !== prev?.width || node.measured?.height !== prev?.height;
+    });
+    if (!positionsChanged && !bendRoutesChanged && !sizesChanged) return;
 
     set({ nodes: layoutedNodes, edges: layoutedEdges });
   },

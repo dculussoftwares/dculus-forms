@@ -8,6 +8,7 @@ import { useStepContext } from '../../catalog/useStepContext';
 import { isSplitCondition } from '../graphPath';
 import { DEFAULT_DIMENSIONS, type AutomationNode } from '../layout';
 import type { AutomationNodeType } from '../types';
+import { issueText } from '../validation';
 import { NodeCard } from './NodeCard';
 
 /** Every canvas card except End, drawn from its catalog definition. */
@@ -29,9 +30,10 @@ export const StepNode: React.FC<NodeProps<AutomationNode>> = ({ id, type, data, 
 
   return (
     <NodeCard
+      stepType={definition.id}
       selected={selected}
       hasError={hasServerError}
-      errorMessages={errors?.map((e) => e.message)}
+      errorMessages={errors?.map((e) => issueText(e, t))}
       showTargetHandle={!isStart}
       showSourceHandle={!isCondition}
       icon={<Icon className="h-4 w-4" style={{ color: definition.color }} />}
@@ -39,7 +41,7 @@ export const StepNode: React.FC<NodeProps<AutomationNode>> = ({ id, type, data, 
       title={nodeTitle(node, definition, t)}
       subtitle={definition.summary(data ?? {}, ctx)}
       width={DEFAULT_DIMENSIONS[type as AutomationNodeType].width}
-      showSetupRequired={!hasServerError && definition.needsSetup(data ?? {}, ctx)}
+      showSetupRequired={definition.needsSetup(data ?? {}, ctx)}
       setupRequiredLabel={t('builder.nodes.action.setupRequired')}
       onDelete={isReadOnly || isStart ? undefined : () => removeNode(id)}
       deleteLabel={t(isSplit ? 'builder.nodes.removeSplit' : 'builder.nodes.removeStep')}

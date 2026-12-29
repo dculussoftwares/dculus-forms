@@ -35,6 +35,12 @@ const edgeTypes = {
   addStep: AddStepEdge,
 };
 
+/** The card of a node, or the first card (the start) without an id. */
+const cardElement = (canvas: HTMLElement | null, nodeId?: string) =>
+  Array.from(canvas?.querySelectorAll<HTMLElement>('.react-flow__node') ?? []).find(
+    (card) => !nodeId || card.dataset.id === nodeId
+  );
+
 interface AutomationCanvasProps {
   /** Form record passed through to action config forms (mention fields, PDF templates, ...). */
   form?: any;
@@ -50,19 +56,21 @@ const AutomationCanvasInner: React.FC<AutomationCanvasProps> = ({ form }) => {
   const { t } = useTranslation('automations');
   const openSplitIds = useAutomationBuilderStore((s) => s.openSplitIds);
   const { guard } = useUnappliedEdits();
-  const { fitView } = useReactFlow();
+  const { fitView, getZoom } = useReactFlow();
+  const canvasRef = useRef<HTMLDivElement>(null);
   // React Flow exposes every node wrapper as a focusable group; unnamed, they all read the same.
   const labelledNodes = useMemo(
     () =>
       nodes.map((node) => ({
         ...node,
+        selected: node.id === selectedNodeId,
         ariaLabel: nodeTitle(
           node,
           definitionForNode(node, triggerType, isSplitCondition(node.id, nodes, edges, openSplitIds)),
           t
         ),
       })),
-    [nodes, edges, openSplitIds, triggerType, t]
+    [nodes, edges, openSplitIds, triggerType, selectedNodeId, t]
   );
 
   // dagre lays nodes out using DEFAULT_DIMENSIONS (layout.ts) before React Flow has ever
@@ -87,33 +95,65 @@ const AutomationCanvasInner: React.FC<AutomationCanvasProps> = ({ form }) => {
     [applyMeasuredLayout]
   );
 
-  // Automations can grow wide once a few branches/steps are added, easily pushing a
-  // freshly-inserted step outside the current viewport with no indication anything
-  // changed. insertStepOnEdge always selects the node it just created, so a node id that
-  // (a) wasn't present last render and (b) is the current selection can only mean "the
-  // user just added a step" — not an existing-node click (no new id) or a fresh
-  // automation load (multiple/all ids appear new at once, never exactly one on a graph
-  // that always has at least a trigger + End node). Panning only in that specific case
-  // avoids fighting the user's manual pan/zoom the rest of the time.
-  const previousNodeIdsRef = useRef<Set<string> | null>(null);
+  // Brings the selected card into view when it is not: a step just added may land outside the
+  // viewport, one picked from the issues list may be anywhere, and the side panel narrows the canvas
+  // and can cover its own card. One effect does all of it, after React Flow has noticed the new
+  // width, so that two animations never compete. Anything already visible stays where it is.
+  const knownIdsRef = useRef<Set<string> | null>(null);
   useEffect(() => {
-    const currentIds = new Set(nodes.map((n) => n.id));
-    const previousIds = previousNodeIdsRef.current;
-    previousNodeIdsRef.current = currentIds;
-    if (!previousIds) return; // first render — the `fitView` prop already handles this
+    if (!selectedNodeId) return undefined;
+    const isNew = !!knownIdsRef.current && !knownIdsRef.current.has(selectedNodeId);
+    const timer = setTimeout(() => {
+      if (isNew) {
+        void fitView({ nodes: [{ id: selectedNodeId }], duration: 400, padding: 0.5, maxZoom: 1 });
+        return;
+      }
+      const canvas = canvasRef.current?.getBoundingClientRect();
+      const card = cardElement(canvasRef.current, selectedNodeId)?.getBoundingClientRect();
+      if (!canvas || !card) return;
+      const isVisible =
+        card.left >= canvas.left &&
+        card.right <= canvas.right &&
+        card.top >= canvas.top &&
+        card.bottom <= canvas.bottom;
+      if (isVisible) return;
+      const zoom = getZoom();
+      void fitView({ nodes: [{ id: selectedNodeId }], duration: 300, minZoom: zoom, maxZoom: zoom });
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [selectedNodeId, fitView, getZoom]);
+  // Runs after the effect above, which has to see the ids from before the step was added.
+  useEffect(() => {
+    knownIdsRef.current = new Set(nodes.map((n) => n.id));
+  }, [nodes]);
 
-    const newlyAdded = [...currentIds].filter((id) => !previousIds.has(id));
-    if (newlyAdded.length === 1 && newlyAdded[0] === selectedNodeId) {
-      fitView({ nodes: [{ id: newlyAdded[0] }], duration: 400, padding: 0.5, maxZoom: 1 });
-    }
-  }, [nodes, selectedNodeId, fitView]);
-
-  const onNodeClick = useCallback<NodeMouseHandler>(
-    (_event, node) => {
-      if (node.id !== selectedNodeId) guard(() => setSelectedNodeId(node.id));
+  const openNode = useCallback(
+    (nodeId: string) => {
+      if (nodeId !== selectedNodeId) guard(() => setSelectedNodeId(nodeId));
     },
     [selectedNodeId, setSelectedNodeId, guard]
   );
+  const onNodeClick = useCallback<NodeMouseHandler>((_event, node) => openNode(node.id), [openNode]);
+
+  // React Flow lets the keyboard focus a card but reports no click for Enter or Space.
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (!target.classList.contains('react-flow__node') || !target.dataset.id) return;
+    event.preventDefault();
+    openNode(target.dataset.id);
+  };
+
+  // Closing the panel removes whatever had the focus, so it goes back to the card it belonged to,
+  // or to the start when that step was removed.
+  const lastSelectedRef = useRef(selectedNodeId);
+  useEffect(() => {
+    const last = lastSelectedRef.current;
+    lastSelectedRef.current = selectedNodeId;
+    if (!last || selectedNodeId || (document.activeElement && document.activeElement !== document.body)) return;
+    const card = cardElement(canvasRef.current, last) ?? cardElement(canvasRef.current);
+    card?.focus({ preventScroll: true });
+  }, [selectedNodeId]);
 
   const onPaneClick = useCallback(() => guard(() => setSelectedNodeId(null)), [setSelectedNodeId, guard]);
 
@@ -129,9 +169,15 @@ const AutomationCanvasInner: React.FC<AutomationCanvasProps> = ({ form }) => {
     [edges]
   );
 
+  // A whole automation is unreadably small on a phone, so that starts at the first step instead.
+  const initialFit = useMemo(() => {
+    const start = useAutomationBuilderStore.getState().nodes.find((n) => n.type === 'trigger');
+    return start && window.innerWidth < 768 ? { nodes: [{ id: start.id }], maxZoom: 1 } : undefined;
+  }, []);
+
   return (
     <div className="relative flex h-full w-full overflow-hidden">
-      <div className="flex-1 min-w-0" data-testid="automation-canvas">
+      <div ref={canvasRef} className="flex-1 min-w-0" onKeyDown={onKeyDown} data-testid="automation-canvas">
         <ReactFlow
           nodes={labelledNodes}
           edges={edgesWithMarkers}
@@ -146,13 +192,15 @@ const AutomationCanvasInner: React.FC<AutomationCanvasProps> = ({ form }) => {
           panOnDrag
           zoomOnScroll
           fitView
+          fitViewOptions={initialFit}
           proOptions={{ hideAttribution: true }}
-          minZoom={0.3}
+          minZoom={0.1}
           maxZoom={1.5}
         >
           <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--tf-border-strong)" />
           <Controls showInteractive={false} position="bottom-left" />
           <MiniMap
+            className="hidden md:block"
             position="bottom-right"
             pannable
             zoomable

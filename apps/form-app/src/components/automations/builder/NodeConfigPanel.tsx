@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Button } from '@dculus/ui';
 import { X } from 'lucide-react';
 import { useTranslation } from '../../../hooks/useTranslation';
@@ -7,6 +7,8 @@ import { definitionForNode, stepName } from '../catalog';
 import { isSplitCondition } from './graphPath';
 import { StepSettings } from './StepSettings';
 import { useUnappliedEdits } from './UnappliedEdits';
+
+export const STEP_PANEL_ID = 'automation-step-panel';
 
 /** The canvas's side panel: settings of the selected step. */
 export const NodeConfigPanel: React.FC<{ form?: any }> = ({ form }) => {
@@ -19,12 +21,24 @@ export const NodeConfigPanel: React.FC<{ form?: any }> = ({ form }) => {
   );
   const { guard } = useUnappliedEdits();
 
+  const nodeId = node?.id;
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (nodeId) panelRef.current?.focus({ preventScroll: true });
+  }, [nodeId]);
+
   if (!node) return null;
+  const title = stepName(definitionForNode(node, triggerType, isSplit), t);
   const close = () => setSelectedNodeId(null);
 
   return (
     <div
-      className="absolute inset-0 z-10 h-full overflow-y-auto bg-white dark:bg-card md:static md:w-[420px] md:shrink-0"
+      ref={panelRef}
+      id={STEP_PANEL_ID}
+      tabIndex={-1}
+      role="region"
+      aria-label={title}
+      className="absolute inset-0 z-10 h-full overflow-y-auto bg-white outline-none dark:bg-card md:static md:w-[420px] md:shrink-0"
       style={{ borderLeft: '1px solid var(--tf-border)' }}
       data-testid="automation-node-config-panel"
     >
@@ -33,7 +47,7 @@ export const NodeConfigPanel: React.FC<{ form?: any }> = ({ form }) => {
         style={{ borderBottom: '1px solid var(--tf-border-light)' }}
       >
         <h2 className="text-sm font-semibold" style={{ color: 'var(--tf-dark)' }}>
-          {stepName(definitionForNode(node, triggerType, isSplit), t)}
+          {title}
         </h2>
         <Button
           variant="ghost"
