@@ -39,7 +39,7 @@
   },
   "fields": {
     "fileName": "File name",
-    "fileNameHint": "Leave empty to use the form's name.",
+    "fileNameHint": "Leave empty to use the form's name followed by \"Responses\".",
     "worksheet": "Worksheet",
     "folder": "Folder"
   },
@@ -116,7 +116,7 @@
   },
   "offer": {
     "title": "\"{{name}}\" is on",
-    "close": "Not now"
+    "close": "Close"
   },
   "settings": {
     "title": "Connected accounts",
