@@ -3,6 +3,7 @@ import { CustomWorld } from '../../support/world';
 import type { Page } from '@playwright/test';
 
 export interface BuildingState {
+  runId?: string;
   automationId: string;
   failingId?: string;
   colleague?: Page;

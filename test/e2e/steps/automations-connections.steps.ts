@@ -515,3 +515,99 @@ Then('the Responses page button lists both', async function (this: World) {
   for (const name of ['Sheet one', 'Sheet two'])
     await expect(items.filter({ hasText: name })).toBeVisible();
 });
+
+// ─── Numbered steps, counting, testing permission ────────────────────────────
+
+Then(
+  'the offer says it is counting the responses',
+  async function (this: World) {
+    await expect(
+      page(this).getByRole('status').filter({ hasText: 'Counting responses…' })
+    ).toBeVisible();
+  }
+);
+
+Given(
+  'the form has one automation with two spreadsheet steps instead',
+  async function (this: AccountsWorld) {
+    const { formAutomations } = await gql(
+      this,
+      `query ($id: ID!) { formAutomations(formId: $id) { id } }`,
+      {
+        id: this.currentFormId,
+      }
+    );
+    for (const { id } of formAutomations) {
+      await gql(this, `mutation ($id: ID!) { deleteAutomation(id: $id) }`, {
+        id,
+      });
+    }
+    const { connectionId } = accounts(this);
+    await createAutomation(
+      this,
+      'Both',
+      [sheetStep(connectionId, 'First'), sheetStep(connectionId, 'Second')],
+      false
+    );
+  }
+);
+
+Then(
+  'the Responses page button numbers both steps',
+  async function (this: World) {
+    await openResponses(this);
+    await syncButton(page(this)).click();
+    await expect(page(this).getByRole('menuitem')).toHaveText([
+      'Both (1)',
+      'Both (2)',
+    ]);
+  }
+);
+
+Given(
+  'a test run of it failed because the account was revoked',
+  async function (this: AccountsWorld) {
+    await fakeControl('revoke', { account: accounts(this).mine });
+    // A rehearsal runs against a real response.
+    await submit(this);
+    const id = state(this).automationId;
+    const { testAutomation } = await gql(
+      this,
+      `mutation ($id: ID!) { testAutomation(id: $id) { id } }`,
+      { id }
+    );
+    state(this).runId = testAutomation.id;
+    await expect
+      .poll(
+        async () =>
+          (
+            await gql(
+              this,
+              `query ($id: ID!) { automationRun(id: $id) { status } }`,
+              { id: testAutomation.id }
+            )
+          ).automationRun.status,
+        { timeout: 30_000 }
+      )
+      .toBe('FAILED');
+  }
+);
+
+When('the colleague retries that test run', async function (this: World) {
+  const view = state(this).colleague!;
+  await view.goto(
+    `${listUrl(this)}/${state(this).automationId}/runs?runId=${state(this).runId}`
+  );
+  await view.getByTestId('retry-automation-run').click({ timeout: 45_000 });
+});
+
+Then(
+  'the colleague is told the account is not shared with them',
+  async function (this: World) {
+    await expect(
+      state(this).colleague!.getByText(
+        /uses an account that is not shared with you/
+      )
+    ).toBeVisible();
+  }
+);

@@ -780,3 +780,23 @@ Then(
 When('I try to turn it on', async function (this: CustomWorld) {
   await page(this).getByTestId('automation-primary-action').click();
 });
+
+// ─── Old addresses ───────────────────────────────────────────────────────────
+
+When(
+  'I follow an old Integrations link for the form',
+  async function (this: World) {
+    await page(this).goto(
+      `${this.baseUrl}/dashboard/form/${this.currentFormId}/integrations/google-sheets?open=old`
+    );
+  }
+);
+
+Then('I am on the automations list of the form', async function (this: World) {
+  await expect(page(this)).toHaveURL(listUrl(this), { timeout: 45_000 });
+  await expect(
+    page(this).getByTestId('create-automation-empty-button')
+  ).toBeVisible({
+    timeout: 45_000,
+  });
+});

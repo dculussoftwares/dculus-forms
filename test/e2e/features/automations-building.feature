@@ -129,3 +129,8 @@ Feature: Building automations
     When I open that automation
     And I try to turn it on
     Then the builder says an automation can hold at most 10 spreadsheet steps
+
+  @E3
+  Scenario: E3 An old Integrations address opens the automations list
+    When I follow an old Integrations link for the form
+    Then I am on the automations list of the form

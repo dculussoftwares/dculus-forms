@@ -61,7 +61,8 @@ Feature: Connected accounts and spreadsheets in the app
     And I turn the automation on
     Then 3 earlier responses are offered
     When I add the earlier responses
-    Then every response is in the sheet once
+    Then the offer says it is counting the responses
+    And every response is in the sheet once
 
   @E1
   Scenario: E1 The Responses page button creates, opens or lists spreadsheet automations
@@ -72,3 +73,13 @@ Feature: Connected accounts and spreadsheets in the app
     Then the Responses page button links to its file
     Given the form has a second spreadsheet automation
     Then the Responses page button lists both
+    Given the form has one automation with two spreadsheet steps instead
+    Then the Responses page button numbers both steps
+
+  @B5
+  Scenario: B5 An editor cannot retry a test run that uses a private account
+    Given a live automation writing to my own spreadsheet account
+    And a test run of it failed because the account was revoked
+    And a colleague who may "EDITOR" the form
+    When the colleague retries that test run
+    Then the colleague is told the account is not shared with them
