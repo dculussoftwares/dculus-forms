@@ -134,3 +134,8 @@ Feature: Building automations
   Scenario: E3 An old Integrations address opens the automations list
     When I follow an old Integrations link for the form
     Then I am on the automations list of the form
+
+  @E4
+  Scenario: E4 A server without Google or Microsoft keys hides spreadsheets
+    Given the server has no Google or Microsoft keys
+    Then spreadsheets are offered nowhere in the app

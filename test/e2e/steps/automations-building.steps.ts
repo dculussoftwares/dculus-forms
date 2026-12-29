@@ -800,3 +800,50 @@ Then('I am on the automations list of the form', async function (this: World) {
     timeout: 45_000,
   });
 });
+
+// ─── Unconfigured providers ──────────────────────────────────────────────────
+
+Given(
+  'the server has no Google or Microsoft keys',
+  async function (this: World) {
+    // What the self-hosted web container writes to /config.js when the keys are unset.
+    await page(this).route('**/config.js', (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: 'window.__APP_CONFIG__ = { VITE_FEATURE_GOOGLE_SHEETS: "false", VITE_FEATURE_MICROSOFT: "false" };',
+      })
+    );
+  }
+);
+
+Then(
+  'spreadsheets are offered nowhere in the app',
+  async function (this: World) {
+    const view = page(this);
+    await view.goto(
+      `${this.baseUrl}/dashboard/form/${this.currentFormId}/responses`
+    );
+    await expect(view.getByRole('table')).toBeVisible({ timeout: 45_000 });
+    await expect(view.getByTestId('sync-google-sheets')).toHaveCount(0);
+    await expect(view.getByTestId('sync-microsoft-sheets')).toHaveCount(0);
+
+    await view.goto(`${listUrl(this)}?new=1`);
+    await expect(view.getByTestId('automation-start-email')).toBeVisible({
+      timeout: 45_000,
+    });
+    await expect(
+      view.getByTestId('automation-start-google-sheets')
+    ).toHaveCount(0);
+    await expect(
+      view.getByTestId('automation-start-microsoft-sheets')
+    ).toHaveCount(0);
+
+    await view.goto(`${this.baseUrl}/settings`);
+    await expect(
+      view.getByRole('button', { name: /members/i }).first()
+    ).toBeVisible({ timeout: 45_000 });
+    await expect(
+      view.getByRole('button', { name: /connected accounts/i })
+    ).toHaveCount(0);
+  }
+);
