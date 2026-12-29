@@ -9,6 +9,7 @@ export interface ConnectionTrip {
   /** Path and query the user left from. */
   path: string;
   /** The automation step they were on; absent when they left from Settings. */
+  automationId?: string;
   nodeId?: string;
   /** What they had typed but not applied. */
   fields?: Record<string, unknown>;
@@ -21,11 +22,11 @@ export interface ConnectionReturn extends ConnectionTrip {
 
 const STORAGE_KEY = 'dculus:connection-trip';
 
-const currentPath = () => window.location.pathname + window.location.search;
+export const currentPath = () => window.location.pathname + window.location.search;
 
-export function saveConnectionTrip(trip: Omit<ConnectionTrip, 'path'>): void {
+export function saveConnectionTrip(trip: ConnectionTrip): void {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...trip, path: currentPath() }));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(trip));
   } catch {
     // Storage can be blocked. The account is still connected; the user picks it from the list.
   }

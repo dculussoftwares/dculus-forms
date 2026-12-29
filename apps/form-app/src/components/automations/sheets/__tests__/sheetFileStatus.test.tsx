@@ -5,6 +5,7 @@ import {
   pendingQueries,
   refresh,
   resetServer,
+  seedCache,
   server,
   toasts,
   translation as mockTranslation,
@@ -24,7 +25,7 @@ jest.mock('../../../../hooks/useFormPermissions', () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { SheetFileStatus } = require('../SheetFileStatus') as typeof import('../SheetFileStatus');
+const { COUNT_LAG_MS, SheetFileStatus } = require('../SheetFileStatus') as typeof import('../SheetFileStatus');
 const { BackfillOffer } = require('../BackfillOffer') as typeof import('../BackfillOffer');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -125,8 +126,27 @@ test('settles when there was nothing to add, even if the count lags behind', asy
   expect(server.polling).toBe(0);
 });
 
+test('shows a real count again once the server cannot be lagging', async () => {
+  jest.useFakeTimers();
+  try {
+    job = running;
+    show();
+    job = { ...running, status: 'completed' };
+    act(refresh);
+    expect(screen.getByText('backfill.done')).toBeInTheDocument();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    });
+    expect(screen.getByText('backfill.pendingMany(12)')).toBeInTheDocument();
+    expect(button('backfill.add')).toBeEnabled();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test('cannot start until it is known whether a job is running', () => {
   pendingQueries.add('GetAutomationBackfillJob');
+  seedCache('GetAutomationBackfillJob', { automationBackfillJob: null });
   show();
   // A late "no job" answer would otherwise hide the job just started.
   expect(button('backfill.add')).toBeDisabled();
@@ -190,6 +210,21 @@ describe('after turning an automation on', () => {
     state = { fileUrl: 'https://sheet.example/1', pendingResponses: 0 };
     act(refresh);
     expect(screen.getByTestId('backfill-offer')).toHaveTextContent('backfill.done');
+  });
+
+  it('adds a step that turns out to be missing responses later', () => {
+    const first = { nodeId: 'n1', fileName: 'x', fileUrl: null, pendingResponses: 12 };
+    let steps = [first, { ...first, nodeId: 'n2', pendingResponses: 0 }];
+    server.handlers.GetAutomationStepStates = () => ({
+      automation: { id: 'a1', status },
+      automationStepStates: steps,
+    });
+    offer();
+    expect(screen.getAllByTestId('sheet-file-status')).toHaveLength(1);
+    steps = [{ ...first, pendingResponses: 0 }, { ...first, nodeId: 'n2', pendingResponses: 3 }];
+    act(refresh);
+    expect(screen.getAllByTestId('sheet-file-status')).toHaveLength(2);
+    expect(screen.getByText('backfill.pendingMany(3)')).toBeInTheDocument();
   });
 
   it('stays away when nothing is missing', () => {

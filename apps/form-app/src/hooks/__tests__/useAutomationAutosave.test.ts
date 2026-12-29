@@ -259,6 +259,28 @@ describe('useAutomationAutosave', () => {
     expect(store().validationErrorsByNode.delay).toEqual([issue]);
   });
 
+  test('a refusal of an outdated save is dropped, and the newer edits are saved', async () => {
+    let refuse!: () => void;
+    const issue = { nodeId: 'delay', code: 'CONNECTION_NOT_ALLOWED', message: 'Account not allowed' };
+    saveMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          refuse = () =>
+            resolve({ error: new FakeCombinedGraphQLErrors([{ extensions: { validationErrors: [issue] } }]) });
+        })
+    );
+    saveMock.mockResolvedValueOnce(savedResponse(1));
+    renderHook(() => useAutomationAutosave({ enabled: true }));
+    edit(2);
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    edit(3);
+    await act(async () => refuse());
+    expect(store().validationErrorsByNode.delay).toBeUndefined();
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    expect(saveMock).toHaveBeenCalledTimes(2);
+    expect(store().saveState).toBe('saved');
+  });
+
   test('flush saves immediately without waiting for the debounce', async () => {
     const { result } = renderHook(() => useAutomationAutosave({ enabled: true }));
 

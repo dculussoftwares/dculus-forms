@@ -117,6 +117,11 @@ export function useAutomationAutosave({ enabled }: UseAutomationAutosaveOptions)
 
         // A refused account: say so on the step rather than only "Couldn't save".
         const refused = extractValidationErrors(error as Error);
+        if (refused && current.localRevision !== payload.localRevision) {
+          // Edits made meanwhile may already have fixed it: save those and use the answer to them.
+          current.setSaveState('pending');
+          return;
+        }
         if (refused) current.setValidationErrors(refused);
 
         // GraphQL errors (auth, not found, too large) won't fix themselves on retry.

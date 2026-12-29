@@ -89,6 +89,9 @@ export function createSheetSettings({ provider, nameKey, hasWorksheet = false }:
     const stepConnection = stepQuery.data?.automationStepConnection;
     const colleagues = !selected && stepConnection?.id === fields.connectionId ? stepConnection : null;
     const account = selected ?? colleagues;
+    // The lookup failed, which says nothing about the account: neither unlock the step nor call it gone.
+    const isUnknown =
+      !isReplacing && isUnlisted && !account && !!stepQuery.error && fields.connectionId === saved.connectionId;
     const isLocked = !readOnly && !isReplacing && !!colleagues;
 
     const { states } = useStepStates(automationId);
@@ -97,11 +100,11 @@ export function createSheetSettings({ provider, nameKey, hasWorksheet = false }:
     const { connect, connecting } = useConnectAccount(organizationId, setConnectError);
     const startConnect = () => {
       setConnectError(null);
-      void connect(provider, { nodeId, fields: { ...fields } });
+      void connect(provider, { automationId: automationId ?? undefined, nodeId, fields: { ...fields } });
     };
 
     // Sharing can stop while someone is typing; there is no form left to apply then.
-    const isDirty = !readOnly && !isLocked && !isSame(fields, saved);
+    const isDirty = !readOnly && !isLocked && !isUnknown && !isSame(fields, saved);
     useEffect(() => {
       if (isDirty) markEdited();
       else markClean();
@@ -163,9 +166,13 @@ export function createSheetSettings({ provider, nameKey, hasWorksheet = false }:
         <Notice tone="warning">{t('replace.note')}</Notice>
       ) : null;
 
-    if (readOnly || isLocked) {
+    if (readOnly || isLocked || isUnknown) {
+      const accountRow = [
+        t('account.title'),
+        colleagues && [colleagues.accountEmail, connectedByText(colleagues, t)].filter(Boolean).join(' · '),
+      ];
       const rows = [
-        [t('account.title'), colleagues && [colleagues.accountEmail, connectedByText(colleagues, t)].filter(Boolean).join(' · ')],
+        ...(isUnknown ? [] : [accountRow]),
         [t('fields.fileName'), saved.fileName || form?.title],
         [t('fields.folder'), saved.folder?.name ?? t(`folder.root.${provider}`)],
         ...(hasWorksheet ? [[t('fields.worksheet'), saved.worksheet]] : []),
@@ -174,6 +181,18 @@ export function createSheetSettings({ provider, nameKey, hasWorksheet = false }:
         <div className="space-y-4" data-testid={isLocked ? 'sheet-settings-locked' : 'sheet-settings-readonly'}>
           {fileStatus}
           {accountNotice}
+          {isUnknown && (
+            <Notice
+              tone="error"
+              action={
+                <Button type="button" variant="outline" size="sm" onClick={() => void stepQuery.refetch()}>
+                  {t('account.retry')}
+                </Button>
+              }
+            >
+              {t('account.loadError')}
+            </Notice>
+          )}
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             {rows.map(([label, value]) => (
               <div key={label} className="min-w-0">
