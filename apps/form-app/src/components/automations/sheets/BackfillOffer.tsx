@@ -16,10 +16,10 @@ export const BackfillOffer: React.FC<BackfillOfferProps> = ({ automationId, name
   const { states, isOn } = useStepStates(automationId);
   const [nodeIds, setNodeIds] = useState<string[]>([]);
 
-  // Kept once found, so the panel stays to show progress and the result.
+  // Kept once found, so the panel stays to show progress and the result. Later answers can add more.
   const missing = states.filter((s) => s.pendingResponses > 0).map((s) => s.nodeId).join(' ');
   useEffect(() => {
-    if (missing) setNodeIds((current) => (current.length > 0 ? current : missing.split(' ')));
+    if (missing) setNodeIds((current) => [...new Set([...current, ...missing.split(' ')])]);
   }, [missing]);
 
   if (nodeIds.length === 0 || !isOn) return null;

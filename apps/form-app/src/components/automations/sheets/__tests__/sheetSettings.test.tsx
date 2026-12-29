@@ -171,6 +171,32 @@ describe('connecting', () => {
     expect(stored).not.toMatch(/ticket|token/);
   });
 
+  it('returns to this step even if the user moved on before leaving', async () => {
+    serve([connection()]);
+    server.handlers.StartConnection = () => ({ startConnection: '/api/x' });
+    await openStep({ connectionId: 'mine' });
+    fireEvent.click(screen.getByTestId('connect-account'));
+    act(() => store.getState().setSelectedNodeId('trigger'));
+    window.history.replaceState(null, '', '/elsewhere');
+    await waitFor(() => expect(mockOpen).toHaveBeenCalled());
+    expect(sessionStorage.getItem('dculus:automation-builder:selection:a1')).toBe('sheet');
+    expect(JSON.parse(sessionStorage.getItem('dculus:connection-trip')!).path).toBe('/builder/a1');
+  });
+
+  it('can be tried again after going back from the sign-in page', async () => {
+    serve([connection()]);
+    server.handlers.StartConnection = () => ({ startConnection: '/api/x' });
+    await openStep({ connectionId: 'mine' });
+    fireEvent.click(screen.getByTestId('connect-account'));
+    await waitFor(() => expect(mockOpen).toHaveBeenCalled());
+    const show = (persisted: boolean) =>
+      act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })));
+    show(false);
+    expect(screen.getByTestId('connect-account')).toBeDisabled();
+    show(true);
+    expect(screen.getByTestId('connect-account')).toBeEnabled();
+  });
+
   const comeBack = (hash: string, fields: object = { connectionId: 'mine', fileName: 'Typed', worksheet: 'Sheet1' }) => {
     sessionStorage.setItem('dculus:connection-trip', JSON.stringify({ path: '/builder/a1', nodeId: 'sheet', fields }));
     window.history.replaceState(null, '', `/builder/a1${hash}`);
@@ -255,6 +281,21 @@ describe("a colleague's private account", () => {
     expect(screen.getByText('replace.note')).toBeInTheDocument();
     // There is nobody left to ask.
     expect(screen.queryByText(/locked\.share/)).toBeNull();
+  });
+
+  it.each([false, true])('offers a retry when the lookup fails (read-only: %s)', async (isReadOnly) => {
+    serve([connection()], colleaguesConnection());
+    const lookUp = server.handlers.GetAutomationStepConnection;
+    server.handlers.GetAutomationStepConnection = () => new Error('offline');
+    await openStep(config, { isReadOnly });
+    expect(screen.getByText('account.loadError')).toBeInTheDocument();
+    expect(screen.queryByText('account.removed')).toBeNull();
+    expect(screen.queryByText('account.notChosen')).toBeNull();
+    expect(screen.queryByTestId('account-picker')).toBeNull();
+    server.handlers.GetAutomationStepConnection = lookUp;
+    fireEvent.click(screen.getByRole('button', { name: 'account.retry' }));
+    await waitFor(() => expect(screen.getByText('account.connectedBy(Ravi)')).toBeInTheDocument());
+    expect(screen.queryByText('account.loadError')).toBeNull();
   });
 
   it('says so when the account no longer exists', async () => {

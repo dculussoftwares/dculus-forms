@@ -29,17 +29,38 @@ const LOOKS = {
 
 interface SheetStep {
   automationId: string;
-  automationName: string;
+  /** The automation's name, numbered when it has several of these steps. */
+  label: string;
   nodeId: string;
 }
 
-/** Every step of this form's automations that writes to this kind of spreadsheet. */
-export function findSheetSteps(automations: readonly any[], type: SheetType): SheetStep[] {
-  return automations.flatMap((automation) =>
-    ((automation.draftGraph ?? automation.graph)?.nodes ?? [])
-      .filter((node: any) => node.type === 'action' && node.data?.actionType === type)
-      .map((node: any) => ({ automationId: automation.id, automationName: automation.name, nodeId: node.id }))
-  );
+interface SheetGraph {
+  nodes?: { id: string; type: string; data?: { actionType?: string } }[];
+}
+
+export interface SheetAutomation {
+  id: string;
+  name: string;
+  status: string;
+  graph?: SheetGraph | null;
+  draftGraph?: SheetGraph | null;
+}
+
+/**
+ * Every step of this form's automations that writes to this kind of spreadsheet. A published step
+ * keeps writing until its removal is published too, so the draft alone is not enough.
+ */
+export function findSheetSteps(automations: readonly SheetAutomation[], type: SheetType): SheetStep[] {
+  return automations.flatMap(({ id, name, status, graph, draftGraph }) => {
+    const isLive = !draftGraph || status !== 'DRAFT';
+    const nodes = [...(draftGraph?.nodes ?? []), ...(isLive ? (graph?.nodes ?? []) : [])];
+    const nodeIds = nodes.filter((n) => n.type === 'action' && n.data?.actionType === type).map((n) => n.id);
+    return [...new Set(nodeIds)].map((nodeId, index, all) => ({
+      automationId: id,
+      label: all.length > 1 ? `${name} (${index + 1})` : name,
+      nodeId,
+    }));
+  });
 }
 
 /** The step's file once there is one; opening the step itself until then. */
@@ -63,14 +84,14 @@ const SheetStepItem: React.FC<{ formId: string; step: SheetStep }> = ({ formId, 
   if (!fileUrl) {
     return (
       <DropdownMenuItem onClick={openStep} disabled={isLoading}>
-        <span className="break-words">{step.automationName}</span>
+        <span className="break-words">{step.label}</span>
       </DropdownMenuItem>
     );
   }
   return (
     <DropdownMenuItem asChild>
       <a href={fileUrl} target="_blank" rel="noopener noreferrer">
-        <span className="min-w-0 flex-1 break-words">{step.automationName}</span>
+        <span className="min-w-0 flex-1 break-words">{step.label}</span>
         <ExternalLink aria-hidden="true" className="ml-2 h-3.5 w-3.5 shrink-0" />
       </a>
     </DropdownMenuItem>

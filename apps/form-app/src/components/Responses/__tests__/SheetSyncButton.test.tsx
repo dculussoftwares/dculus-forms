@@ -24,13 +24,14 @@ const { SheetSyncButton } = require('../SheetSyncButton') as typeof import('../S
 const automation = (id: string, actionType = 'google-sheets', where: 'graph' | 'draftGraph' = 'graph') => ({
   id,
   name: `Automation ${id}`,
+  status: 'ACTIVE',
   graph: { nodes: [] },
   [where]: { nodes: [{ id: `${id}-sheet`, type: 'action', data: { actionType } }] },
 });
 const serve = (automations: object[], files: Record<string, string> = {}) => {
   server.handlers = {
     GetFormAutomations: () => ({ formAutomations: automations }),
-    GetAutomationStepStates: ({ automationId }: any) => ({
+    GetAutomationStepStates: ({ automationId }: { automationId: string }) => ({
       automation: { id: automationId, status: 'ACTIVE' },
       automationStepStates: [{ nodeId: `${automationId}-sheet`, fileUrl: files[automationId] ?? null, pendingResponses: 0 }],
     }),
@@ -85,6 +86,33 @@ test('several: a menu of files and steps', () => {
   expect(screen.getByRole('link', { name: /Automation a/ })).toHaveAttribute('href', 'https://sheet.example/a');
   fireEvent.click(screen.getByRole('button', { name: 'Automation b' }));
   expect(selection('b')).toBe('b-sheet');
+});
+
+test('a published step removed only in the draft is still found, and not listed twice', () => {
+  const published = automation('a');
+  serve([{ ...published, draftGraph: { nodes: [] } }], { a: 'https://sheet.example/a' });
+  const { unmount } = show();
+  expect(main()).toHaveAttribute('href', 'https://sheet.example/a');
+  unmount();
+  serve([{ ...published, draftGraph: published.graph }], { a: 'https://sheet.example/a' });
+  show();
+  expect(main()).toHaveAttribute('href', 'https://sheet.example/a');
+});
+
+test('a step removed from an automation that was never on is gone', async () => {
+  serve([{ ...automation('a'), status: 'DRAFT', draftGraph: { nodes: [] } }]);
+  show();
+  fireEvent.click(main());
+  await waitFor(() => expect(callsTo('CreateAutomation')).toHaveLength(1));
+});
+
+test('two steps of one automation can be told apart', () => {
+  const step = { type: 'action', data: { actionType: 'google-sheets' } };
+  serve([{ ...automation('a'), graph: { nodes: [{ ...step, id: 'a-sheet' }, { ...step, id: 'a-other' }] } }]);
+  show();
+  fireEvent.click(screen.getByRole('button', { name: 'Automation a (2)' }));
+  expect(selection('a')).toBe('a-other');
+  expect(screen.getByRole('button', { name: 'Automation a (1)' })).toBeInTheDocument();
 });
 
 test('a viewer is not offered to create one, but can open an existing file', () => {

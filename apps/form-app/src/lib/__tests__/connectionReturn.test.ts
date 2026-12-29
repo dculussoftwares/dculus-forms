@@ -8,7 +8,7 @@ beforeEach(() => {
 });
 
 test('comes back to the step with the account and what was typed', () => {
-  saveConnectionTrip({ nodeId: 'n1', fields: { fileName: 'Guests' } });
+  saveConnectionTrip({ path: '/form/1?x=1',  nodeId: 'n1', fields: { fileName: 'Guests' } });
   at('/form/1?x=1#connection=c1');
   expect(readConnectionReturn('n1')).toMatchObject({ connectionId: 'c1', fields: { fileName: 'Guests' } });
   // Another step, or Settings, must not take it.
@@ -17,7 +17,7 @@ test('comes back to the step with the account and what was typed', () => {
 });
 
 test('clearing removes the fragment and the stored trip, and keeps the query', () => {
-  saveConnectionTrip({ nodeId: 'n1' });
+  saveConnectionTrip({ path: '/form/1?x=1',  nodeId: 'n1' });
   at('/form/1?x=1#connection_error=expired');
   clearConnectionReturn();
   expect(window.location.href).toMatch(/\/form\/1\?x=1$/);
@@ -33,13 +33,13 @@ test('leaves an unrelated fragment alone', () => {
 test('ignores a link this tab did not ask for', () => {
   at('/form/1?x=1#connection=c1');
   expect(readConnectionReturn('n1')).toBeNull();
-  saveConnectionTrip({ nodeId: 'n1' });
+  saveConnectionTrip({ path: '/form/1?x=1',  nodeId: 'n1' });
   at('/form/2#connection=c1');
   expect(readConnectionReturn('n1')).toBeNull();
 });
 
 test.each(['expired', 'invalid_state'])('%s on the home page leads back to where the user left', (code) => {
-  saveConnectionTrip({ nodeId: 'n1' });
+  saveConnectionTrip({ path: '/form/1?x=1',  nodeId: 'n1' });
   at(`/#connection_error=${code}`);
   expect(strayReturnPath()).toBe(`/form/1?x=1#connection_error=${code}`);
 });
@@ -47,7 +47,7 @@ test.each(['expired', 'invalid_state'])('%s on the home page leads back to where
 test('the home page is otherwise left alone', () => {
   at('/#connection_error=expired');
   expect(strayReturnPath()).toBeNull();
-  saveConnectionTrip({});
+  saveConnectionTrip({ path: '/form/1?x=1' });
   at('/#connection=c1');
   expect(strayReturnPath()).toBeNull();
   sessionStorage.setItem('dculus:connection-trip', JSON.stringify({ path: 'https://evil.example' }));
