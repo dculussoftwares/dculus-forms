@@ -224,12 +224,18 @@ describe('readLink', () => {
     ['file', 'https://acme.com/x', response(200, 'x'.repeat(500), { 'content-type': 'application/pdf' }), 'file'],
     ['empty shell', 'https://acme.com/x', response(200, '<div id="root"></div>'), 'almost no readable text'],
     ['redirect loop', 'https://acme.com/x', response(302, '', { location: 'https://acme.com/x' }), 'too many times'],
-    ['Google sign-in', FORM_URL, response(302, '', { location: 'https://accounts.google.com/v3/signin' }), ''],
   ])('explains a %s and asks for the questions', async (_name, url, res, reason) => {
     fetchMock.mockResolvedValue(res);
     const { error } = await read(url);
     expect(error).toContain(reason);
     expect(error).toContain('paste the questions');
+  });
+
+  it('explains a form behind a Google sign-in', async () => {
+    fetchMock
+      .mockResolvedValueOnce(response(302, '', { location: 'https://accounts.google.com/v3/signin' }))
+      .mockResolvedValueOnce(response(200, `<p>${'Sign in to continue. '.repeat(30)}</p>`));
+    expect((await read(FORM_URL)).error).toContain('needs a sign-in');
   });
 
   it('gives no network detail when a link is refused or fails', async () => {

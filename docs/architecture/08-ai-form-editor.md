@@ -119,8 +119,8 @@ comes back.
 
 A public Google Form carries its definition in the page (`FB_PUBLIC_LOAD_DATA_`,
 undocumented), so its questions are read exactly. Any other page becomes plain text.
-Closed or private forms and providers that draw their forms with JavaScript return an
-error, and the prompt forbids building a form from the words in a URL.
+Closed or private forms, Typeform and Microsoft Forms, and pages with almost no text (drawn
+by JavaScript) return an error, and the prompt forbids building a form from the words in a URL.
 
 ### The prompt, shaped for caching
 

@@ -375,7 +375,7 @@ export function createLinkTools(links: string[] = []) {
   return {
     readLink: tool({
       description:
-        'Open a link from the user\'s message, to build the form from it or answer about it. Not for links that only belong in the form, an email or a webhook. A Google Form comes back as sections and questions: recreate all of them with the same wording, order, options and settings, one page per section, and use its title and description for the intro. A web page comes back as text: ask only what fits it. In your reply, name everything in notImported.',
+        'Open a link from the user\'s message, to build the form from it or answer about it. Not for links that only belong in the form, an email or a webhook. A Google Form comes back as sections and questions: recreate all of them with the same wording, order, options and settings, one page per section (over 60 questions on a page or 20 pages: split them over several addFields calls), and use its title and description for the intro. A web page comes back as text: ask only what fits it. In your reply, name everything in notImported.',
       inputSchema: z.object({ url: z.string().max(2000) }),
       execute: async ({ url }) => {
         const link = normalizeLink(url);
@@ -387,7 +387,7 @@ export function createLinkTools(links: string[] = []) {
         } catch (error) {
           if (error instanceof LinkError) return { error: `${error.message} ${PASTE_HINT}` };
           // The host alone: the path of a private link can be its password
-          if (!(error instanceof UnsafeUrlError)) logger.warn({ err: error, host: new URL(link).hostname }, 'AI chat could not read a link');
+          if (!(error instanceof UnsafeUrlError)) logger.warn('AI chat could not read a link', { err: error, host: new URL(link).hostname });
           return { error: `The link could not be opened. ${PASTE_HINT}` };
         }
       },
