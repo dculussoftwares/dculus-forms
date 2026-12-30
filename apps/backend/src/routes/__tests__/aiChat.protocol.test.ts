@@ -216,6 +216,15 @@ describe('POST /chat wire protocol (real AI SDK, mock model)', () => {
     expect(doStreamCalls[0].tools?.map((tool) => tool.name)).toEqual([...CORE_TOOLS]);
   });
 
+  it('offers readLink only when the user wrote a link, and opens no other address', async () => {
+    model.current = mockModel(toolCallStep('readLink', { url: 'https://evil.example/' }), textStep('t8', 'Ok.'));
+    const res = await sendChat('rebuild https://forms.gle/AbC1');
+    const { doStreamCalls } = model.current as MockLanguageModelV3;
+    expect(doStreamCalls[0].tools?.map((tool) => tool.name)).toEqual([...CORE_TOOLS, 'readLink']);
+    const assistant = await readAssistantMessage(res.body);
+    expect(assistant.parts.find((p) => p.type === 'tool-readLink')).toMatchObject({ output: { error: expect.stringContaining('Only links the user wrote') } });
+  });
+
   it('adds a tool group on the next step when the model loads it', async () => {
     model.current = mockModel(toolCallStep('loadTools', { groups: ['settings'] }), textStep('t9', 'Ok.'));
     await sendChat('hm');

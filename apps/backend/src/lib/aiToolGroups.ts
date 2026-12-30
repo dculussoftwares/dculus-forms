@@ -43,6 +43,9 @@ export const CORE_TOOLS = [
 /** Offered when the snapshot in the context cannot show everything (see shouldIncludeReadTools). */
 export const READ_TOOLS = ['listFields', 'getField'] as const;
 
+/** Offered when the user wrote a link in the chat. */
+export const LINK_TOOLS = ['readLink'] as const;
+
 // One small verb/noun list per group; matched against the last few messages, not just the latest.
 // "email" alone is a request to send one; "email field" is a question on the form.
 const GROUP_HINTS: Record<ToolGroup, RegExp> = {

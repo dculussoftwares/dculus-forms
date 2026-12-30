@@ -1,7 +1,7 @@
 import { ToolLoopAgent, isStepCount, pruneMessages, type InferAgentUIMessage, type ModelMessage } from 'ai';
 import { getChatModel } from './ai.js';
 import { createFormEditTools, type AIFormSchema, type FormEditToolOptions } from './aiFormEditTools.js';
-import { CORE_TOOLS, READ_TOOLS, TOOL_GROUPS, TOOL_GROUP_NAMES, type ToolGroup } from './aiToolGroups.js';
+import { CORE_TOOLS, LINK_TOOLS, READ_TOOLS, TOOL_GROUPS, TOOL_GROUP_NAMES, type ToolGroup } from './aiToolGroups.js';
 
 const COMPACTION_THRESHOLD_TOKENS = 50_000;
 /** A whole form takes 3-4 steps; the rest is room for a retry after a tool error. */
@@ -20,6 +20,7 @@ export function createFormEditAgent(schema: AIFormSchema, options: FormEditAgent
   const tools = createFormEditTools(schema, { ...toolOptions, toolGroups });
   type ToolName = keyof typeof tools;
   const available = new Set(Object.keys(tools));
+  if (!toolOptions.links?.length) available.delete('readLink');
   if (toolGroups.length === TOOL_GROUP_NAMES.length) available.delete('loadTools');
 
   /** Always the same order, so adding a group only extends the cached prefix. */
@@ -27,6 +28,7 @@ export function createFormEditAgent(schema: AIFormSchema, options: FormEditAgent
     [
       ...CORE_TOOLS,
       ...(includeReadTools ? READ_TOOLS : []),
+      ...LINK_TOOLS,
       ...TOOL_GROUP_NAMES.filter((group) => groups.has(group)).flatMap((group) => TOOL_GROUPS[group] as readonly string[]),
     ].filter((name) => available.has(name)) as ToolName[];
 

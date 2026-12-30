@@ -95,6 +95,7 @@
     "getFormSettings": "அமைப்புகளைப் படிக்கிறது",
     "proposeSettingsChange": "அமைப்பு மாற்றத்தைத் தயாரிக்கிறது",
     "setThankYouMessage": "நன்றிப் பக்கத்தை எழுதுகிறது",
+    "readLink": "இணைப்பைப் படிக்கிறது",
     "default": "செயல்படுகிறது"
   },
   "destructive": {

@@ -36,6 +36,7 @@ import {
   resolveGridTarget,
   richTextContentError,
 } from './aiLayoutTools.js';
+import { createLinkTools } from './aiLinkReader.js';
 import { GROUP_PURPOSE, TOOL_GROUP_NAMES, type ToolGroup } from './aiToolGroups.js';
 
 const DESIGN_FONT_IDS = [
@@ -65,6 +66,8 @@ export interface FormEditToolOptions {
   organizationId?: string;
   memberRole?: string;
   formPermission?: string;
+  /** Links the user wrote in this chat; readLink opens only these. */
+  links?: string[];
   /** Groups offered from the first step; loadTools names only the others. */
   toolGroups?: ToolGroup[];
 }
@@ -597,6 +600,7 @@ export function createFormEditTools(schema: AIFormSchema, opts: FormEditToolOpti
     setThankYouMessage,
     ...readTools,
     ...createConditionTools(workingSchema),
+    ...createLinkTools(opts.links),
     // Everyone but the owner gets a proposeAutomation that always refuses: without it the model,
     // asked for "email me when…", reached for the closest tool it had and proposed a show/hide rule.
     ...(canManageAutomations

@@ -95,6 +95,7 @@
     "getFormSettings": "Reading the settings",
     "proposeSettingsChange": "Preparing a settings change",
     "setThankYouMessage": "Writing the thank-you page",
+    "readLink": "Reading the link",
     "default": "Working"
   },
   "destructive": {

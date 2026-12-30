@@ -76,6 +76,7 @@ function describePart(part: any, metadata: ChatMessageMetadata | undefined): str
   }
   if (name === 'loadTools') return '';
   if (part.state !== 'output-available' || part.output?.error) return `${name} failed`;
+  if (name === 'readLink') return `read the link ${clip(part.input?.url, 200)} (its content is not kept; open it again if needed)`;
   const done = describeOutput(part.output) || name;
   if (!String(part.output?.type ?? '').startsWith('PROPOSE_')) return done;
   const outcome = metadata?.outcomes?.[part.toolCallId]?.outcome;
@@ -107,6 +108,15 @@ export function toModelHistory(messages: UIMessage[]): ModelMessage[] {
   });
   return out;
 }
+
+/** Everything the user wrote in this chat, newest first. */
+export const userTexts = (messages: UIMessage[], message: string): string[] => [
+  message,
+  ...messages
+    .filter((entry) => entry.role === 'user')
+    .flatMap((entry) => (entry.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])))
+    .reverse(),
+];
 
 /** The text that decides which tool groups to preload: the message and the turn it answers. */
 export function recentTexts(messages: UIMessage[], message: string): string[] {
