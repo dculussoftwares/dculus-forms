@@ -2,7 +2,7 @@ import type { LanguageModelUsage } from 'ai';
 import { logger } from '../lib/logger.js';
 // Phase 2.1: types centralised in @dculus/types — import from built dist.
 // Run `pnpm --filter @dculus/types build` after changing packages/types/src/ai.ts.
-export type { TurnTelemetry, UsageStats, IntentTier, ModelTier } from '@dculus/types/ai.js';
+export type { TurnTelemetry, UsageStats } from '@dculus/types/ai.js';
 import type { TurnTelemetry } from '@dculus/types/ai.js';
 
 /**
@@ -35,8 +35,8 @@ export function recordTurnTelemetry(stats: TurnTelemetry): void {
       formId: stats.formId,
       formFieldCount: stats.formFieldCount,
       model: stats.model,
-      intentTier: stats.intentTier,
-      modelTier: stats.modelTier,
+      toolGroups: stats.toolGroups,
+      steps: stats.steps,
       inputTokens: stats.inputTokens,
       outputTokens: stats.outputTokens,
       cachedInputTokens: stats.cachedInputTokens,

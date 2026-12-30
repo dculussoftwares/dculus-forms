@@ -1,4 +1,4 @@
-import { FieldType } from '@dculus/types';
+import { FieldType, relabelMatrixItems } from '@dculus/types';
 
 // The barrel's circular validation import leaves this undefined under jest's CJS runner.
 jest.mock('@dculus/types', () => ({
@@ -12,11 +12,12 @@ let mockCardFormsEnabled = true;
 jest.mock('../config', () => ({
   getApiBaseUrl: () => 'http://localhost:4000',
   isCardFormsEnabled: () => mockCardFormsEnabled,
+  isGridLayoutEnabled: () => true,
 }));
 // fetch is called fire-and-forget on real mutations; stub it.
 (global as any).fetch = jest.fn(() => Promise.resolve({ ok: true }));
 
-import { applyAIOp, relabelMatrixItems } from '../applyAIOp';
+import { applyAIOp } from '../applyAIOp';
 
 function makeStore(overrides = {}) {
   return {
@@ -47,11 +48,7 @@ function makeStore(overrides = {}) {
     removePage: jest.fn(),
     moveFieldBetweenPages: jest.fn(),
     convertFieldType: jest.fn(),
-    setAIHighlightedFieldId: jest.fn(),
-    setPendingValidationSuggestions: jest.fn(),
-    addPendingConditionSuggestion: jest.fn(),
-    addPendingDestructiveAction: jest.fn(),
-    addPendingAutomationProposal: jest.fn(),
+    setAIHighlightedFieldId: jest.fn(), syncFromYDoc: jest.fn(),
     ...overrides,
   };
 }
@@ -276,118 +273,6 @@ describe('applyAIOp — UPDATE_FIELDS_BATCH', () => {
   });
 });
 
-describe('applyAIOp — PROPOSE_DELETE_FIELDS (no immediate delete)', () => {
-  it('enqueues a delete-fields confirmation and does NOT remove anything', () => {
-    const store = makeStore();
-    applyAIOp(
-      { type: 'PROPOSE_DELETE_FIELDS', fields: [{ fieldId: 'f-2', label: 'Country', responseCount: 3 }] },
-      store as any,
-      undefined,
-      'call-1'
-    );
-    expect(store.removeField).not.toHaveBeenCalled();
-    expect(store.addPendingDestructiveAction).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'call-1', kind: 'delete-fields' })
-    );
-  });
-
-  it('drops fields that no longer exist before enqueuing', () => {
-    const store = makeStore();
-    applyAIOp(
-      { type: 'PROPOSE_DELETE_FIELDS', fields: [
-        { fieldId: 'f-1', label: 'Name', responseCount: 0 },
-        { fieldId: 'gone', label: 'Gone', responseCount: 0 },
-      ] },
-      store as any,
-      undefined,
-      'call-2'
-    );
-    const action = (store.addPendingDestructiveAction as jest.Mock).mock.calls[0][0];
-    expect(action.fields.map((f: any) => f.fieldId)).toEqual(['f-1']);
-  });
-
-  it('does not enqueue when no proposed field exists', () => {
-    const store = makeStore();
-    applyAIOp(
-      { type: 'PROPOSE_DELETE_FIELDS', fields: [{ fieldId: 'gone', label: 'Gone', responseCount: 0 }] },
-      store as any,
-      undefined,
-      'call-3'
-    );
-    expect(store.addPendingDestructiveAction).not.toHaveBeenCalled();
-  });
-});
-
-describe('applyAIOp — PROPOSE_FIELD_TYPE_CHANGE (no immediate change)', () => {
-  it('enqueues a convert confirmation and does NOT convert', () => {
-    const store = makeStore();
-    applyAIOp(
-      { type: 'PROPOSE_FIELD_TYPE_CHANGE', fieldId: 'f-1', label: 'Name', currentType: 'text', newFieldType: 'select', responseCount: 2 },
-      store as any,
-      undefined,
-      'call-4'
-    );
-    expect(store.convertFieldType).not.toHaveBeenCalled();
-    expect(store.addPendingDestructiveAction).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'call-4', kind: 'convert', fieldId: 'f-1', newFieldType: 'select' })
-    );
-  });
-
-  it('does nothing when the field does not exist', () => {
-    const store = makeStore();
-    applyAIOp(
-      { type: 'PROPOSE_FIELD_TYPE_CHANGE', fieldId: 'gone', label: 'X', currentType: 'text', newFieldType: 'email', responseCount: 0 },
-      store as any,
-      undefined,
-      'call-5'
-    );
-    expect(store.addPendingDestructiveAction).not.toHaveBeenCalled();
-  });
-});
-
-describe('applyAIOp — PROPOSE_CONDITION_RULE (no immediate add)', () => {
-  const rule = {
-    id: 'condition-1', enabled: true, combinator: 'all',
-    terms: [{ fieldId: 'f-2', operator: 'equals', value: 'India' }],
-    actions: [{ type: 'showField', fieldIds: ['f-1'] }],
-  };
-
-  it('queues a sanitized suggestion and never adds a rule directly', () => {
-    const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_CONDITION_RULE', rule, rationale: 'Only show this in India.' }, store as any, 'form-1', 'call-condition');
-    expect(store.addPendingConditionSuggestion).toHaveBeenCalledWith({
-      id: 'call-condition', formId: 'form-1', rule, rationale: 'Only show this in India.',
-    });
-  });
-
-  it('drops malformed rules before they reach pending suggestions', () => {
-    const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_CONDITION_RULE', rule: { ...rule, combinator: 'invalid' }, rationale: 'Bad rule' }, store as any);
-    expect(store.addPendingConditionSuggestion).not.toHaveBeenCalled();
-  });
-});
-
-describe('applyAIOp — automation change proposals (no immediate mutation, no schema invalidation)', () => {
-  it.each([
-    [{ type: 'PROPOSE_UPDATE_AUTOMATION', updates: { enabled: false } }, { kind: 'update', updates: { enabled: false } }],
-    [{ type: 'PROPOSE_DELETE_AUTOMATION' }, { kind: 'delete' }],
-  ])('queues %o', (op, expected) => {
-    const store = makeStore();
-    ((global as any).fetch as jest.Mock).mockClear();
-    applyAIOp({ ...op, automationId: 'a1', name: 'CRM', rationale: 'r' }, store as any, 'form-1', 'call-1');
-    expect(store.addPendingAutomationProposal).toHaveBeenCalledWith({
-      id: 'call-1', formId: 'form-1', automationId: 'a1', name: 'CRM', rationale: 'r', ...expected,
-    });
-    expect((global as any).fetch).not.toHaveBeenCalled();
-  });
-
-  it('drops a change without an automation id', () => {
-    const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_DELETE_AUTOMATION', name: 'CRM' }, store as any, 'form-1');
-    expect(store.addPendingAutomationProposal).not.toHaveBeenCalled();
-  });
-});
-
 describe('applyAIOp — REORDER (fields)', () => {
   it('calls reorderFields to move each field to its target index', () => {
     const store = makeStore();
@@ -556,33 +441,6 @@ describe('applyAIOp — ADD_PAGE', () => {
   });
 });
 
-describe('applyAIOp — PROPOSE_DELETE_PAGE (no immediate delete)', () => {
-  it('enqueues a delete-page confirmation and does NOT remove the page', () => {
-    const store = makeStore();
-    applyAIOp(
-      { type: 'PROPOSE_DELETE_PAGE', pageId: 'page-2', pageTitle: 'Contact', fieldCount: 1, responseCount: 4 },
-      store as any,
-      undefined,
-      'call-6'
-    );
-    expect(store.removePage).not.toHaveBeenCalled();
-    expect(store.addPendingDestructiveAction).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'call-6', kind: 'delete-page', pageId: 'page-2', fieldCount: 1, responseCount: 4 })
-    );
-  });
-
-  it('does nothing when the page does not exist', () => {
-    const store = makeStore();
-    applyAIOp(
-      { type: 'PROPOSE_DELETE_PAGE', pageId: 'nonexistent', pageTitle: 'X', fieldCount: 0, responseCount: 0 },
-      store as any,
-      undefined,
-      'call-7'
-    );
-    expect(store.addPendingDestructiveAction).not.toHaveBeenCalled();
-  });
-});
-
 describe('applyAIOp — slider and image choice', () => {
   it('maps the slider token and its range onto the field data, with no placeholder', () => {
     const store = makeStore();
@@ -739,46 +597,49 @@ describe('UPDATE_FIELDS on a matrix', () => {
     const store = {
       pages: [{ id: 'p1', fields: [{ id: 'm1', type: FieldType.MATRIX_FIELD, label: 'Rate',
         rows: [{ id: 'r1', label: 'A' }], columns: [{ id: 'c1', label: 'x' }, { id: 'c2', label: 'y' }] }] }],
-      updateField, setAIHighlightedFieldId: jest.fn(),
+      updateField, setAIHighlightedFieldId: jest.fn(), syncFromYDoc: jest.fn(),
     };
     applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['m1'], updates: { rows: [], columns: ['only'], label: 'New' } } as any, store as any);
     expect(updateField).toHaveBeenCalledWith('p1', 'm1', { label: 'New' });
   });
 });
 
-describe('PROPOSE_CREATE_AUTOMATION', () => {
-  const op = {
-    type: 'PROPOSE_CREATE_AUTOMATION',
-    name: 'Newsletter alert',
-    triggerType: 'form.submitted',
-    triggerConfig: null,
-    graph: { nodes: [{ id: 't', type: 'trigger' }], edges: [] },
-    summary: { trigger: { kind: 'submission' }, combinator: 'all', conditions: [], wait: null, actions: [] },
-    rationale: 'Asked for it',
-  };
+describe('applyAIOp — BATCH', () => {
+  const add = (fieldId: string, extra = {}) => ({ type: 'ADD_FIELD', pageId: 'page-1', fieldId, fieldType: 'text', label: fieldId, ...extra });
 
-  it('queues the proposal without touching the form or the schema cache', () => {
+  it('applies every part in order, keeps the server ids and highlights once', () => {
     const store = makeStore();
+    applyAIOp({ type: 'BATCH', ops: [{ type: 'ADD_PAGE', pageId: 'page-9', title: 'New' }, add('a'), add('b'), { type: 'RENAME_PAGE', pageId: 'page-1', newTitle: 'Start' }] }, store as any);
+    expect(store.addPageAtPosition).toHaveBeenCalledWith('New', null, 'page-9');
+    expect(store.addField.mock.calls.map((call: any[]) => call[2].requestedId)).toEqual(['a', 'b']);
+    expect(store.updatePageTitle).toHaveBeenCalledWith('page-1', 'Start');
+    expect(store.setAIHighlightedFieldId).toHaveBeenCalledTimes(1);
+    expect(store.setAIHighlightedFieldId).toHaveBeenCalledWith('a');
+  });
+
+  it('invalidates the schema cache once', () => {
     ((global as any).fetch as jest.Mock).mockClear();
-    applyAIOp(op, store as any, 'form-1', 'call-auto-1');
-    expect(store.addPendingAutomationProposal).toHaveBeenCalledWith({
-      id: 'call-auto-1',
-      formId: 'form-1',
-      kind: 'create',
-      name: 'Newsletter alert',
-      triggerType: 'form.submitted',
-      triggerConfig: null,
-      graph: op.graph,
-      summary: op.summary,
-      rationale: 'Asked for it',
-    });
-    expect((global as any).fetch).not.toHaveBeenCalled();
+    applyAIOp({ type: 'BATCH', ops: [add('a'), add('b')] }, makeStore() as any, 'form-1');
+    expect((global as any).fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('drops a malformed proposal', () => {
+  it('skips a field or page that is already in the form, so running twice adds nothing', () => {
     const store = makeStore();
-    applyAIOp({ ...op, graph: { nodes: 'x' } }, store as any, 'form-1', 'c');
-    applyAIOp({ ...op, triggerType: 'response.deleted' }, store as any, 'form-1', 'c');
-    expect(store.addPendingAutomationProposal).not.toHaveBeenCalled();
+    applyAIOp({ type: 'BATCH', ops: [add('f-1'), { type: 'ADD_PAGE', pageId: 'page-2', title: 'Again' }] }, store as any);
+    expect(store.addField).not.toHaveBeenCalled();
+    expect(store.addPageAtPosition).not.toHaveBeenCalled();
   });
+});
+
+describe('applyAIOp — PROPOSE_* operations', () => {
+  it.each(['PROPOSE_DELETE_FIELDS', 'PROPOSE_DELETE_PAGE', 'PROPOSE_FIELD_TYPE_CHANGE', 'PROPOSE_CREATE_AUTOMATION', 'PROPOSE_SETTINGS_CHANGE'])(
+    '%s changes nothing before the user confirms its card',
+    (type) => {
+      const store = makeStore();
+      ((global as any).fetch as jest.Mock).mockClear();
+      applyAIOp({ type, fields: [{ fieldId: 'f-1' }], fieldId: 'f-1', pageId: 'page-2', newFieldType: 'email' }, store as any, 'form-1');
+      for (const value of Object.values(store)) if (jest.isMockFunction(value)) expect(value).not.toHaveBeenCalled();
+      expect((global as any).fetch).not.toHaveBeenCalled();
+    }
+  );
 });

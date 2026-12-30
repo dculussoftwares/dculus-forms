@@ -1,4 +1,3 @@
-// apps/form-app/src/hooks/useAIChat.ts
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
@@ -6,9 +5,6 @@ import { useMutation, useQuery } from '@apollo/client/react';
 import { toastError } from '@dculus/ui';
 import { trackEvent } from '@dculus/utils';
 import { useTranslation } from './useTranslation';
-
-// Mirrors the backend's MAX_CHAT_MESSAGE_CHARS (routes/aiChat.ts).
-export const MAX_CHAT_MESSAGE_CHARS = 4000;
 import { useFormBuilderStore } from '../store/useFormBuilderStore';
 import {
   LIST_AI_CHAT_CONVERSATIONS,
@@ -18,46 +14,44 @@ import {
   RENAME_AI_CHAT_CONVERSATION,
 } from '../graphql/aiChat';
 import { applyAIOp } from '../lib/applyAIOp';
+import { saveCardOutcome } from '../lib/aiChatApi';
 import { getApiBaseUrl, isCardFormsEnabled, isGridLayoutEnabled } from '../lib/config';
 import { useYjsUndoManager } from './useYjsUndoManager';
-import { MUTATION_TOOL_NAMES, PROPOSAL_TOOL_NAMES, type FormEditAgentUIMessage } from '../lib/aiAgentTypes';
+import { FORM_EDITS, isToolPart, type CardOutcome, type CardResult, type FormEditAgentUIMessage } from '../lib/aiAgentTypes';
 import type { AskAIBuilderContext } from '../lib/askAIContext';
+
+// Mirrors the backend's MAX_CHAT_MESSAGE_CHARS (routes/aiChat.ts).
+export const MAX_CHAT_MESSAGE_CHARS = 4000;
 
 const API_URL = getApiBaseUrl();
 
-/** The `t` of useTranslation('aiEditDrawer'); buildOpLabel lives outside a component, so callers pass it in. */
-export type OpLabelTranslate = (key: string, options?: { values?: Record<string, string | number> }) => string;
+/** Why the last turn failed, as a key of `error.*` in the aiEditDrawer namespace. */
+export type ChatErrorKind = 'busy' | 'tooMany' | 'credits' | 'tooLong' | 'failed';
 
-const countOf = (list: unknown) => (Array.isArray(list) ? list.length : 0);
-const textOf = (value: unknown) => (typeof value === 'string' && value.trim() !== '' ? value : null);
-
-/** Chip label for one applied AI operation, from the `opLabel` keys of the aiEditDrawer namespace. */
-export function buildOpLabel(op: Record<string, unknown>, t: OpLabelTranslate): string {
-  const counted = (count: number, one: string, many: string) =>
-    count > 1 ? t(many, { values: { count } }) : t(one);
-  const named = (name: string | null, key: string) =>
-    name ? t(key, { values: { name } }) : t(`${key}Unnamed`);
-
-  switch (op?.type) {
-    case 'ADD_FIELD': return named(textOf(op.label), 'opLabel.addedField');
-    case 'UPDATE_FIELDS': return counted(countOf(op.fieldIds), 'opLabel.updatedField', 'opLabel.updatedFields');
-    case 'UPDATE_FIELDS_BATCH': return counted(countOf(op.items), 'opLabel.updatedField', 'opLabel.updatedFields');
-    case 'REMOVE_FIELDS': return counted(countOf(op.fieldIds), 'opLabel.removedField', 'opLabel.removedFields');
-    case 'RELOCATE_FIELD': return t(op.mode === 'copy' ? 'opLabel.copiedField' : 'opLabel.movedField');
-    case 'REORDER': return t(op.scope === 'pages' ? 'opLabel.reorderedPages' : 'opLabel.reorderedFields');
-    case 'UPDATE_LAYOUT': return t('opLabel.updatedLayout');
-    case 'RENAME_PAGE': return named(textOf(op.newTitle), 'opLabel.renamedPage');
-    case 'ADD_PAGE': return named(textOf(op.title), 'opLabel.addedPage');
-    case 'REMOVE_PAGE': return t('opLabel.removedPage');
-    case 'ADD_RICH_TEXT': return t('opLabel.addedTextBlock');
-    case 'UPDATE_RICH_TEXT': return t('opLabel.updatedTextBlock');
-    case 'CREATE_GRID': return t('opLabel.addedGrid', { values: { count: Array.isArray(op.columnWidths) ? op.columnWidths.length : 2 } });
-    case 'PLACE_IN_GRID': return counted(countOf(op.assignments), 'opLabel.placedFieldInGrid', 'opLabel.placedFieldsInGrid');
-    case 'REMOVE_FROM_GRID': return t('opLabel.removedFromGrid');
-    case 'SET_THANK_YOU_MESSAGE': return t('opLabel.updatedThankYou');
-    default: return t('opLabel.changedForm');
+/** The server answers with JSON before the stream starts, and with a bare code inside it. */
+function chatErrorKind(error: Error): ChatErrorKind {
+  let text = error.message ?? '';
+  try {
+    const parsed = JSON.parse(text);
+    if (typeof parsed?.error === 'string') text = parsed.error;
+  } catch {
+    // plain text: use as is
   }
+  if (text === 'AI_BUSY') return 'busy';
+  const lowered = text.toLowerCase();
+  if (lowered.includes('too many ai requests')) return 'tooMany';
+  if (lowered.includes('message is too long')) return 'tooLong';
+  if (lowered.includes('token limit') || lowered.includes('credit limit')) return 'credits';
+  return 'failed';
 }
+
+/**
+ * The store as it is now, not as it was at the last render: the parts of one AI turn build on each
+ * other (a page, then its fields, then a rule about them) within a single effect.
+ */
+const liveStore = new Proxy({} as ReturnType<typeof useFormBuilderStore.getState>, {
+  get: (_target, key) => (useFormBuilderStore.getState() as any)[key],
+});
 
 export function useAIChat({
   formId,
@@ -66,23 +60,25 @@ export function useAIChat({
 }: {
   formId: string;
   organizationId: string;
-  /** Active tab + rail selection, threaded into the outgoing request payload the same
-   * way `currentPageId` is below — an additive field the backend contract doesn't
-   * need to change to accept. See ticket #232. */
+  /** Active tab + rail selection, sent with each message so "this field" means something. */
   builderContext?: AskAIBuilderContext;
 }) {
   const { t } = useTranslation('aiEditDrawer');
-  const store = useFormBuilderStore();
+  const selectedPageId = useFormBuilderStore((state) => state.selectedPageId);
+  const firstPageId = useFormBuilderStore((state) => state.pages[0]?.id);
   // Pinned to its form: when the builder moves to another form, the conversation is dropped in that
-  // same render, so a response still streaming for the old form is neither applied nor queued here.
+  // same render, so a response still streaming for the old form is not applied here.
   const [pinned, setPinned] = useState<{ id: string; formId: string } | null>(null);
   const activeConversationId = pinned?.formId === formId ? pinned.id : null;
-  const { canUndo, beginBatch, clearBatch, undo, getUndoStackDepth } = useYjsUndoManager();
+  const { beginStep, capture, depth, undo } = useYjsUndoManager();
   const appliedToolCallIds = useRef(new Set<string>());
-  const undoDepthBeforeRef = useRef<number>(0);
-  const messageUndoDepths = useRef(new Map<string, number>());
   const currentPageIdRef = useRef<string | undefined>(undefined);
   const builderContextRef = useRef<AskAIBuilderContext | undefined>(undefined);
+  /** Messages whose form edits can be undone, oldest first; one undo step each. */
+  const [undoable, setUndoable] = useState<string[]>([]);
+  /** Decisions made since the conversation was loaded, over the stored ones. */
+  const [outcomes, setOutcomes] = useState<Record<string, Record<string, CardResult>>>({});
+  const [errorKind, setErrorKind] = useState<ChatErrorKind | null>(null);
 
   // ── Conversation management (Apollo) ─────────────────────────────────────
   const { data: conversationsData, loading: conversationsLoading, refetch: refetchConversations } = useQuery(
@@ -93,6 +89,9 @@ export function useAIChat({
   const { data: activeConvData, loading: activeConvLoading } = useQuery(GET_AI_CHAT_CONVERSATION, {
     variables: { id: activeConversationId!, organizationId },
     skip: !activeConversationId,
+    // Streamed messages never reach the Apollo cache, so coming back to a conversation reads it again
+    fetchPolicy: 'network-only',
+    nextFetchPolicy: 'cache-first',
   });
 
   const [createConvMutation] = useMutation(CREATE_AI_CHAT_CONVERSATION);
@@ -114,7 +113,7 @@ export function useAIChat({
 
   // ── useChat — streaming + message state ───────────────────────────────────
   // Keep a ref so the transport closure always reads the latest page ID at send-time
-  currentPageIdRef.current = (store as any).selectedPageId ?? (store.pages as any[])[0]?.id;
+  currentPageIdRef.current = selectedPageId ?? firstPageId;
   // Same pattern for builder context — updates live while the drawer is open, without
   // recreating the transport (and therefore the useChat instance) on every selection
   // change.
@@ -147,97 +146,77 @@ export function useAIChat({
   const chatConversationId =
     activeConversationId && !activeConvLoading ? activeConversationId : null;
 
-  const { messages: rawMessages, sendMessage, status, stop } = useChat({
+  const { messages: rawMessages, sendMessage, regenerate, status, stop } = useChat({
     id: chatConversationId ?? '__no_conversation__',
     messages: initialMessages as any,
     transport,
-    onError: (error) => {
-      const raw = error.message ?? String(error);
-      // The streaming endpoint returns JSON on errors (e.g. 402 token limit).
-      // Parse it so we show the human-readable message, not a raw JSON string.
-      let displayMsg = raw;
-      try {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed?.error === 'string') displayMsg = parsed.error;
-      } catch {
-        // raw was plain text — use as-is
-      }
-      const lowered = displayMsg.toLowerCase();
-      if (lowered.includes('message is too long')) {
-        toastError(t('genericErrorTitle'), t('messageTooLongError', { values: { max: MAX_CHAT_MESSAGE_CHARS } }));
-        return;
-      }
-      if (lowered.includes('too many ai requests')) {
-        toastError(t('genericErrorTitle'), t('tooManyRequestsError'));
-        return;
-      }
-      const isLimit = lowered.includes('token limit');
-      toastError(
-        isLimit ? 'AI Token Limit Reached' : 'AI Error',
-        isLimit ? displayMsg : 'AI processing failed. Please try again.'
-      );
-    },
+    onError: (error) => setErrorKind(chatErrorKind(error)),
+    // The first turn names the conversation
+    onFinish: () => void refetchConversations(),
   });
-
   const messages = rawMessages as unknown as FormEditAgentUIMessage[];
+  const isStreaming = status === 'submitted' || status === 'streaming';
 
-  // ── Apply mutation ops to Y.js store as tool results arrive ──────────────
+  // ── Apply form edits as their tool results arrive ────────────────────────
   useEffect(() => {
     const last = messages[messages.length - 1];
     if (!last || last.role !== 'assistant') return;
+    // Edits in messages loaded from the server are already in the form
+    if (initialMessages.some((m) => m.id === last.id)) return;
 
-    // Skip historical messages loaded from the persisted conversation on reload.
-    // Their mutations are already reflected in Y.js; their proposals (e.g. validation
-    // suggestions) were already accepted or dismissed by the user.
-    const isHistorical = initialMessages.some((m) => m.id === last.id);
-    if (isHistorical) return;
-
-    let mutationApplied = false;
     for (const part of last.parts ?? []) {
-      if (
-        part.type.startsWith('tool-') &&
-        MUTATION_TOOL_NAMES.has(part.type.slice(5)) &&
-        (part as any).state === 'output-available' &&
-        !appliedToolCallIds.current.has((part as any).toolCallId)
-      ) {
-        appliedToolCallIds.current.add((part as any).toolCallId);
-        const result = applyAIOp((part as any).output, store, formId, (part as any).toolCallId);
-        if (result === 'INTRO_RECALL_TOKENS_PRESERVED') {
-          toastError(t('introRecallPreservedTitle'), t('introRecallPreservedMessage'));
-        }
-        if (result === 'THANK_YOU_RECALL_TOKENS_PRESERVED') {
-          toastError(t('thankYouRecallPreservedTitle'), t('introRecallPreservedMessage'));
-        }
-        mutationApplied = true;
-      }
-    }
+      if (!isToolPart(part) || part.state !== 'output-available' || appliedToolCallIds.current.has(part.toolCallId)) continue;
+      appliedToolCallIds.current.add(part.toolCallId);
+      const op = part.output;
+      if (typeof op?.type !== 'string' || op.type.startsWith('PROPOSE_')) continue;
 
-    if (mutationApplied && last?.id) {
-      const depth = getUndoStackDepth() - undoDepthBeforeRef.current;
-      if (depth > 0) messageUndoDepths.current.set(last.id, depth);
-    }
+      const before = depth();
+      const result = capture(() => applyAIOp(op, liveStore, formId));
+      if (depth() > before) setUndoable((ids) => (ids.includes(last.id) ? ids : [...ids, last.id]));
+      if (result === 'INTRO_RECALL_TOKENS_PRESERVED') toastError(t('introRecallPreservedTitle'), t('introRecallPreservedMessage'));
+      if (result === 'THANK_YOU_RECALL_TOKENS_PRESERVED') toastError(t('thankYouRecallPreservedTitle'), t('introRecallPreservedMessage'));
+      if (result === 'NOT_CONNECTED') toastError(t('destructive.failedTitle'), t('destructive.failedMessage'));
 
-    // Handle proposal parts separately — these do NOT mutate the form; they enqueue a
-    // confirmation (validation suggestions, or destructive delete/convert actions). The real
-    // mutation happens when the user clicks Accept in the corresponding card.
-    for (const part of last.parts ?? []) {
-      if (
-        PROPOSAL_TOOL_NAMES.has(part.type.replace('tool-', '')) &&
-        part.type.startsWith('tool-') &&
-        (part as any).state === 'output-available' &&
-        !appliedToolCallIds.current.has((part as any).toolCallId)
-      ) {
-        appliedToolCallIds.current.add((part as any).toolCallId);
-        applyAIOp((part as any).output, store, formId, (part as any).toolCallId);
-      }
+      // Show what was built when it landed on another page
+      const added = op.type === 'BATCH' ? op.ops?.find((item: any) => item.type === 'ADD_FIELD' || item.type === 'ADD_PAGE') : null;
+      if (added?.pageId && added.pageId !== liveStore.selectedPageId) liveStore.setSelectedPage(added.pageId);
     }
   }, [messages, t]);
 
-  // Clear applied tool call IDs and undo depth map when conversation switches
+  // A conversation keeps its own applied ids, undo steps and errors
   useEffect(() => {
     appliedToolCallIds.current.clear();
-    messageUndoDepths.current.clear();
+    setUndoable([]);
+    setOutcomes({});
+    setErrorKind(null);
   }, [activeConversationId]);
+
+  // ── What the user decided on the cards ───────────────────────────────────
+  const outcomesOf = useCallback(
+    (message: FormEditAgentUIMessage): Record<string, CardResult> => ({ ...message.metadata?.outcomes, ...outcomes[message.id] }),
+    [outcomes]
+  );
+
+  const resolveCard = useCallback(
+    (messageId: string, toolCallId: string, outcome: CardOutcome, resultId?: string) => {
+      const result: CardResult = { outcome, ...(resultId && { resultId }) };
+      setOutcomes((current) => ({ ...current, [messageId]: { ...current[messageId], [toolCallId]: result } }));
+      if (activeConversationId) void saveCardOutcome({ conversationId: activeConversationId, messageId, toolCallId, ...result });
+    },
+    [activeConversationId]
+  );
+
+  /** Only the latest turn that still has its edits: undo steps come off one at a time. */
+  const undoableMessageId = !isStreaming ? (undoable[undoable.length - 1] ?? null) : null;
+  const undoMessage = useCallback(
+    (messageId: string) => {
+      if (undoable[undoable.length - 1] !== messageId) return;
+      undo();
+      setUndoable((ids) => ids.slice(0, -1));
+      resolveCard(messageId, FORM_EDITS, 'undone');
+    },
+    [undoable, undo, resolveCard]
+  );
 
   // ── Conversation CRUD ─────────────────────────────────────────────────────
   const createConversation = useCallback(async () => {
@@ -279,30 +258,28 @@ export function useAIChat({
       // still null (activeConversationId set but activeConvLoading not yet finished) would
       // hit the stale Chat instance / transport closure, sending conversationId: null to
       // the backend.
-      if (!chatConversationId || status !== 'ready') return;
-      clearBatch();
-      undoDepthBeforeRef.current = getUndoStackDepth(); // always 0 after clear = correct baseline
-      beginBatch();
+      if (!chatConversationId || isStreaming) return;
+      setErrorKind(null);
+      beginStep();
       sendMessage({ text: content });
       trackEvent('ai_assist_used', { surface: 'builder_chat' });
     },
-    [chatConversationId, status, clearBatch, beginBatch, sendMessage, getUndoStackDepth]
+    [chatConversationId, isStreaming, beginStep, sendMessage]
   );
+
+  // A turn that already changed something is saved, so sending it again would do its work twice
+  const last = messages[messages.length - 1];
+  const canRetry =
+    (errorKind === 'busy' || errorKind === 'failed' || errorKind === 'tooMany') &&
+    (last?.role === 'user' || !last?.parts?.some((part) => isToolPart(part) || (part.type === 'text' && part.text)));
+  const retry = useCallback(() => {
+    if (isStreaming) return;
+    setErrorKind(null);
+    beginStep();
+    void regenerate();
+  }, [isStreaming, beginStep, regenerate]);
 
   const conversations = conversationsData?.listAIChatConversations ?? [];
-  const activeConversation = activeConvData?.getAIChatConversation ?? null;
-  const isStreaming = status !== 'ready';
-
-  const lastMutatingMessageId = Array.from(messageUndoDepths.current.keys()).at(-1) ?? null;
-
-  const undoMessage = useCallback(
-    (messageId: string) => {
-      const depth = messageUndoDepths.current.get(messageId) ?? 0;
-      for (let i = 0; i < depth; i++) undo();
-      messageUndoDepths.current.delete(messageId);
-    },
-    [undo]
-  );
 
   return {
     conversations,
@@ -313,20 +290,22 @@ export function useAIChat({
     // id/transport. UI send triggers must gate on this, not activeConversationId, to avoid
     // racing the underlying Chat instance recreation (see handleSendMessage above).
     isConversationReady: Boolean(chatConversationId),
-    activeConversation,
+    activeConversation: conversations.find((conversation: { id: string }) => conversation.id === activeConversationId) ?? null,
     activeConvLoading,
     messages,
     isStreaming,
-    status,
-    canUndo,
-    undo,
+    errorKind,
+    canRetry,
+    retry,
     cancel: stop,
     createConversation,
     selectConversation,
     deleteConversation,
     renameConversation,
     sendMessage: handleSendMessage,
-    lastMutatingMessageId,
+    outcomesOf,
+    resolveCard,
+    undoableMessageId,
     undoMessage,
   };
 }

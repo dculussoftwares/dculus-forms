@@ -286,7 +286,7 @@ Ignore `services/fieldAnalyticsService.ts` (legacy; only its own test imports it
 Three operator tables must agree:
 1. Runtime: `packages/types/src/conditions.ts` `evaluateTerm` (T-7).
 2. Builder: `conditionFieldConfig.ts` `TRIGGER_OPERATORS` (B-8) and `LogicSimulator` (B-9).
-3. AI: `apps/backend/src/lib/aiFormEditTools.ts` `CONDITION_OPERATORS_BY_TYPE` and the value coercion in `upsertConditionRule` (AI-1).
+3. AI: `apps/backend/src/lib/aiConditionTools.ts` `CONDITION_OPERATORS_BY_TYPE` and the value coercion in `upsertConditionRule` (AI-1).
 
 Every non-layout type needs the `conditions.json` key `fieldTypeNames.x_field`, because any field can be a show/hide target. Tests: `conditions/__tests__/conditionFieldConfig.test.ts`, plus either `packages/types/src/conditions.evaluator.test.ts` or the type's own test.
 
@@ -307,10 +307,9 @@ Don't copy Phone or File upload: they're in the mode table with no grading UI, w
 
 | ID | Where (`apps/backend/src/`) | Change | If missed | When |
 |---|---|---|---|---|
-| AI-1 | `lib/aiFormEditTools.ts` | Register the token in `FIELD_TYPE_TOKENS` (convert targets), in the `addField` `fieldType` `z.enum` (a separate copy!), in `STORED_TYPE_TO_TOKEN` (both lower- and upper-case keys), in the `listFields` `TYPE_MAP` and in `CONDITION_OPERATORS_BY_TYPE`. Add AI-settable props to `updatesSchema` (zod strips unknown keys) and the type's props to `addField`. Add value coercion in `upsertConditionRule`. Filter label-less types in `resolveField`, because they match every reference. `proposeAutomation` recipients stay email only, by design | The AI can't add or convert to the type (zod rejects it), creates the wrong type, or drops its settings | AI |
+| AI-1 | `lib/aiFieldInput.ts`, `lib/aiConditionTools.ts` | Register the token in `FIELD_TYPE_TOKENS` and `TOKEN_TO_STORED_TYPE`, and add AI-settable props to `fieldSettingsShape` (zod strips unknown keys; `addFields` and `updateFields` share it). Add the type to `CONDITION_OPERATORS_BY_TYPE` and its value coercion for `upsertConditionRule`. Filter label-less types in `resolveField`, because they match every reference. `proposeAutomation` recipients stay email only, by design | The AI can't add or convert to the type (zod rejects it), creates the wrong type, or drops its settings | AI |
 | AI-2 | `services/aiService.ts` `AIFieldSchema.type` enum, prompt prose (type lists and per-type rules), and the `generateAiSampleData` / `generateAiFakeResponses` prompt rules | — | The wizard never emits the type; sample values are poor | AI |
 | AI-3 | `routes/aiChat.ts` `TYPE_MAP`, the Y.Doc snapshot whitelist, `countFields` | — | The raw type string is shown to the model | AI |
-| AI-4 | `lib/intentClassifier.ts` wording for "change type" and "add" | — | "Convert to x" is routed to a tool tier that lacks the convert tool | AI |
 | AI-5 | `evals/formEditAgent.live.eval.ts` | An optional eval case (opt-in, nightly) | — | AI |
 | AI-6 | `services/fakeResponseService.ts` `buildFakeResponseFieldEntries` skip list + `services/pdfTemplateService.ts` `coerceAiSampleData` case | Fake rows bypass answer validation, so validate the AI value here; otherwise the raw string is stored | WRONG | DISP (skip), FILL (coerce) |
 
@@ -650,9 +649,7 @@ Don't copy these, and don't fix them inside the feature. Offer them as follow-up
   - `fieldAnalyticsViewer` is missing `noDataMessages.fileUploadAnalytics`, `fieldTypes.rich_text_field` and `fieldTypes.grid_field`.
   - `.github/instructions/i18n.instructions.md` shows an outdated registry shape.
 - **AI:**
-  - `intentClassifier` has no rating wording.
   - `upsertConditionRule` has no phone branch and no rating range check.
-  - `applyAIOp` `RELOCATE_FIELD` drops Phone's `defaultCountry` and always sets `required: false`.
   - The fake-response prompt has no rating rule, and phone answers aren't validated.
   - Rich text has no label, so it matches any reference in `resolveField` and gets a blank Sheets column.
 - **Store:**

@@ -30,6 +30,8 @@ import { DEFAULT_LAYOUT } from '../helpers/defaultLayout';
 import { translateOutsideReact } from '../../locales/storedLocale';
 
 export type FieldData = {
+  /** createFormField only: use this id instead of a new one. Never stored. */
+  requestedId?: string;
   id: string;
   type: FieldType;
   label?: string;
@@ -736,6 +738,11 @@ export class CollaborationManager {
   private clearFieldObservers(): void {
     this.fieldObserverCleanups.forEach((cleanup) => cleanup());
     this.fieldObserverCleanups = [];
+  }
+
+  /** Rebuilds the store from the document now, for callers that build on their own edits in one tick. */
+  syncNow(): void {
+    this.updateFromYJS();
   }
 
   private scheduleUpdateFromYJS(): void {

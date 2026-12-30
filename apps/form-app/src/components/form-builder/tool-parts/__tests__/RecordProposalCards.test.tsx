@@ -2,21 +2,23 @@ import type React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import BrandKitProposalCard from '../BrandKitProposalCard';
 import SettingsProposalCard, { describeSettingChange } from '../SettingsProposalCard';
-import type { RecordProposal } from '../../../../store/types/store.types';
+import type { BrandKitOp, SettingsOp } from '../../../../lib/aiAgentTypes';
 
 const mockMutate = jest.fn();
+const mockQuery = jest.fn();
 const mockTrack = jest.fn();
-const mockToastSuccess = jest.fn();
 const mockToastError = jest.fn();
-let mockStore: Record<string, unknown> = {};
 
-jest.mock('@apollo/client/react', () => ({ useMutation: () => [mockMutate] }));
+jest.mock('@apollo/client/react', () => ({ useMutation: () => [mockMutate, { loading: false }], useApolloClient: () => ({ query: mockQuery }) }));
 jest.mock('../../../../graphql/brandKit', () => ({ SET_FORM_BRAND_KIT: 'SET_FORM_BRAND_KIT', GET_ORGANIZATION_BRAND_SETTINGS: 'GET_SETTINGS' }));
+jest.mock('../../../../graphql/queries', () => ({ GET_FORM_SETTINGS_TO_MERGE: 'SETTINGS' }));
 jest.mock('../../../../graphql/mutations', () => ({ UPDATE_FORM: 'UPDATE_FORM' }));
 jest.mock('../../../../lib/aiProposalAnalytics', () => ({
   trackProposalResolved: (...args: unknown[]) => mockTrack(...args),
 }));
-jest.mock('../../../../store/useFormBuilderStore', () => ({ useFormBuilderStore: () => mockStore }));
+jest.mock('../../../../store/useFormBuilderStore', () => ({
+  useFormBuilderStore: (selector: (state: unknown) => unknown) => selector({ formId: 'form-1' }),
+}));
 jest.mock('../../../../hooks/useTranslation', () => ({
   useTranslation: () => ({
     t: (key: string, options?: { values?: Record<string, unknown> }) =>
@@ -28,107 +30,95 @@ jest.mock('@dculus/ui', () => {
   return {
     Button: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) =>
       React.createElement('button', props, children),
-    toastSuccess: (...args: unknown[]) => mockToastSuccess(...args),
     toastError: (...args: unknown[]) => mockToastError(...args),
   };
 });
 
-const brandLink: RecordProposal = { id: 'b1', formId: 'form-1', kind: 'brandKit', kitId: 'kit-a', kitName: 'Acme', previousKitName: null, rationale: 'Match the brand' };
-const brandDetach: RecordProposal = { id: 'b2', formId: 'form-1', kind: 'brandKit', kitId: null, kitName: null, previousKitName: 'Acme', rationale: '' };
-const settingsChange: RecordProposal = {
-  id: 's1',
-  formId: 'form-1',
-  kind: 'settings',
+const link: BrandKitOp = { type: 'PROPOSE_APPLY_BRAND_KIT', kitId: 'kit-a', kitName: 'Acme', previousKitName: null };
+const detach: BrandKitOp = { type: 'PROPOSE_APPLY_BRAND_KIT', kitId: null, kitName: null, previousKitName: 'Acme' };
+const settings: SettingsOp = {
+  type: 'PROPOSE_SETTINGS_CHANGE',
   settings: { submissionLimits: { maxResponses: { enabled: true, limit: 100 } }, saveProgress: { enabled: false } },
-  changes: [
-    { setting: 'maxResponses', value: 100 },
-    { setting: 'saveProgress', value: false },
-  ],
-  rationale: 'Cap it',
+  changes: [{ setting: 'maxResponses', value: 100 }, { setting: 'saveProgress', value: false }],
 };
-
-const setStore = (pendingRecordProposals: RecordProposal[]) => {
-  mockStore = { formId: 'form-1', pendingRecordProposals, resolveRecordProposal: jest.fn() };
-};
+const onResult = jest.fn();
+const confirm = () => fireEvent.click(screen.getByTestId('ai-card-confirm'));
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockMutate.mockResolvedValue({ data: {} });
+  mockQuery.mockResolvedValue({ data: { form: { settings: null } } });
 });
 
 describe('BrandKitProposalCard', () => {
-  it('renders nothing without brand kit proposals', () => {
-    setStore([settingsChange]);
-    const { container } = render(<BrandKitProposalCard />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('applies a link through setFormBrandKit and tracks acceptance', async () => {
-    setStore([brandLink]);
-    render(<BrandKitProposalCard />);
-    expect(screen.getByText(/brandKit.linkTitle/)).toHaveTextContent('Acme');
-    fireEvent.click(screen.getByTestId('brand-kit-proposal-confirm-b1'));
-    await waitFor(() => expect(mockStore.resolveRecordProposal).toHaveBeenCalledWith('b1'));
-    expect(mockMutate).toHaveBeenCalledWith({ variables: { formId: 'form-1', kitId: 'kit-a' } });
-    expect(mockTrack).toHaveBeenCalledWith('brand_kit', 'accepted', 1);
-    expect(mockToastSuccess).toHaveBeenCalled();
-  });
-
-  it('detaches with kitId null', async () => {
-    setStore([brandDetach]);
-    render(<BrandKitProposalCard />);
-    expect(screen.getByText(/brandKit.detachTitle/)).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('brand-kit-proposal-confirm-b2'));
-    await waitFor(() => expect(mockMutate).toHaveBeenCalledWith({ variables: { formId: 'form-1', kitId: null } }));
-  });
-
-  it('keeps the proposal and shows the error when the server refuses (e.g. brand lock)', async () => {
-    mockMutate.mockRejectedValueOnce(new Error('The organization brand is locked'));
-    setStore([brandLink]);
-    render(<BrandKitProposalCard />);
-    fireEvent.click(screen.getByTestId('brand-kit-proposal-confirm-b1'));
-    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('brandKit.failedTitle', 'The organization brand is locked'));
-    expect(mockStore.resolveRecordProposal).not.toHaveBeenCalled();
-    expect(mockTrack).not.toHaveBeenCalled();
-  });
-
-  it('dismisses without calling the server', () => {
-    setStore([brandLink]);
-    render(<BrandKitProposalCard />);
-    fireEvent.click(screen.getByText('dismiss'));
+  it.each([
+    ['links', link, 'brandKit.linkTitle', 'kit-a'],
+    ['detaches', detach, 'brandKit.detachTitle', null],
+  ])('%s through setFormBrandKit once confirmed', async (_name, op, title, kitId) => {
+    render(<BrandKitProposalCard op={op} onResult={onResult} />);
+    expect(screen.getByText(new RegExp(title))).toHaveTextContent('Acme');
     expect(mockMutate).not.toHaveBeenCalled();
-    expect(mockStore.resolveRecordProposal).toHaveBeenCalledWith('b1');
-    expect(mockTrack).toHaveBeenCalledWith('brand_kit', 'dismissed', 1);
+    confirm();
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith('applied'));
+    expect(mockMutate).toHaveBeenCalledWith({ variables: { formId: 'form-1', kitId } });
+    expect(mockTrack).toHaveBeenCalledWith('brand_kit', 'accepted', 1);
+  });
+
+  it('stays open and shows the error when the server refuses (e.g. brand lock)', async () => {
+    mockMutate.mockRejectedValueOnce(new Error('The organization brand is locked'));
+    render(<BrandKitProposalCard op={link} onResult={onResult} />);
+    confirm();
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('brandKit.failedTitle', 'The organization brand is locked'));
+    expect(onResult).not.toHaveBeenCalled();
+    expect(mockTrack).not.toHaveBeenCalled();
   });
 });
 
 describe('SettingsProposalCard', () => {
   it('lists each change and applies them through updateForm', async () => {
-    setStore([settingsChange, brandLink]);
-    render(<SettingsProposalCard />);
+    render(<SettingsProposalCard op={settings} onResult={onResult} />);
     expect(screen.getByText(/settings.items.maxResponses.on/)).toHaveTextContent('100');
     expect(screen.getByText(/settings.items.saveProgress.off/)).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('settings-proposal-confirm-s1'));
-    await waitFor(() => expect(mockStore.resolveRecordProposal).toHaveBeenCalledWith('s1'));
-    expect(mockMutate).toHaveBeenCalledWith({ variables: { id: 'form-1', input: { settings: (settingsChange as any).settings } } });
+    confirm();
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith('applied'));
+    expect(mockMutate).toHaveBeenCalledWith({ variables: { id: 'form-1', input: { settings: settings.settings } } });
     expect(mockTrack).toHaveBeenCalledWith('settings_change', 'accepted', 2);
   });
 
-  it('dismisses and tracks it', () => {
-    setStore([settingsChange]);
-    render(<SettingsProposalCard />);
-    fireEvent.click(screen.getByText('dismiss'));
-    expect(mockMutate).not.toHaveBeenCalled();
-    expect(mockTrack).toHaveBeenCalledWith('settings_change', 'dismissed', 2);
+  it('keeps limits set after it was proposed', async () => {
+    const timeWindow = { enabled: true, endDate: '2099-01-31' };
+    mockQuery.mockResolvedValue({ data: { form: { settings: { submissionLimits: { __typename: 'X', maxResponses: { __typename: 'Y', enabled: true, limit: 5 }, timeWindow } } } } });
+    render(<SettingsProposalCard op={settings} onResult={onResult} />);
+    confirm();
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith('applied'));
+    expect(mockMutate.mock.calls[0][0].variables.input.settings.submissionLimits).toEqual({ maxResponses: { enabled: true, limit: 100 }, timeWindow });
   });
 
-  it('shows the server error and keeps the card', async () => {
+  it('shows the server error and stays open', async () => {
     mockMutate.mockRejectedValueOnce(new Error('owner permissions required'));
-    setStore([settingsChange]);
-    render(<SettingsProposalCard />);
-    fireEvent.click(screen.getByTestId('settings-proposal-confirm-s1'));
+    render(<SettingsProposalCard op={settings} onResult={onResult} />);
+    confirm();
     await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('settings.failedTitle', 'owner permissions required'));
-    expect(mockStore.resolveRecordProposal).not.toHaveBeenCalled();
+    expect(onResult).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ['brand kit', BrandKitProposalCard, link, 'brand_kit', 1],
+  ['settings', SettingsProposalCard, settings, 'settings_change', 2],
+] as Array<[string, React.FC<any>, object, string, number]>)('%s card', (_name, Card, op, metric, count) => {
+  it('dismisses without calling the server', () => {
+    render(<Card op={op} onResult={onResult} />);
+    fireEvent.click(screen.getByText('dismiss'));
+    expect(mockMutate).not.toHaveBeenCalled();
+    expect(onResult).toHaveBeenCalledWith('dismissed');
+    expect(mockTrack).toHaveBeenCalledWith(metric, 'dismissed', count);
+  });
+
+  it('shows the decision instead of the buttons afterwards', () => {
+    render(<Card op={op} result={{ outcome: 'applied' }} onResult={onResult} />);
+    expect(screen.getByRole('status')).toHaveTextContent('applied');
+    expect(screen.queryByTestId('ai-card-confirm')).not.toBeInTheDocument();
   });
 });
 

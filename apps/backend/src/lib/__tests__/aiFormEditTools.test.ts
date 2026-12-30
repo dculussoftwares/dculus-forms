@@ -1,7 +1,9 @@
 // apps/backend/src/lib/__tests__/aiFormEditTools.test.ts
 import { describe, it, expect, vi } from 'vitest';
 import { FieldType } from '@dculus/types';
-import { createFormEditTools, resolveMatrixConditionLabels } from '../aiFormEditTools.js';
+import { compactToolResult, createFormEditTools } from '../aiFormEditTools.js';
+import { resolveMatrixConditionLabels } from '../aiConditionTools.js';
+import { CORE_TOOLS, READ_TOOLS, TOOL_GROUPS } from '../aiToolGroups.js';
 
 vi.mock('../prisma.js', () => ({ prisma: {} }));
 
@@ -23,87 +25,26 @@ const mockSchema = {
   ],
 };
 
-// Helper: always returns the full tool set (toolTier: 'full').
-// Cast as any to avoid TS union type errors from conditional tool inclusion.
-// Accepts any schema shape — test schemas don't need all optional field properties.
+// Cast as any: tests call tools directly, with schemas that don't carry every field property.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const makeFullTools = (schema: any = mockSchema, opts: Record<string, unknown> = {}) =>
-  createFormEditTools(schema, { toolTier: 'full', ...opts }) as any;
+  createFormEditTools(schema, opts) as any;
+const ctx = { messages: [], toolCallId: 'test' };
 
+/** Adds one field to page-1 and returns its ADD_FIELD operation, or the error. */
+const addOne = async (field: Record<string, unknown>, tools = makeFullTools(), page: Record<string, unknown> = {}) => {
+  const result = await tools.addFields.execute({ pages: [{ pageId: 'page-1', insertAfterFieldId: null, ...page, fields: [field] }] }, ctx);
+  return result.error ? result : result.ops.find((op: any) => op.type === 'ADD_FIELD');
+};
+/** Applies one change to some fields. */
+const update = (tools: any, fieldIds: string[], change: Record<string, unknown>) =>
+  tools.updateFields.execute({ items: [{ fieldIds, ...change }] }, ctx);
 
 describe('createFormEditTools', () => {
-  it('returns all tools when toolTier is full (read tools included)', () => {
-    const tools = createFormEditTools(mockSchema, { toolTier: 'full' });
-    const keys = Object.keys(tools);
-    // All 14 tools should be present (order doesn't matter for functionality)
-    expect(keys).toContain('listFields');
-    expect(keys).toContain('getField');
-    expect(keys).toContain('addField');
-    expect(keys).toContain('updateFields');
-    expect(keys).toContain('removeFields');
-    expect(keys).toContain('reorder');
-    expect(keys).toContain('updateLayout');
-    expect(keys).toContain('renamePage');
-    expect(keys).toContain('addPage');
-    expect(keys).toContain('removePage');
-    expect(keys).toContain('navigateToPage');
-    expect(keys).toContain('relocateField');
-    expect(keys).toContain('proposeValidation');
-    expect(keys).toContain('proposeFieldTypeChange');
-    expect(keys).toContain('upsertConditionRule');
-    expect(keys).toContain('updateFieldsBatch');
-    // Non-owners get a refusing proposeAutomation (see aiAutomationTools.test.ts)
-    expect(keys).toContain('proposeAutomation');
-    // Layout: rich text (core + full) and grid tools (full only)
-    for (const name of ['addRichText', 'updateRichText', 'createGrid', 'placeFieldsInGrid', 'removeFromGrid']) {
-      expect(keys).toContain(name);
-    }
-    expect(keys).toContain('applyBrandKit');
-    expect(keys).toContain('proposeSettingsChange');
-    expect(keys).toHaveLength(28); // + listConditionRules (fields exist)
-  });
-
-  it('returns full tools when includeReadTools is explicitly true', () => {
-    const tools = createFormEditTools(mockSchema, { includeReadTools: true, toolTier: 'full' });
-    expect(Object.keys(tools)).toContain('listFields');
-    expect(Object.keys(tools)).toContain('getField');
-    expect(Object.keys(tools)).toContain('removeFields');
-    expect(Object.keys(tools)).toContain('proposeValidation');
-  });
-
-  it('omits listFields and getField when includeReadTools is false', () => {
-    const tools = createFormEditTools(mockSchema, { includeReadTools: false, toolTier: 'full' });
-    const keys = Object.keys(tools);
-    expect(keys).not.toContain('listFields');
-    expect(keys).not.toContain('getField');
-    expect(keys).toContain('addField');
-    expect(keys).toContain('removeFields');
-    expect(keys).toContain('proposeValidation');
-    expect(keys).toContain('proposeFieldTypeChange');
-  });
-
-  it('minimal tier includes only core CRUD tools', () => {
-    const tools = createFormEditTools(mockSchema, { toolTier: 'minimal' });
-    const keys = Object.keys(tools);
-    expect(keys).toContain('addField');
-    expect(keys).toContain('updateFields');
-    expect(keys).toContain('addPage');
-    expect(keys).toContain('navigateToPage');
-    expect(keys).toContain('updateLayout');
-    expect(keys).not.toContain('removeFields');
-    expect(keys).not.toContain('relocateField');
-    expect(keys).not.toContain('proposeValidation');
-  });
-
-  it('core tier excludes proposals and relocation', () => {
-    const tools = createFormEditTools(mockSchema, { toolTier: 'core' });
-    const keys = Object.keys(tools);
-    expect(keys).toContain('removeFields');
-    expect(keys).toContain('reorder');
-    expect(keys).toContain('updateFieldsBatch');
-    expect(keys).not.toContain('relocateField');
-    expect(keys).not.toContain('proposeValidation');
-    expect(keys).not.toContain('proposeFieldTypeChange');
+  it('has a tool for every name in the core set and the groups, and nothing outside them', () => {
+    const names = Object.keys(makeFullTools(mockSchema, { canManageAutomations: true }));
+    const offered = [...CORE_TOOLS, ...READ_TOOLS, ...Object.values(TOOL_GROUPS).flat()];
+    expect([...names].sort()).toEqual([...offered].sort());
   });
 });
 
@@ -202,52 +143,112 @@ describe('getField', () => {
   });
 });
 
-describe('addField', () => {
-  it('returns ADD_FIELD op with all inputs', async () => {
+describe('addFields', () => {
+  it('adds pages and fields in one batch and returns the ids it made', async () => {
     const tools = makeFullTools();
-    const result = await tools.addField.execute!({
-      pageId: 'page-1', insertAfterFieldId: 'f-1', fieldType: 'text',
-      label: 'Last Name', required: false, placeholder: null, options: null,
-    }, { messages: [], toolCallId: 'test' });
-    expect(result).toEqual({ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: 'f-1', fieldType: 'text', label: 'Last Name', required: false, placeholder: null, options: null });
+    const result = await tools.addFields.execute({
+      pages: [
+        { pageId: 'page-1', insertAfterFieldId: 'f-1', fields: [{ type: 'text', label: ' Last name ' }, { type: 'phone', label: 'Phone', required: true }] },
+        { pageId: null, title: 'Feedback', insertAfterPageId: 'page-1', insertAfterFieldId: null, fields: [{ type: 'textarea', label: 'Comments', max: 500 }] },
+      ],
+    }, ctx);
+    expect(result.type).toBe('BATCH');
+    expect(result.ops.map((op: any) => op.type)).toEqual(['ADD_FIELD', 'ADD_FIELD', 'ADD_PAGE', 'ADD_FIELD']);
+    const [last, phone, page, comments] = result.ops;
+    expect(last).toEqual({ type: 'ADD_FIELD', fieldId: expect.stringMatching(/^f[a-zA-Z0-9]{9}$/), pageId: 'page-1', insertAfterFieldId: 'f-1', fieldType: 'text', label: 'Last name', required: false, placeholder: null, options: null });
+    // Fields keep the order given: each one goes after the one before it
+    expect(phone).toMatchObject({ insertAfterFieldId: last.fieldId, required: true });
+    expect(page).toEqual({ type: 'ADD_PAGE', pageId: expect.stringMatching(/^p[a-zA-Z0-9]{9}$/), title: 'Feedback', insertAfterPageId: 'page-1' });
+    expect(comments).toMatchObject({ pageId: page.pageId, validation: { maxLength: 500 } });
+    expect(result.created).toEqual([
+      { pageId: 'page-1', fields: [`${last.fieldId}|Last name`, `${phone.fieldId}|Phone`] },
+      { pageId: page.pageId, fields: [`${comments.fieldId}|Comments`] },
+    ]);
   });
 
-  it('ignores correctAnswers for a non-quiz field (no key, no reshuffle)', async () => {
+  it('lets later calls in the same turn use what it added', async () => {
     const tools = makeFullTools();
-    const result: any = await tools.addField.execute!({
-      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'radio',
-      label: 'Colour', required: false, placeholder: null,
-      options: ['Red', 'Green', 'Blue'], correctAnswers: null,
-    }, { messages: [], toolCallId: 'test' });
-    expect(result.correctAnswers).toBeUndefined();
-    expect(result.options).toEqual(['Red', 'Green', 'Blue']);
+    const added = await addOne({ type: 'radio', label: 'Contact method', options: ['Email', 'Phone'] }, tools);
+    const rule = await tools.upsertConditionRule.execute({
+      combinator: 'all',
+      terms: [{ field: 'Contact method', operator: 'equals', value: 'Phone' }],
+      actions: [{ type: 'requireField', fields: ['Name'] }],
+    }, ctx);
+    expect(rule.rule.terms[0].fieldId).toBe(added.fieldId);
   });
 
-  it('keys a quiz question and reshuffles its options', async () => {
+  it('puts fields at the top of a page with "start"', async () => {
+    const result = await makeFullTools().addFields.execute({
+      pages: [{ pageId: 'page-1', insertAfterFieldId: 'start', fields: [{ type: 'richtext', label: '<h2>Hello</h2>' }, { type: 'text', label: 'First' }] }],
+    }, ctx);
+    const ids = result.ops.filter((op: any) => op.fieldId).map((op: any) => op.fieldId);
+    expect(result.ops.at(-1)).toEqual({ type: 'REORDER', scope: 'fields', pageId: 'page-1', ids: [...ids, 'f-1', 'f-2'] });
+  });
+
+  it('retitles the page it fills', async () => {
+    const result = await makeFullTools().addFields.execute({
+      pages: [{ pageId: 'page-1', title: 'Your details', insertAfterFieldId: null, fields: [{ type: 'text', label: 'City' }] }],
+    }, ctx);
+    expect(result.ops[0]).toEqual({ type: 'RENAME_PAGE', pageId: 'page-1', newTitle: 'Your details' });
+  });
+
+  it('adds nothing at all when one part is wrong', async () => {
     const tools = makeFullTools();
-    const anyReordered = await Promise.all(
-      Array.from({ length: 40 }).map(() =>
-        tools.addField.execute!({
-          pageId: 'page-1', insertAfterFieldId: null, fieldType: 'radio',
-          label: 'Capital of France?', required: true, placeholder: null,
-          options: ['Paris', 'Berlin', 'Rome', 'Madrid'], correctAnswers: ['Paris'],
-        }, { messages: [], toolCallId: 'test' })
-      )
-    ).then((rs) => rs.some((r: any) => r.options.join('') !== 'ParisBerlinRomeMadrid'));
+    const good = { type: 'text', label: 'Kept out' };
+    for (const pages of [
+      [{ pageId: 'page-1', insertAfterFieldId: null, fields: [good] }, { pageId: 'nope', insertAfterFieldId: null, fields: [good] }],
+      [{ pageId: 'page-1', insertAfterFieldId: null, fields: [good, { type: 'select', label: 'Pick', options: ['One'] }] }],
+      [{ pageId: 'page-1', insertAfterFieldId: 'f-3', fields: [good] }],
+      [{ pageId: null, insertAfterFieldId: null, fields: [good] }],
+      [{ pageId: 'page-1', insertAfterFieldId: null, fields: [good, { type: 'richtext', label: '<script>x</script>' }] }],
+    ]) {
+      const result = await tools.addFields.execute({ pages }, ctx);
+      expect(result).toEqual({ error: expect.stringContaining('Nothing was changed') });
+    }
+    expect(JSON.stringify(await tools.listFields.execute({}, ctx))).not.toContain('Kept out');
+  });
 
-    const result: any = await tools.addField.execute!({
-      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'radio',
-      label: 'Capital of France?', required: true, placeholder: null,
-      options: ['Paris', 'Berlin', 'Rome', 'Madrid'], correctAnswers: ['Paris', 'Nope'],
-    }, { messages: [], toolCallId: 'test' });
+  it('refuses an answer key on a type that has none, or one that is not an option', async () => {
+    expect((await addOne({ type: 'text', label: 'Capital?', correctAnswers: ['Paris'] })).error).toMatch(/cannot have correctAnswers/);
+    expect((await addOne({ type: 'radio', label: 'Capital?', options: ['Paris', 'Rome'], correctAnswers: ['Berlin'] })).error).toMatch(/Not an option: Berlin/);
+  });
 
-    expect(result.correctAnswers).toEqual(['Paris']); // hallucinated 'Nope' dropped
-    expect([...result.options].sort()).toEqual(['Berlin', 'Madrid', 'Paris', 'Rome']);
-    expect(anyReordered).toBe(true);
+  it('keeps option order without a key, and reshuffles a quiz question', async () => {
+    const plain = await addOne({ type: 'radio', label: 'Colour', options: ['Red', 'Green', 'Red ', 'Blue'] });
+    expect(plain.options).toEqual(['Red', 'Green', 'Blue']);
+    expect(plain.correctAnswers).toBeUndefined();
+
+    const quiz = { type: 'radio', label: 'Capital of France?', options: ['Paris', 'Berlin', 'Rome', 'Madrid'], correctAnswers: ['Paris'] };
+    const results = await Promise.all(Array.from({ length: 40 }, () => addOne(quiz)));
+    expect(results.every((op) => op.correctAnswers[0] === 'Paris' && [...op.options].sort().join() === 'Berlin,Madrid,Paris,Rome')).toBe(true);
+    expect(results.some((op) => op.options.join() !== quiz.options.join())).toBe(true);
+  });
+
+  it('reads min and max as the limit that fits the type', async () => {
+    expect(await addOne({ type: 'number', label: 'Age', min: 18, max: '99' })).toMatchObject({ min: 18, max: 99 });
+    expect(await addOne({ type: 'text', label: 'Code', min: 2, max: 8 })).toMatchObject({ validation: { minLength: 2, maxLength: 8 } });
+    expect(await addOne({ type: 'checkbox', label: 'Topics', options: ['A', 'B', 'C'], max: 2 })).toMatchObject({ validation: { maxSelections: 2 } });
+    expect(await addOne({ type: 'date', label: 'Visit', min: '2026-01-01' })).toMatchObject({ minDate: '2026-01-01' });
+    expect(await addOne({ type: 'time', label: 'At', min: '9:00', max: '17:30' })).toMatchObject({ maxTime: '17:30' });
+    expect(await addOne({ type: 'rating', label: 'Recommend us?', ratingStyle: 'scale', min: 0, max: 10 })).toMatchObject({ ratingStyle: 'scale', ratingMin: 0, ratingMax: 10 });
+    expect(await addOne({ type: 'rating', label: 'Stars' })).toMatchObject({ ratingStyle: 'stars', ratingMin: 1, ratingMax: 5 });
+  });
+
+  it('refuses limits that make no sense', async () => {
+    for (const field of [
+      { type: 'number', label: 'N', min: 10, max: 1 },
+      { type: 'number', label: 'N', min: 'ten' },
+      { type: 'text', label: 'T', max: -1 },
+      { type: 'date', label: 'D', min: '2026-02-30' },
+      { type: 'date', label: 'D', min: '2026-05-01', max: '2026-01-01' },
+      { type: 'time', label: 'T', min: 'noon' },
+      { type: 'rating', label: 'R', max: 20 },
+      { type: 'email', label: 'E', max: 5 },
+    ]) expect(await addOne(field), JSON.stringify(field)).toHaveProperty('error');
   });
 });
 
-describe('upsertConditionRule (proposal only)', () => {
+describe('upsertConditionRule', () => {
   const schema = {
     pages: [{
       id: 'page-1', title: 'Details', fields: [
@@ -258,17 +259,16 @@ describe('upsertConditionRule (proposal only)', () => {
     }],
   };
 
-  it('resolves labels to ids and returns a pending condition proposal', async () => {
+  it('resolves labels to ids and returns the rule to add', async () => {
     const tools = makeFullTools(schema);
     const result = await tools.upsertConditionRule.execute!({
       combinator: 'all',
       terms: [{ field: 'country', operator: 'equals', value: 'India' }],
       actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'hidden' }],
-      rationale: 'GST is only needed in India.',
     }, { messages: [], toolCallId: 'test' });
 
     expect(result).toMatchObject({
-      type: 'PROPOSE_CONDITION_RULE',
+      type: 'ADD_CONDITION_RULE',
       rule: {
         enabled: true,
         combinator: 'all',
@@ -284,10 +284,9 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Country', operator: 'equals', value: 'USA' }],
       actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }],
-      rationale: 'GST is normally shown; hide it for USA.',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toMatchObject({
-      type: 'PROPOSE_CONDITION_RULE',
+      type: 'ADD_CONDITION_RULE',
       rule: { actions: [{ type: 'hideField', fieldIds: ['gst'] }] },
     });
   });
@@ -308,10 +307,9 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Country', operator: 'equals', value: 'India' }],
       actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'hidden' }],
-      rationale: 'Hide GST unless Country is India (hidden by default, shown only for India).',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toMatchObject({
-      type: 'PROPOSE_CONDITION_RULE',
+      type: 'ADD_CONDITION_RULE',
       rule: {
         terms: [{ fieldId: 'country', operator: 'equals', value: 'India' }],
         actions: [{ type: 'showField', fieldIds: ['gst'] }],
@@ -323,7 +321,7 @@ describe('upsertConditionRule (proposal only)', () => {
     const tools = makeFullTools(schema);
     const result = await tools.upsertConditionRule.execute!({
       combinator: 'all', terms: [{ field: 'Country', operator: 'contains', value: 'India' }],
-      actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }], rationale: 'Invalid',
+      actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }],
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining('not valid') }));
   });
@@ -332,7 +330,7 @@ describe('upsertConditionRule (proposal only)', () => {
     const tools = makeFullTools(schema);
     const result = await tools.upsertConditionRule.execute!({
       combinator: 'all', terms: [{ field: 'Information', operator: 'isFilled' }],
-      actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }], rationale: 'Invalid',
+      actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }],
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining('display-only') }));
   });
@@ -341,7 +339,7 @@ describe('upsertConditionRule (proposal only)', () => {
     const tools = makeFullTools(schema);
     const result = await tools.upsertConditionRule.execute!({
       combinator: 'all', terms: [{ field: 'Missing field', operator: 'isFilled' }],
-      actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }], rationale: 'Invalid',
+      actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }],
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining("couldn't find") }));
   });
@@ -352,9 +350,8 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'any',
       terms: [{ field: 'country', operator: 'equals', value: 'USA' }],
       actions: [{ type: 'setFieldVisibility', fields: ['gst'], defaultState: 'visible' }],
-      rationale: 'Hide GST for USA.',
     }, { messages: [], toolCallId: 'test' });
-    expect(result).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { combinator: 'any' } });
+    expect(result).toMatchObject({ type: 'ADD_CONDITION_RULE', rule: { combinator: 'any' } });
   });
 
   it('rejects unknown action target field', async () => {
@@ -363,7 +360,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Country', operator: 'equals', value: 'India' }],
       actions: [{ type: 'setFieldVisibility', fields: ['Nonexistent field'], defaultState: 'hidden' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining("couldn't find") }));
   });
@@ -382,10 +378,9 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
       actions: [{ type: 'skipToPage', page: 'Page Two' }],
-      rationale: 'Skip to page two when Yes.',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toMatchObject({
-      type: 'PROPOSE_CONDITION_RULE',
+      type: 'ADD_CONDITION_RULE',
       rule: { actions: [{ type: 'skipToPage', pageId: 'p2' }] },
     });
   });
@@ -405,17 +400,15 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
       actions: [{ type: 'skipToField', field: 'Target' }],
-      rationale: 'Skip ahead.',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toMatchObject({
-      type: 'PROPOSE_CONDITION_RULE',
+      type: 'ADD_CONDITION_RULE',
       rule: { actions: [{ type: 'skipToField', fieldId: 'f3' }] },
     });
     const missing = await tools.upsertConditionRule.execute!({
       combinator: 'all',
       terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
       actions: [{ type: 'skipToField', field: 'Nope' }],
-      rationale: 'x',
     }, { messages: [], toolCallId: 'test' });
     expect(missing).toEqual(expect.objectContaining({ error: expect.stringContaining("couldn't find") }));
   });
@@ -433,7 +426,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
       actions: [{ type: 'skipToField', field: 'Earlier' }],
-      rationale: 'x',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual({ error: expect.stringContaining('must come after') });
   });
@@ -454,7 +446,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
       actions: [{ type: 'skipToField', field: 'Alpha' }],
-      rationale: 'x',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toMatchObject({ rule: { actions: [{ type: 'skipToField', fieldId: 'fa' }] } });
   });
@@ -473,7 +464,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
       actions: [{ type: 'skipToField', field: 'address' }],
-      rationale: 'x',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toMatchObject({ rule: { actions: [{ type: 'skipToField', fieldId: 'f3' }] } });
   });
@@ -492,7 +482,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Choice', operator: 'equals', value: 'Yes' }],
       actions: [{ type: 'skipToField', field: 'முகவரி' }],
-      rationale: 'Skip ahead.',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toMatchObject({ rule: { actions: [{ type: 'skipToField', fieldId: 'f3' }] } });
   });
@@ -511,17 +500,15 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Show extra?', operator: 'equals', value: 'Yes' }],
       actions: [{ type: 'setPageVisibility', page: 'Extra', defaultState: 'hidden' }],
-      rationale: 'Show extra page.',
     }, { messages: [], toolCallId: 'test' });
-    expect(showResult).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { actions: [{ type: 'showPage', pageId: 'p2' }] } });
+    expect(showResult).toMatchObject({ type: 'ADD_CONDITION_RULE', rule: { actions: [{ type: 'showPage', pageId: 'p2' }] } });
 
     const hideResult = await tools.upsertConditionRule.execute!({
       combinator: 'all',
       terms: [{ field: 'Show extra?', operator: 'equals', value: 'No' }],
       actions: [{ type: 'setPageVisibility', page: 'p2', defaultState: 'visible' }],
-      rationale: 'Hide extra page.',
     }, { messages: [], toolCallId: 'test' });
-    expect(hideResult).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { actions: [{ type: 'hidePage', pageId: 'p2' }] } });
+    expect(hideResult).toMatchObject({ type: 'ADD_CONDITION_RULE', rule: { actions: [{ type: 'hidePage', pageId: 'p2' }] } });
   });
 
   it('rejects unknown page target', async () => {
@@ -537,7 +524,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Choice', operator: 'equals', value: 'A' }],
       actions: [{ type: 'skipToPage', page: 'Nonexistent Page' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining("couldn't find") }));
   });
@@ -556,7 +542,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Choice', operator: 'equals', value: 'A' }],
       actions: [{ type: 'skipToPage', page: 'Details' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining('matches multiple pages') }));
   });
@@ -573,7 +558,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Name', operator: 'isFilled' }],
       actions: [{ type: 'setFieldVisibility', fields: ['f1'], defaultState: 'hidden' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining("couldn't find") }));
   });
@@ -584,17 +568,15 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Country', operator: 'equals', value: 'India' }],
       actions: [{ type: 'requireField', fields: ['GST field'] }],
-      rationale: 'Require GST for India.',
     }, { messages: [], toolCallId: 'test' });
-    expect(reqResult).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { actions: [{ type: 'requireField', fieldIds: ['gst'] }] } });
+    expect(reqResult).toMatchObject({ type: 'ADD_CONDITION_RULE', rule: { actions: [{ type: 'requireField', fieldIds: ['gst'] }] } });
 
     const unreqResult = await tools.upsertConditionRule.execute!({
       combinator: 'all',
       terms: [{ field: 'Country', operator: 'equals', value: 'USA' }],
       actions: [{ type: 'unrequireField', fields: ['GST field'] }],
-      rationale: 'Unrequire GST for USA.',
     }, { messages: [], toolCallId: 'test' });
-    expect(unreqResult).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { actions: [{ type: 'unrequireField', fieldIds: ['gst'] }] } });
+    expect(unreqResult).toMatchObject({ type: 'ADD_CONDITION_RULE', rule: { actions: [{ type: 'unrequireField', fieldIds: ['gst'] }] } });
   });
 
   it('rejects a term value that is not one of the select field options', async () => {
@@ -603,7 +585,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Country', operator: 'equals', value: 'Germany' }],
       actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining('is not one of the options') }));
   });
@@ -614,10 +595,9 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Country', operator: 'equals', value: 'india' }],
       actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toMatchObject({
-      type: 'PROPOSE_CONDITION_RULE',
+      type: 'ADD_CONDITION_RULE',
       rule: { terms: [{ fieldId: 'country', operator: 'equals', value: 'India' }] },
     });
   });
@@ -628,7 +608,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Country', operator: 'equals', value: ['India', 'USA'] }],
       actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining('not a list') }));
   });
@@ -649,7 +628,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Age', operator: 'greaterThan', value: 'eighteen' }],
       actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining('not a valid number') }));
   });
@@ -660,10 +638,9 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Age', operator: 'greaterThan', value: '18' }],
       actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toMatchObject({
-      type: 'PROPOSE_CONDITION_RULE',
+      type: 'ADD_CONDITION_RULE',
       rule: { terms: [{ fieldId: 'age', operator: 'greaterThan', value: 18 }] },
     });
   });
@@ -674,7 +651,6 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Date of birth', operator: 'before', value: 'August 20 2026' }],
       actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toEqual(expect.objectContaining({ error: expect.stringContaining('YYYY-MM-DD') }));
   });
@@ -685,10 +661,9 @@ describe('upsertConditionRule (proposal only)', () => {
       combinator: 'all',
       terms: [{ field: 'Date of birth', operator: 'before', value: '2026-08-20T00:00:00.000Z' }],
       actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'visible' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(result).toMatchObject({
-      type: 'PROPOSE_CONDITION_RULE',
+      type: 'ADD_CONDITION_RULE',
       rule: { terms: [{ fieldId: 'dob', operator: 'before', value: '2026-08-20' }] },
     });
   });
@@ -708,7 +683,6 @@ describe('upsertConditionRule (proposal only)', () => {
         combinator: 'all',
         terms: [term],
         actions: [{ type: 'setFieldVisibility', fields: ['GST field'], defaultState: 'hidden' }],
-        rationale: 'Test',
       }, { messages: [], toolCallId: 'test' });
 
     it.each(['equals', 'notEquals', 'before', 'after'])('rejects a time "%s" term with no value', async (operator) => {
@@ -718,7 +692,7 @@ describe('upsertConditionRule (proposal only)', () => {
 
     it('still accepts a time isFilled term without a value', async () => {
       const result = await propose({ field: 'Start time', operator: 'isFilled' });
-      expect(result).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { terms: [{ fieldId: 'start', operator: 'isFilled' }] } });
+      expect(result).toMatchObject({ type: 'ADD_CONDITION_RULE', rule: { terms: [{ fieldId: 'start', operator: 'isFilled' }] } });
     });
 
     it.each([
@@ -728,7 +702,7 @@ describe('upsertConditionRule (proposal only)', () => {
       ['No', 'no'],
     ])('maps the Tamil-labelled answer "%s" to the stored "%s"', async (value, stored) => {
       const result = await propose({ field: 'Consent', operator: 'equals', value });
-      expect(result).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { terms: [{ fieldId: 'consent', value: stored }] } });
+      expect(result).toMatchObject({ type: 'ADD_CONDITION_RULE', rule: { terms: [{ fieldId: 'consent', value: stored }] } });
     });
 
     it('rejects a yes/no value that is neither answer', async () => {
@@ -754,7 +728,6 @@ describe('upsertConditionRule (proposal only)', () => {
         combinator: 'all',
         terms: [{ field: 'Country', operator: 'equals', value: 'India' }],
         actions: [{ type: 'setFieldVisibility', fields: ['Postcode'], defaultState: 'hidden' }],
-        rationale: 'Test',
       }, { messages: [], toolCallId: 'test' });
       expect(result).toEqual({ error: 'I couldn\'t find a unique target field matching "Postcode". Please use the exact field label.' });
     });
@@ -765,10 +738,9 @@ describe('upsertConditionRule (proposal only)', () => {
         combinator: 'all',
         terms: [{ field: 'Country', operator: 'equals', value: 'India' }],
         actions: [{ type: 'setFieldVisibility', fields: ['GST'], defaultState: 'hidden' }],
-        rationale: 'Test',
       }, { messages: [], toolCallId: 'test' });
       expect(result).toMatchObject({
-        type: 'PROPOSE_CONDITION_RULE',
+        type: 'ADD_CONDITION_RULE',
         rule: { actions: [{ type: 'showField', fieldIds: ['gst'] }] },
       });
     });
@@ -776,125 +748,86 @@ describe('upsertConditionRule (proposal only)', () => {
 });
 
 describe('updateFields', () => {
-  it('returns UPDATE_FIELDS op for a single field (1-elem array)', async () => {
-    const tools = makeFullTools();
-    const result = await tools.updateFields.execute!({ fieldIds: ['f-1'], updates: { label: 'Full Name', required: true } }, { messages: [], toolCallId: 'test' });
-    expect(result).toEqual({ type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { label: 'Full Name', required: true } });
-  });
-
-  it('returns UPDATE_FIELDS op for multiple fields', async () => {
-    const tools = makeFullTools();
-    const result = await tools.updateFields.execute!({ fieldIds: ['f-1', 'f-2', 'f-3'], updates: { required: true } }, { messages: [], toolCallId: 'test' });
-    expect(result).toEqual({ type: 'UPDATE_FIELDS', fieldIds: ['f-1', 'f-2', 'f-3'], updates: { required: true } });
-  });
-
-  it('returns UPDATE_FIELDS op with validation object', async () => {
-    const tools = makeFullTools();
-    const result = await tools.updateFields.execute!({ fieldIds: ['f-1'], updates: { validation: { minLength: 2, maxLength: 50 } } }, { messages: [], toolCallId: 'test' });
-    expect(result).toEqual({ type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { validation: { minLength: 2, maxLength: 50 } } });
-  });
-
-  it('returns UPDATE_FIELDS op with min/max for number field', async () => {
-    const tools = makeFullTools();
-    const result = await tools.updateFields.execute!({ fieldIds: ['f-1'], updates: { min: 0, max: 100 } }, { messages: [], toolCallId: 'test' });
-    expect(result).toEqual({ type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { min: 0, max: 100 } });
-  });
-
-  it('accepts placeholder: null (and hint: null) and turns them into a clear', async () => {
-    const tools = makeFullTools();
-    const parsed = tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: { placeholder: null, hint: null } });
-    expect(parsed.success).toBe(true);
-    const result = await tools.updateFields.execute!(parsed.data, { messages: [], toolCallId: 'test' });
-    expect(result).toEqual({ type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { placeholder: '', hint: '' } });
-  });
-
-  it('treats a null or blank label and a null required as "leave unchanged"', async () => {
-    const tools = makeFullTools();
-    const parsed = tools.updateFields.inputSchema.safeParse({
-      fieldIds: ['f-1'], updates: { label: null, required: null, options: null, placeholder: 'Jane' },
-    });
-    expect(parsed.success).toBe(true);
-    const result = await tools.updateFields.execute!(parsed.data, { messages: [], toolCallId: 'test' });
-    expect(result).toEqual({ type: 'UPDATE_FIELDS', fieldIds: ['f-1'], updates: { placeholder: 'Jane' } });
-    const blank = await tools.updateFields.execute!({ fieldIds: ['f-1'], updates: { label: '   ' } }, { messages: [], toolCallId: 'test' });
-    expect((blank as any).updates).toEqual({});
-  });
-
-  it('keeps null on keys where it already means "clear" (min/max, rating labels)', async () => {
-    const tools = makeFullTools();
-    const result = await tools.updateFields.execute!({ fieldIds: ['f-1'], updates: { min: null, lowLabel: null } }, { messages: [], toolCallId: 'test' });
-    expect((result as any).updates).toEqual({ min: null, lowLabel: null });
-  });
-
-  it('unwraps updates sent as a one-element array', () => {
-    const tools = makeFullTools();
-    const parsed = tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: [{ label: 'Your name' }] });
-    expect(parsed.success).toBe(true);
-    expect(parsed.data.updates).toEqual({ label: 'Your name' });
-    expect(tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: [{ label: 'a' }, { label: 'b' }] }).success).toBe(false);
-  });
-});
-
-describe('updateFieldsBatch', () => {
-  const ctx = { messages: [], toolCallId: 'test' };
-
-  it('returns one UPDATE_FIELDS_BATCH op with different updates per field', async () => {
-    const tools = makeFullTools();
-    const parsed = tools.updateFieldsBatch.inputSchema.safeParse({
-      items: [
-        { fieldId: 'f-1', updates: { label: 'பெயர்', placeholder: null } },
-        { fieldId: 'f-2', updates: [{ label: 'நாடு', options: ['அமெரிக்கா', 'இங்கிலாந்து'] }] },
-      ],
-    });
-    expect(parsed.success).toBe(true);
-    const result = await tools.updateFieldsBatch.execute!(parsed.data, ctx);
+  it('returns one operation with a change per field', async () => {
+    const result = await makeFullTools().updateFields.execute({
+      items: [{ fieldIds: ['f-1', 'f-3'], required: false }, { fieldIds: ['f-2'], label: 'நாடு', options: ['அமெரிக்கா', 'இங்கிலாந்து'] }],
+    }, ctx);
     expect(result).toEqual({
       type: 'UPDATE_FIELDS_BATCH',
       items: [
-        { fieldId: 'f-1', updates: { label: 'பெயர்', placeholder: '' } },
+        { fieldId: 'f-1', updates: { required: false } },
+        { fieldId: 'f-3', updates: { required: false } },
         { fieldId: 'f-2', updates: { label: 'நாடு', options: ['அமெரிக்கா', 'இங்கிலாந்து'] } },
       ],
     });
   });
 
-  it('rejects unknown field ids and lists them', async () => {
+  it('clears a placeholder, hint or limit with null and ignores other nulls', async () => {
     const tools = makeFullTools();
-    const result: any = await tools.updateFieldsBatch.execute!({
-      items: [{ fieldId: 'f-1', updates: { label: 'A' } }, { fieldId: 'nope', updates: { label: 'B' } }],
-    }, ctx);
+    expect((await update(tools, ['f-1'], { placeholder: null, hint: null, label: null, required: null, max: null })).items[0].updates)
+      .toEqual({ placeholder: '', hint: '', validation: { maxLength: null } });
+  });
+
+  it('says so when nothing would change', async () => {
+    expect((await update(makeFullTools(), ['f-1'], { label: '   ', required: null })).error).toMatch(/Nothing to change/);
+  });
+
+  it('rejects unknown field ids and lists them', async () => {
+    const result = await update(makeFullTools(), ['f-1', 'nope'], { label: 'A' });
+    expect(result.error).toMatch(/Unknown field ids: nope\./);
     expect(result.type).toBeUndefined();
-    expect(result.error).toContain('nope');
-    expect(result.error).not.toContain('f-1,');
+  });
+
+  it('refuses options on a question that has none, and text edits on a layout block', async () => {
+    expect((await update(makeFullTools(), ['f-1'], { options: ['A', 'B'] })).error).toMatch(/proposeFieldTypeChange/);
+    const tools = makeFullTools({ pages: [{ id: 'page-1', fields: [{ id: 'r-1', type: 'rich_text_field', content: '<p>x</p>' }] }] });
+    expect((await update(tools, ['r-1'], { label: 'A' })).error).toMatch(/updateRichText/);
+  });
+
+  it('drops a quoted answer when the user asked for that', async () => {
+    const tools = makeFullTools({ pages: [{ id: 'page-1', fields: [{ id: 'f-9', type: 'text_input_field', label: 'Thanks {{f-1}}, your city?' }] }] });
+    expect((await update(tools, ['f-9'], { label: 'Your city?', removeRecall: true })).items).toEqual([{ fieldId: 'f-9', updates: { label: 'Your city?' } }]);
+  });
+
+  it('leaves out fields the change has no effect on, and says which', async () => {
+    const tools = makeFullTools({ pages: [{ id: 'page-1', fields: [
+      { id: 't', type: 'text_input_field', label: 'Name', required: false },
+      { id: 'e', type: 'email_field', label: 'Email', required: true },
+      { id: 'h', type: 'hidden_field', label: 'utm' },
+    ] }] });
+    const required = await update(tools, ['t', 'h'], { required: true });
+    expect(required.items).toEqual([{ fieldId: 't', updates: { required: true } }]);
+    expect(compactToolResult(required)).toEqual({ applied: true, noEffectOn: ['utm'] });
+    // null limits on a type without limits
+    const cleared = await update(tools, ['t', 'e'], { required: false, min: null, max: null });
+    expect(cleared.items.map((item: any) => item.fieldId)).toEqual(['t', 'e']);
+    expect((await update(tools, ['e'], { min: 3 })).error).toMatch(/no min or max/);
+  });
+
+  it('refuses to drop the answer an existing label quotes', async () => {
+    const tools = makeFullTools({ pages: [{ id: 'page-1', fields: [{ id: 'f-9', type: 'text_input_field', label: 'Thanks {{f-1}}, your city?' }] }] });
+    expect((await update(tools, ['f-9'], { label: 'Your city?' })).error).toContain('{{f-1}}');
+    expect((await update(tools, ['f-9'], { label: '{{f-1}}, which city?' })).type).toBe('UPDATE_FIELDS_BATCH');
   });
 
   it('caps the batch size', () => {
     const tools = makeFullTools();
-    const items = Array.from({ length: 61 }, () => ({ fieldId: 'f-1', updates: { label: 'x' } }));
-    expect(tools.updateFieldsBatch.inputSchema.safeParse({ items }).success).toBe(false);
-    expect(tools.updateFieldsBatch.inputSchema.safeParse({ items: items.slice(0, 60) }).success).toBe(true);
+    const items = Array.from({ length: 61 }, () => ({ fieldIds: ['f-1'], label: 'x' }));
+    expect(tools.updateFields.inputSchema.safeParse({ items }).success).toBe(false);
+    expect(tools.updateFields.inputSchema.safeParse({ items: items.slice(0, 60) }).success).toBe(true);
   });
 
-  it('validates slider ranges and applies nothing when one item is invalid', async () => {
-    const schema = {
+  it('applies nothing when one item is invalid', async () => {
+    const tools = makeFullTools({
       pages: [{ id: 'page-1', fields: [
         { id: 's-1', type: 'slider_field', label: 'S', minValue: 10, maxValue: 50 },
         { id: 's-2', type: 'slider_field', label: 'T', minValue: 0, maxValue: 100 },
       ] }],
-    };
-    const tools = makeFullTools(schema);
-    const bad: any = await tools.updateFieldsBatch.execute!({
-      items: [{ fieldId: 's-2', updates: { sliderMax: 20 } }, { fieldId: 's-1', updates: { sliderMin: 60 } }],
-    }, ctx);
-    expect(bad.error).toMatch(/s-1/);
-    // s-2's range was not committed: a later min of 30 is still valid against max 100
-    const ok: any = await tools.updateFields.execute!({ fieldIds: ['s-2'], updates: { sliderMin: 30 } }, ctx);
-    expect(ok.type).toBe('UPDATE_FIELDS');
-  });
-
-  it('is offered in the core and full tiers but not minimal', () => {
-    expect(Object.keys(createFormEditTools(mockSchema, { toolTier: 'core' }))).toContain('updateFieldsBatch');
-    expect(Object.keys(createFormEditTools(mockSchema, { toolTier: 'full' }))).toContain('updateFieldsBatch');
-    expect(Object.keys(createFormEditTools(mockSchema, { toolTier: 'minimal' }))).not.toContain('updateFieldsBatch');
+    });
+    const bad = await tools.updateFields.execute({ items: [{ fieldIds: ['s-2'], max: 20 }, { fieldIds: ['s-1'], min: 60 }] }, ctx);
+    expect(bad.error).toContain('Nothing was changed');
+    // s-2's range was put back: a later min of 30 is still valid against max 100
+    expect((await update(tools, ['s-2'], { min: 30 })).type).toBe('UPDATE_FIELDS_BATCH');
   });
 });
 
@@ -906,34 +839,40 @@ describe('removeFields (propose, no immediate delete)', () => {
     expect(result.fields).toEqual([{ fieldId: 'f-2', label: 'Country', responseCount: 0 }]);
   });
 
-  it('returns one entry per fieldId, falling back to the id when the field is unknown', async () => {
-    const tools = makeFullTools();
-    const result = await tools.removeFields.execute!({ fieldIds: ['f-1', 'missing'] }, { messages: [], toolCallId: 'test' }) as any;
-    expect(result.type).toBe('PROPOSE_DELETE_FIELDS');
-    expect(result.fields).toEqual([
-      { fieldId: 'f-1', label: 'Name', responseCount: 0 },
-      { fieldId: 'missing', label: 'missing', responseCount: 0 },
-    ]);
+  it('refuses unknown ids instead of showing them on the card', async () => {
+    const result = await makeFullTools().removeFields.execute({ fieldIds: ['f-1', 'missing'] }, ctx);
+    expect(result).toEqual({ error: expect.stringContaining('missing') });
   });
 });
 
-describe('relocateField', () => {
-  it('returns RELOCATE_FIELD op with mode="move" and null insertAfterFieldId', async () => {
-    const tools = makeFullTools();
-    const result = await tools.relocateField.execute!(
-      { fieldId: 'f-1', targetPageId: 'page-2', insertAfterFieldId: null, mode: 'move' },
-      { messages: [], toolCallId: 'test' }
-    ) as any;
-    expect(result).toEqual({ type: 'RELOCATE_FIELD', fieldId: 'f-1', targetPageId: 'page-2', insertAfterFieldId: null, mode: 'move' });
+describe('moveFields', () => {
+  const move = (input: Record<string, unknown>, tools = makeFullTools()) => tools.moveFields.execute(input, ctx);
+
+  it('moves fields to another page in the order given', async () => {
+    const result = await move({ fieldIds: ['f-2', 'f-1'], targetPageId: 'page-2', insertAfterFieldId: 'f-3' });
+    expect(result.ops).toEqual([
+      { type: 'RELOCATE_FIELD', fieldId: 'f-2', targetPageId: 'page-2', insertAfterFieldId: 'f-3', mode: 'move' },
+      { type: 'RELOCATE_FIELD', fieldId: 'f-1', targetPageId: 'page-2', insertAfterFieldId: 'f-2', mode: 'move' },
+    ]);
   });
 
-  it('returns RELOCATE_FIELD op with mode="copy" and insertAfterFieldId', async () => {
-    const tools = makeFullTools();
-    const result = await tools.relocateField.execute!(
-      { fieldId: 'f-2', targetPageId: 'page-2', insertAfterFieldId: 'f-3', mode: 'copy' },
-      { messages: [], toolCallId: 'test' }
-    ) as any;
-    expect(result).toEqual({ type: 'RELOCATE_FIELD', fieldId: 'f-2', targetPageId: 'page-2', insertAfterFieldId: 'f-3', mode: 'copy' });
+  it('turns a move within a page into one new order', async () => {
+    const result = await move({ fieldIds: ['f-1'], targetPageId: 'page-1' });
+    expect(result.ops).toEqual([{ type: 'REORDER', scope: 'fields', ids: ['f-2', 'f-1'], pageId: 'page-1' }]);
+  });
+
+  it('copies with a new id', async () => {
+    const result = await move({ fieldIds: ['f-2'], targetPageId: 'page-2', copy: true });
+    const { newFieldId } = result.ops[0];
+    expect(newFieldId).not.toBe('f-2');
+    expect(result.ops[0]).toMatchObject({ mode: 'copy', fieldId: 'f-2', insertAfterFieldId: null });
+    expect(result.created).toEqual([{ pageId: 'page-2', fields: [`${newFieldId}|Country`] }]);
+  });
+
+  it('refuses an unknown page, field or position', async () => {
+    expect(await move({ fieldIds: ['f-1'], targetPageId: 'nope' })).toHaveProperty('error');
+    expect(await move({ fieldIds: ['nope'], targetPageId: 'page-2' })).toHaveProperty('error');
+    expect(await move({ fieldIds: ['f-1'], targetPageId: 'page-2', insertAfterFieldId: 'f-2' })).toHaveProperty('error');
   });
 });
 
@@ -1019,17 +958,6 @@ describe('renamePage', () => {
   });
 });
 
-describe('addPage', () => {
-  it('returns ADD_PAGE op with a generated non-empty pageId', async () => {
-    const tools = makeFullTools();
-    const result = await tools.addPage.execute!({ title: 'Step 2', insertAfterPageId: null }, { messages: [], toolCallId: 'test' }) as any;
-    expect(result).toMatchObject({ type: 'ADD_PAGE', title: 'Step 2', insertAfterPageId: null });
-    expect(typeof result.pageId).toBe('string');
-    expect(result.pageId.length).toBeGreaterThan(0);
-    expect(result.pageId).toMatch(/^p[a-zA-Z0-9]{9}$/);
-  });
-});
-
 describe('removePage (propose, no immediate delete)', () => {
   it('returns PROPOSE_DELETE_PAGE with title, field count, and 0 responses when no formId', async () => {
     const tools = makeFullTools();
@@ -1038,6 +966,7 @@ describe('removePage (propose, no immediate delete)', () => {
       type: 'PROPOSE_DELETE_PAGE',
       pageId: 'page-2',
       fieldCount: 1,
+      fieldIds: [expect.any(String)],
       responseCount: 0,
     });
     // page-2 has no title in mockSchema → fallback
@@ -1065,7 +994,7 @@ describe('removePage (propose, no immediate delete)', () => {
     expect(result.type).toBe('PROPOSE_DELETE_PAGE');
     expect(result.fieldCount).toBeGreaterThan(0);
     expect(typeof result.warning).toBe('string');
-    expect(result.warning).toMatch(/relocateField/i);
+    expect(result.warning).toMatch(/moveFields/i);
   });
 
   it('does not include a warning when the page is already empty', async () => {
@@ -1122,171 +1051,66 @@ describe('proposeFieldTypeChange (propose, no immediate change)', () => {
   });
 });
 
-describe('navigateToPage', () => {
-  it('returns NAVIGATE_TO_PAGE with pageId', async () => {
-    const tools = makeFullTools(); // use mockSchema (has fields) so proposeValidation is included
-    const result = await tools.navigateToPage.execute!({ pageId: 'p1' }, { messages: [], toolCallId: 'test' }) as any;
-    expect(result.type).toBe('NAVIGATE_TO_PAGE');
-    expect(result.pageId).toBe('p1');
+describe('what the model reads back', () => {
+  it('gets ids and outcomes, not the payload it just wrote', () => {
+    const created = [{ pageId: 'p', fields: ['f1|Name'] }];
+    expect(compactToolResult({ type: 'BATCH', ops: [{ type: 'ADD_FIELD' }], created })).toEqual({ created });
+    expect(compactToolResult({ type: 'CREATE_GRID', gridId: 'g1', pageId: 'p' })).toEqual({ gridId: 'g1' });
+    expect(compactToolResult({ type: 'ADD_CONDITION_RULE', rule: {}, summary: 'If A then B' })).toEqual({ applied: 'If A then B' });
+    expect(compactToolResult({ type: 'UPDATE_LAYOUT', content: '<h1>x</h1>' })).toEqual({ applied: true });
+    expect(compactToolResult({ type: 'PROPOSE_DELETE_FIELDS', fields: [] })).toEqual({ notAppliedYet: expect.any(String) });
   });
-});
 
-describe('proposeValidation', () => {
-  it('returns PROPOSE_VALIDATION op with suggestions', async () => {
-    const tools = makeFullTools(); // use mockSchema (has fields) so proposeValidation is included
-    const result = await tools.proposeValidation.execute!({
-      suggestions: [
-        { fieldId: 'f1', fieldLabel: 'Age', fieldType: 'number', min: 0, max: 120 },
-      ],
-      rationale: 'Age should be between 0 and 120',
-    }, { messages: [], toolCallId: 'test' }) as any;
-    expect(result.type).toBe('PROPOSE_VALIDATION');
-    expect(result.suggestions[0].fieldId).toBe('f1');
+  it('gets errors and read results whole', () => {
+    expect(compactToolResult({ error: 'no' })).toEqual({ error: 'no' });
+    expect(compactToolResult({ summary: '2 pages', pages: [] })).toEqual({ summary: '2 pages', pages: [] });
   });
-});
-
-describe('tool description lengths', () => {
-  // Use mockSchema (with pages+fields) so all tools including conditional ones are included.
-  const tools = makeFullTools();
-
-  // Limits updated to reflect Phase 1.4 enhanced descriptions that embed behavioral rules.
-  // These descriptions are intentionally longer since they carry rules that were previously
-  // in the static system prompt — moving rules to tool descriptions reduces system prompt tokens.
-  const LIMITS: Record<string, number> = {
-    listFields:             130,
-    getField:               120,
-    addField:               250,   // enhanced: embeds "use addField, never updateFields" rule
-    updateFields:           420,   // enhanced: embeds batching + explicit edit rules + null clears
-    updateFieldsBatch:      260,
-    removeFields:           250,
-    relocateField:          250,   // enhanced: embeds merge-pages workflow
-    reorder:                125,
-    updateLayout:            70,
-    renamePage:              55,
-    addPage:                200,   // enhanced: embeds pageId usage rule
-    removePage:             200,   // enhanced: embeds confirmation card rule
-    navigateToPage:         135,
-    proposeValidation:      200,   // enhanced: embeds confirmation card rule
-    proposeFieldTypeChange: 280,   // enhanced: embeds confirmation card rule
-  };
-
-  for (const [name, limit] of Object.entries(LIMITS)) {
-    it(`${name} description is under ${limit} chars`, () => {
-      const desc = (tools as any)[name]?.description as string | undefined;
-      // If tool is undefined it means it's conditionally excluded (shouldn't happen with mockSchema + full tier)
-      expect(desc, `Tool '${name}' not found in full tool set — check conditional inclusion logic`).toBeDefined();
-      expect(desc!.length).toBeLessThanOrEqual(limit);
-    });
-  }
 });
 
 describe('hidden field paramName', () => {
-  const base = { pageId: 'p1', insertAfterFieldId: null, fieldType: 'hidden', label: 'Source', required: false, placeholder: null, options: null };
-
-  it('rejects names the embed frame reserves, on add and on update', () => {
+  it('rejects names the embed frame reserves, on add and on update', async () => {
+    expect((await addOne({ type: 'hidden', label: 'Source', paramName: 'mode' })).error).toMatch(/reserved/);
     const tools = makeFullTools();
-    expect(tools.addField.inputSchema.safeParse({ ...base, paramName: 'mode' }).success).toBe(false);
-    expect(tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: { paramName: 'Origin' } }).success).toBe(false);
-  });
-
-  it('accepts ordinary names and clearing the name', () => {
-    const tools = makeFullTools();
-    expect(tools.addField.inputSchema.safeParse({ ...base, paramName: 'utm_source' }).success).toBe(true);
-    expect(tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: { paramName: '' } }).success).toBe(true);
-    expect(tools.updateFields.inputSchema.safeParse({ fieldIds: ['f-1'], updates: { paramName: null } }).success).toBe(true);
+    const added = await addOne({ type: 'hidden', label: 'Source', paramName: 'utm_source' }, tools);
+    expect(added).toMatchObject({ paramName: 'utm_source', required: false });
+    expect((await update(tools, [added.fieldId], { paramName: 'Origin' })).error).toMatch(/reserved/);
+    expect((await update(tools, [added.fieldId], { paramName: 'has space' })).error).toMatch(/not a valid/);
+    expect((await update(tools, [added.fieldId], { paramName: null })).items[0].updates).toEqual({ paramName: null });
   });
 });
 
 describe('slider range and single-pick answer keys', () => {
-  const ctx = { messages: [], toolCallId: 'test' };
   const sliderSchema = {
     pages: [{ id: 'page-1', fields: [{ id: 's-1', type: 'slider_field', label: 'S', minValue: 10, maxValue: 50 }] }],
   };
+  const slider = (limits: Record<string, unknown>) => addOne({ type: 'slider', label: 'S', ...limits });
 
-  it('addField rejects a slider whose max is not above its min', async () => {
-    const result: any = await makeFullTools().addField.execute!({
-      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'S',
-      required: false, placeholder: null, options: null, sliderMin: 50, sliderMax: 10,
-    }, ctx);
-    expect(result.error).toMatch(/greater than its lowest value/);
-    expect(result.type).toBeUndefined();
+  it('checks a new slider, a lone bound against the default of the other', async () => {
+    expect((await slider({ min: 50, max: 10 })).error).toMatch(/must be greater/);
+    expect((await slider({ min: 150 })).error).toBeDefined();
+    expect((await slider({ min: 0, max: 5_000_000_000 })).error).toMatch(/between/);
+    expect(await slider({ min: 1, max: 10, step: 1 })).toMatchObject({ sliderMin: 1, sliderMax: 10, sliderStep: 1 });
   });
 
-  it('addField checks a lone bound against the default of the other', async () => {
-    const result: any = await makeFullTools().addField.execute!({
-      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'S',
-      required: false, placeholder: null, options: null, sliderMin: 150,
-    }, ctx);
-    expect(result.error).toBeDefined();
-  });
-
-  it('addField rejects slider bounds beyond the limit', async () => {
-    const result: any = await makeFullTools().addField.execute!({
-      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'S',
-      required: false, placeholder: null, options: null, sliderMin: 0, sliderMax: 5_000_000_000,
-    }, ctx);
-    expect(result.error).toMatch(/between/);
-    expect(result.type).toBeUndefined();
-  });
-
-  it('updateFields rejects slider bounds beyond the limit', async () => {
-    const tools = makeFullTools(JSON.parse(JSON.stringify(sliderSchema)));
-    const bad: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMin: -2_000_000_000 } }, ctx);
-    expect(bad.error).toMatch(/between/);
-  });
-
-  it('addField accepts a valid slider range', async () => {
-    const result: any = await makeFullTools().addField.execute!({
-      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'slider', label: 'S',
-      required: false, placeholder: null, options: null, sliderMin: 1, sliderMax: 10,
-    }, ctx);
-    expect(result.type).toBe('ADD_FIELD');
-  });
-
-  it('updateFields checks a new bound against the existing one', async () => {
+  it('checks an edited bound against the stored one and against earlier edits of the turn', async () => {
     const tools = makeFullTools(sliderSchema);
-    const bad: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMax: 5 } }, ctx);
-    expect(bad.error).toBeDefined();
-    const ok: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMax: 80 } }, ctx);
-    expect(ok.type).toBe('UPDATE_FIELDS');
+    expect((await update(tools, ['s-1'], { max: 5 })).error).toBeDefined();
+    expect((await update(tools, ['s-1'], { min: -2_000_000_000 })).error).toMatch(/between/);
+    expect((await update(tools, ['s-1'], { max: 90 })).items[0].updates).toEqual({ sliderMax: 90 });
+    expect((await update(tools, ['s-1'], { min: 60 })).type).toBe('UPDATE_FIELDS_BATCH');
+    expect((await update(tools, ['s-1'], { min: 95 })).error).toBeDefined();
   });
 
-  it('updateFields validates later slider edits against bounds accepted earlier in the turn', async () => {
-    const schema = JSON.parse(JSON.stringify(sliderSchema));
-    const tools = makeFullTools(schema);
-    const first: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMax: 90 } }, ctx);
-    expect(first.type).toBe('UPDATE_FIELDS');
-    const second: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMin: 60 } }, ctx);
-    expect(second.type).toBe('UPDATE_FIELDS');
-    const invalid: any = await tools.updateFields.execute!({ fieldIds: ['s-1'], updates: { sliderMin: 95 } }, ctx);
-    expect(invalid.error).toBeDefined();
+  it('treats a null slider bound as unchanged, in the check and in the update', async () => {
+    const tools = makeFullTools(sliderSchema);
+    expect((await update(tools, ['s-1'], { min: 60, max: null })).error).toBeDefined();
+    expect((await update(tools, ['s-1'], { min: 20, max: null })).items[0].updates).toEqual({ sliderMin: 20 });
   });
 
-  it('updateFields treats a null slider bound as unchanged, in the check and in the applied update', async () => {
-    const tools = makeFullTools(JSON.parse(JSON.stringify(sliderSchema)));
-    const bad: any = await tools.updateFields.execute!(
-      { fieldIds: ['s-1'], updates: { sliderMin: 60, sliderMax: null } },
-      ctx
-    );
-    expect(bad.error).toBeDefined();
-    const ok: any = await tools.updateFields.execute!(
-      { fieldIds: ['s-1'], updates: { sliderMin: 20, sliderMax: null } },
-      ctx
-    );
-    expect(ok.type).toBe('UPDATE_FIELDS');
-    expect(ok.updates.sliderMin).toBe(20);
-    expect('sliderMax' in ok.updates).toBe(false);
-  });
-
-  it('addField keeps a single correct option for a single-pick image choice', async () => {
-    const args = {
-      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'imageChoice', label: 'Pick',
-      required: false, placeholder: null, options: ['A', 'B', 'C'], correctAnswers: ['A', 'B'],
-    };
-    const single: any = await makeFullTools().addField.execute!(args, ctx);
-    expect(single.correctAnswers).toHaveLength(1);
-    const multi: any = await makeFullTools().addField.execute!({ ...args, multiple: true }, ctx);
-    expect(multi.correctAnswers).toHaveLength(2);
+  it('keeps one correct option for a single-pick image choice', async () => {
+    const field = { type: 'imageChoice', label: 'Pick', options: ['A', 'B', 'C'], correctAnswers: ['A', 'B'] };
+    expect((await addOne(field)).correctAnswers).toHaveLength(1);
+    expect((await addOne({ ...field, multiple: true })).correctAnswers).toHaveLength(2);
   });
 });
 
@@ -1309,7 +1133,6 @@ describe('signature and matrix in the AI editor', () => {
       combinator: 'all',
       terms: [term],
       actions: [{ type: 'setFieldVisibility', fields: ['Note'], defaultState: 'hidden' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
 
   it('lists both types with their tokens', async () => {
@@ -1322,7 +1145,7 @@ describe('signature and matrix in the AI editor', () => {
   it('turns "<row>: <column>" into the stored rowId:columnId pair', async () => {
     const result = await run({ field: 'Satisfaction', operator: 'equals', value: 'service: great' });
     expect(result).toMatchObject({
-      type: 'PROPOSE_CONDITION_RULE',
+      type: 'ADD_CONDITION_RULE',
       rule: { terms: [{ fieldId: 'm1', operator: 'equals', value: 'r1:c2' }] },
     });
   });
@@ -1333,7 +1156,7 @@ describe('signature and matrix in the AI editor', () => {
   });
 
   it('allows only isEmpty/isFilled for a signature', async () => {
-    expect(await run({ field: 'Sign here', operator: 'isFilled' })).toMatchObject({ type: 'PROPOSE_CONDITION_RULE' });
+    expect(await run({ field: 'Sign here', operator: 'isFilled' })).toMatchObject({ type: 'ADD_CONDITION_RULE' });
     expect(await run({ field: 'Sign here', operator: 'equals', value: 'x' })).toEqual(
       expect.objectContaining({ error: expect.any(String) })
     );
@@ -1347,12 +1170,13 @@ describe('signature and matrix in the AI editor', () => {
     }
   });
 
-  it('addField carries matrix rows and columns', async () => {
-    const result = await makeFullTools(schema).addField.execute!({
-      pageId: 'page-1', fieldType: 'matrix', label: 'Rate', rows: ['A', 'B'], columns: ['Bad', 'Good'],
-    }, { messages: [], toolCallId: 't' });
-    expect(result).toMatchObject({ type: 'ADD_FIELD', fieldType: 'matrix' });
-    expect(JSON.stringify(result)).toContain('Bad');
+  it('gives matrix rows and columns ids, and keeps the ids of labels that stay', async () => {
+    const tools = makeFullTools(schema);
+    const added = await addOne({ type: 'matrix', label: 'Rate', rows: ['A', 'B'], columns: ['Bad', 'Good'] }, tools);
+    expect(added.columns.map((column: any) => column.label)).toEqual(['Bad', 'Good']);
+    expect(added.rows[0].id).toBeTruthy();
+    const result = await update(tools, ['m1'], { rows: ['Price', 'Service', 'Speed'] });
+    expect(result.items[0].updates.rows.map((row: any) => row.id).slice(0, 2)).toEqual(['r2', 'r1']);
   });
 });
 
@@ -1407,18 +1231,9 @@ describe('address and ranking fields', () => {
 
   it('adds an address with its parts and a ranking with its options', async () => {
     const tools = makeFullTools(schema);
-    const address: any = await tools.addField.execute!({
-      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'address',
-      label: 'Delivery address', required: true, placeholder: null, options: null,
-      shownParts: ['line1', 'city'], requiredParts: ['city'], defaultCountry: 'India',
-    }, { messages: [], toolCallId: 'test' });
-    expect(address).toMatchObject({ type: 'ADD_FIELD', fieldType: 'address', shownParts: ['line1', 'city'], requiredParts: ['city'], defaultCountry: 'India' });
-
-    const ranking: any = await tools.addField.execute!({
-      pageId: 'page-1', insertAfterFieldId: null, fieldType: 'ranking',
-      label: 'Rank these', required: false, placeholder: null, options: ['A', 'B', 'C'],
-    }, { messages: [], toolCallId: 'test' });
-    expect(ranking).toMatchObject({ type: 'ADD_FIELD', fieldType: 'ranking', options: ['A', 'B', 'C'] });
+    expect(await addOne({ type: 'address', label: 'Delivery address', required: true, shownParts: ['line1', 'city'], requiredParts: ['city'], defaultCountry: 'India' }, tools))
+      .toMatchObject({ fieldType: 'address', shownParts: ['line1', 'city'], requiredParts: ['city'], defaultCountry: 'India' });
+    expect(await addOne({ type: 'ranking', label: 'Rank these', options: ['A', 'B', 'C'] }, tools)).toMatchObject({ fieldType: 'ranking', options: ['A', 'B', 'C'] });
   });
 
   it('offers text rules for an address and choice rules for a ranking', async () => {
@@ -1427,15 +1242,13 @@ describe('address and ranking fields', () => {
       combinator: 'all',
       terms: [{ field: 'Home address', operator: 'contains', value: 'Chennai' }],
       actions: [{ type: 'setFieldVisibility', fields: ['Priorities'], defaultState: 'visible' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
-    expect(ok).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { terms: [{ fieldId: 'addr', operator: 'contains', value: 'Chennai' }] } });
+    expect(ok).toMatchObject({ type: 'ADD_CONDITION_RULE', rule: { terms: [{ fieldId: 'addr', operator: 'contains', value: 'Chennai' }] } });
 
     const bad: any = await tools.upsertConditionRule.execute!({
       combinator: 'all',
       terms: [{ field: 'Home address', operator: 'greaterThan', value: '5' }],
       actions: [{ type: 'setFieldVisibility', fields: ['Priorities'], defaultState: 'visible' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(bad).toEqual(expect.objectContaining({ error: expect.any(String) }));
   });
@@ -1446,15 +1259,13 @@ describe('address and ranking fields', () => {
       combinator: 'all',
       terms: [{ field: 'Priorities', operator: 'equals', value: ' speed ' }],
       actions: [{ type: 'setFieldVisibility', fields: ['Home address'], defaultState: 'visible' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
-    expect(result).toMatchObject({ type: 'PROPOSE_CONDITION_RULE', rule: { terms: [{ fieldId: 'rank', operator: 'equals', value: 'Speed' }] } });
+    expect(result).toMatchObject({ type: 'ADD_CONDITION_RULE', rule: { terms: [{ fieldId: 'rank', operator: 'equals', value: 'Speed' }] } });
 
     const wrong: any = await tools.upsertConditionRule.execute!({
       combinator: 'all',
       terms: [{ field: 'Priorities', operator: 'equals', value: 'Support' }],
       actions: [{ type: 'setFieldVisibility', fields: ['Home address'], defaultState: 'visible' }],
-      rationale: 'Test',
     }, { messages: [], toolCallId: 'test' });
     expect(wrong).toEqual(expect.objectContaining({ error: expect.stringContaining('is not one of the options') }));
   });

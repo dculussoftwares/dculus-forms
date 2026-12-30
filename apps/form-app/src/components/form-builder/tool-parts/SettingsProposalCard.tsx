@@ -1,17 +1,17 @@
-// apps/form-app/src/components/form-builder/tool-parts/SettingsProposalCard.tsx
 import React, { useState } from 'react';
-import { useMutation } from '@apollo/client/react';
+import { useApolloClient, useMutation } from '@apollo/client/react';
 import { Settings2 } from 'lucide-react';
-import { Button, toastError, toastSuccess } from '@dculus/ui';
+import { Button, toastError } from '@dculus/ui';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
-import { proposalsForForm } from '../../../store/proposalsForForm';
 import { useTranslation } from '../../../hooks/useTranslation';
-import type { AISettingChange, RecordProposal } from '../../../store/types/store.types';
+import type { AISettingChange, ProposalCardProps, SettingsOp } from '../../../lib/aiAgentTypes';
 import { UPDATE_FORM } from '../../../graphql/mutations';
+import { GET_FORM_SETTINGS_TO_MERGE } from '../../../graphql/queries';
+import { settingsToSave } from '../../../lib/aiSettings';
 import { parseTimeWindowInstant } from '../../../lib/timeWindowDateTime';
 import { trackProposalResolved } from '../../../lib/aiProposalAnalytics';
+import ProposalFrame from './ProposalFrame';
 
-type SettingsProposal = Extract<RecordProposal, { kind: 'settings' }>;
 type Translate = (key: string, options?: { values?: Record<string, string | number> }) => string;
 
 const BOOLEAN_SETTINGS = new Set(['requireSignIn', 'saveProgress', 'botProtection', 'quizEnabled', 'quizShowScore', 'quizShowCorrectAnswers']);
@@ -43,91 +43,60 @@ export function describeSettingChange(change: AISettingChange, t: Translate): st
 }
 
 /**
- * Confirmation card for AI form settings proposals. Accept calls updateForm, the mutation the
- * settings page uses; the server merges the keys over the stored settings and keeps its own
- * checks (edit access, owner-only sign-in changes, quiz validation) as the final gate.
+ * Confirmation for AI form settings changes. The change is merged into the settings as they are when
+ * the user confirms, which can be long after the AI proposed it. It calls updateForm, the mutation the settings page
+ * uses; the server merges the keys over the stored settings and keeps its own checks (edit access,
+ * owner-only sign-in changes, quiz validation) as the final gate.
  */
-const SettingsProposalCard: React.FC = () => {
+const SettingsProposalCard: React.FC<ProposalCardProps<SettingsOp>> = ({ op, result, onResult, disabled }) => {
   const { t } = useTranslation('aiRecordProposals');
-  const store = useFormBuilderStore();
-  const { pendingRecordProposals, resolveRecordProposal, formId } = store;
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const formId = useFormBuilderStore((state) => state.formId);
   // errorPolicy 'none': the client default resolves failed mutations, which would report success
   const [updateForm] = useMutation(UPDATE_FORM, { errorPolicy: 'none' });
+  const client = useApolloClient();
+  const [loading, setLoading] = useState(false);
+  const lines = op.changes
+    .map((change) => describeSettingChange(change, t))
+    .filter((line): line is string => Boolean(line));
 
-  const proposals = proposalsForForm(pendingRecordProposals, formId).filter(
-    (proposal): proposal is SettingsProposal => proposal.kind === 'settings'
-  );
-  if (proposals.length === 0) return null;
-
-  const handleConfirm = async (proposal: SettingsProposal) => {
+  const confirm = async () => {
     if (!formId) return;
-    setBusyId(proposal.id);
+    setLoading(true);
     try {
-      await updateForm({ variables: { id: formId, input: { settings: proposal.settings } } });
-      resolveRecordProposal(proposal.id);
-      trackProposalResolved('settings_change', 'accepted', proposal.changes.length);
-      toastSuccess(t('settings.appliedTitle'), t('settings.applied'));
+      const { data } = await client.query({ query: GET_FORM_SETTINGS_TO_MERGE, variables: { id: formId }, fetchPolicy: 'no-cache', errorPolicy: 'none' });
+      const settings = settingsToSave(op, data?.form?.settings);
+      if (!settings) throw new Error(t('settings.datesConflict'));
+      await updateForm({ variables: { id: formId, input: { settings } } });
+      trackProposalResolved('settings_change', 'accepted', op.changes.length);
+      onResult('applied');
     } catch (error) {
       toastError(t('settings.failedTitle'), error instanceof Error ? error.message : String(error));
     } finally {
-      setBusyId(null);
+      setLoading(false);
     }
   };
-
-  const handleDismiss = (proposal: SettingsProposal) => {
-    resolveRecordProposal(proposal.id);
-    trackProposalResolved('settings_change', 'dismissed', proposal.changes.length);
+  const dismiss = () => {
+    trackProposalResolved('settings_change', 'dismissed', op.changes.length);
+    onResult('dismissed');
   };
 
   return (
-    <div className="mt-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm" data-testid="settings-proposal-card">
-      <p className="mb-2 flex items-center gap-1.5 font-medium text-indigo-800">
-        <Settings2 className="h-4 w-4" />
-        {t('settings.cardTitle')}
-      </p>
-      <div className="space-y-2">
-        {proposals.map((proposal) => {
-          const lines = proposal.changes
-            .map((change) => describeSettingChange(change, t))
-            .filter((line): line is string => Boolean(line));
-          return (
-            <div key={proposal.id} className="rounded border border-indigo-100 bg-white p-2" data-testid={`settings-proposal-${proposal.id}`}>
-              <ul className="space-y-0.5 text-xs text-indigo-950">
-                {lines.map((line, index) => (
-                  <li key={index}>• {line}</li>
-                ))}
-              </ul>
-              {proposal.rationale && (
-                <p className="mt-1 text-xs text-indigo-700">
-                  <span className="font-medium">{t('rationaleUnverified')}</span> {proposal.rationale}
-                </p>
-              )}
-              <div className="mt-2 flex justify-end gap-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-6 px-2 text-xs"
-                  disabled={busyId === proposal.id}
-                  onClick={() => handleDismiss(proposal)}
-                >
-                  {t('dismiss')}
-                </Button>
-                <Button
-                  size="sm"
-                  className="h-6 px-2 text-xs"
-                  disabled={busyId === proposal.id || !formId}
-                  onClick={() => handleConfirm(proposal)}
-                  data-testid={`settings-proposal-confirm-${proposal.id}`}
-                >
-                  {t('apply')}
-                </Button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <ProposalFrame
+      icon={Settings2}
+      title={t('settings.cardTitle')}
+      testId="ai-card-settings"
+      status={result && { done: result.outcome === 'applied', label: t(result.outcome === 'applied' ? 'applied' : 'dismissed') }}
+      actions={!result && (
+        <>
+          <Button size="sm" variant="outline" disabled={disabled || loading} onClick={dismiss}>{t('dismiss')}</Button>
+          <Button size="sm" disabled={disabled || loading || !formId} onClick={confirm} data-testid="ai-card-confirm">{t('apply')}</Button>
+        </>
+      )}
+    >
+      <ul className="space-y-0.5 text-foreground">
+        {lines.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+    </ProposalFrame>
   );
 };
 

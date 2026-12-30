@@ -38,7 +38,6 @@ const mockForm = (overrides: Record<string, unknown> = {}) =>
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const tools = (opts: Record<string, unknown> = {}): any =>
   createFormEditTools(SCHEMA, {
-    toolTier: 'full',
     formId: 'form-1',
     organizationId: 'org-1',
     memberRole: 'member',
@@ -51,20 +50,6 @@ beforeEach(() => {
   mockForm();
   mocked.organizationBrandKit.findMany.mockResolvedValue(KITS);
   mocked.organizationBrandKit.findUnique.mockResolvedValue({ name: 'Acme' });
-});
-
-describe('tool tiers', () => {
-  const NAMES = ['listBrandKits', 'applyBrandKit', 'getFormSettings', 'proposeSettingsChange', 'setThankYouMessage'];
-
-  it('offers the brand kit and settings tools on the full tier', () => {
-    const keys = Object.keys(tools());
-    for (const name of NAMES) expect(keys).toContain(name);
-  });
-
-  it.each(['core', 'minimal'] as const)('leaves them out of the %s tier', (toolTier) => {
-    const keys = Object.keys(tools({ toolTier }));
-    for (const name of NAMES) expect(keys).not.toContain(name);
-  });
 });
 
 describe('summarizeKitTokens', () => {
@@ -95,46 +80,45 @@ describe('listBrandKits', () => {
 
 describe('applyBrandKit (proposal only)', () => {
   it('proposes linking by id', async () => {
-    const result = await tools().applyBrandKit.execute({ kitId: 'kit-b', rationale: 'brand' });
+    const result = await tools().applyBrandKit.execute({ kitId: 'kit-b' });
     expect(result).toEqual({
       type: 'PROPOSE_APPLY_BRAND_KIT',
       kitId: 'kit-b',
       kitName: 'Acme Events',
       previousKitName: null,
-      rationale: 'brand',
     });
   });
 
   it('resolves "default" and an exact name', async () => {
-    expect((await tools().applyBrandKit.execute({ kitId: 'default', rationale: 'r' })).kitId).toBe('kit-a');
-    expect((await tools().applyBrandKit.execute({ kitId: 'acme events', rationale: 'r' })).kitId).toBe('kit-b');
+    expect((await tools().applyBrandKit.execute({ kitId: 'default' })).kitId).toBe('kit-a');
+    expect((await tools().applyBrandKit.execute({ kitId: 'acme events' })).kitId).toBe('kit-b');
   });
 
   it('refuses an unknown kit and lists the names', async () => {
-    const result = await tools().applyBrandKit.execute({ kitId: 'Nope', rationale: 'r' });
+    const result = await tools().applyBrandKit.execute({ kitId: 'Nope' });
     expect(result.error).toContain('"Acme"');
   });
 
   it('refuses the kit the form already follows', async () => {
     mockForm({ brandKitId: 'kit-a' });
-    const result = await tools().applyBrandKit.execute({ kitId: 'kit-a', rationale: 'r' });
+    const result = await tools().applyBrandKit.execute({ kitId: 'kit-a' });
     expect(result.error).toContain('already follows');
   });
 
   it('proposes detaching a linked form', async () => {
     mockForm({ brandKitId: 'kit-a' });
-    const result = await tools().applyBrandKit.execute({ kitId: null, rationale: 'own look' });
+    const result = await tools().applyBrandKit.execute({ kitId: null });
     expect(result).toMatchObject({ type: 'PROPOSE_APPLY_BRAND_KIT', kitId: null, previousKitName: 'Acme' });
   });
 
   it('refuses to detach a form that follows no kit', async () => {
-    const result = await tools().applyBrandKit.execute({ kitId: null, rationale: 'r' });
+    const result = await tools().applyBrandKit.execute({ kitId: null });
     expect(result.error).toContain('does not follow');
   });
 
   it('refuses when the organisation has no kits', async () => {
     mocked.organizationBrandKit.findMany.mockResolvedValue([]);
-    const result = await tools().applyBrandKit.execute({ kitId: 'kit-a', rationale: 'r' });
+    const result = await tools().applyBrandKit.execute({ kitId: 'kit-a' });
     expect(result.error).toContain('no brand kits');
   });
 
@@ -142,21 +126,21 @@ describe('applyBrandKit (proposal only)', () => {
     beforeEach(() => mockForm({ organization: { brandLocked: true } }));
 
     it('lets a non-owner bring an unlinked form back to the default kit only', async () => {
-      expect((await tools().applyBrandKit.execute({ kitId: 'kit-a', rationale: 'r' })).type).toBe('PROPOSE_APPLY_BRAND_KIT');
-      expect((await tools().applyBrandKit.execute({ kitId: 'kit-b', rationale: 'r' })).error).toContain('locked');
+      expect((await tools().applyBrandKit.execute({ kitId: 'kit-a' })).type).toBe('PROPOSE_APPLY_BRAND_KIT');
+      expect((await tools().applyBrandKit.execute({ kitId: 'kit-b' })).error).toContain('locked');
     });
 
     it('refuses a non-owner switching or detaching a linked form', async () => {
       mockForm({ brandKitId: 'kit-a', organization: { brandLocked: true } });
-      expect((await tools().applyBrandKit.execute({ kitId: 'kit-b', rationale: 'r' })).error).toContain('locked');
-      expect((await tools().applyBrandKit.execute({ kitId: null, rationale: 'r' })).error).toContain('locked');
+      expect((await tools().applyBrandKit.execute({ kitId: 'kit-b' })).error).toContain('locked');
+      expect((await tools().applyBrandKit.execute({ kitId: null })).error).toContain('locked');
     });
 
     it('lets the organisation owner do anything', async () => {
       mockForm({ brandKitId: 'kit-a', organization: { brandLocked: true } });
       const owner = tools({ memberRole: 'owner' });
-      expect((await owner.applyBrandKit.execute({ kitId: 'kit-b', rationale: 'r' })).type).toBe('PROPOSE_APPLY_BRAND_KIT');
-      expect((await owner.applyBrandKit.execute({ kitId: null, rationale: 'r' })).type).toBe('PROPOSE_APPLY_BRAND_KIT');
+      expect((await owner.applyBrandKit.execute({ kitId: 'kit-b' })).type).toBe('PROPOSE_APPLY_BRAND_KIT');
+      expect((await owner.applyBrandKit.execute({ kitId: null })).type).toBe('PROPOSE_APPLY_BRAND_KIT');
     });
   });
 });
@@ -228,7 +212,7 @@ describe('getFormSettings', () => {
 describe('proposeSettingsChange (proposal only)', () => {
   it('proposes a response limit and keeps the time window', async () => {
     mockForm({ settings: { submissionLimits: { timeWindow: { enabled: true, endDate: '2030-01-31' } } } });
-    const result = await tools().proposeSettingsChange.execute({ maxResponses: 100, rationale: 'cap' });
+    const result = await tools().proposeSettingsChange.execute({ maxResponses: 100 });
     expect(result).toEqual({
       type: 'PROPOSE_SETTINGS_CHANGE',
       settings: {
@@ -238,41 +222,40 @@ describe('proposeSettingsChange (proposal only)', () => {
         },
       },
       changes: [{ setting: 'maxResponses', value: 100 }],
-      rationale: 'cap',
     });
   });
 
   it('removes the limit with null, keeping the previous number for the input', async () => {
     mockForm({ settings: { submissionLimits: { maxResponses: { enabled: true, limit: 40 } } } });
-    const result = await tools().proposeSettingsChange.execute({ maxResponses: null, rationale: 'r' });
+    const result = await tools().proposeSettingsChange.execute({ maxResponses: null });
     expect(result.settings.submissionLimits.maxResponses).toEqual({ enabled: false, limit: 40 });
   });
 
   it('sets a close date and keeps the open date', async () => {
     mockForm({ settings: { submissionLimits: { timeWindow: { enabled: true, startDate: '2029-01-01' } } } });
-    const result = await tools().proposeSettingsChange.execute({ closeAt: '2030-06-30', rationale: 'r' });
+    const result = await tools().proposeSettingsChange.execute({ closeAt: '2030-06-30' });
     expect(result.settings.submissionLimits.timeWindow).toEqual({ enabled: true, startDate: '2029-01-01', endDate: '2030-06-30' });
   });
 
   it('refuses a close date in the past or before the open date', async () => {
-    expect((await tools().proposeSettingsChange.execute({ closeAt: '2001-01-01', rationale: 'r' })).error).toContain('past');
-    const result = await tools().proposeSettingsChange.execute({ openAt: '2031-01-01', closeAt: '2030-01-01', rationale: 'r' });
+    expect((await tools().proposeSettingsChange.execute({ closeAt: '2001-01-01' })).error).toContain('past');
+    const result = await tools().proposeSettingsChange.execute({ openAt: '2031-01-01', closeAt: '2030-01-01' });
     expect(result.error).toContain('after the open date');
   });
 
   it('rejects a date that is neither a day nor an ISO date-time', () => {
-    const parsed = tools().proposeSettingsChange.inputSchema.safeParse({ closeAt: 'next friday', rationale: 'r' });
+    const parsed = tools().proposeSettingsChange.inputSchema.safeParse({ closeAt: 'next friday' });
     expect(parsed.success).toBe(false);
   });
 
   it('turns off the time window when both dates are cleared', async () => {
     mockForm({ settings: { submissionLimits: { timeWindow: { enabled: true, endDate: '2030-01-31' } } } });
-    const result = await tools().proposeSettingsChange.execute({ closeAt: null, rationale: 'r' });
+    const result = await tools().proposeSettingsChange.execute({ closeAt: null });
     expect(result.settings.submissionLimits.timeWindow).toEqual({ enabled: false });
   });
 
   it('enables quiz grading with the default settings and a pass mark', async () => {
-    const result = await tools().proposeSettingsChange.execute({ quizEnabled: true, quizPassPercent: 70, rationale: 'r' });
+    const result = await tools().proposeSettingsChange.execute({ quizEnabled: true, quizPassPercent: 70 });
     expect(result.settings.quiz).toMatchObject({ ...DEFAULT_QUIZ_SETTINGS, passThresholdPercent: 70 });
     expect(result.changes).toEqual([
       { setting: 'quizEnabled', value: true },
@@ -281,36 +264,43 @@ describe('proposeSettingsChange (proposal only)', () => {
   });
 
   it('refuses quiz options while the quiz is off', async () => {
-    const result = await tools().proposeSettingsChange.execute({ quizShowScore: false, rationale: 'r' });
+    const result = await tools().proposeSettingsChange.execute({ quizShowScore: false });
     expect(result.error).toContain('Quiz grading is off');
   });
 
   it('changes save progress and bot protection', async () => {
-    const result = await tools().proposeSettingsChange.execute({ saveProgress: false, botProtection: true, rationale: 'r' });
+    const result = await tools().proposeSettingsChange.execute({ saveProgress: false, botProtection: true });
     expect(result.settings).toEqual({ saveProgress: { enabled: false }, botProtection: { enabled: true } });
   });
 
   it('lets only the form owner change sign-in', async () => {
-    const editor = await tools().proposeSettingsChange.execute({ requireSignIn: true, rationale: 'r' });
+    const editor = await tools().proposeSettingsChange.execute({ requireSignIn: true });
     expect(editor.error).toContain('Only the form owner');
     mockForm({ settings: { accessControl: { enabled: false, requireSignIn: false, allowedDomains: ['acme.com'] } } });
-    const owner = await tools({ formPermission: 'OWNER' }).proposeSettingsChange.execute({ requireSignIn: true, rationale: 'r' });
+    const owner = await tools({ formPermission: 'OWNER' }).proposeSettingsChange.execute({ requireSignIn: true });
     expect(owner.settings.accessControl).toEqual({ enabled: true, requireSignIn: true, allowedDomains: ['acme.com'] });
   });
 
   it('refuses an empty change', async () => {
-    const result = await tools().proposeSettingsChange.execute({ rationale: 'r' });
+    const result = await tools().proposeSettingsChange.execute({ });
     expect(result.error).toContain('No setting');
   });
 
   it('gives callers without edit access a tool that always refuses', async () => {
-    const result = await tools({ formPermission: 'VIEWER' }).proposeSettingsChange.execute({ maxResponses: 5, rationale: 'r' });
+    const result = await tools({ formPermission: 'VIEWER' }).proposeSettingsChange.execute({ maxResponses: 5 });
     expect(result.error).toContain('edit access');
     expect(mocked.form.findUnique).not.toHaveBeenCalled();
   });
 });
 
 describe('setThankYouMessage', () => {
+  it('refuses to drop the answer the current message quotes', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const t = createFormEditTools({ ...SCHEMA, layout: { thankYouContent: '<p>Thanks {{f-1}}</p>' } }, { formId: 'form-1' }) as any;
+    expect((await t.setThankYouMessage.execute({ content: '<p>Thanks!</p>' })).error).toContain('{{f-1}}');
+    expect((await t.setThankYouMessage.execute({ content: '<p>Bye {{f-1}}</p>' })).type).toBe('SET_THANK_YOU_MESSAGE');
+  });
+
   it('returns the op for the builder to apply', async () => {
     const result = await tools().setThankYouMessage.execute({ content: '<h1>Thanks!</h1>' });
     expect(result).toEqual({ type: 'SET_THANK_YOU_MESSAGE', content: '<h1>Thanks!</h1>' });

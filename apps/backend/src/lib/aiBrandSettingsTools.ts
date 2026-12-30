@@ -13,6 +13,7 @@ import {
 import { prisma } from './prisma.js';
 import { isSelfHosted } from './edition.js';
 import { botProtectionConfig } from './env.js';
+import { droppedRecallTokens } from './aiLayoutTools.js';
 
 /**
  * AI chat tools for two things that live in Postgres rather than the form's Y.js document:
@@ -68,16 +69,16 @@ const settingsInputSchema = z.object({
     .max(MAX_RESPONSE_LIMIT)
     .nullable()
     .optional()
-    .describe(`Stop accepting responses after this many (1-${MAX_RESPONSE_LIMIT}); null removes the limit`),
-  openAt: dateSchema.nullable().optional().describe('Start accepting responses: YYYY-MM-DD (whole day) or ISO date-time with offset; null removes it'),
-  closeAt: dateSchema.nullable().optional().describe('Stop accepting responses after: YYYY-MM-DD (through that day) or ISO date-time with offset; null removes it'),
-  requireSignIn: z.boolean().optional().describe('Respondents must sign in to respond (form owner only)'),
-  saveProgress: z.boolean().optional().describe('Signed-in respondents can save and resume later'),
-  botProtection: z.boolean().optional().describe('Bot check (Turnstile) on the public form'),
-  quizEnabled: z.boolean().optional().describe('Turn quiz grading on or off'),
-  quizPassPercent: z.number().min(0).max(100).optional().describe('QUIZ: pass mark in percent'),
-  quizShowScore: z.boolean().optional().describe('QUIZ: show respondents their total score'),
-  quizShowCorrectAnswers: z.boolean().optional().describe('QUIZ: show respondents the correct answers'),
+    .describe('null removes the limit'),
+  openAt: dateSchema.nullable().optional().describe('YYYY-MM-DD or ISO date-time with offset; null removes it'),
+  closeAt: dateSchema.nullable().optional().describe('Last day (inclusive) or ISO date-time; null removes it'),
+  requireSignIn: z.boolean().optional().describe('Form owner only'),
+  saveProgress: z.boolean().optional(),
+  botProtection: z.boolean().optional(),
+  quizEnabled: z.boolean().optional(),
+  quizPassPercent: z.number().min(0).max(100).optional(),
+  quizShowScore: z.boolean().optional(),
+  quizShowCorrectAnswers: z.boolean().optional(),
 });
 type SettingsInput = z.infer<typeof settingsInputSchema>;
 
@@ -186,7 +187,7 @@ export function createBrandSettingsTools(opts: BrandSettingsToolOptions) {
 
   const listBrandKits = tool({
     description:
-      "List the organisation's brand kits: id|\"name\"|default|look. Also says which kit this form follows and whether the brand is locked. Call before applyBrandKit.",
+      "List the organisation's brand kits and which one this form follows.",
     inputSchema: z.object({}),
     execute: async () => {
       const form = await loadOwnForm();
@@ -209,16 +210,15 @@ export function createBrandSettingsTools(opts: BrandSettingsToolOptions) {
 
   const applyBrandKit = tool({
     description:
-      "PROPOSAL: make this form follow one of the organisation's brand kits (its colours, fonts and logo), or kitId null to stop following it and keep the current look as the form's own. User must confirm in the card.",
+      "Make this form follow a brand kit (its colours, fonts and logo), or kitId null to stop following it and keep the current look. The user confirms in a card. When the user names no kit, use the default one; do not ask which.",
     inputSchema: z.object({
       kitId: z
         .string()
         .min(1)
         .nullable()
-        .describe('Kit id from listBrandKits (or its exact name); "default" for the default kit; null to detach'),
-      rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
+        .describe('"default" for the default kit, the exact name of a kit, its id, or null to detach'),
     }),
-    execute: async ({ kitId, rationale }) => {
+    execute: async ({ kitId }) => {
       const form = await loadOwnForm();
       if (!form) return { error: 'Brand kits are unavailable for this form.' };
       const kits = await loadKits(form.organizationId);
@@ -233,7 +233,6 @@ export function createBrandSettingsTools(opts: BrandSettingsToolOptions) {
           kitId: null,
           kitName: null,
           previousKitName: current?.name ?? null,
-          rationale,
         };
       }
 
@@ -262,14 +261,13 @@ export function createBrandSettingsTools(opts: BrandSettingsToolOptions) {
         kitId: kit.id,
         kitName: kit.name,
         previousKitName: current?.name ?? null,
-        rationale,
       };
     },
   });
 
   const getFormSettings = tool({
     description:
-      'Read the form settings: response limit, open/close dates, sign-in, save progress, bot check, quiz. Call before proposeSettingsChange.',
+      'Read the current form settings.',
     inputSchema: z.object({}),
     execute: async () => {
       const form = await loadOwnForm();
@@ -413,16 +411,14 @@ export function createBrandSettingsTools(opts: BrandSettingsToolOptions) {
 
   const proposeSettingsChange = tool({
     description:
-      'PROPOSAL: change form settings: response limit, open/close date, require sign-in, save progress, bot check, quiz grading options. User must confirm in the card. Send only the settings to change.',
-    inputSchema: settingsInputSchema.extend({
-      rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
-    }),
-    execute: async ({ rationale, ...input }) => {
+      'Change form settings. The user confirms in a card. Send only what changes.',
+    inputSchema: settingsInputSchema,
+    execute: async (input) => {
       const form = await loadOwnForm();
       if (!form) return { error: 'Settings are unavailable for this form.' };
       const built = buildSettingsChange((form.settings ?? {}) as FormSettings, input);
       if ('error' in built) return built;
-      return { type: 'PROPOSE_SETTINGS_CHANGE' as const, settings: built.settings, changes: built.changes, rationale };
+      return { type: 'PROPOSE_SETTINGS_CHANGE' as const, settings: built.settings, changes: built.changes };
     },
   });
 
@@ -435,28 +431,34 @@ export function createBrandSettingsTools(opts: BrandSettingsToolOptions) {
     }),
   });
 
-  const setThankYouMessage = tool({
-    description:
-      'Replace the thank-you screen shown after submitting. HTML: <h1> heading + <p> text only. Keep every {{fieldId}} recall token already in it.',
-    inputSchema: z.object({
-      content: z.string().min(1).max(10000).describe('HTML, e.g. <h1>Thanks!</h1><p>We will reply within a day.</p>'),
+  const createTools = (workingSchema: { layout?: { thankYouContent?: string } }) => ({
+    listBrandKits,
+    applyBrandKit,
+    getFormSettings,
+    proposeSettingsChange: canEditSettings ? proposeSettingsChange : refusingSettingsTool,
+    setThankYouMessage: tool({
+      description: 'Replace the thank-you screen shown after submitting.',
+      inputSchema: z.object({
+        content: z.string().min(1).max(10000).describe('HTML: <h1> heading + <p> text only'),
+        removeRecall: z.boolean().optional().describe('true only when the user asked to remove a {{fieldId}}'),
+      }),
+      execute: async ({ content, removeRecall }) => {
+        const dropped = removeRecall ? [] : droppedRecallTokens(workingSchema.layout?.thankYouContent ?? '', content);
+        if (dropped.length > 0) {
+          return {
+            error: `The new text drops ${dropped.map((id) => `{{${id}}}`).join(', ')}, which shows an answer. Keep it, or set removeRecall if the user asked to remove it. Nothing was changed.`,
+          };
+        }
+        workingSchema.layout = { ...workingSchema.layout, thankYouContent: content };
+        return { type: 'SET_THANK_YOU_MESSAGE' as const, content, ...(removeRecall && { removeRecall }) };
+      },
     }),
-    execute: async ({ content }) => ({ type: 'SET_THANK_YOU_MESSAGE' as const, content }),
   });
 
-  return {
-    tools: {
-      listBrandKits,
-      applyBrandKit,
-      getFormSettings,
-      proposeSettingsChange: canEditSettings ? proposeSettingsChange : refusingSettingsTool,
-      setThankYouMessage,
-    },
-    tokenEditRefusal,
-  };
+  return { createTools, tokenEditRefusal };
 }
 
 export type BrandSettingsOperation =
-  | { type: 'PROPOSE_APPLY_BRAND_KIT'; kitId: string | null; kitName: string | null; previousKitName: string | null; rationale: string }
-  | { type: 'PROPOSE_SETTINGS_CHANGE'; settings: Partial<FormSettings>; changes: AISettingChange[]; rationale: string }
-  | { type: 'SET_THANK_YOU_MESSAGE'; content: string };
+  | { type: 'PROPOSE_APPLY_BRAND_KIT'; kitId: string | null; kitName: string | null; previousKitName: string | null }
+  | { type: 'PROPOSE_SETTINGS_CHANGE'; settings: Partial<FormSettings>; changes: AISettingChange[] }
+  | { type: 'SET_THANK_YOU_MESSAGE'; content: string; removeRecall?: boolean };

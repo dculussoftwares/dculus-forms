@@ -1,28 +1,15 @@
-import { generateText, getToolName, isToolUIPart } from 'ai';
+import { generateText, isToolUIPart } from 'ai';
 import type { UIMessage } from 'ai';
 import { aiChatRepository } from '../repositories/aiChatRepository.js';
 import { getFastModel } from '../lib/ai.js';
 import { logger } from '../lib/logger.js';
 import { recordAITokenUsage } from './aiUsageService.js';
+import { FORM_EDITS, type CardOutcome, type ChatMessageMetadata } from '../lib/aiChatHistory.js';
 
-/**
- * Maximum number of persisted messages to load into context per turn (about 6 turns). Older
- * messages in that window are summarised (see summarizeHistoryIfNeeded) instead of carried
- * verbatim. This must hold more than SUMMARISE_AFTER_USER_TURNS user turns, or summarisation
- * can never fire (it was 6 messages = 3 user turns, so it never did).
- */
+/** Persisted messages loaded into context per turn (about 6 turns), as compact text (toModelHistory). */
 export const MAX_HISTORY_MESSAGES = 12;
 
-/**
- * Summarise history when the loaded window holds more than this many user turns. Below this
- * threshold we don't bother — the cost saving is minimal and the summary adds latency.
- */
-export const SUMMARISE_AFTER_USER_TURNS = 4;
-
-/** Messages at the end of the history that are always kept verbatim (the last 2 turns). */
-export const RECENT_MESSAGES_KEPT = 4;
-
-/** Bills the fast-model tokens of a side call (title, summary). Errors are logged, never thrown. */
+/** Bills the fast-model tokens of a side call (the title). Errors are logged, never thrown. */
 async function billSideCall(organizationId: string | undefined, tokens: number | undefined, purpose: string): Promise<void> {
   if (!organizationId || !tokens || tokens <= 0) return;
   try {
@@ -35,9 +22,8 @@ async function billSideCall(organizationId: string | undefined, tokens: number |
 export const MAX_TOOL_RESULT_CHARS = 8_000;
 
 /**
- * Cap oversized tool outputs (e.g. listFields on a large form) before they are persisted or
- * replayed to the model. Operates on AI SDK v5+ tool parts (`tool-<name>` with
- * `state: 'output-available'` and an `output` payload).
+ * Cap oversized read results (e.g. listFields on a large form) before they are persisted.
+ * Operations (`output.type`) are kept whole: the chat renders its change list and cards from them.
  */
 export function truncateToolResults(messages: UIMessage[]): UIMessage[] {
   return messages.map((msg) => {
@@ -45,6 +31,7 @@ export function truncateToolResults(messages: UIMessage[]): UIMessage[] {
     if (msg.role !== 'assistant' || !msg.parts?.some(isToolUIPart)) return msg;
     const parts = msg.parts.map((part) => {
       if (!isToolUIPart(part) || part.state !== 'output-available') return part;
+      if (typeof (part.output as { type?: unknown } | null)?.type === 'string') return part;
       const serialized = typeof part.output === 'string' ? part.output : JSON.stringify(part.output);
       if (serialized.length <= MAX_TOOL_RESULT_CHARS) return part;
       return { ...part, output: `${serialized.slice(0, MAX_TOOL_RESULT_CHARS)}\n...[truncated]` };
@@ -110,90 +97,21 @@ export async function loadConversationMessages(conversationId: string): Promise<
 }
 
 /**
- * Strip tool call payloads from messages that are older than the most recent 2
- * turns. Tool inputs/outputs are often large (full schema snapshots, long field
- * lists), and the model doesn’t need them verbatim — recent tool results are
- * what matter for continuity.
- *
- * Leaves a compact annotation so the model still understands what tools ran:
- *   "[used tools: addField, updateFields]"
+ * Records what the user decided about a card, on the message that shows it, so the card keeps its
+ * state after a reload and the next turn knows the answer. False when there is no such card.
  */
-export function pruneToolCallsFromHistory(messages: UIMessage[]): UIMessage[] {
-  if (messages.length <= 4) return messages; // too few to bother pruning
-
-  // Keep the last 4 messages (2 turns) verbatim; prune everything before.
-  const cutoff = messages.length - 4;
-
-  return messages.map((msg, i) => {
-    if (i >= cutoff || msg.role !== 'assistant') return msg;
-
-    const toolParts = (msg.parts ?? []).filter(isToolUIPart);
-    if (toolParts.length === 0) return msg;
-
-    // Replace the tool parts with a single text note so the model still knows what ran.
-    const toolNames = [...new Set(toolParts.map(getToolName))];
-    const textParts = msg.parts.filter((p) => p.type === 'text');
-    return {
-      ...msg,
-      parts: [...textParts, { type: 'text' as const, text: `[used tools: ${toolNames.join(', ')}]` }],
-    };
-  });
-}
-
-/**
- * When the conversation is long enough (more than SUMMARISE_AFTER_USER_TURNS user turns in the
- * loaded window), summarise everything except the last RECENT_MESSAGES_KEPT messages with the
- * fast ('nano' tier) model, and inject the summary as a synthetic user message at the start of
- * the context so the model keeps the conversation's intent without every old message verbatim.
- * The summary's tokens are billed to `organizationId` (when given).
- *
- * Returns the (possibly summarised) message list. Never mutates the input, never throws.
- */
-export async function summarizeHistoryIfNeeded(
-  messages: UIMessage[],
-  organizationId?: string
-): Promise<UIMessage[]> {
-  const userTurns = messages.filter((m) => m.role === 'user').length;
-  if (userTurns <= SUMMARISE_AFTER_USER_TURNS || messages.length <= RECENT_MESSAGES_KEPT) return messages;
-
-  const older = messages.slice(0, -RECENT_MESSAGES_KEPT);
-  const recent = messages.slice(-RECENT_MESSAGES_KEPT);
-
-  // Extract text content from older messages for summarisation input (all text parts, so the
-  // "[used tools: …]" note left by pruneToolCallsFromHistory is kept).
-  const olderText = older
-    .map((m) => {
-      const parts = ((m.parts as any[]) ?? []).filter((p: any) => p?.type === 'text' && typeof p.text === 'string');
-      const text = parts.length > 0 ? parts.map((p: any) => p.text).join(' ') : ((m as any).content ?? '');
-      return text ? `${m.role === 'user' ? 'User' : 'AI'}: ${String(text).slice(0, 400)}` : '';
-    })
-    .filter(Boolean)
-    .join('\n');
-
-  if (!olderText.trim()) return messages;
-
-  try {
-    const { text: summary, usage } = await generateText({
-      model: getFastModel(), // use nano — cheap, fast, good enough for summary
-      prompt: `Summarise this form-editing conversation in 2-3 sentences (actions taken, what changed):\n\n${olderText}`,
-    });
-    await billSideCall(organizationId, usage?.totalTokens, 'history-summary');
-
-    const summaryMsg: UIMessage = {
-      id: `history-summary-${Date.now()}`,
-      role: 'user',
-      parts: [{
-        type: 'text',
-        text: `[Earlier conversation summary: ${summary.trim()}]`,
-      }],
-    };
-
-    return [summaryMsg, ...recent];
-  } catch (err) {
-    // Non-fatal — if summarisation fails, fall back to full history.
-    logger.warn({ err }, 'History summarisation failed — using full history');
-    return messages;
-  }
+export async function recordCardOutcome(
+  conversationId: string,
+  messageId: string,
+  toolCallId: string,
+  outcome: CardOutcome,
+  resultId?: string
+): Promise<boolean> {
+  const row = await aiChatRepository.findAssistantMessage(conversationId, messageId);
+  const message = row?.data as unknown as UIMessage<ChatMessageMetadata> | undefined;
+  if (!row || !message?.parts?.some((part) => isToolUIPart(part) && (toolCallId === FORM_EDITS || part.toolCallId === toolCallId))) return false;
+  await aiChatRepository.setMessageOutcome(row.id, toolCallId, { outcome, ...(resultId && { resultId }) });
+  return true;
 }
 
 export async function saveConversationMessages(

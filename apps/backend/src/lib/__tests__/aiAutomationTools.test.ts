@@ -2,7 +2,6 @@ import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   buildAutomationProposal,
   buildScheduleCron,
-  plainTextToEmailHtml,
   proposeAutomationInputSchema,
   resolveAutomationRule,
   NON_OWNER_AUTOMATION_REFUSAL,
@@ -57,7 +56,6 @@ const base = (overrides: Partial<ProposeAutomationInput> = {}): ProposeAutomatio
   name: 'Newsletter alert',
   trigger: 'submission',
   actions: [{ type: 'email', recipientEmail: 'me@example.com', subject: 'New subscriber', message: 'Someone subscribed.' }],
-  rationale: 'Requested by the user',
   ...overrides,
 });
 
@@ -174,7 +172,7 @@ describe('one-step automations (every submission)', () => {
     if ('error' in result) throw new Error(result.error);
     expect(result.graph.nodes.map((n) => n.type)).toEqual(['trigger', 'action', 'end']);
     expect(result.summary.actions).toEqual([
-      { type: 'email', recipients: 'owner@example.com', recipientFieldLabel: null, subject: 'New response' },
+      { type: 'email', recipients: 'owner@example.com', recipientFieldLabel: null, subject: 'New response', message: 'You got a response.' },
     ]);
   });
 
@@ -251,10 +249,6 @@ describe('helpers', () => {
     expect(buildScheduleCron({ frequency: 'monthly', dayOfMonth: 15 })).toBe('0 9 15 * *');
   });
 
-  it('escapes plain-text email bodies', () => {
-    expect(plainTextToEmailHtml('a <b>\nc\n\nd', null)).toEqual({ html: '<p>a &lt;b&gt;<br>c</p><p>d</p>' });
-  });
-
   it('resolves a multi-select dropdown equals to membership', () => {
     const result = resolveAutomationRule({ id: 'x', type: 'SELECT_FIELD', label: 'X', options: ['A', 'B'], multiple: true }, 'equals', 'a');
     expect(result).toEqual({ rule: { fieldId: 'x', operator: 'CONTAINS', value: 'A' }, displayValue: 'A' });
@@ -267,21 +261,13 @@ describe('automation tool gating in createFormEditTools', () => {
     vi.mocked(prisma.automation.count).mockResolvedValue(0 as any);
   });
 
-  it('gives owners proposeAutomation and listAutomations on the full tier', () => {
-    const keys = Object.keys(createFormEditTools(schema, { toolTier: 'full', canManageAutomations: true, formId: 'form-1' }));
+  it('gives owners proposeAutomation and listAutomations', () => {
+    const keys = Object.keys(createFormEditTools(schema, { canManageAutomations: true, formId: 'form-1' }));
     expect(keys).toEqual(expect.arrayContaining(['proposeAutomation', 'listAutomations']));
   });
 
-  it('never offers automation tools on core or minimal tiers', () => {
-    for (const toolTier of ['core', 'minimal'] as const) {
-      const keys = Object.keys(createFormEditTools(schema, { toolTier, canManageAutomations: true }));
-      expect(keys).not.toContain('proposeAutomation');
-      expect(keys).not.toContain('listAutomations');
-    }
-  });
-
   it('gives non-owners only a proposeAutomation that refuses', async () => {
-    const tools = createFormEditTools(schema, { toolTier: 'full', canManageAutomations: false, formId: 'form-1' }) as any;
+    const tools = createFormEditTools(schema, { canManageAutomations: false, formId: 'form-1' }) as any;
     expect(Object.keys(tools)).not.toContain('listAutomations');
     const result = await tools.proposeAutomation.execute(base(), { toolCallId: 't', messages: [] });
     expect(result).toEqual({ error: NON_OWNER_AUTOMATION_REFUSAL });
@@ -290,13 +276,13 @@ describe('automation tool gating in createFormEditTools', () => {
 
   it('refuses when the form is at its automation limit', async () => {
     vi.mocked(prisma.automation.count).mockResolvedValueOnce(50 as any).mockResolvedValueOnce(50 as any);
-    const tools = createFormEditTools(schema, { toolTier: 'full', canManageAutomations: true, formId: 'form-1' }) as any;
+    const tools = createFormEditTools(schema, { canManageAutomations: true, formId: 'form-1' }) as any;
     const result = await tools.proposeAutomation.execute(base(), { toolCallId: 't', messages: [] });
     expect(result.error).toMatch(/maximum of 50 automations/);
   });
 
   it('proposes for owners using the real field resolver', async () => {
-    const tools = createFormEditTools(schema, { toolTier: 'full', canManageAutomations: true, formId: 'form-1' }) as any;
+    const tools = createFormEditTools(schema, { canManageAutomations: true, formId: 'form-1' }) as any;
     const result = await tools.proposeAutomation.execute(
       base({ conditions: { combinator: 'all', terms: [{ field: 'newsletter', operator: 'equals', value: 'yes' }] } }),
       { toolCallId: 't', messages: [] }
@@ -306,18 +292,18 @@ describe('automation tool gating in createFormEditTools', () => {
   });
 
   const ownerTools = () =>
-    createFormEditTools(schema, { toolTier: 'full', canManageAutomations: true, formId: 'form-1' }) as any;
+    createFormEditTools(schema, { canManageAutomations: true, formId: 'form-1' }) as any;
   const call = { toolCallId: 't', messages: [] };
 
   it('no longer offers the integration (plugin) tools to anyone', () => {
     for (const canManageAutomations of [true, false]) {
-      const keys = Object.keys(createFormEditTools(schema, { toolTier: 'full', canManageAutomations, formId: 'form-1' }));
+      const keys = Object.keys(createFormEditTools(schema, { canManageAutomations, formId: 'form-1' }));
       expect(keys.filter((key) => /plugin/i.test(key))).toEqual([]);
     }
   });
 
   it('gives non-owners no way to change or delete automations', () => {
-    const keys = Object.keys(createFormEditTools(schema, { toolTier: 'full', canManageAutomations: false, formId: 'form-1' }));
+    const keys = Object.keys(createFormEditTools(schema, { canManageAutomations: false, formId: 'form-1' }));
     expect(keys).not.toContain('updateAutomation');
     expect(keys).not.toContain('removeAutomation');
   });
@@ -345,9 +331,9 @@ describe('automation tool gating in createFormEditTools', () => {
 
   it('proposes a rename and pause without applying it, scoped to this form', async () => {
     vi.mocked(prisma.automation.findFirst).mockResolvedValueOnce({ id: 'a1', name: 'CRM', status: 'ACTIVE' } as any);
-    const result = await ownerTools().updateAutomation.execute({ automationId: 'a1', name: 'CRM sync', enabled: false, rationale: 'r' }, call);
+    const result = await ownerTools().updateAutomation.execute({ automationId: 'a1', name: 'CRM sync', enabled: false }, call);
     expect(result).toEqual({
-      type: 'PROPOSE_UPDATE_AUTOMATION', automationId: 'a1', name: 'CRM', updates: { name: 'CRM sync', enabled: false }, rationale: 'r',
+      type: 'PROPOSE_UPDATE_AUTOMATION', automationId: 'a1', name: 'CRM', updates: { name: 'CRM sync', enabled: false },
     });
     expect(prisma.automation.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'a1', formId: 'form-1' } }));
   });
@@ -358,34 +344,34 @@ describe('automation tool gating in createFormEditTools', () => {
     ['PAUSED', false, /already off/],
   ])('refuses to set a %s automation to enabled=%s', async (status, enabled, message) => {
     vi.mocked(prisma.automation.findFirst).mockResolvedValueOnce({ id: 'a1', name: 'CRM', status } as any);
-    const result = await ownerTools().updateAutomation.execute({ automationId: 'a1', enabled, rationale: 'r' }, call);
+    const result = await ownerTools().updateAutomation.execute({ automationId: 'a1', enabled }, call);
     expect(result.error).toMatch(message);
   });
 
   it('keeps a rename when the requested on/off state is already set', async () => {
     vi.mocked(prisma.automation.findFirst).mockResolvedValueOnce({ id: 'a1', name: 'CRM', status: 'ACTIVE' } as any);
-    const result = await ownerTools().updateAutomation.execute({ automationId: 'a1', name: 'CRM sync', enabled: true, rationale: 'r' }, call);
+    const result = await ownerTools().updateAutomation.execute({ automationId: 'a1', name: 'CRM sync', enabled: true }, call);
     expect(result).toMatchObject({ type: 'PROPOSE_UPDATE_AUTOMATION', updates: { name: 'CRM sync' } });
     expect(result.updates).not.toHaveProperty('enabled');
   });
 
   it('refuses a rename to the current name', async () => {
     vi.mocked(prisma.automation.findFirst).mockResolvedValueOnce({ id: 'a1', name: 'CRM', status: 'ACTIVE' } as any);
-    const result = await ownerTools().updateAutomation.execute({ automationId: 'a1', name: ' CRM ', rationale: 'r' }, call);
+    const result = await ownerTools().updateAutomation.execute({ automationId: 'a1', name: ' CRM ' }, call);
     expect(result.error).toMatch(/already named "CRM"/);
   });
 
   it('refuses an update with nothing to change', async () => {
-    expect((await ownerTools().updateAutomation.execute({ automationId: 'a1', rationale: 'r' }, call)).error).toMatch(/nothing to change/i);
+    expect((await ownerTools().updateAutomation.execute({ automationId: 'a1' }, call)).error).toMatch(/nothing to change/i);
   });
 
   it('proposes a deletion, and errors for an unknown id', async () => {
     vi.mocked(prisma.automation.findFirst).mockResolvedValueOnce({ id: 'a1', name: 'CRM', status: 'PAUSED' } as any);
     const tools = ownerTools();
-    expect(await tools.removeAutomation.execute({ automationId: 'a1', rationale: 'r' }, call)).toEqual({
-      type: 'PROPOSE_DELETE_AUTOMATION', automationId: 'a1', name: 'CRM', rationale: 'r',
+    expect(await tools.removeAutomation.execute({ automationId: 'a1' }, call)).toEqual({
+      type: 'PROPOSE_DELETE_AUTOMATION', automationId: 'a1', name: 'CRM',
     });
-    expect((await tools.removeAutomation.execute({ automationId: 'nope', rationale: 'r' }, call)).error).toMatch(/not found/);
-    expect((await tools.updateAutomation.execute({ automationId: 'nope', enabled: false, rationale: 'r' }, call)).error).toMatch(/not found/);
+    expect((await tools.removeAutomation.execute({ automationId: 'nope' }, call)).error).toMatch(/not found/);
+    expect((await tools.updateAutomation.execute({ automationId: 'nope', enabled: false }, call)).error).toMatch(/not found/);
   });
 });

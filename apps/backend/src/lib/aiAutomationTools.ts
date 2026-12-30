@@ -1,7 +1,7 @@
 import { tool } from 'ai';
 import { z } from 'zod';
 import { getYesNoLabels } from '@dculus/types';
-import { generateId, parseEmailList, validateEmailList } from '@dculus/utils';
+import { generateId, parseEmailList, plainTextToEmailHtml, validateEmailList } from '@dculus/utils';
 import { prisma } from './prisma.js';
 import { assertOutboundUrlAllowed, UnsafeUrlError } from './urlGuard.js';
 import { getAvailablePluginTypes } from '../plugins/core/registry.js';
@@ -32,9 +32,9 @@ import type {
  * (webhook signing secrets, headers) and spreadsheet accounts are never accepted through chat: a
  * spreadsheet step is created without an account and the user picks one in the editor.
  *
- * The proposal is applied by the client after confirmation through the existing createAutomation
- * + saveAutomationDraft mutations, so it always lands as a DRAFT: nothing runs until the owner
- * opens it in the automation editor and publishes it. Changes to existing automations (rename,
+ * The proposal is applied by the client through the existing createAutomation, saveAutomationDraft
+ * and publishAutomation mutations: the owner reads (and may edit) the email in the card, then turns
+ * it on or keeps it as a draft. Nothing runs before that choice. Changes to existing automations (rename,
  * pause, turn on, delete) are proposals too, applied by the client through the existing mutations.
  */
 
@@ -107,28 +107,28 @@ const normalizeUnicodeLabel = (value: string): string =>
 type ResolveField = (schema: { pages: any[] }, reference: string) => any | null;
 
 const conditionSchema = z.object({
-  field: z.string().min(1).describe('Field label or id whose answer is checked'),
+  field: z.string().min(1).describe('Label or id'),
   operator: z.enum(AI_CONDITION_OPERATORS),
-  value: z.union([z.string(), z.number()]).nullable().optional().describe('Single comparison value: the exact option text for choices, yes/no for Yes/No questions, YYYY-MM-DD for dates. Omit for isEmpty/isFilled.'),
+  value: z.union([z.string(), z.number()]).nullable().optional().describe('Exact option text, yes/no, number or YYYY-MM-DD'),
 });
 
 const emailActionSchema = z.object({
   type: z.literal('email'),
-  toMe: z.boolean().nullable().optional().describe('true when the user says "email me"/"notify me": sends to the signed-in user\'s own address'),
-  recipientEmail: z.string().nullable().optional().describe('Fixed recipient address(es), comma-separated. Use the address the user gave; never invent one.'),
-  recipientField: z.string().nullable().optional().describe('SUBMISSION TRIGGER ONLY: email field (label or id) whose answer is the recipient'),
+  toMe: z.boolean().nullable().optional(),
+  recipientEmail: z.string().nullable().optional().describe('Comma-separated; never invent one'),
+  recipientField: z.string().nullable().optional().describe('Email field (label or id); submission only'),
   subject: z.string().min(1).max(200),
-  message: z.string().min(1).max(4000).describe('Plain-text body. On a submission trigger you may insert an answer with {{Field label}}.'),
+  message: z.string().min(1).max(4000).describe('Plain text'),
 });
 
 const webhookActionSchema = z.object({
   type: z.literal('webhook'),
-  url: z.string().min(1).describe('HTTPS endpoint that receives the data. Never ask for a signing secret; the owner adds one in the editor.'),
+  url: z.string().min(1).describe('https'),
 });
 
 const sheetActionSchema = z.object({
-  type: z.enum(['google-sheets', 'microsoft-sheets']).describe('google-sheets = Google Sheets, microsoft-sheets = Microsoft Excel. Adds one row per response.'),
-  fileName: z.string().max(100).nullable().optional().describe('Name for the new spreadsheet, only when the user gives one'),
+  type: z.enum(['google-sheets', 'microsoft-sheets']),
+  fileName: z.string().max(100).nullable().optional(),
 });
 type SheetActionType = z.infer<typeof sheetActionSchema>['type'];
 
@@ -138,25 +138,24 @@ const SHEETS: Record<SheetActionType, { name: string; fileNameKey: string; crede
 };
 
 export const proposeAutomationInputSchema = z.object({
-  name: z.string().min(1).max(100).describe('Short display name, e.g. "Email me about newsletter sign-ups"'),
-  trigger: z.enum(['submission', 'schedule']).describe('submission = runs for each new response; schedule = runs on a repeating schedule over the responses received since the last run'),
+  name: z.string().min(1).max(100),
+  trigger: z.enum(['submission', 'schedule']),
   schedule: z.object({
     frequency: z.enum(['daily', 'weekly', 'monthly']),
-    dayOfWeek: z.enum(WEEKDAYS).nullable().optional().describe('WEEKLY ONLY (default monday)'),
-    dayOfMonth: z.number().int().min(1).max(28).nullable().optional().describe('MONTHLY ONLY (default 1)'),
-    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional().describe('24-hour "HH:mm" (default 09:00)'),
-    timezone: z.string().nullable().optional().describe('IANA timezone such as "Asia/Kolkata"; only when the user names one (default UTC)'),
-  }).nullable().optional().describe('Required when trigger is schedule'),
+    dayOfWeek: z.enum(WEEKDAYS).nullable().optional(),
+    dayOfMonth: z.number().int().min(1).max(28).nullable().optional(),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional().describe('HH:mm, default 09:00'),
+    timezone: z.string().nullable().optional().describe('IANA name; only when the user gives one'),
+  }).nullable().optional(),
   conditions: z.object({
     combinator: z.enum(['all', 'any']),
     terms: z.array(conditionSchema).min(1).max(MAX_AI_AUTOMATION_CONDITIONS),
-  }).nullable().optional().describe('Only run the actions for responses whose answers match. On a schedule these narrow which responses the summary covers (combinator must be "all").'),
+  }).nullable().optional().describe('Only for responses whose answers match'),
   waitBefore: z.object({
     amount: z.number().int().positive(),
     unit: z.enum(['minutes', 'hours', 'days']),
-  }).nullable().optional().describe('SUBMISSION TRIGGER ONLY: wait this long before the actions (max 30 days), e.g. a follow-up email'),
+  }).nullable().optional().describe('Submission only, max 30 days'),
   actions: z.array(z.discriminatedUnion('type', [emailActionSchema, webhookActionSchema, sheetActionSchema])).min(1).max(MAX_AI_AUTOMATION_ACTIONS),
-  rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
 });
 
 export type ProposeAutomationInput = z.infer<typeof proposeAutomationInputSchema>;
@@ -169,7 +168,7 @@ export interface AutomationProposalSummary {
   conditions: Array<{ fieldLabel: string; operator: AIConditionOperator; value: string | null }>;
   wait: { amount: number; unit: DelayUnit } | null;
   actions: Array<
-    | { type: 'email'; recipients: string | null; recipientFieldLabel: string | null; subject: string }
+    | { type: 'email'; recipients: string | null; recipientFieldLabel: string | null; subject: string; message: string }
     | { type: 'webhook'; url: string }
     | { type: SheetActionType; fileName: string | null }
   >;
@@ -182,7 +181,6 @@ export interface AutomationProposal {
   triggerConfig: { cron: string; timezone: string } | null;
   graph: AutomationGraph;
   summary: AutomationProposalSummary;
-  rationale: string;
 }
 
 export interface AutomationUpdateProposal {
@@ -190,60 +188,15 @@ export interface AutomationUpdateProposal {
   automationId: string;
   name: string;
   updates: { name?: string; enabled?: boolean };
-  rationale: string;
 }
 
 export interface AutomationDeleteProposal {
   type: 'PROPOSE_DELETE_AUTOMATION';
   automationId: string;
   name: string;
-  rationale: string;
 }
 
 type Built = { error: string } | AutomationProposal;
-
-const escapeHtml = (value: string): string =>
-  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-
-/** A mention chip the automation editor renders and the email handler substitutes. */
-const mentionSpan = (fieldId: string, label: string): string =>
-  `<span data-lexical-beautiful-mention="true" data-lexical-beautiful-mention-trigger="@" data-lexical-beautiful-mention-value="${escapeHtml(fieldId)}" data-lexical-beautiful-mention-data='${escapeHtml(JSON.stringify({ label }))}'>@${escapeHtml(fieldId)}</span>`;
-
-/**
- * Plain text -> the editor's HTML: paragraphs on blank lines, <br> on single newlines,
- * and `{{Field label}}` -> a mention chip. Returns an error for an unknown mention.
- */
-export function plainTextToEmailHtml(
-  text: string,
-  resolveMention: ((reference: string) => { id: string; label: string } | null) | null
-): { html: string } | { error: string } {
-  const tokens: string[] = [];
-  let failure: string | null = null;
-  // \uE000 marks mention slots below, so strip any from the input first
-  const withTokens = text.replace(/\uE000/g, '').replace(/\{\{([^}]{1,200})\}\}/g, (_match, reference: string) => {
-    if (!resolveMention) {
-      failure = 'A scheduled summary has no single response, so its message cannot insert answers with {{...}}. Remove the placeholders; the email already includes a table of the new responses.';
-      return '';
-    }
-    const field = resolveMention(reference.trim());
-    if (!field) {
-      failure = `I couldn't find a unique field matching "${reference.trim()}" for the {{...}} placeholder. Use the exact field label.`;
-      return '';
-    }
-    tokens.push(mentionSpan(field.id, field.label));
-    return `\uE000${tokens.length - 1}\uE000`;
-  });
-  if (failure) return { error: failure };
-
-  const paragraphs = withTokens
-    .replace(/\r\n/g, '\n')
-    .split(/\n{2,}/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean)
-    .map((paragraph) => `<p>${escapeHtml(paragraph).replace(/\n/g, '<br>')}</p>`);
-  const html = paragraphs.join('').replace(/\uE000(\d+)\uE000/g, (_m, index: string) => tokens[Number(index)] ?? '');
-  return { html: html || '<p></p>' };
-}
 
 /** Five-field cron for the simple schedule shape the AI can describe. */
 export function buildScheduleCron(schedule: {
@@ -457,7 +410,13 @@ export async function buildAutomationProposal(
       recipientFieldLabel = String(field.label ?? field.id);
     }
     const body = plainTextToEmailHtml(action.message, resolveMention);
-    if ('error' in body) return body;
+    if ('error' in body) {
+      return {
+        error: body.error === 'noResponse'
+          ? 'A scheduled summary has no single response, so its message cannot insert answers with {{...}}. Remove the placeholders; the email already includes a table of the new responses.'
+          : `I couldn't find a unique field matching "${body.reference}" for the {{...}} placeholder. Use the exact field label.`,
+      };
+    }
     config.message = body.html;
     if (isSchedule) config.includeDigestTable = true;
     actionNodes.push({
@@ -470,6 +429,7 @@ export async function buildAutomationProposal(
       recipients: (config.recipientEmail as string | undefined) ?? null,
       recipientFieldLabel,
       subject: action.subject.trim(),
+      message: action.message.trim(),
     });
   }
 
@@ -554,7 +514,6 @@ export async function buildAutomationProposal(
       wait: input.waitBefore ? { amount: input.waitBefore.amount, unit: input.waitBefore.unit } : null,
       actions: actionSummary,
     },
-    rationale: input.rationale,
   };
 }
 
@@ -576,12 +535,9 @@ async function capacityProblem(formId: string): Promise<string | null> {
 }
 
 export const PROPOSE_AUTOMATION_DESCRIPTION =
-  'PROPOSAL: create an automation (saved as a draft; the user confirms, then reviews and turns it on in the automation editor). ' +
-  'Use it for anything that should happen after a response or on a schedule: a single step on every submission ("email me when someone submits", "send responses to a webhook/Google Sheets": one action, no conditions), ' +
-  'conditional or multi-step workflows ("email me when someone answers yes to X", "send a follow-up 3 days later") and summaries ("every Monday email me a summary"). ' +
-  'trigger "submission" runs per new response; "schedule" covers the responses received since the last run. ' +
-  'Actions: email (toMe for "email me", a fixed recipientEmail the user gave, or an email-field answer), webhook (https URL), google-sheets and microsoft-sheets (the user picks the account in the editor). Never ask for or accept secrets, passwords or API keys. ' +
-  'Reference fields by their visible label.';
+  'Create an automation: anything that happens after a response (trigger submission) or on a repeating schedule over new responses (trigger schedule). The user checks it in a card and turns it on there. ' +
+  'Emails: recipientField for the respondent (thank-you, confirmation), toMe for "email me", recipientEmail for an address the user gave. ' +
+  'Write a complete, friendly message; {{Field label}} inserts an answer. Spreadsheets also need an account, which the user picks in the editor. Never ask for secrets or API keys.';
 
 export const NON_OWNER_AUTOMATION_REFUSAL =
   'Only the form owner can set up or change automations from this chat. Nothing was created or changed. Tell the user the form owner can do it under Automations; do not propose any other change instead.';
@@ -616,7 +572,7 @@ export function createAutomationTools(
   return {
     listAutomations: tool({
       description:
-        'List this form\'s automations in compact format: id|"name"|status|trigger|actions. Read-only. Call before updateAutomation/removeAutomation.',
+        'List this form\'s automations. Call before updateAutomation or removeAutomation.',
       inputSchema: z.object({}),
       execute: async () => {
         if (!formId) return { summary: '0 automations', automations: [] };
@@ -649,14 +605,13 @@ export function createAutomationTools(
 
     updateAutomation: tool({
       description:
-        'PROPOSAL: rename, pause (enabled false) or turn on (enabled true) an existing automation. Does NOT apply: the user must confirm. Get automationId from listAutomations. Its steps are changed in the automation editor.',
+        'Rename, pause (enabled false) or turn on an existing automation. The user confirms. Its steps are changed in the automation editor.',
       inputSchema: z.object({
-        automationId: z.string().min(1).describe('The id from listAutomations'),
-        name: z.string().min(1).max(100).nullable().optional().describe('New name; omit to keep'),
-        enabled: z.boolean().nullable().optional().describe('true to turn on, false to pause; omit to keep'),
-        rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
-      }),
-      execute: async ({ automationId, name, enabled, rationale }) => {
+        automationId: z.string().min(1),
+        name: z.string().min(1).max(100).nullable().optional(),
+        enabled: z.boolean().nullable().optional(),
+            }),
+      execute: async ({ automationId, name, enabled }) => {
         const newName = name?.trim();
         if (!newName && enabled == null) return { error: 'Nothing to change. Provide name and/or enabled.' };
         if (!formId) return unavailable;
@@ -679,19 +634,17 @@ export function createAutomationTools(
           automationId,
           name: automation.name,
           updates,
-          rationale,
         } satisfies AutomationUpdateProposal;
       },
     }),
 
     removeAutomation: tool({
       description:
-        'PROPOSAL: delete an existing automation. Does NOT delete: the user must confirm. Get automationId from listAutomations.',
+        'Delete an existing automation. The user confirms first.',
       inputSchema: z.object({
-        automationId: z.string().min(1).describe('The id from listAutomations'),
-        rationale: z.string().min(1).describe('Brief explanation for the reviewer'),
-      }),
-      execute: async ({ automationId, rationale }) => {
+        automationId: z.string().min(1),
+            }),
+      execute: async ({ automationId }) => {
         if (!formId) return unavailable;
         const automation = await findAutomation(automationId);
         if (!automation) return notFound(automationId);
@@ -699,7 +652,6 @@ export function createAutomationTools(
           type: 'PROPOSE_DELETE_AUTOMATION',
           automationId,
           name: automation.name,
-          rationale,
         } satisfies AutomationDeleteProposal;
       },
     }),

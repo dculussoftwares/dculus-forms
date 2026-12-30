@@ -7,7 +7,7 @@ import {
   MATRIX_MIN_COLUMNS,
   MATRIX_MIN_ROWS,
   SLIDER_BOUND_LIMIT,
-  createMatrixItemId,
+  relabelMatrixItems,
   parseRecallText,
   sanitizeConditions,
   sanitizeDesignTokens,
@@ -17,19 +17,12 @@ import {
 import { buildAnswerKeyGrading, clampSinglePickGrading } from '@dculus/types/quiz.js';
 import { mentionSpansToRecallTokens } from '@dculus/utils';
 import type { FormBuilderState } from '../store/types/store.types';
-import { getApiBaseUrl, isCardFormsEnabled, isGridLayoutEnabled } from './config';
+import { invalidateAISchema } from './aiChatApi';
+import { isCardFormsEnabled, isGridLayoutEnabled } from './config';
 import { applyAILayoutOp, AI_LAYOUT_OP_TYPES, gridFieldTarget } from './applyAILayoutOp';
 
-function invalidateSchema(formId: string): void {
-  fetch(`${getApiBaseUrl()}/api/ai/invalidate-schema`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({ formId }),
-  }).catch(() => { /* fire-and-forget, ignore failures */ });
-}
-
-const AI_TYPE_MAP: Record<string, FieldType> = {
+/** The AI's short type names, and stored type names, as field types. */
+export const AI_TYPE_MAP: Record<string, FieldType> = {
   // Short forms used by addField tool
   text: FieldType.TEXT_INPUT_FIELD,
   textarea: FieldType.TEXT_AREA_FIELD,
@@ -99,50 +92,6 @@ const AI_TYPE_MAP: Record<string, FieldType> = {
   RANKING_FIELD: FieldType.RANKING_FIELD,
 };
 
-/**
- * AI rows/columns arrive as plain labels. Reuse the id of the item with the same label, then of
- * the item at the same position, so an edit that renames or re-adds a row keeps its answers.
- */
-export const relabelMatrixItems = (existing: unknown, labels: unknown, prefix: 'r' | 'c'): Array<{ id: string; label: string }> => {
-  const current = Array.isArray(existing)
-    ? existing.filter((item): item is { id: string; label: string } => !!item && typeof (item as any).id === 'string')
-    : [];
-  const clean = (Array.isArray(labels) ? labels : [])
-    .map((item) => (typeof item === 'string' ? item : (item as { label?: unknown } | null)?.label))
-    .filter((label): label is string => typeof label === 'string' && label.trim() !== '')
-    .map((label) => label.trim());
-  const used = new Set<string>();
-  const assigned: Array<string | undefined> = clean.map(() => undefined);
-  // Pass 1: a label that already exists keeps its own id, so a later label cannot take it positionally.
-  clean.forEach((label, index) => {
-    const wanted = label.toLowerCase();
-    const match = current.find((item) => !used.has(item.id) && item.label.trim().toLowerCase() === wanted);
-    if (match) {
-      assigned[index] = match.id;
-      used.add(match.id);
-    }
-  });
-  // Pass 2: a renamed row takes the id at its position, but only if that id is still unclaimed.
-  clean.forEach((_, index) => {
-    if (assigned[index]) return;
-    const byIndex = current[index];
-    if (byIndex && !used.has(byIndex.id)) {
-      assigned[index] = byIndex.id;
-      used.add(byIndex.id);
-    }
-  });
-  // Pass 3: genuinely new items get fresh ids.
-  return clean.map((label, index) => {
-    let id = assigned[index];
-    if (!id) {
-      do id = createMatrixItemId(prefix);
-      while (used.has(id));
-      used.add(id);
-    }
-    return { id, label };
-  });
-};
-
 // Ranking joins: its options are the labels to put in order (it carries no answer key: not gradable)
 const CHOICE_TYPES = new Set([
   FieldType.SELECT_FIELD,
@@ -195,12 +144,8 @@ type AIOpStore = Pick<
   | 'pages' | 'layout' | 'addField' | 'addFieldAtIndex' | 'updateField' | 'removeField'
   | 'reorderFields' | 'updateLayout' | 'updatePageTitle' | 'reorderPages'
   | 'addPageAtPosition' | 'removePage' | 'setSelectedPage'
-  | 'setAIHighlightedFieldId' | 'setPendingValidationSuggestions' | 'addPendingConditionSuggestion'
-  | 'moveFieldBetweenPages' | 'addPendingDestructiveAction'
-  | 'addPendingAutomationProposal'
-  | 'addFieldToGrid'
-  | 'addPendingRecordProposal'
-  | 'addPendingConditionChange'
+  | 'setAIHighlightedFieldId' | 'moveFieldBetweenPages' | 'addFieldToGrid'
+  | 'conditions' | 'addCondition' | 'updateCondition' | 'syncFromYDoc'
 >;
 
 // Same null rules as the backend's normalizeFieldUpdates (aiFormEditTools.ts): null placeholder/hint
@@ -235,6 +180,21 @@ function highlightField(store: AIOpStore, fieldId: string | null): void {
   setTimeout(() => store.setAIHighlightedFieldId(null), 2000);
 }
 
+/** The limits of a new or copied field, under the names createFormField reads. */
+function limitsOf(type: FieldType, source: any): Record<string, unknown> {
+  const { validation } = source;
+  if (type === FieldType.TEXT_INPUT_FIELD || type === FieldType.TEXT_AREA_FIELD) {
+    // createFormField takes a text field's length limits as min/max
+    return { min: validation?.minLength ?? undefined, max: validation?.maxLength ?? undefined };
+  }
+  if (type === FieldType.NUMBER_FIELD) return { min: source.min ?? undefined, max: source.max ?? undefined };
+  if (type === FieldType.DATE_FIELD) return { minDate: source.minDate || undefined, maxDate: source.maxDate || undefined };
+  if (type === FieldType.CHECKBOX_FIELD && validation) {
+    return { validation: { minSelections: validation.minSelections, maxSelections: validation.maxSelections } };
+  }
+  return {};
+}
+
 /** Applies one field's AI updates (UPDATE_FIELDS / UPDATE_FIELDS_BATCH). Returns true when applied. */
 function applyFieldUpdates(store: AIOpStore, fieldId: string, rawUpdates: unknown): boolean {
   const pageId = findPageForField(store.pages, fieldId);
@@ -258,6 +218,13 @@ function applyFieldUpdates(store: AIOpStore, fieldId: string, rawUpdates: unknow
       return false;
     }
   }
+  // The answer key arrives as option texts; the server checked them against the options
+  if (Array.isArray(updates.correctAnswers) && existingField && updates.correctAnswers.length > 0) {
+    updates.grading = buildAnswerKeyGrading(
+      existingField.type, updates.correctAnswers, existingField.grading?.points ?? 1, (updates.multiple ?? existingField.multiple) === true
+    );
+  }
+  delete updates.correctAnswers;
   // New option names on an image choice field keep the pictures of the names that stay
   if (existingField?.type === FieldType.IMAGE_CHOICE_FIELD && Array.isArray(updates.options)) {
     updates.optionImages = imagesForOptions(existingField, updates.options);
@@ -294,24 +261,60 @@ function applyFieldUpdates(store: AIOpStore, fieldId: string, rawUpdates: unknow
   return true;
 }
 
-/**
- * Applies a single AI operation to the form builder store.
- *
- * Mutation ops (ADD_FIELD, UPDATE_FIELDS, UPDATE_FIELDS_BATCH, etc.) are applied immediately.
- * Proposal ops (PROPOSE_*) are enqueued as pending actions/suggestions and
- * require explicit user acceptance — they never mutate the form directly.
- * After any mutation the backend schema cache is invalidated via `invalidateSchema`.
- */
-export function applyAIOp(
-  op: any,
-  store: AIOpStore,
-  formId = '',
-  toolCallId?: string
-): 'INTRO_RECALL_TOKENS_PRESERVED' | 'THANK_YOU_RECALL_TOKENS_PRESERVED' | void {
-  if (!op?.type) return;
+/** Field by id with the page it is on; undefined when it is not in the form. */
+const findField = (store: Pick<AIOpStore, 'pages'>, fieldId: unknown): any =>
+  (store.pages as any[]).flatMap((page) => page.fields ?? []).find((field: any) => field.id === fieldId);
 
+/** Adds a field after `insertAfterFieldId`, or at the end of the page. */
+function insertField(store: AIOpStore, pageId: string, type: FieldType, data: any, insertAfterFieldId: unknown): void {
+  const page = (store.pages as any[]).find((candidate) => candidate.id === pageId);
+  const index = insertAfterFieldId ? (page?.fields ?? []).findIndex((field: any) => field.id === insertAfterFieldId) : -1;
+  if (index === -1) store.addField(pageId, type, data);
+  else store.addFieldAtIndex(pageId, type, data, index + 1);
+}
+
+export type AIOpResult =
+  | 'INTRO_RECALL_TOKENS_PRESERVED'
+  | 'THANK_YOU_RECALL_TOKENS_PRESERVED'
+  /** The rule was not written: collaboration is not connected. */
+  | 'NOT_CONNECTED'
+  | void;
+
+/**
+ * Applies one AI operation to the form builder store. Only operations that change the form live
+ * here; PROPOSE_* operations are cards in the chat and apply when the user confirms them there.
+ *
+ * `store` must read live state (see useAIChat): the parts of a BATCH build on each other, so the
+ * store is brought up to date after every part instead of a microtask later. New
+ * fields and pages keep the ids the server gave them, so logic, emails and later calls that name
+ * them work; an id already in the form means the operation ran before, and is skipped.
+ */
+export function applyAIOp(op: any, store: AIOpStore, formId = ''): AIOpResult {
+  if (!op?.type || String(op.type).startsWith('PROPOSE_')) return;
+  const result = applyOne(op, store);
+  store.syncFromYDoc();
+  if (formId) invalidateAISchema(formId);
+  return result;
+}
+
+function applyOne(op: any, store: AIOpStore): AIOpResult {
   switch (op.type) {
+    case 'BATCH': {
+      const ops: any[] = Array.isArray(op.ops) ? op.ops : [];
+      // One highlight for the whole batch, not one per field
+      const quiet = new Proxy(store, {
+        get: (target, key) => (key === 'setAIHighlightedFieldId' ? () => undefined : (target as any)[key]),
+      });
+      for (const part of ops) {
+        applyOne(part, quiet);
+        store.syncFromYDoc();
+      }
+      highlightField(store, ops.find((part) => part?.type === 'ADD_FIELD')?.fieldId ?? null);
+      break;
+    }
+
     case 'ADD_FIELD': {
+      if (op.fieldId && findField(store, op.fieldId)) break;
       const targetPageId: string | undefined = (store.pages as any[]).find((p: any) => p.id === op.pageId)?.id;
       if (!targetPageId) {
         console.warn('[applyAIOp] ADD_FIELD: pageId not found in store, skipping', op.pageId);
@@ -338,7 +341,9 @@ export function applyAIOp(
         placeholder: op.placeholder ?? '',
         defaultValue: '',
         prefix: '',
-        hint: '',
+        hint: op.hint ?? '',
+        ...(op.fieldId && { requestedId: op.fieldId }),
+        ...limitsOf(fieldType, op),
         ...(isChoice && { options: op.options ?? ['Option 1', 'Option 2'] }),
         ...(grading ? { grading } : {}),
         ...(fieldType === FieldType.RATING_FIELD && {
@@ -412,30 +417,8 @@ export function applyAIOp(
         break;
       }
 
-      if (op.insertAfterFieldId) {
-        const page = (store.pages as any[]).find((p: any) => p.id === targetPageId);
-        const idx = (page?.fields ?? []).findIndex((f: any) => f.id === op.insertAfterFieldId);
-        if (idx !== -1) {
-          store.addFieldAtIndex(targetPageId, fieldType, fieldData, idx + 1);
-          // highlight the newly inserted field (now at idx+1)
-          const updatedPage = (store.pages as any[]).find((p: any) => p.id === targetPageId);
-          const newFieldId = updatedPage?.fields?.[idx + 1]?.id;
-          if (newFieldId) {
-            store.setAIHighlightedFieldId(newFieldId);
-            setTimeout(() => store.setAIHighlightedFieldId(null), 2000);
-          }
-          break;
-        }
-      }
-      store.addField(targetPageId, fieldType, fieldData);
-      // highlight the last field on the page (the one just added)
-      const updatedPage = (store.pages as any[]).find((p: any) => p.id === targetPageId);
-      const fields = updatedPage?.fields ?? [];
-      const newFieldId = fields[fields.length - 1]?.id;
-      if (newFieldId) {
-        store.setAIHighlightedFieldId(newFieldId);
-        setTimeout(() => store.setAIHighlightedFieldId(null), 2000);
-      }
+      insertField(store, targetPageId, fieldType, fieldData, op.insertAfterFieldId);
+      highlightField(store, op.fieldId ?? null);
       break;
     }
 
@@ -461,48 +444,6 @@ export function applyAIOp(
         if (applyFieldUpdates(store, fieldId, (item as { updates?: unknown }).updates)) lastUpdatedId = fieldId;
       }
       highlightField(store, lastUpdatedId);
-      break;
-    }
-
-    // ── Destructive proposals: DO NOT mutate. Enqueue for user confirmation. ──
-    case 'PROPOSE_DELETE_FIELDS': {
-      const fields = (op.fields ?? []).filter((f: any) => findPageForField(store.pages, f.fieldId));
-      if (fields.length === 0) break;
-      const id = toolCallId ?? `delete-fields-${fields.map((f: any) => f.fieldId).join(',')}`;
-      store.addPendingDestructiveAction({ id, formId, kind: 'delete-fields', fields });
-      break; // no schema invalidation — nothing changed yet
-    }
-
-    case 'PROPOSE_DELETE_PAGE': {
-      const exists = (store.pages as any[]).some((p: any) => p.id === op.pageId);
-      if (!exists) break;
-      const id = toolCallId ?? `delete-page-${op.pageId}`;
-      store.addPendingDestructiveAction({
-        id,
-        formId,
-        kind: 'delete-page',
-        pageId: op.pageId,
-        pageTitle: op.pageTitle ?? 'Untitled page',
-        fieldCount: op.fieldCount ?? 0,
-        responseCount: op.responseCount ?? 0,
-      });
-      break;
-    }
-
-    case 'PROPOSE_FIELD_TYPE_CHANGE': {
-      const pageId = findPageForField(store.pages, op.fieldId);
-      if (!pageId) break;
-      const id = toolCallId ?? `convert-${op.fieldId}-${op.newFieldType}`;
-      store.addPendingDestructiveAction({
-        id,
-        formId,
-        kind: 'convert',
-        fieldId: op.fieldId,
-        label: op.label ?? op.fieldId,
-        currentType: op.currentType ?? '',
-        newFieldType: op.newFieldType,
-        responseCount: op.responseCount ?? 0,
-      });
       break;
     }
 
@@ -544,6 +485,7 @@ export function applyAIOp(
       if (op.content !== undefined) {
         const existingContent = store.layout?.content;
         if (
+          op.removeRecall !== true &&
           typeof existingContent === 'string' &&
           typeof op.content === 'string' &&
           omitsExistingRecallTokens(existingContent, op.content)
@@ -578,7 +520,7 @@ export function applyAIOp(
 
     case 'RENAME_PAGE': {
       const pageExists = (store.pages as any[]).some((p: any) => p.id === op.pageId);
-      if (!pageExists) return;
+      if (!pageExists) break;
       store.updatePageTitle(op.pageId, op.newTitle);
       break;
     }
@@ -586,99 +528,26 @@ export function applyAIOp(
     case 'ADD_PAGE': {
       // Pass the pre-generated pageId from the backend so subsequent ADD_FIELD ops
       // can reference the new page by the same ID the AI already knows.
+      if ((store.pages as any[]).some((p: any) => p.id === op.pageId)) break;
       store.addPageAtPosition(op.title ?? 'New Page', op.insertAfterPageId ?? null, op.pageId);
       break;
     }
 
     case 'RELOCATE_FIELD': {
       if (op.mode === 'copy') {
-        // Reconstruct fieldData from source field and add a copy on the target page.
-        let sourceField: any = null;
-        for (const page of store.pages as any[]) {
-          sourceField = (page.fields ?? []).find((f: any) => f.id === op.fieldId) ?? null;
-          if (sourceField) break;
-        }
-        if (!sourceField) break;
-
+        const source = findField(store, op.fieldId);
         const targetPage = (store.pages as any[]).find((p: any) => p.id === op.targetPageId);
-        if (!targetPage) break;
-
-        const fieldType = AI_TYPE_MAP[sourceField.type] ?? FieldType.TEXT_INPUT_FIELD;
-        const isChoice = CHOICE_TYPES.has(fieldType);
-        const fieldData = {
-          label: sourceField.label,
-          required: sourceField.required ?? false,
-          placeholder: sourceField.placeholder ?? '',
-          defaultValue: '',
-          prefix: sourceField.prefix ?? '',
-          suffix: sourceField.suffix ?? '',
-          hint: sourceField.hint ?? '',
-          ...(isChoice && { options: sourceField.options ?? [] }),
-          ...(fieldType === FieldType.RATING_FIELD && {
-            ratingStyle: sourceField.ratingStyle,
-            minValue: sourceField.minValue,
-            maxValue: sourceField.maxValue,
-            lowLabel: sourceField.lowLabel,
-            highLabel: sourceField.highLabel,
-          }),
-          ...(fieldType === FieldType.SIGNATURE_FIELD && {
-            placeholder: '',
-            allowTyped: sourceField.allowTyped,
-          }),
-          ...(fieldType === FieldType.MATRIX_FIELD && {
-            placeholder: '',
-            rows: sourceField.rows,
-            columns: sourceField.columns,
-            requireAllRows: sourceField.requireAllRows,
-          }),
-          ...(fieldType === FieldType.TIME_FIELD && {
-            placeholder: '',
-            timeFormat: sourceField.timeFormat,
-            minTime: sourceField.minTime,
-            maxTime: sourceField.maxTime,
-          }),
-          ...(fieldType === FieldType.YES_NO_FIELD && {
-            placeholder: '',
-            yesLabel: sourceField.yesLabel,
-            noLabel: sourceField.noLabel,
-          }),
-          ...(fieldType === FieldType.SLIDER_FIELD && {
-            placeholder: '',
-            defaultValue: sourceField.defaultValue ?? '',
-            minValue: sourceField.minValue,
-            maxValue: sourceField.maxValue,
-            step: sourceField.step,
-            showValue: sourceField.showValue,
-            lowLabel: sourceField.lowLabel,
-            highLabel: sourceField.highLabel,
-          }),
-          ...(fieldType === FieldType.IMAGE_CHOICE_FIELD && {
-            placeholder: '',
-            optionImages: sourceField.optionImages ?? [],
-            multiple: sourceField.multiple === true,
-          }),
-          ...(fieldType === FieldType.ADDRESS_FIELD && {
-            placeholder: '',
-            shownParts: sourceField.shownParts,
-            requiredParts: sourceField.requiredParts,
-            defaultCountry: sourceField.defaultCountry,
-          }),
-          ...(fieldType === FieldType.RANKING_FIELD && { placeholder: '' }),
-          // A hidden field's fallback value is part of its setup, not an answer
-          ...(fieldType === FieldType.HIDDEN_FIELD && {
-            defaultValue: sourceField.defaultValue ?? '',
-            paramName: sourceField.paramName,
-          }),
-        };
-
-        if (op.insertAfterFieldId) {
-          const idx = (targetPage.fields ?? []).findIndex((f: any) => f.id === op.insertAfterFieldId);
-          if (idx !== -1) {
-            store.addFieldAtIndex(op.targetPageId, fieldType, fieldData, idx + 1);
-            break;
-          }
-        }
-        store.addField(op.targetPageId, fieldType, fieldData);
+        if (!source || !targetPage || (op.newFieldId && findField(store, op.newFieldId))) break;
+        const isRichText = source.type === FieldType.RICH_TEXT_FIELD;
+        const fieldType = isRichText ? FieldType.RICH_TEXT_FIELD : (AI_TYPE_MAP[source.type] ?? FieldType.TEXT_INPUT_FIELD);
+        // Everything the owner set up travels; the id and the place in a grid do not
+        const { validation, ...settings } = source;
+        for (const key of ['id', 'type', 'gridId', 'gridColumn']) delete settings[key];
+        insertField(store, op.targetPageId, fieldType, {
+          ...settings,
+          ...(op.newFieldId && { requestedId: op.newFieldId }),
+          ...(!isRichText && { required: source.required ?? validation?.required ?? false, ...limitsOf(fieldType, source) }),
+        }, op.insertAfterFieldId);
         break;
       }
 
@@ -699,171 +568,30 @@ export function applyAIOp(
       break;
     }
 
-    case 'NAVIGATE_TO_PAGE': {
-      const pageExists = (store.pages as any[]).some((p: any) => p.id === op.pageId);
-      if (pageExists) store.setSelectedPage(op.pageId);
-      break;
-    }
-
-    case 'PROPOSE_VALIDATION': {
-      store.setPendingValidationSuggestions(formId, op.suggestions ?? []);
-      break;
-    }
-
-    // ── Automation proposals: DO NOT mutate. Enqueue for confirmation (AutomationProposalCard). ──
-    case 'PROPOSE_CREATE_AUTOMATION': {
-      const graph = op.graph;
-      if (!formId || !op.name || !op.summary || !graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) break;
-      if (op.triggerType !== 'form.submitted' && op.triggerType !== 'schedule') break;
-      store.addPendingAutomationProposal({
-        id: toolCallId ?? `create-automation-${op.name}`,
-        formId,
-        kind: 'create',
-        name: String(op.name),
-        triggerType: op.triggerType,
-        triggerConfig: op.triggerConfig ?? null,
-        graph: { nodes: graph.nodes, edges: graph.edges },
-        summary: op.summary,
-        rationale: typeof op.rationale === 'string' ? op.rationale : '',
-      });
-      break;
-    }
-
-    case 'PROPOSE_UPDATE_AUTOMATION': {
-      if (!formId || !op.automationId || !op.updates) break;
-      store.addPendingAutomationProposal({
-        id: toolCallId ?? `update-automation-${op.automationId}`,
-        formId,
-        kind: 'update',
-        automationId: op.automationId,
-        name: String(op.name ?? ''),
-        updates: op.updates,
-        rationale: typeof op.rationale === 'string' ? op.rationale : '',
-      });
-      break;
-    }
-
-    case 'PROPOSE_DELETE_AUTOMATION': {
-      if (!formId || !op.automationId) break;
-      store.addPendingAutomationProposal({
-        id: toolCallId ?? `delete-automation-${op.automationId}`,
-        formId,
-        kind: 'delete',
-        automationId: op.automationId,
-        name: String(op.name ?? ''),
-        rationale: typeof op.rationale === 'string' ? op.rationale : '',
-      });
-      break;
-    }
-
-    // ── Brand kit + form settings proposals: DO NOT mutate. Enqueue for confirmation. ──
-    // Accept applies them via setFormBrandKit / updateForm (BrandKitProposalCard,
-    // SettingsProposalCard), the same mutations the kit picker and the settings page use.
-    case 'PROPOSE_APPLY_BRAND_KIT': {
-      if (op.kitId !== null && typeof op.kitId !== 'string') break;
-      store.addPendingRecordProposal({
-        id: toolCallId ?? `brand-kit-${op.kitId ?? 'detach'}`,
-        formId,
-        kind: 'brandKit',
-        kitId: op.kitId,
-        kitName: typeof op.kitName === 'string' ? op.kitName : null,
-        previousKitName: typeof op.previousKitName === 'string' ? op.previousKitName : null,
-        rationale: typeof op.rationale === 'string' ? op.rationale : '',
-      });
-      break;
-    }
-
-    case 'PROPOSE_SETTINGS_CHANGE': {
-      if (!op.settings || typeof op.settings !== 'object' || Array.isArray(op.settings)) break;
-      const changes = Array.isArray(op.changes)
-        ? op.changes.filter((c: any) => c && typeof c.setting === 'string')
-        : [];
-      if (changes.length === 0) break;
-      store.addPendingRecordProposal({
-        id: toolCallId ?? `settings-${changes.map((c: any) => c.setting).join('-')}`,
-        formId,
-        kind: 'settings',
-        settings: op.settings,
-        changes,
-        rationale: typeof op.rationale === 'string' ? op.rationale : '',
-      });
-      break;
-    }
-
     case 'SET_THANK_YOU_MESSAGE': {
       if (typeof op.content !== 'string' || op.content.trim() === '') break;
       // Same recall-token guard as the intro: a rewrite may not drop a quoted answer
       const existing = store.layout?.thankYouContent;
-      if (typeof existing === 'string' && omitsExistingRecallTokens(existing, op.content)) {
+      if (op.removeRecall !== true && typeof existing === 'string' && omitsExistingRecallTokens(existing, op.content)) {
         return 'THANK_YOU_RECALL_TOKENS_PRESERVED';
       }
       store.updateLayout({ thankYouContent: op.content });
       break;
     }
 
-    case 'PROPOSE_CONDITION_RULE': {
-      // Treat streamed AI output as untrusted even though the backend validates it.
-      // Nothing reaches the conditions slice until an explicit user acceptance.
+    case 'ADD_CONDITION_RULE':
+    case 'CHANGE_CONDITION_RULE': {
+      // Streamed output is untrusted even though the server validated it
       const rule = sanitizeConditions([op.rule])?.[0];
-      if (!rule) break;
-      store.addPendingConditionSuggestion({
-        id: toolCallId ?? rule.id,
-        formId,
-        rule,
-        rationale: typeof op.rationale === 'string' ? op.rationale : '',
-      });
+      if (!rule || (op.type === 'CHANGE_CONDITION_RULE' && rule.id !== op.ruleId)) break;
+      const exists = (store.conditions ?? []).some((existing) => existing.id === rule.id);
+      if (op.type === 'CHANGE_CONDITION_RULE' && !exists) break;
+      if (!(exists ? store.updateCondition(rule.id, rule) : store.addCondition(rule))) return 'NOT_CONNECTED';
       break;
     }
 
-    case 'PROPOSE_CONDITION_CHANGE': {
-      // A change to an EXISTING rule; applied only when the user confirms in ConditionChangeCard.
-      const actions = ['disable', 'enable', 'delete', 'replace'];
-      if (typeof op.ruleId !== 'string' || !op.ruleId || !actions.includes(op.action)) break;
-      let rule;
-      if (op.action === 'replace') {
-        // Untrusted stream output: sanitize, and never let a replacement retarget another rule
-        rule = sanitizeConditions([op.rule])?.[0];
-        if (!rule || rule.id !== op.ruleId) break;
-      }
-      store.addPendingConditionChange({
-        id: toolCallId ?? `condition-change-${op.action}-${op.ruleId}`,
-        formId,
-        action: op.action,
-        ruleId: op.ruleId,
-        ...(rule ? { rule } : {}),
-        rationale: typeof op.rationale === 'string' ? op.rationale : '',
-      });
-      break;
-    }
-
-    default: {
-      // Rich text and grid layout ops (applyAILayoutOp.ts)
-      if (AI_LAYOUT_OP_TYPES.has(op.type)) {
-        applyAILayoutOp(op, store as any);
-        if (formId) invalidateSchema(formId);
-        return;
-      }
-      // Defensive no-op: legacy op types from old conversations are never
-      // re-applied (applyAIOp only runs on live tool calls), but guard anyway.
-      break;
-    }
+    default:
+      // Rich text and grid layout ops (applyAILayoutOp.ts); anything unknown is ignored
+      if (AI_LAYOUT_OP_TYPES.has(op.type)) applyAILayoutOp(op, store as any);
   }
-
-  // Invalidate backend schema cache after any mutation. Proposal ops (validation + destructive
-  // confirmations) do not mutate the form yet, so they skip invalidation — the real mutation
-  // happens on Accept (DestructiveActionCard / ValidationSuggestionCard) which invalidates then.
-  const PROPOSAL_OPS = new Set([
-    'PROPOSE_VALIDATION',
-    'PROPOSE_DELETE_FIELDS',
-    'PROPOSE_DELETE_PAGE',
-    'PROPOSE_FIELD_TYPE_CHANGE',
-    'PROPOSE_CONDITION_RULE',
-    'PROPOSE_CONDITION_CHANGE',
-    'PROPOSE_CREATE_AUTOMATION',
-    'PROPOSE_UPDATE_AUTOMATION',
-    'PROPOSE_DELETE_AUTOMATION',
-    'PROPOSE_APPLY_BRAND_KIT',
-    'PROPOSE_SETTINGS_CHANGE',
-  ]);
-  if (formId && !PROPOSAL_OPS.has(op.type)) invalidateSchema(formId);
 }

@@ -246,6 +246,8 @@ export const createCollaborationSlice: SliceCreator<CollaborationSlice> = (set, 
      */
     setLoadingState: (isLoading: boolean) => set({ isLoading }),
 
+    syncFromYDoc: () => collaborationManager?.syncNow(),
+
     /**
      * Internal helper: Get YJS document
      * Used by other slices to access the YJS document

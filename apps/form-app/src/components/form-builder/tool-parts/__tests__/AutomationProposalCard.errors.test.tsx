@@ -1,24 +1,25 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { toastError, toastSuccess } from '@dculus/ui';
+import { toastError } from '@dculus/ui';
 import AutomationProposalCard from '../AutomationProposalCard';
-import type { AutomationProposal } from '../../../../store/types/store.types';
+import type { AutomationChangeOp, AutomationCreateOp } from '../../../../lib/aiAgentTypes';
+
+type Op = AutomationCreateOp | AutomationChangeOp;
 
 // Real Apollo client with the app's default errorPolicy ('all'), under which a mutation answered
 // with { errors: [...] } resolves instead of throwing.
 jest.unmock('@apollo/client'); // setupTests.ts mocks it globally
 
 const mockTrackEvent = jest.fn();
-const mockResolve = jest.fn();
-let mockProposals: AutomationProposal[] = [];
+const onResult = jest.fn();
 
 jest.mock('@dculus/utils', () => ({
   ...jest.requireActual('@dculus/utils'),
   trackEvent: (...args: unknown[]) => mockTrackEvent(...args),
 }));
 jest.mock('../../../../store/useFormBuilderStore', () => ({
-  useFormBuilderStore: () => ({ pendingAutomationProposals: mockProposals, resolveAutomationProposal: mockResolve }),
+  useFormBuilderStore: (selector: (state: unknown) => unknown) => selector({ pages: [] }),
 }));
 jest.mock('../../../../hooks/useTranslation', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('react-router', () => ({ useNavigate: () => jest.fn() }));
@@ -26,7 +27,9 @@ jest.mock('@dculus/ui', () => ({
   Button: ({ children, onClick, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button onClick={onClick} data-testid={(props as Record<string, string>)['data-testid']}>{children}</button>
   ),
-  toastSuccess: jest.fn(),
+  Input: () => null,
+  Textarea: () => null,
+  Label: () => null,
   toastError: jest.fn(),
 }));
 
@@ -34,17 +37,17 @@ const automation = {
   __typename: 'Automation', id: 'a1', formId: 'form-1', name: 'CRM sync', status: 'ACTIVE', triggerType: 'form.submitted',
   triggerConfig: null, graph: null, version: 1, createdAt: '', updatedAt: '', draftRevision: 0,
 };
-const base = { id: 'p1', formId: 'form-1', automationId: 'a1', name: 'CRM', rationale: '' };
-const createProposal: AutomationProposal = {
-  id: 'p1', formId: 'form-1', kind: 'create', name: 'Alert', triggerType: 'form.submitted', triggerConfig: null,
+const base = { automationId: 'a1', name: 'CRM' };
+const update = (updates: { name?: string; enabled?: boolean }): Op => ({ type: 'PROPOSE_UPDATE_AUTOMATION', ...base, updates });
+const remove: Op = { type: 'PROPOSE_DELETE_AUTOMATION', ...base };
+const createProposal: Op = {
+  type: 'PROPOSE_CREATE_AUTOMATION', name: 'Alert', triggerType: 'form.submitted', triggerConfig: null,
   graph: { nodes: [], edges: [] },
   summary: { trigger: { kind: 'submission' }, combinator: 'all', conditions: [], wait: null, actions: [] },
-  rationale: '',
 };
 
 /** Accepts the proposal; the named operations answer with a GraphQL error. Returns the operations sent. */
-function accept(proposal: AutomationProposal, failing: string[]): string[] {
-  mockProposals = [proposal];
+function accept(proposal: Op, failing: string[]): string[] {
   const sent: string[] = [];
   const link = new ApolloLink((operation) => {
     const name = operation.operationName ?? '';
@@ -56,7 +59,8 @@ function accept(proposal: AutomationProposal, failing: string[]): string[] {
           : {
               data: {
                 createAutomation: automation, updateAutomation: automation, setAutomationStatus: automation,
-                saveAutomationDraft: automation, deleteAutomation: true,
+                saveAutomationDraft: { __typename: 'AutomationDraftResult', automation, validationErrors: [] },
+                publishAutomation: automation, deleteAutomation: true,
               },
             }
       );
@@ -70,27 +74,26 @@ function accept(proposal: AutomationProposal, failing: string[]): string[] {
   });
   render(
     <ApolloProvider client={client}>
-      <AutomationProposalCard formId="form-1" />
+      <AutomationProposalCard formId="form-1" op={proposal} onResult={onResult} />
     </ApolloProvider>
   );
-  fireEvent.click(screen.getByTestId('automation-proposal-confirm-p1'));
+  fireEvent.click(screen.getByTestId('ai-card-confirm'));
   return sent;
 }
 
 function expectNotAccepted() {
-  expect(toastSuccess).not.toHaveBeenCalled();
-  expect(mockResolve).not.toHaveBeenCalled();
+  expect(onResult).not.toHaveBeenCalled();
   expect(mockTrackEvent).not.toHaveBeenCalled();
 }
 
 describe('AutomationProposalCard: GraphQL errors', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it.each<[string, AutomationProposal, string]>([
-    ['delete', { ...base, kind: 'delete' }, 'DeleteAutomation'],
-    ['rename', { ...base, kind: 'update', updates: { name: 'CRM sync' } }, 'UpdateAutomation'],
-    ['pause', { ...base, kind: 'update', updates: { enabled: false } }, 'SetAutomationStatus'],
-    ['turn on', { ...base, kind: 'update', updates: { enabled: true } }, 'SetAutomationStatus'],
+  it.each<[string, Op, string]>([
+    ['delete', remove, 'DeleteAutomation'],
+    ['rename', update({ name: 'CRM sync' }), 'UpdateAutomation'],
+    ['pause', update({ enabled: false }), 'SetAutomationStatus'],
+    ['turn on', update({ enabled: true }), 'SetAutomationStatus'],
   ])('reports a refused %s and keeps the card', async (_label, proposal, operation) => {
     accept(proposal, [operation]);
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('changeFailedTitle', `${operation} refused`));
@@ -98,7 +101,7 @@ describe('AutomationProposalCard: GraphQL errors', () => {
   });
 
   it('says the rename was saved when only the status change fails', async () => {
-    accept({ ...base, kind: 'update', updates: { name: 'CRM sync', enabled: true } }, ['SetAutomationStatus']);
+    accept(update({ name: 'CRM sync', enabled: true }), ['SetAutomationStatus']);
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('renamedOnlyTitle', 'SetAutomationStatus refused'));
     expectNotAccepted();
   });
@@ -114,14 +117,20 @@ describe('AutomationProposalCard: GraphQL errors', () => {
     const sent = accept(createProposal, ['SaveAutomationDraft']);
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('failedTitle', 'SaveAutomationDraft refused'));
     expect(sent).toContain('DeleteAutomation');
-    expect(screen.queryByTestId('automation-proposal-open-p1')).not.toBeInTheDocument();
     expectNotAccepted();
   });
 
+  it('keeps the saved draft when only turning it on fails', async () => {
+    const sent = accept(createProposal, ['PublishAutomation']);
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('turnOnFailedTitle', 'PublishAutomation refused'));
+    expect(sent).not.toContain('DeleteAutomation');
+    expect(onResult).toHaveBeenCalledWith('draft', 'a1');
+    expect(mockTrackEvent).not.toHaveBeenCalled();
+  });
+
   it('confirms a change the server accepted', async () => {
-    accept({ ...base, kind: 'delete' }, []);
-    await waitFor(() => expect(mockResolve).toHaveBeenCalledWith('p1'));
-    expect(toastSuccess).toHaveBeenCalledWith('deletedTitle', 'CRM');
+    accept(remove, []);
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith('applied'));
     expect(toastError).not.toHaveBeenCalled();
   });
 });

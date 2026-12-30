@@ -1,39 +1,46 @@
 import { renderHook } from '@testing-library/react';
 import { useAIChips } from '../useAIChips';
+import en from '../../locales/en/aiEditDrawer.json';
 
-let mockPages: unknown[] = [];
+let mockState: Record<string, unknown> = {};
 
 jest.mock('../../store/useFormBuilderStore', () => ({
-  useFormBuilderStore: (selector: (s: { pages: unknown[] }) => unknown) => selector({ pages: mockPages }),
+  useFormBuilderStore: (selector: (s: unknown) => unknown) => selector(mockState),
 }));
-jest.mock('../useTranslation', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
+jest.mock('../useTranslation', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
-// Read tools are left out for small forms (the snapshot is in <current_context>), so a chip that
-// tells the model to call one fails. No chip prompt may name an agent tool.
-const TOOL_NAMES = /\b(listFields|getField|propose[A-Z]\w*|upsert[A-Z]\w*|add[A-Z]\w*Field|delete[A-Z]\w*)\b/;
+const field = (id: string, type = 'text_input_field') => ({ id, type });
+const keysFor = (pages: unknown[], rest = {}) => {
+  mockState = { pages, layout: {}, conditions: [], ...rest };
+  return renderHook(() => useAIChips()).result.current.map((chip) => chip.key);
+};
 
 describe('useAIChips', () => {
-  it('never names agent tools in chip prompts', () => {
-    mockPages = [
-      { id: 'p1', fields: [{ id: 'a', type: 'TEXT_INPUT_FIELD' }, { id: 'b', type: 'EMAIL_FIELD' }, { id: 'c', type: 'NUMBER_FIELD' }] },
-      { id: 'p2', fields: [] },
-      { id: 'p3', fields: [] },
-    ];
-    const { result } = renderHook(() => useAIChips());
-    expect(result.current.length).toBeGreaterThan(0);
-    for (const chip of result.current) {
-      expect(chip.prompt).not.toMatch(TOOL_NAMES);
-    }
+  it('offers whole forms while the form is empty', () => {
+    expect(keysFor([{ id: 'p1', fields: [] }])).toEqual(['contactForm', 'eventForm', 'feedbackForm', 'quizForm']);
   });
 
-  it('offers the analyse chip with a context-first prompt', () => {
-    mockPages = [{ id: 'p1', fields: [{ id: 'a', type: 'TEXT_INPUT_FIELD', validation: { required: true, maxLength: 5 } }] }];
-    const { result } = renderHook(() => useAIChips());
-    const analyse = result.current.find((c) => c.key === 'analyseForm');
-    expect(analyse).toBeDefined();
-    expect(analyse!.prompt).toMatch(/current form context/);
-    expect(analyse!.prompt).not.toMatch(TOOL_NAMES);
+  it('offers what a built form still lacks', () => {
+    const fields = [field('a'), field('b', 'email_field'), field('c')];
+    expect(keysFor([{ id: 'p1', fields }])).toEqual(['thankYouEmail', 'notifyMe', 'thankYouPage', 'addLogic']);
+    expect(keysFor([{ id: 'p1', fields }, { id: 'p2', fields: [] }], { layout: { thankYouContent: '<p>x</p>' }, conditions: [{ id: 'r' }] }))
+      .toEqual(['thankYouEmail', 'notifyMe', 'reviewForm', 'reorganisePages']);
+  });
+
+  it('does not offer a thank-you email without an email question', () => {
+    expect(keysFor([{ id: 'p1', fields: [field('a')] }])).not.toContain('thankYouEmail');
+  });
+
+  it('drops what the chat already set up', () => {
+    mockState = { pages: [{ id: 'p1', fields: [field('b', 'email_field')] }], layout: {}, conditions: [] };
+    const { result } = renderHook(() => useAIChips('thankYouEmail notifyMe'));
+    expect(result.current.map((chip) => chip.key)).toEqual(['thankYouPage', 'reviewForm']);
+  });
+
+  it('has prompts that state a goal and never name an agent tool', () => {
+    for (const { label, prompt } of Object.values(en.chips) as Array<{ label: string; prompt: string }>) {
+      expect(label).toBeTruthy();
+      expect(prompt).not.toMatch(/\b(listFields|getField|loadTools|propose[A-Z]\w*|upsert[A-Z]\w*|create[A-Z]\w*|(add|update|remove)(Fields|Page\w*))\b/);
+    }
   });
 });

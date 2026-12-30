@@ -11,7 +11,8 @@ const openaiChat = vi.fn((modelId: string) => ({
   doGenerate,
   doStream,
 }));
-const openaiCallable = Object.assign(vi.fn(), { chat: openaiChat });
+const openaiResponses = vi.fn((modelId: string) => ({ ...openaiChat(modelId), provider: 'openai.responses' }));
+const openaiCallable = Object.assign(vi.fn(), { chat: openaiChat, responses: openaiResponses });
 const createOpenAI = vi.fn(() => openaiCallable);
 
 vi.mock('@ai-sdk/openai', () => ({ createOpenAI }));
@@ -163,13 +164,58 @@ describe('getPrimaryModelId', () => {
   });
 });
 
-describe('buildPromptCacheOptions', () => {
-  beforeEach(() => vi.resetModules());
+// The builder chat reasons a little, which needs the Responses API; other calls stay on chat completions.
+describe('getChatModel', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    clearEnv();
+    delete process.env.AI_REASONING_EFFORT;
+    doStream.mockReset().mockImplementation(async (params: unknown) => params);
+  });
 
-  it('always returns undefined (Azure AI Services uses automatic prompt caching)', async () => {
-    const { buildPromptCacheOptions } = await import('../ai.js');
-    expect(buildPromptCacheOptions('conv-123')).toBeUndefined();
-    expect(buildPromptCacheOptions(undefined)).toBeUndefined();
+  type Streams = { provider: string; doStream: (p: object) => Promise<unknown> };
+  const chatModel = async () => (await import('../ai.js')).getChatModel() as unknown as Streams;
+
+  it('uses the Responses API with low reasoning and no stored copy on Azure', async () => {
+    setEnv();
+    const model = await chatModel();
+    expect(model.provider).toBe('openai.responses');
+    await model.doStream({ prompt: [] });
+    expect(doStream).toHaveBeenCalledWith(
+      expect.objectContaining({ providerOptions: { openai: { reasoningEffort: 'low', store: false } } })
+    );
+  });
+
+  it.each([
+    ['another provider', { AI_PRIMARY_BASE_URL: 'http://my-llm.internal/v1' }],
+    ['AI_REASONING_EFFORT=none', { AI_REASONING_EFFORT: 'none' }],
+    ['AI_REASONING_EFFORT=omit', { AI_REASONING_EFFORT: 'omit' }],
+    ['a host that only looks like OpenAI', { AI_PRIMARY_BASE_URL: 'https://api.openai.com.evil.example/v1' }],
+  ])('keeps chat completions for %s', async (_name, overrides) => {
+    setEnv(overrides);
+    expect((await chatModel()).provider).toBe('openai.chat');
+  });
+
+  it('turns reasoning on for any provider when a level is set', async () => {
+    setEnv({ AI_PRIMARY_BASE_URL: 'http://my-llm.internal/v1', AI_REASONING_EFFORT: 'medium' });
+    expect((await chatModel()).provider).toBe('openai.responses');
+  });
+
+  it('switches to the fast deployment when the primary is rate limited, and only then', async () => {
+    setEnv();
+    const { APICallError } = await import('ai');
+    const failure = (statusCode: number) =>
+      new APICallError({ message: 'x', url: 'https://x', requestBodyValues: {}, statusCode });
+    const model = await chatModel();
+
+    doStream.mockRejectedValueOnce(failure(429));
+    await expect(model.doStream({ prompt: [] })).resolves.toBeDefined();
+    expect(openaiResponses).toHaveBeenLastCalledWith('gpt-6-luna-fast');
+    expect(doStream).toHaveBeenCalledTimes(2);
+
+    doStream.mockRejectedValueOnce(failure(400));
+    await expect(model.doStream({ prompt: [] })).rejects.toThrow();
+    expect(doStream).toHaveBeenCalledTimes(3);
   });
 });
 

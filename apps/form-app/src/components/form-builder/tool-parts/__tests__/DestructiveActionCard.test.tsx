@@ -1,146 +1,123 @@
 import type React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import DestructiveActionCard from '../DestructiveActionCard';
-import type { DestructiveAction } from '../../../../store/types/store.types';
+import type { CardResult, DestructiveOp } from '../../../../lib/aiAgentTypes';
 
-const mockTrackEvent = jest.fn();
-let mockStore: Record<string, unknown> = {};
+const mockTrack = jest.fn();
+const mockToastError = jest.fn();
+let mockStore: any = {};
 
-jest.mock('@dculus/utils', () => ({
-  ...jest.requireActual('@dculus/utils'),
-  trackEvent: (...args: unknown[]) => mockTrackEvent(...args),
+jest.mock('../../../../lib/aiProposalAnalytics', () => ({ trackProposalResolved: (...args: unknown[]) => mockTrack(...args) }));
+jest.mock('../../../../store/useFormBuilderStore', () => ({ useFormBuilderStore: () => mockStore }));
+jest.mock('../../../../hooks/useTranslation', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('../../../../lib/aiChatApi', () => ({ invalidateAISchema: jest.fn() }));
+jest.mock('../../../../lib/config', () => ({ getApiBaseUrl: () => '', isCardFormsEnabled: () => true, isGridLayoutEnabled: () => true }));
+jest.mock('@dculus/ui', () => ({
+  Button: ({ children, onClick, disabled, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button onClick={onClick} disabled={disabled} data-testid={(props as Record<string, string>)['data-testid']}>{children}</button>
+  ),
+  toastError: (...args: unknown[]) => mockToastError(...args),
 }));
-jest.mock('../../../../store/useFormBuilderStore', () => ({
-  useFormBuilderStore: () => mockStore,
-}));
-jest.mock('../../../../hooks/useTranslation', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
-jest.mock('../../../../lib/config', () => ({ getApiBaseUrl: () => 'http://api.test' }));
-jest.mock('@dculus/ui', () => {
-  const React = jest.requireActual<typeof import('react')>('react');
-  return {
-    Button: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) =>
-      React.createElement('button', props, children),
-  };
-});
 
-(global as any).fetch = jest.fn(() => Promise.resolve({ ok: true }));
+const rule = { id: 'r1', enabled: true, combinator: 'all', terms: [{ fieldId: 'f1', operator: 'isFilled' }], actions: [{ type: 'showField', fieldIds: ['f2'] }] };
+const deleteFields: DestructiveOp = {
+  type: 'PROPOSE_DELETE_FIELDS',
+  fields: [{ fieldId: 'f1', label: 'One', responseCount: 3 }, { fieldId: 'f2', label: 'Two', responseCount: 0 }],
+};
+const deletePage: DestructiveOp = { type: 'PROPOSE_DELETE_PAGE', pageId: 'p2', pageTitle: 'Two', fieldCount: 1, fieldIds: ['x1'], responseCount: 1 };
+const convert: DestructiveOp = { type: 'PROPOSE_FIELD_TYPE_CHANGE', fieldId: 'f1', label: 'One', currentType: 'text', newFieldType: 'number', responseCount: 2 };
+const deleteRule: DestructiveOp = { type: 'PROPOSE_DELETE_CONDITION_RULE', ruleId: 'r1', ruleSummary: 'If One' };
 
-const deleteFields: DestructiveAction = {
-  id: 'a1',
-  formId: 'form-1',
-  kind: 'delete-fields',
-  fields: [
-    { fieldId: 'f1', label: 'Secret label one', responseCount: 3 },
-    { fieldId: 'f2', label: 'Secret label two', responseCount: 0 },
-  ],
-} as DestructiveAction;
-
-const deletePage: DestructiveAction = {
-  id: 'a2',
-  formId: 'form-1',
-  kind: 'delete-page',
-  pageId: 'p2',
-  pageTitle: 'Page two',
-  fieldCount: 4,
-  responseCount: 1,
-} as DestructiveAction;
-
-const convert: DestructiveAction = {
-  id: 'a3',
-  formId: 'form-1',
-  kind: 'convert',
-  fieldId: 'f1',
-  label: 'Age',
-  currentType: 'text',
-  newFieldType: 'number',
-  responseCount: 2,
-} as DestructiveAction;
-
-function setup(actions: DestructiveAction[]) {
+function setup(op: DestructiveOp, { store = {}, result, disabled }: { store?: object; result?: CardResult; disabled?: boolean } = {}) {
   mockStore = {
     formId: 'form-1',
-    pages: [
-      { id: 'p1', fields: [{ id: 'f1' }, { id: 'f2' }] },
-      { id: 'p2', fields: [] },
-    ],
-    pendingDestructiveActions: actions,
-    acceptDestructiveAction: jest.fn((id: string) => actions.find((a) => a.id === id) ?? null),
-    dismissDestructiveAction: jest.fn(),
+    isConnected: true,
+    conditions: [rule],
+    pages: [{ id: 'p1', fields: [{ id: 'f1', type: 'text_input_field', label: 'One' }, { id: 'f2', type: 'text_input_field', label: 'Two' }] }, { id: 'p2', fields: [] }],
     removeField: jest.fn(),
     removePage: jest.fn(),
     convertFieldType: jest.fn(),
+    removeCondition: jest.fn(() => true),
+    ...store,
   };
-  render(<DestructiveActionCard />);
+  const onResult = jest.fn();
+  render(<DestructiveActionCard op={op} result={result} onResult={onResult} disabled={disabled} />);
+  return onResult;
 }
+const confirm = () => fireEvent.click(screen.getByTestId('ai-card-confirm'));
 
-describe('DestructiveActionCard proposal tracking', () => {
-  beforeEach(() => mockTrackEvent.mockClear());
+describe('DestructiveActionCard', () => {
+  beforeEach(() => jest.clearAllMocks());
 
-  it('tracks an accepted field deletion with the number of fields and no content', () => {
-    setup([deleteFields]);
-    fireEvent.click(screen.getByText('destructive.confirm'));
-    expect(mockStore.removeField).toHaveBeenCalledTimes(2);
-    expect(mockTrackEvent).toHaveBeenCalledTimes(1);
-    expect(mockTrackEvent).toHaveBeenCalledWith('ai_proposal_resolved', {
-      proposal_type: 'delete_fields',
-      outcome: 'accepted',
-      item_count: 2,
-    });
+  it.each<[string, DestructiveOp, string, unknown[], string, number]>([
+    ['a page', deletePage, 'removePage', ['p2'], 'delete_page', 1],
+    ['a type change', convert, 'convertFieldType', ['p1', 'f1', 'number_field'], 'field_type_change', 1],
+    ['a rule', deleteRule, 'removeCondition', ['r1'], 'condition_change', 1],
+    ['fields', deleteFields, 'removeField', ['p1', 'f2'], 'delete_fields', 2],
+  ])('changes nothing until %s is confirmed, then applies and tracks it', (_name, op, action, args, metric, count) => {
+    const onResult = setup(op);
+    expect(mockStore[action]).not.toHaveBeenCalled();
+    expect(mockTrack).not.toHaveBeenCalled();
+    confirm();
+    expect(mockStore[action]).toHaveBeenLastCalledWith(...args);
+    expect(mockTrack).toHaveBeenCalledWith(metric, 'accepted', count);
+    expect(onResult).toHaveBeenCalledWith('applied');
   });
 
-  it('tracks a dismissed page deletion', () => {
-    setup([deletePage]);
+  it('keeps everything when the user cancels', () => {
+    const onResult = setup(deleteFields);
     fireEvent.click(screen.getByText('destructive.cancel'));
-    expect(mockStore.dismissDestructiveAction).toHaveBeenCalledWith('a2');
-    expect(mockTrackEvent).toHaveBeenCalledWith('ai_proposal_resolved', {
-      proposal_type: 'delete_page',
-      outcome: 'dismissed',
-      item_count: 1,
-    });
+    expect(mockStore.removeField).not.toHaveBeenCalled();
+    expect(mockTrack).toHaveBeenCalledWith('delete_fields', 'dismissed', 2);
+    expect(onResult).toHaveBeenCalledWith('dismissed');
   });
 
-  it('tracks an accepted field type change', () => {
-    setup([convert]);
-    fireEvent.click(screen.getByText('destructive.confirm'));
-    expect(mockTrackEvent).toHaveBeenCalledWith('ai_proposal_resolved', {
-      proposal_type: 'field_type_change',
-      outcome: 'accepted',
-      item_count: 1,
-    });
+  it.each([
+    ['the builder is offline', deleteFields, { isConnected: false }],
+    ['it is the only page', { ...deletePage, pageId: 'p2' }, { pages: [{ id: 'p2', fields: [] }] }],
+    ['the rule could not be written', deleteRule, { removeCondition: jest.fn(() => false) }],
+  ] as Array<[string, DestructiveOp, object]>)('says so and stays open when %s', (_name, op, store) => {
+    const onResult = setup(op, { store });
+    confirm();
+    expect(mockToastError).toHaveBeenCalled();
+    expect(onResult).not.toHaveBeenCalled();
   });
 
-  it('does not track when the proposal was already resolved', () => {
-    setup([deleteFields]);
-    (mockStore.acceptDestructiveAction as jest.Mock).mockReturnValue(null);
-    fireEvent.click(screen.getByText('destructive.confirm'));
-    expect(mockTrackEvent).not.toHaveBeenCalled();
+  it('cannot be confirmed when decided, when its target is gone, or while the AI still works', () => {
+    setup(deleteFields, { result: { outcome: 'applied' } });
+    expect(screen.queryByTestId('ai-card-confirm')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('card.done');
+    setup(deleteRule, { store: { conditions: [] } });
+    expect(screen.queryByTestId('ai-card-confirm')).not.toBeInTheDocument();
+    expect(screen.getByText('card.gone')).toBeInTheDocument();
+    setup(deletePage, { disabled: true });
+    expect(screen.getByTestId('ai-card-confirm')).toBeDisabled();
   });
 
-  it('does not track on render', () => {
-    setup([deleteFields, deletePage]);
-    expect(mockTrackEvent).not.toHaveBeenCalled();
+  it.each([
+    ['the page', deletePage, [{ id: 'p1', fields: [] }, { id: 'p2', fields: [{ id: 'x1' }, { id: 'back-by-undo' }] }]],
+    ['the grid', { type: 'PROPOSE_DELETE_FIELDS', fields: [{ fieldId: 'g1', label: 'g1', responseCount: 0, kind: 'grid' }] },
+      [{ id: 'p1', fields: [{ id: 'g1' }, { id: 'new', gridId: 'g1' }] }]],
+  ] as Array<[string, DestructiveOp, unknown[]]>)('does not delete questions that got into %s after the suggestion', (_name, op, pages) => {
+    const onResult = setup(op, { store: { pages } });
+    expect(screen.queryByTestId('ai-card-confirm')).not.toBeInTheDocument();
+    expect(screen.getByText('destructive.outdated')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('destructive.cancel'));
+    expect(onResult).toHaveBeenCalledWith('dismissed');
   });
-});
 
-describe('DestructiveActionCard layout blocks', () => {
   it('names a grid and a rich text block instead of quoting a label', () => {
-    setup([
-      {
-        id: 'a4',
-  formId: 'form-1',
-        kind: 'delete-fields',
-        fields: [
-          { fieldId: 'g1', label: 'g1', responseCount: 0, kind: 'grid', columns: 2 },
-          { fieldId: 'f1', label: 'Inside the grid', responseCount: 1 },
-          { fieldId: 'f2', label: 'Welcome', responseCount: 0, kind: 'richtext' },
-        ],
-      } as DestructiveAction,
-    ]);
-    expect(screen.getByText(/destructive\.gridBlock/)).toBeTruthy();
-    expect(screen.getByText(/destructive\.richTextBlock/)).toBeTruthy();
-    expect(screen.getByText(/Inside the grid/)).toBeTruthy();
-    expect(screen.queryByText(/"g1"/)).toBeNull();
+    setup({
+      type: 'PROPOSE_DELETE_FIELDS',
+      fields: [
+        { fieldId: 'g1', label: 'g1', responseCount: 0, kind: 'grid', columns: 2 },
+        { fieldId: 'f1', label: 'Inside the grid', responseCount: 1 },
+        { fieldId: 'f2', label: 'Welcome', responseCount: 0, kind: 'richtext' },
+      ],
+    });
+    expect(screen.getByText(/destructive\.gridBlock/)).toBeInTheDocument();
+    expect(screen.getByText(/destructive\.richTextBlock/)).toBeInTheDocument();
+    expect(screen.getByText('Inside the grid')).toBeInTheDocument();
+    expect(screen.queryByText('g1')).not.toBeInTheDocument();
   });
 });

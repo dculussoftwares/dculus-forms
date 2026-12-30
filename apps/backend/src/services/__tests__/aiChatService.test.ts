@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../lib/prisma.js', () => ({
   prisma: {
+    $executeRaw: vi.fn(),
     aIChatConversation: {
       create: vi.fn(),
       findMany: vi.fn(),
@@ -12,6 +13,8 @@ vi.mock('../../lib/prisma.js', () => ({
     aIChatMessage: {
       create: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
+      update: vi.fn(),
     },
   },
 }));
@@ -41,6 +44,7 @@ import {
   loadConversationMessages,
   saveConversationMessages,
   autoGenerateTitle,
+  recordCardOutcome,
   truncateToolResults,
   MAX_TOOL_RESULT_CHARS,
 } from '../aiChatService.js';
@@ -315,7 +319,39 @@ describe('autoGenerateTitle', () => {
   });
 });
 
+describe('recordCardOutcome', () => {
+  const stored = {
+    id: 'msg-1',
+    role: 'assistant',
+    metadata: { cards: true, outcomes: { other: { outcome: 'dismissed' } } },
+    parts: [{ type: 'tool-proposeAutomation', toolCallId: 'call-1', state: 'output-available', input: {}, output: { type: 'PROPOSE_CREATE_AUTOMATION' } }],
+  };
+  beforeEach(() => (prisma.aIChatMessage.findFirst as any).mockResolvedValue({ id: 'row-1', data: stored }));
+
+  // One statement for one key: two cards of a reply answered at the same moment both stay recorded
+  it.each([
+    ['a card decision', 'call-1', 'applied', 'auto-1', '{"outcome":"applied","resultId":"auto-1"}'],
+    ["an undo of the turn's form edits", 'edits', 'undone', undefined, '{"outcome":"undone"}'],
+  ] as const)('records %s without rewriting the message', async (_name, key, outcome, resultId, json) => {
+    expect(await recordCardOutcome('conv_1', 'msg-1', key, outcome, resultId)).toBe(true);
+    expect(vi.mocked(prisma.$executeRaw).mock.calls[0].slice(1)).toEqual([key, json, 'row-1']);
+  });
+
+  it('changes nothing for a card or message that does not exist', async () => {
+    expect(await recordCardOutcome('conv_1', 'msg-1', 'nope', 'applied')).toBe(false);
+    (prisma.aIChatMessage.findFirst as any).mockResolvedValue(null);
+    expect(await recordCardOutcome('conv_1', 'nope', 'call-1', 'applied')).toBe(false);
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+  });
+});
+
 describe('truncateToolResults', () => {
+  it('keeps operations whole, because the chat renders cards from them', () => {
+    const output = { type: 'BATCH', ops: [{ type: 'ADD_RICH_TEXT', content: 'x'.repeat(MAX_TOOL_RESULT_CHARS + 1) }] };
+    const message = { id: 'a', role: 'assistant', parts: [{ type: 'tool-addFields', toolCallId: 'c', state: 'output-available', input: {}, output }] } as any;
+    expect((truncateToolResults([message])[0].parts[0] as any).output).toBe(output);
+  });
+
   // AI SDK v5+ static tool part: `tool-<name>` with state + output.
   const toolPart = (output: unknown, state = 'output-available') => ({
     type: 'tool-listFields',

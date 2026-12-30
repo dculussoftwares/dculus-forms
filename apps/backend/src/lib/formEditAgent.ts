@@ -1,83 +1,52 @@
-import { ToolLoopAgent, InferAgentUIMessage, isStepCount, pruneMessages, type ModelMessage } from 'ai';
-import { getRoutedModel, buildPromptCacheOptions } from './ai.js';
-import { createFormEditTools, type ToolTier } from './aiFormEditTools.js';
+import { ToolLoopAgent, isStepCount, pruneMessages, type InferAgentUIMessage, type ModelMessage } from 'ai';
+import { getChatModel } from './ai.js';
+import { createFormEditTools, type AIFormSchema, type FormEditToolOptions } from './aiFormEditTools.js';
+import { CORE_TOOLS, READ_TOOLS, TOOL_GROUPS, TOOL_GROUP_NAMES, type ToolGroup } from './aiToolGroups.js';
 
 const COMPACTION_THRESHOLD_TOKENS = 50_000;
+/** A whole form takes 3-4 steps; the rest is room for a retry after a tool error. */
+const MAX_STEPS = 12;
 const estimateTokens = (msgs: ModelMessage[]) => JSON.stringify(msgs).length / 4;
 
-export interface FormEditAgentOptions {
+export interface FormEditAgentOptions extends FormEditToolOptions {
   /** System prompt. Keep this BYTE-STABLE across turns so the prefix cache hits. */
   instructions?: string;
-  /** Stable per-conversation key for prefix-cache affinity (the conversation id). */
-  cacheKey?: string;
-  /** Omit read tools (listFields/getField) when the form snapshot is already in context. */
+  /** Offer listFields/getField: the context cannot show the whole form. */
   includeReadTools?: boolean;
-  /** Form id — lets delete/convert tools query response counts for confirmation warnings. */
-  formId?: string;
-  /**
-   * Model tier for two-tier routing:
-   *   'nano' → fast deployment, isStepCount(8)     — simple CRUD ops + questions
-   *   'mini' → primary deployment, isStepCount(15) — complex analysis, remix, bulk edits
-   * (Both deployments currently serve the same model, gpt-6-luna.)
-   * Defaults to 'mini' (existing behaviour) so callers not yet routing remain unaffected.
-   */
-  modelTier?: 'nano' | 'mini';
-  /**
-   * Tool tier for conditional tool inclusion.
-   * Defaults to 'full' (all tools) so callers not yet routing remain unaffected.
-   */
-  toolTier?: ToolTier;
-  /**
-   * True when the caller's resolved form permission is OWNER. Gates the automation tools:
-   * automations send data to external systems, and publishing one requires OWNER.
-   * Defaults to false (tools not offered).
-   */
-  canManageAutomations?: boolean;
-  /** Builder flag for card forms, sent by the client (see createFormEditTools). */
-  cardFormsEnabled?: boolean;
-  /** Signed-in user's address, for "email me" automations (aiAutomationTools.ts). */
-  currentUserEmail?: string;
-  /** Builder flag for grid layouts, sent by the client (see createFormEditTools). */
-  gridLayoutEnabled?: boolean;
-  /** Brand kit + settings tools: the turn's organisation (must own the form). */
-  organizationId?: string;
-  /** The caller's organisation member role ('owner' | 'member'); the brand lock binds non-owners. */
-  memberRole?: string;
-  /** The caller's resolved form permission; settings changes need EDITOR, sign-in changes OWNER. */
-  formPermission?: string;
 }
 
-export function createFormEditAgent(
-  schema: Parameters<typeof createFormEditTools>[0],
-  options: FormEditAgentOptions = {}
-) {
-  const { instructions, cacheKey, includeReadTools = true, formId, modelTier = 'mini', toolTier = 'full', canManageAutomations = false, cardFormsEnabled, currentUserEmail, gridLayoutEnabled, organizationId, memberRole, formPermission } = options;
-  const tools = createFormEditTools(schema, { includeReadTools, formId, toolTier, canManageAutomations, cardFormsEnabled, currentUserEmail, gridLayoutEnabled, organizationId, memberRole, formPermission });
-  const providerOptions = buildPromptCacheOptions(cacheKey);
+export function createFormEditAgent(schema: AIFormSchema, options: FormEditAgentOptions = {}) {
+  const { instructions, toolGroups = [], includeReadTools = false, ...toolOptions } = options;
+  const tools = createFormEditTools(schema, { ...toolOptions, toolGroups });
+  type ToolName = keyof typeof tools;
+  const available = new Set(Object.keys(tools));
+  if (toolGroups.length === TOOL_GROUP_NAMES.length) available.delete('loadTools');
 
-  // nano handles simple single-step ops — cap at 8 steps to fail fast on unexpected loops.
-  // mini handles complex multi-step ops — keep 15 steps for remix/merge/bulk analysis.
-  const maxSteps = modelTier === 'nano' ? 8 : 15;
+  /** Always the same order, so adding a group only extends the cached prefix. */
+  const activeTools = (groups: ReadonlySet<ToolGroup>): ToolName[] =>
+    [
+      ...CORE_TOOLS,
+      ...(includeReadTools ? READ_TOOLS : []),
+      ...TOOL_GROUP_NAMES.filter((group) => groups.has(group)).flatMap((group) => TOOL_GROUPS[group] as readonly string[]),
+    ].filter((name) => available.has(name)) as ToolName[];
 
   return new ToolLoopAgent({
-    model: getRoutedModel(modelTier),
-    stopWhen: isStepCount(maxSteps),
+    model: getChatModel(),
+    stopWhen: isStepCount(MAX_STEPS),
     tools,
-    // Set once on the constructor — the AI SDK merges call-level providerOptions into every
-    // step of the tool loop, so the cache key reaches each model call.
-    ...(providerOptions ? { providerOptions } : {}),
-    prepareStep: ({ messages }) => {
-      if (estimateTokens(messages) > COMPACTION_THRESHOLD_TOKENS) {
-        return {
-          messages: pruneMessages({
-            messages,
-            reasoning: 'all',
-            toolCalls: 'before-last-3-messages',
-            emptyMessages: 'remove',
-          }),
-        };
+    toolOrder: activeTools(new Set(TOOL_GROUP_NAMES)),
+    prepareStep: ({ messages, steps }) => {
+      const groups = new Set<ToolGroup>(toolGroups);
+      for (const result of steps.flatMap((step) => step.toolResults)) {
+        if (result?.toolName !== 'loadTools') continue;
+        for (const group of (result.output as { loaded?: ToolGroup[] }).loaded ?? []) groups.add(group);
       }
-      return undefined;
+      return {
+        activeTools: activeTools(groups),
+        ...(estimateTokens(messages) > COMPACTION_THRESHOLD_TOKENS && {
+          messages: pruneMessages({ messages, reasoning: 'all', toolCalls: 'before-last-3-messages', emptyMessages: 'remove' }),
+        }),
+      };
     },
     ...(instructions ? { instructions } : {}),
   });

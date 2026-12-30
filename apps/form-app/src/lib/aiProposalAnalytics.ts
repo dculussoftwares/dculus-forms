@@ -9,8 +9,6 @@ export type AIProposalType =
   | 'delete_fields'
   | 'delete_page'
   | 'field_type_change'
-  | 'validation'
-  | 'condition_rule'
   | 'condition_change'
   | 'automation_create'
   | 'automation_update'

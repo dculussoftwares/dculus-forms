@@ -72,6 +72,57 @@ export const normalizeMatrixItems = (input: unknown, prefix: 'r' | 'c', max: num
   return items;
 };
 
+/**
+ * New rows or columns written as plain labels, matched to the existing items: a label that already
+ * exists keeps its id, then an unclaimed id at the same position is reused, and only genuinely new
+ * items get fresh ids. So renaming or re-adding a row keeps its answers. Items that already carry a
+ * valid id (assigned by the AI chat server) keep it.
+ */
+export const relabelMatrixItems = (existing: unknown, labels: unknown, prefix: 'r' | 'c'): MatrixItem[] => {
+  const current = Array.isArray(existing)
+    ? existing.filter((item): item is MatrixItem => !!item && typeof (item as { id?: unknown }).id === 'string')
+    : [];
+  const wanted = (Array.isArray(labels) ? labels : [])
+    .map((item) => ({
+      id: typeof item === 'string' ? undefined : (item as { id?: unknown } | null)?.id,
+      label: typeof item === 'string' ? item : (item as { label?: unknown } | null)?.label,
+    }))
+    .filter((item): item is { id: unknown; label: string } => typeof item.label === 'string' && item.label.trim() !== '')
+    .map(({ id, label }) => ({ id, label: label.trim() }));
+  const used = new Set<string>();
+  const assigned: Array<string | undefined> = wanted.map(({ id }) => {
+    if (typeof id !== 'string' || !MATRIX_ID_PATTERN.test(id) || used.has(id)) return undefined;
+    used.add(id);
+    return id;
+  });
+  // A label that already exists keeps its own id, so a later label cannot take it by position
+  wanted.forEach(({ label }, index) => {
+    if (assigned[index]) return;
+    const match = current.find((item) => !used.has(item.id) && String(item.label ?? '').trim().toLowerCase() === label.toLowerCase());
+    if (match) {
+      assigned[index] = match.id;
+      used.add(match.id);
+    }
+  });
+  // A renamed row takes the id at its position, but only if that id is still unclaimed
+  wanted.forEach((_, index) => {
+    const byIndex = current[index];
+    if (!assigned[index] && byIndex && !used.has(byIndex.id)) {
+      assigned[index] = byIndex.id;
+      used.add(byIndex.id);
+    }
+  });
+  return wanted.map(({ label }, index) => {
+    let id = assigned[index];
+    if (!id) {
+      do id = createMatrixItemId(prefix);
+      while (used.has(id));
+      used.add(id);
+    }
+    return { id, label };
+  });
+};
+
 export interface MatrixConfig {
   rows: MatrixItem[];
   columns: MatrixItem[];

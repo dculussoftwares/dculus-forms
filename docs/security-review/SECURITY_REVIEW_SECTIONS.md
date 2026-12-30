@@ -61,7 +61,7 @@ Each section below is a self-contained unit of work for one agent. Sections are 
 **Check:** authorization on create/publish/edit/delete, draft vs published state tampering, ability to trigger actions on other tenants' forms, action execution privileges (runs as whom), loops/amplification and resource exhaustion, injection through field values into actions, secret handling in action configs.
 
 ### S09 — AI features
-**Scope:** `resolvers/ai.ts`, `aiChat.ts`, `routes/aiChat.ts`, `services/aiService.ts`, `aiChatService.ts`, `aiUsageService.ts`, `aiTelemetry.ts`, `lib/ai.ts`, `aiFormEditTools.ts`, `formEditAgent.ts`, `intentClassifier.ts`, `evals/`, `.github/workflows/ai-evals.yml`
+**Scope:** `resolvers/ai.ts`, `aiChat.ts`, `routes/aiChat.ts`, `services/aiService.ts`, `aiChatService.ts`, `aiUsageService.ts`, `aiTelemetry.ts`, `lib/ai.ts`, `aiFormEditTools.ts`, `formEditAgent.ts`, `aiToolGroups.ts`, `aiChatHistory.ts`, `evals/`, `.github/workflows/ai-evals.yml`
 **Check:** prompt injection via form content/responses leading to unauthorized tool calls, agent tools acting on forms the caller cannot edit, cross-tenant data in prompts, PII sent to the model provider, AI credit/usage enforcement bypass (cost abuse), streaming endpoint auth, rate limiting, API key handling, telemetry logging sensitive prompts, `ai-tagger` plugin trust boundary, CI eval workflow secrets exposure to PRs from forks.
 
 ### S10 — PDF templates & generators
