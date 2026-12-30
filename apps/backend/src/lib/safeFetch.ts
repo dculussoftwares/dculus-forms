@@ -25,6 +25,7 @@ export interface SafeFetchResponse {
   body: string;
   /** The same bytes, undecoded (images and other binary bodies). */
   bodyBuffer: Buffer;
+  /** The body is not whole: over the byte cap, or the connection was dropped. */
   truncated: boolean;
 }
 
@@ -110,10 +111,14 @@ export const safeFetch = async (rawUrl: string, options: SafeFetchOptions = {}):
       });
       res.on('end', finish);
       res.on('error', (error) => {
+        truncated = true;
         if (received > 0) finish();
         else reject(error);
       });
-      res.on('close', finish);
+      res.on('close', () => {
+        if (!res.complete) truncated = true;
+        finish();
+      });
     });
 
     req.on('error', reject);

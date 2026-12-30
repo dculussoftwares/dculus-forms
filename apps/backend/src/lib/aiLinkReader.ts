@@ -22,7 +22,7 @@ const MIN_PAGE_TEXT = 200;
 const MAX_FORM_CHARS = 30_000;
 const USER_AGENT = 'Mozilla/5.0 (compatible; DculusLinkReader/1.0; +https://dculus.com)';
 
-const LINK_RE = /(?:https?:\/\/|www\.|forms\.gle\/|docs\.google\.com\/forms\/)[^\s<>"'`]+/gi;
+const LINK_RE = /(?:https?:\/\/|www\.|forms\.gle\/|docs\.google\.com\/forms\/)[^\s<>"'`[\]“”‘’«»…。，、）】」]+/gi;
 /** Forms drawn by JavaScript: their pages hold no questions, only text that invites a guess. */
 const SCRIPTED_FORM_HOSTS = /(^|\.)(typeform\.com|forms\.office\.com|forms\.microsoft\.com|forms\.cloud\.microsoft)$/i;
 
@@ -43,9 +43,22 @@ function normalizeLink(raw: string): string | null {
   }
 }
 
+/** "(see acme.com/a_(b))." → "acme.com/a_(b)": a bracket belongs to the link when it was opened in it. */
+function withoutTrailing(link: string): string {
+  let end = link.length;
+  for (; end > 0; end -= 1) {
+    const last = link[end - 1];
+    if ('.,;:!?*}'.includes(last)) continue;
+    if (last !== ')') break;
+    const rest = link.slice(0, end);
+    if (rest.split(')').length <= rest.split('(').length) break;
+  }
+  return link.slice(0, end);
+}
+
 /** The links in what the user wrote, without the punctuation of the sentence around them. */
 export function findLinks(texts: string[]): string[] {
-  const links = texts.flatMap((text) => text.match(LINK_RE) ?? []).map((link) => normalizeLink(link.replace(/[).,;:!?\]}*]+$/, '')));
+  const links = texts.flatMap((text) => text.match(LINK_RE) ?? []).map((link) => normalizeLink(withoutTrailing(link)));
   return Array.from(new Set(links.filter((link): link is string => link !== null)));
 }
 
@@ -88,12 +101,16 @@ async function fetchPage(rawUrl: string): Promise<{ url: URL; res: SafeFetchResp
 /** `FB_PUBLIC_LOAD_DATA_` is undocumented, so every read of it allows for a missing or changed part. */
 const FORM_DATA_RE = /FB_PUBLIC_LOAD_DATA_\s*=\s*(\[[\s\S]*?\])\s*;\s*<\/script>/;
 
+const clean = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
+/** At most `max` characters, the ellipsis included. */
 const clip = (value: unknown, max: number): string | undefined => {
-  if (typeof value !== 'string') return undefined;
-  const text = value.replace(/\s+/g, ' ').trim();
-  return text ? (text.length > max ? `${text.slice(0, max)}…` : text) : undefined;
+  const text = clean(value);
+  return text ? (text.length > max ? `${text.slice(0, max - 1)}…` : text) : undefined;
 };
 const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
+
+/** The limits of addFields (see fieldSettingsShape): one longer text would fail the whole call. */
+const FIT = { pageTitle: 50, scaleLabel: 60, matrixItem: 120, buttonLabel: 40, matrixRows: 20, matrixColumns: 10 };
 
 interface ImportedQuestion {
   label: string;
@@ -120,72 +137,109 @@ export interface ImportedForm {
 }
 
 const TEXT_CHECKS: Record<number, string> = { 102: 'email', 103: 'url' };
+const JUMPS = 'jumps to other sections based on an answer';
+
+/** Clips a text and, when that shortens it, says so. */
+const fitter = (lost: Set<string>) => (value: unknown, max: number): string | undefined => {
+  if (clean(value).length > max) lost.add(`the full wording of "${clip(value, 60)}"`);
+  return clip(value, max);
+};
+
+/** The answer rule Google checks, as the min/max of the field; any other rule is reported. */
+function readRule(entry: any[], type: string, label: string, lost: Set<string>): { min?: number; max?: number } {
+  const [, code, values] = list(list(entry[4])[0]);
+  if (code === undefined || code === null || TEXT_CHECKS[code] || code === 9) return {};
+  const limit = Number(list(values)[0]);
+  if (Number.isInteger(limit) && limit > 0) {
+    if (code === 202 && (type === 'text' || type === 'textarea')) return { max: limit };
+    if (code === 200 && type === 'checkbox') return { min: limit };
+    if (code === 201 && type === 'checkbox') return { max: limit };
+  }
+  lost.add(`the answer rule on "${clip(label, 80)}"`);
+  return {};
+}
 
 function readQuestion(item: any[], lost: Set<string>): ImportedQuestion | null {
+  const fit = fitter(lost);
   const entries = list(item[4]);
   const entry = list(entries[0]);
-  const label = clip(item[1], 300);
+  const label = fit(item[1], 2000);
   if (!label || entries.length === 0) {
     if (entries.length > 0) lost.add('questions without a title');
     return null;
   }
-  const hint = clip(item[2], 500);
+  const hint = fit(item[2], 2000);
   const base = {
     label,
     ...(entries.some((row) => list(row)[2] === 1) && { required: true as const }),
     ...(hint && { hint }),
   };
+  const drop = (why: string) => {
+    lost.add(`"${clip(label, 80)}" (${why})`);
+    return null;
+  };
   if (list(item[9]).length > 0) lost.add('pictures');
-  const choices = () => {
+
+  const choice = (type: 'radio' | 'select' | 'checkbox'): ImportedQuestion | null => {
     const raw = list(entry[1]);
-    if (raw.some((option) => list(option)[2] != null)) lost.add('jumps to other sections based on an answer');
-    return raw.flatMap((option) => {
+    if (raw.some((option) => list(option)[2] != null)) lost.add(JUMPS);
+    const options = Array.from(new Set(raw.flatMap((option) => {
       if (list(option)[4] === 1) {
         lost.add('the write-in text of "Other" (it is a plain option here)');
         return ['Other'];
       }
-      return clip(list(option)[0], 200) ?? [];
-    });
+      return fit(list(option)[0], 500) ?? [];
+    })));
+    if (options.length > 1) return { ...base, type, options, ...readRule(entry, type, label, lost) };
+    if (options.length === 0) return drop('it has no options');
+    // "I agree" on its own: choice fields need two options, so it becomes a yes/no question
+    lost.add(`the single option of "${clip(label, 80)}" (it is a yes/no question here)`);
+    return options[0].length <= FIT.buttonLabel
+      ? { ...base, type: 'yesNo', yesLabel: options[0] }
+      : { ...base, type: 'yesNo', hint: [hint, options[0]].filter(Boolean).join(' ') };
   };
-  const numbers = () => list(entry[1]).map((step) => Number(list(step)[0])).filter(Number.isFinite);
+  const steps = () => list(entry[1]).map((step) => Number(list(step)[0])).filter(Number.isFinite);
 
   switch (item[3]) {
     case 0: {
       const check = list(list(entry[4])[0]);
-      return { ...base, type: check[0] === 1 ? 'number' : TEXT_CHECKS[check[1]] ?? 'text' };
+      const type = check[0] === 1 ? 'number' : TEXT_CHECKS[check[1]] ?? 'text';
+      return { ...base, type, ...readRule(entry, type, label, lost) };
     }
-    case 1: return { ...base, type: 'textarea' };
-    case 2: return { ...base, type: 'radio', options: choices() };
-    case 3: return { ...base, type: 'select', options: choices() };
-    case 4: return { ...base, type: 'checkbox', options: choices() };
+    case 1: return { ...base, type: 'textarea', ...readRule(entry, 'textarea', label, lost) };
+    case 2: return choice('radio');
+    case 3: return choice('select');
+    case 4: return choice('checkbox');
     case 5: {
-      const steps = numbers();
-      return {
-        ...base,
-        type: 'rating',
-        ratingStyle: 'scale',
-        min: steps[0],
-        max: steps[steps.length - 1],
-        lowLabel: clip(list(entry[3])[0], 60),
-        highLabel: clip(list(entry[3])[1], 60),
-      };
+      const scale = steps();
+      const max = scale[scale.length - 1];
+      const ends = list(entry[3]);
+      if (scale.length < 2) return drop('its scale could not be read');
+      // A rating goes up to 3 at least
+      if (max < 3) {
+        const named = scale.map((step, at) => [step, at === 0 ? clean(ends[0]) : at === scale.length - 1 ? clean(ends[1]) : ''].filter((part) => part !== '').join(' - '));
+        return { ...base, type: 'radio', options: named };
+      }
+      const [lowLabel, highLabel] = [fit(ends[0], FIT.scaleLabel), fit(ends[1], FIT.scaleLabel)];
+      return { ...base, type: 'rating', ratingStyle: 'scale', min: scale[0], max, ...(lowLabel && { lowLabel }), ...(highLabel && { highLabel }) };
     }
     case 7: {
+      const rows = entries.flatMap((row) => fit(list(list(row)[3])[0], FIT.matrixItem) ?? []);
+      const columns = list(entry[1]).flatMap((column) => fit(list(column)[0], FIT.matrixItem) ?? []);
+      if (rows.length === 0 || columns.length < 2) return drop('a grid needs at least one row and two columns');
       if (entries.some((row) => list(list(row)[11])[0] === 1)) lost.add('several answers per row in a grid (one per row here)');
-      return {
-        ...base,
-        type: 'matrix',
-        rows: entries.flatMap((row) => clip(list(list(row)[3])[0], 120) ?? []),
-        columns: list(entry[1]).flatMap((column) => clip(list(column)[0], 120) ?? []),
-      };
+      if (rows.length > FIT.matrixRows) lost.add(`the rows after the first ${FIT.matrixRows} of "${clip(label, 80)}"`);
+      if (columns.length > FIT.matrixColumns) lost.add(`the columns after the first ${FIT.matrixColumns} of "${clip(label, 80)}"`);
+      return { ...base, type: 'matrix', rows: rows.slice(0, FIT.matrixRows), columns: columns.slice(0, FIT.matrixColumns) };
     }
     case 9: return { ...base, type: 'date' };
     case 10: return { ...base, type: 'time' };
     case 13: return { ...base, type: 'file' };
-    case 18: return { ...base, type: 'rating', ratingStyle: 'stars', max: numbers().length || undefined };
-    default:
-      lost.add(`"${clip(item[1], 80)}" (unknown question type)`);
-      return null;
+    case 18: {
+      const max = steps().length;
+      return { ...base, type: 'rating', ratingStyle: 'stars', ...(max >= 3 && max <= 10 && { max }) };
+    }
+    default: return drop('unknown question type');
   }
 }
 
@@ -201,6 +255,7 @@ export function parseGoogleForm(html: string): ImportedForm | null {
   }
 
   const lost = new Set<string>();
+  const fit = fitter(lost);
   const sections: ImportedSection[] = [{ questions: [] }];
   const current = () => sections[sections.length - 1];
   // Collected by the form itself (2 = from the account, 3 = typed in), so it is not in the list
@@ -208,13 +263,14 @@ export function parseGoogleForm(html: string): ImportedForm | null {
 
   let size = 0;
   for (const item of list(form[1]).map(list)) {
-    const title = clip(item[1], 200);
-    const description = clip(item[2], 500);
     if (item[3] === 8) {
+      const title = fit(item[1], FIT.pageTitle);
+      const description = fit(item[2], 2000);
       sections.push({ ...(title && { title }), ...(description && { description }), questions: [] });
-      if (typeof item[5] === 'number') lost.add('jumps to other sections based on an answer');
+      if (typeof item[5] === 'number') lost.add(JUMPS);
     } else if (item[3] === 6) {
-      if (title || description) lost.add(`the text block "${title ?? clip(description, 80)}"`);
+      const start = clip(item[1], 80) ?? clip(item[2], 80);
+      if (start) lost.add(`the text block "${start}"`);
     } else if (item[3] === 11 || item[3] === 12) {
       lost.add(item[3] === 11 ? 'pictures' : 'videos');
     } else {
@@ -222,7 +278,7 @@ export function parseGoogleForm(html: string): ImportedForm | null {
       if (!question) continue;
       size += JSON.stringify(question).length;
       if (size > MAX_FORM_CHARS) {
-        lost.add(`everything from "${question.label}" on (the form is too long to read at once)`);
+        lost.add(`everything from "${clip(question.label, 80)}" on (the form is too long to read at once)`);
         break;
       }
       current().questions.push(question);
@@ -231,24 +287,56 @@ export function parseGoogleForm(html: string): ImportedForm | null {
 
   const filled = sections.filter((section) => section.questions.length > 0);
   if (filled.length === 0) return null;
-  const title = clip(form[8], 200);
-  const description = clip(form[0], 1000);
+  for (const section of sections) {
+    if (section.questions.length === 0 && (section.title || section.description)) {
+      lost.add(`the section "${section.title ?? clip(section.description, 80)}", which has only text`);
+    }
+  }
+  const title = fit(form[8], 200);
+  const description = fit(form[0], 2000);
   return { source: 'google_form', ...(title && { title }), ...(description && { description }), sections: filled, notImported: Array.from(lost) };
 }
 
 // ---------------------------------------------------------------------------
 // Any other page
 
-export function pageText(html: string): { title?: string; text: string } {
-  const $ = cheerio.load(html);
+/** Parsing blocks the server, so a page made of endless tiny tags is cut off. */
+const MAX_TAGS = 30_000;
+function limitMarkup(html: string): string {
+  let at = -1;
+  for (let tags = 0; tags < MAX_TAGS; tags += 1) {
+    at = html.indexOf('<', at + 1);
+    if (at === -1) return html;
+  }
+  return html.slice(0, at);
+}
+
+/** The body in the character set the page declares; UTF-8 when it names none or an unknown one. */
+function decodeBody(res: SafeFetchResponse): string {
+  const declared = /charset\s*=\s*["']?([\w-]+)/i;
+  const charset = declared.exec(String(res.headers['content-type'] ?? ''))?.[1]
+    ?? declared.exec(res.bodyBuffer.subarray(0, 2048).toString('latin1'))?.[1];
+  if (!charset || /^utf-?8$/i.test(charset)) return res.body;
+  try {
+    return new TextDecoder(charset).decode(res.bodyBuffer);
+  } catch {
+    return res.body;
+  }
+}
+
+export function pageText(html: string): { title?: string; text: string; cut: boolean } {
+  const markup = limitMarkup(html);
+  const $ = cheerio.load(markup);
   const title = clip($('title').first().text(), 200);
-  $('script, style, noscript, template, svg, iframe, nav, header, footer, aside').remove();
+  $('script, style, noscript, template, svg, iframe, nav, aside').remove();
+  // An article's own header often holds its title, date and place
+  $('header, footer').not('main *, article *, [role="main"] *').remove();
   // Without this, neighbouring blocks and options run together as one word
   $('p, div, li, br, option, label, legend, td, th, h1, h2, h3, h4, h5, h6').append('\n');
   const main = $('main, article, [role="main"]').first();
   const text = (value: string) => value.replace(/[^\S\n]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
   const inMain = text(main.text());
-  return { ...(title && { title }), text: inMain.length >= MIN_PAGE_TEXT ? inMain : text($('body').text()) };
+  return { ...(title && { title }), text: inMain.length >= MIN_PAGE_TEXT ? inMain : text($('body').text()), cut: markup.length < html.length };
 }
 
 export async function readLink(rawUrl: string) {
@@ -261,19 +349,20 @@ export async function readLink(rawUrl: string) {
 
   if (isGoogleForm(url)) {
     const form = parseGoogleForm(res.body);
+    if (!form && res.truncated) throw new LinkError('The page did not load completely. Trying again may help.');
     if (!form) throw new LinkError('This Google Form is closed, private or has no questions, so its questions cannot be read.');
     return form;
   }
 
   const type = String(res.headers['content-type'] ?? '');
   if (!/^(text\/(html|plain)|application\/xhtml\+xml)/i.test(type)) throw new LinkError('The link is a file, not a web page.');
-  const page = /^text\/plain/i.test(type) ? { text: res.body.trim() } : pageText(res.body);
+  const { cut, ...page } = /^text\/plain/i.test(type) ? { text: decodeBody(res).trim(), cut: false } : pageText(decodeBody(res));
   if (page.text.length < MIN_PAGE_TEXT) throw new LinkError('The page has almost no readable text.');
   return {
     source: 'web_page' as const,
     ...page,
     text: page.text.slice(0, MAX_PAGE_TEXT),
-    ...((res.truncated || page.text.length > MAX_PAGE_TEXT) && { shortened: true }),
+    ...((res.truncated || cut || page.text.length > MAX_PAGE_TEXT) && { shortened: true }),
   };
 }
 

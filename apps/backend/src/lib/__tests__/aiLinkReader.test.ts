@@ -5,6 +5,8 @@ vi.mock('../safeFetch.js', async (importOriginal) => ({
   safeFetch: vi.fn(),
 }));
 
+import { z } from 'zod';
+import { buildNewField, fieldSettingsShape } from '../aiFieldInput.js';
 import { createLinkTools, findLinks, pageText, parseGoogleForm } from '../aiLinkReader.js';
 import { safeFetch, UnsafeUrlError } from '../safeFetch.js';
 
@@ -30,6 +32,9 @@ describe('findLinks', () => {
     ['forms.gle/AbC1', ['https://forms.gle/AbC1']],
     ['(see www.acme.com/event.)', ['https://www.acme.com/event']],
     ['http://acme.com/a#part and http://acme.com/a', ['https://acme.com/a']],
+    ['rebuild “https://forms.gle/AbC1”…', ['https://forms.gle/AbC1']],
+    ['(https://en.wikipedia.org/wiki/Jazz_(music)).', ['https://en.wikipedia.org/wiki/Jazz_(music)']],
+    ['[https://acme.com/a](https://acme.com/a)', ['https://acme.com/a']],
     ['https://user:pw@acme.com', []],
     ['add an email field for anna@acme.com', []],
   ])('%s', (text, links) => expect(findLinks([text])).toEqual(links));
@@ -42,10 +47,10 @@ describe('parseGoogleForm', () => {
       [1, 'Name', 'As on your ID', 0, [[1, null, 1]]],
       [1, 'Work email', null, 0, [[1, null, 0, null, [[2, 102, null, 'Enter an email']]]]],
       [1, 'Site', null, 0, [[1, null, 0, null, [[2, 103]]]]],
-      [1, 'Age', null, 0, [[1, null, 0, null, [[1, 1, ['18']]]]]],
+      [1, 'Age', null, 0, [[1, null, 0, null, [[1, 9, ['']]]]]],
       [1, 'Story', null, 1, [[1, null, 0]]],
       [1, 'Pick one', null, 2, [[1, [choice('A'), choice('B')], 1]]],
-      [1, 'Pick from list', null, 3, [[1, [choice('C')], 0]]],
+      [1, 'Pick from list', null, 3, [[1, [choice('C'), choice('E')], 0]]],
       [1, 'Pick many', null, 4, [[1, [choice('D'), choice('', null, 1)], 0]]],
       [1, 'Likely?', null, 5, [[1, [['0'], ['1'], ['2'], ['3']], 0, ['No', 'Yes']]]],
       [1, 'Rate each', null, 7, [grid('Food', 0), grid('Room', 0)]],
@@ -63,7 +68,7 @@ describe('parseGoogleForm', () => {
       { label: 'Age', type: 'number' },
       { label: 'Story', type: 'textarea' },
       { label: 'Pick one', type: 'radio', required: true, options: ['A', 'B'] },
-      { label: 'Pick from list', type: 'select', options: ['C'] },
+      { label: 'Pick from list', type: 'select', options: ['C', 'E'] },
       { label: 'Pick many', type: 'checkbox', options: ['D', 'Other'] },
       { label: 'Likely?', type: 'rating', ratingStyle: 'scale', min: 0, max: 3, lowLabel: 'No', highLabel: 'Yes' },
       { label: 'Rate each', type: 'matrix', required: true, rows: ['Food', 'Room'], columns: ['Bad', 'Good'] },
@@ -97,6 +102,50 @@ describe('parseGoogleForm', () => {
     expect(form.sections[0].questions[0]).toEqual({ label: 'Email', type: 'email', required: true });
   });
 
+  it('returns only what addFields accepts, and says what changed', () => {
+    const grid = (label: string) => [9, Array.from({ length: 12 }, (_, i) => [`C${i}`]), 0, [label]];
+    const form = parseGoogleForm(googleForm([
+      [1, 'Terms', null, 4, [[1, [choice('I agree')], 1, null, [[7, 200, ['1']]]]]],
+      [1, 'Consent', null, 4, [[1, [choice(`I agree that ${'x'.repeat(60)}`)], 1]]],
+      [1, 'Empty list', null, 3, [[1, [choice('')], 0]]],
+      [1, 'Short scale', null, 5, [[1, [['0'], ['1'], ['2']], 0, ['Bad', 'Good']]]],
+      [1, 'Big grid', null, 7, Array.from({ length: 25 }, (_, i) => grid(i === 0 ? 'r'.repeat(130) : `R${i}`))],
+      [1, 'Rate', null, 5, [[1, [['1'], ['2'], ['3']], 0, ['l'.repeat(80), '']]]],
+      [2, 'T'.repeat(70), null, 8],
+      [1, 'After', null, 0, [[1, null, 0]]],
+      [3, 'Privacy notice', 'We keep your data.', 8],
+    ]))!;
+    const [first, second] = form.sections;
+    expect(first.questions).toMatchObject([
+      { label: 'Terms', type: 'yesNo', yesLabel: 'I agree', required: true },
+      { label: 'Consent', type: 'yesNo', hint: expect.stringContaining('I agree that') },
+      { label: 'Short scale', type: 'radio', options: ['0 - Bad', '1', '2 - Good'] },
+      { label: 'Big grid', type: 'matrix' },
+      { label: 'Rate', type: 'rating' },
+    ]);
+    expect(second.title).toHaveLength(50);
+    for (const { label, type, ...settings } of form.sections.flatMap((section) => section.questions)) {
+      const checked = z.object(fieldSettingsShape).strict().safeParse(settings);
+      expect(checked.error, label).toBeUndefined();
+      expect(buildNewField({ label, type, ...settings } as any)).not.toHaveProperty('error');
+    }
+    const lost = form.notImported.join('\n');
+    for (const part of ['single option of "Terms"', 'Empty list', 'rows after the first 20', 'columns after the first 10', 'full wording of "TTT', 'Privacy notice']) {
+      expect(lost).toContain(part);
+    }
+  });
+
+  it('keeps the answer limits it can and reports the other rules', () => {
+    const form = parseGoogleForm(googleForm([
+      [1, 'Bio', null, 1, [[1, null, 0, null, [[6, 202, ['400']]]]]],
+      [1, 'Up to two', null, 4, [[1, [choice('A'), choice('B'), choice('C')], 0, null, [[7, 201, ['2']]]]]],
+      [1, 'Age', null, 0, [[1, null, 0, null, [[1, 1, ['18']]]]]],
+      [1, 'Code', null, 0, [[1, null, 0, null, [[4, 299, ['^A']]]]]],
+    ]))!;
+    expect(form.sections[0].questions).toMatchObject([{ type: 'textarea', max: 400 }, { type: 'checkbox', max: 2 }, { type: 'number' }, { type: 'text' }]);
+    expect(form.notImported).toEqual(['the answer rule on "Age"', 'the answer rule on "Code"']);
+  });
+
   it('stops at a size limit and says where', () => {
     const form = parseGoogleForm(googleForm(Array.from({ length: 200 }, (_, i) => [i, `Q${i} ${'x'.repeat(280)}`, null, 0, [[1, null, 0]]])))!;
     expect(JSON.stringify(form).length).toBeLessThan(32_000);
@@ -117,6 +166,17 @@ describe('pageText', () => {
     expect(page.title).toBe('Jazz');
     expect(page.text).toMatch(/^Jazz Night\nDoors at 19:00\./);
     expect(page.text).not.toMatch(/Menu|evil/);
+  });
+
+  it('keeps the header of an article, where its date and place are', () => {
+    const { text } = pageText(`<header>Site</header><article><header><h1>Jazz</h1><p>12 May, Harbour Hall</p></header><p>${'word '.repeat(80)}</p></article>`);
+    expect(text).toContain('12 May, Harbour Hall');
+    expect(text).not.toContain('Site');
+  });
+
+  it('cuts off a page made of endless tags', () => {
+    const { text } = pageText('<div><p>a</p></div>'.repeat(150_000));
+    expect(text.length).toBeLessThan(40_000);
   });
 });
 
@@ -179,6 +239,17 @@ describe('readLink', () => {
     const failed = await read('https://intranet.acme.com/');
     expect(refused.error).toBe(failed.error);
     expect(failed.error).not.toMatch(/10\.0|private/);
+  });
+
+  it('does not call a form closed when its page was cut off', async () => {
+    fetchMock.mockResolvedValue({ ...response(200, '<script>var FB_PUBLIC_LOAD_DATA_ = [null,'), truncated: true });
+    expect((await read(FORM_URL)).error).toContain('did not load completely');
+  });
+
+  it('reads pages in their own character set', async () => {
+    const body = Buffer.concat([Buffer.from('<main>'), Buffer.from('Caf\xe9 '.repeat(60), 'latin1'), Buffer.from('</main>')]);
+    fetchMock.mockResolvedValue({ ...response(200, body.toString('utf8'), { 'content-type': 'text/html; charset=windows-1252' }), bodyBuffer: body });
+    expect((await read('https://acme.com/cafe')).text).toContain('Café');
   });
 
   it('marks a long page as shortened', async () => {
