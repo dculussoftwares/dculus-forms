@@ -17,14 +17,12 @@ import {
 import { ConditionAction, ConditionalRule } from '@dculus/types';
 import { generateId, cn } from '@dculus/utils';
 import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
-import { proposalsForForm } from '../../../store/proposalsForForm';
 import { useFormPermissions } from '../../../hooks/useFormPermissions';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { cleanupRuleReferences, useLogicHealth } from '../../../hooks/useLogicHealth';
 import { getRulesForField } from '../../../utils/getRulesForField';
 import { ConfirmationDialog } from '../ConfirmationDialog';
 import { ConditionRuleCard } from './ConditionRuleCard';
-import { trackProposalResolved } from '../../../lib/aiProposalAnalytics';
 import { RuleInspector, type RuleCommitPayload } from './RuleInspector';
 import type { RuleDraftSeed } from './ruleDraft';
 import { planCommit } from './ruleDraft';
@@ -80,15 +78,11 @@ export const ConditionsTab: React.FC<{ onDescribeWithAI?: (description: string) 
     updateCondition,
     removeCondition,
     setConditionEnabled,
-    pendingConditionSuggestions,
-    acceptConditionSuggestion,
-    dismissConditionSuggestion,
   } = useFormBuilderStore();
 
   const permissions = useFormPermissions();
   const canEdit = permissions.canEditFields();
   const isConnected = useFormBuilderStore((state) => state.isConnected);
-  const loadedFormId = useFormBuilderStore((state) => state.formId);
   // Composing works offline; anything that writes to the shared document does not.
   const canWrite = canEdit && isConnected;
   const { formId } = useParams<{ formId: string }>();
@@ -469,70 +463,6 @@ export const ConditionsTab: React.FC<{ onDescribeWithAI?: (description: string) 
               </div>
             </div>
           )}
-
-          {/* AI suggestions render in the rule list's own visual language, with a
-              dashed border, so what you accept is what you saw. */}
-          {proposalsForForm(pendingConditionSuggestions, loadedFormId).map((suggestion) => (
-            <div
-              key={suggestion.id}
-              data-testid={`condition-suggestion-${suggestion.id}`}
-              className="space-y-2 rounded-xl border border-dashed border-violet-300 bg-violet-50/50 p-3 dark:border-violet-800 dark:bg-violet-950/20"
-            >
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-violet-950 dark:text-violet-100">
-                <Sparkles className="h-3.5 w-3.5" />
-                {t('ai.suggestionTitle')}
-              </p>
-              <ConditionRuleCard
-                rule={suggestion.rule}
-                pages={pages}
-                index={index}
-                canEdit={false}
-                showPageNumbers={pages.length > 1}
-                onEdit={() => undefined}
-                onDelete={() => undefined}
-                onDuplicate={() => undefined}
-                onToggleEnabled={() => undefined}
-              />
-              <p className="text-[11px] text-violet-800 dark:text-violet-300">
-                {suggestion.rationale}
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  disabled={!canWrite}
-                  onClick={() => {
-                    if (!canWrite) return;
-                    const accepted = acceptConditionSuggestion(suggestion.id);
-                    if (!accepted) return;
-                    // An upsert, so a suggestion reusing an existing rule id can't duplicate it.
-                    const exists = useFormBuilderStore
-                      .getState()
-                      .conditions.some((rule) => rule.id === accepted.rule.id);
-                    if (exists) updateCondition(accepted.rule.id, accepted.rule);
-                    else addCondition(accepted.rule);
-                    trackProposalResolved('condition_rule', 'accepted', 1);
-                  }}
-                  title={!isConnected ? t('editor.status.reconnectToEdit') : undefined}
-                  data-testid={`condition-suggestion-accept-${suggestion.id}`}
-                >
-                  {t('ai.accept')}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!canEdit}
-                  onClick={() => {
-                    if (!canEdit) return;
-                    dismissConditionSuggestion(suggestion.id);
-                    trackProposalResolved('condition_rule', 'dismissed', 1);
-                  }}
-                  data-testid={`condition-suggestion-dismiss-${suggestion.id}`}
-                >
-                  {t('ai.dismiss')}
-                </Button>
-              </div>
-            </div>
-          ))}
 
           {conditions.length === 0 ? (
             <div data-testid="conditions-empty-state">

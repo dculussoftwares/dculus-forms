@@ -77,7 +77,7 @@ function seed(pages: Record<string, FieldData[]>) {
     selectedFieldId: null,
     setSelection: jest.fn(),
     setSelectedPage: () => undefined,
-    setAIHighlightedFieldId: jest.fn(),
+    setAIHighlightedFieldId: jest.fn(), syncFromYDoc: jest.fn(),
     ...createFieldsSlice(set, get),
     ...createPagesSlice(set, get),
     pages: Object.keys(pages).map((id) => ({ id })),

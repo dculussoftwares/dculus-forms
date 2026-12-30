@@ -29,6 +29,8 @@ export interface CollaborationSlice {
   // Actions
   initializeCollaboration: (formId: string) => Promise<void>;
   disconnectCollaboration: () => void;
+  /** Brings pages, layout and conditions up to date at once; normally that happens a microtask after an edit. */
+  syncFromYDoc: () => void;
   setConnectionState: (isConnected: boolean) => void;
   setLoadingState: (isLoading: boolean) => void;
 
@@ -216,192 +218,13 @@ export interface SelectionSlice {
 }
 
 /**
- * Pending AI proposals outlive the builder, and duplicated forms share field and rule ids, so each
- * one names the form it was made for. Read them through `proposalsForForm`.
- */
-export interface FormScopedProposal {
-  formId: string;
-}
-
-export interface ValidationSuggestion extends FormScopedProposal {
-  fieldId: string;
-  fieldLabel: string;
-  fieldType: string;
-  validation?: {
-    minLength?: number | null;
-    maxLength?: number | null;
-    minSelections?: number | null;
-    maxSelections?: number | null;
-  };
-  min?: number | null;
-  max?: number | null;
-  required?: boolean;
-}
-
-/**
- * A destructive AI action awaiting explicit user confirmation. Mirrors the validation-suggestion
- * pattern: the AI proposes; the store holds it pending; the UI shows a warning + Accept/Dismiss;
- * only Accept applies the real mutation. Each carries a stable `id` so Accept/Dismiss target one.
- */
-export type DestructiveAction = FormScopedProposal & (
-  | {
-      id: string;
-      kind: 'delete-fields';
-      /** `kind` marks layout blocks (a grid, with its column count, or rich text) so the card can name them. */
-      fields: Array<{ fieldId: string; label: string; responseCount: number; kind?: 'grid' | 'richtext'; columns?: number }>;
-    }
-  | {
-      id: string;
-      kind: 'delete-page';
-      pageId: string;
-      pageTitle: string;
-      fieldCount: number;
-      responseCount: number;
-    }
-  | {
-      id: string;
-      kind: 'convert';
-      fieldId: string;
-      label: string;
-      currentType: string;
-      newFieldType: string;
-      responseCount: number;
-    }
-);
-
-export interface ConditionSuggestion extends FormScopedProposal {
-  id: string;
-  rule: ConditionalRule;
-  rationale: string;
-}
-
-/**
- * An AI-proposed change to an EXISTING conditional logic rule, awaiting confirmation in the
- * chat's ConditionChangeCard. 'replace' carries the full corrected rule (same id).
- */
-export interface ConditionChangeProposal extends FormScopedProposal {
-  id: string;
-  action: 'disable' | 'enable' | 'delete' | 'replace';
-  ruleId: string;
-  rule?: ConditionalRule;
-  rationale: string;
-}
-
-/**
- * An AI-proposed automation awaiting confirmation. Accept creates it as a DRAFT through the
- * createAutomation + saveAutomationDraft mutations; it runs only after the owner publishes it
- * in the automation editor. `summary` is what the card shows; `graph` is what gets saved.
- */
-export interface AutomationProposalSummary {
-  trigger:
-    | { kind: 'submission' }
-    | { kind: 'schedule'; frequency: 'daily' | 'weekly' | 'monthly'; dayOfWeek: string | null; dayOfMonth: number | null; time: string; timezone: string };
-  combinator: 'all' | 'any';
-  conditions: Array<{ fieldLabel: string; operator: string; value: string | null }>;
-  wait: { amount: number; unit: 'minutes' | 'hours' | 'days' } | null;
-  actions: Array<
-    | { type: 'email'; recipients: string | null; recipientFieldLabel: string | null; subject: string }
-    | { type: 'webhook'; url: string }
-    | { type: 'google-sheets' | 'microsoft-sheets'; fileName: string | null }
-  >;
-}
-
-export interface AutomationCreateProposal extends FormScopedProposal {
-  id: string;
-  kind: 'create';
-  name: string;
-  triggerType: 'form.submitted' | 'schedule';
-  triggerConfig: { cron: string; timezone: string } | null;
-  graph: { nodes: unknown[]; edges: unknown[] };
-  summary: AutomationProposalSummary;
-  rationale: string;
-}
-
-/** Changes to an existing automation: rename / pause / turn on, or delete. */
-export type AutomationProposal =
-  | AutomationCreateProposal
-  | {
-      id: string;
-      formId: string;
-      kind: 'update';
-      automationId: string;
-      name: string;
-      updates: { name?: string; enabled?: boolean };
-      rationale: string;
-    }
-  | { id: string; formId: string; kind: 'delete'; automationId: string; name: string; rationale: string };
-
-/** A setting the AI proposed to change (mirrors AI_SETTING_KEYS in the backend's aiBrandSettingsTools.ts). */
-export interface AISettingChange {
-  setting: string;
-  /** New value; null switches the setting off (no limit, no date). */
-  value: string | number | boolean | null;
-}
-
-/**
- * An AI proposal for a change stored in Postgres rather than the Y.js doc, applied on Accept via
- * the same GraphQL mutation the builder uses: the brand kit picker's setFormBrandKit, or the
- * settings page's updateForm.
- */
-export type RecordProposal = FormScopedProposal & (
-  | {
-      id: string;
-      kind: 'brandKit';
-      /** null = stop following the kit and keep the current look as the form's own. */
-      kitId: string | null;
-      kitName: string | null;
-      previousKitName: string | null;
-      rationale: string;
-    }
-  | {
-      id: string;
-      kind: 'settings';
-      /** updateForm `input.settings`: whole top-level keys, merged over the stored settings by the server. */
-      settings: Record<string, unknown>;
-      changes: AISettingChange[];
-      rationale: string;
-    }
-);
-
-/**
  * AI Slice
  *
- * Manages AI-driven field highlighting and pending AI proposals
+ * The field the AI just changed
  */
 export interface AISlice {
   aiHighlightedFieldId: string | null;
   setAIHighlightedFieldId: (id: string | null) => void;
-  pendingValidationSuggestions: ValidationSuggestion[];
-  /** Replaces the suggestions of that form only. */
-  setPendingValidationSuggestions: (formId: string, suggestions: Omit<ValidationSuggestion, 'formId'>[]) => void;
-  acceptValidationSuggestion: (fieldId: string) => ValidationSuggestion | null;
-  dismissValidationSuggestion: (fieldId: string) => void;
-
-  pendingConditionSuggestions: ConditionSuggestion[];
-  addPendingConditionSuggestion: (suggestion: ConditionSuggestion) => void;
-  acceptConditionSuggestion: (id: string) => ConditionSuggestion | null;
-  dismissConditionSuggestion: (id: string) => void;
-
-  // Destructive-action confirmations (deletes + field-type conversion)
-  pendingDestructiveActions: DestructiveAction[];
-  addPendingDestructiveAction: (action: DestructiveAction) => void;
-  acceptDestructiveAction: (id: string) => DestructiveAction | null;
-  dismissDestructiveAction: (id: string) => void;
-
-  // Automation proposals — applied via GraphQL mutations on Accept (new ones are created as drafts)
-  pendingAutomationProposals: AutomationProposal[];
-  addPendingAutomationProposal: (proposal: AutomationProposal) => void;
-  resolveAutomationProposal: (id: string) => void;
-  // Brand kit + form settings proposals — applied via GraphQL mutations on Accept
-  pendingRecordProposals: RecordProposal[];
-  addPendingRecordProposal: (proposal: RecordProposal) => void;
-  /** Removes the proposal (accepted or dismissed) and returns it. */
-  resolveRecordProposal: (id: string) => RecordProposal | null;
-  // Changes to existing condition rules (disable/enable/delete/replace)
-  pendingConditionChanges: ConditionChangeProposal[];
-  addPendingConditionChange: (proposal: ConditionChangeProposal) => void;
-  acceptConditionChange: (id: string) => ConditionChangeProposal | null;
-  dismissConditionChange: (id: string) => void;
 }
 
 /**

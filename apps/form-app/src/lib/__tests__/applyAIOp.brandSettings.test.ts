@@ -7,6 +7,7 @@ jest.mock('@dculus/types', () => ({
 jest.mock('../config', () => ({
   getApiBaseUrl: () => 'http://localhost:4000',
   isCardFormsEnabled: () => true,
+  isGridLayoutEnabled: () => true,
 }));
 (global as any).fetch = jest.fn(() => Promise.resolve({ ok: true }));
 
@@ -17,75 +18,11 @@ function makeStore(layout: Record<string, unknown> = {}) {
     pages: [{ id: 'page-1', fields: [{ id: 'f-1', type: 'text_input_field', label: 'Name' }] }],
     layout,
     updateLayout: jest.fn(),
-    addPendingRecordProposal: jest.fn(),
+    syncFromYDoc: jest.fn(),
   };
 }
 
 beforeEach(() => ((global as any).fetch as jest.Mock).mockClear());
-
-describe('applyAIOp — PROPOSE_APPLY_BRAND_KIT (no immediate change)', () => {
-  it('queues a link proposal keyed by toolCallId and never invalidates the schema', () => {
-    const store = makeStore();
-    applyAIOp(
-      { type: 'PROPOSE_APPLY_BRAND_KIT', kitId: 'kit-a', kitName: 'Acme', previousKitName: null, rationale: 'brand' },
-      store as any,
-      'form-1',
-      'call-1'
-    );
-    expect(store.addPendingRecordProposal).toHaveBeenCalledWith({
-      id: 'call-1',
-      formId: 'form-1',
-      kind: 'brandKit',
-      kitId: 'kit-a',
-      kitName: 'Acme',
-      previousKitName: null,
-      rationale: 'brand',
-    });
-    expect(store.updateLayout).not.toHaveBeenCalled();
-    expect((global as any).fetch).not.toHaveBeenCalled();
-  });
-
-  it('queues a detach proposal (kitId null)', () => {
-    const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_APPLY_BRAND_KIT', kitId: null, kitName: null, previousKitName: 'Acme', rationale: '' }, store as any, 'form-1', 'call-2');
-    expect(store.addPendingRecordProposal).toHaveBeenCalledWith(expect.objectContaining({ kind: 'brandKit', kitId: null, previousKitName: 'Acme' }));
-  });
-
-  it('drops a proposal with a malformed kit id', () => {
-    const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_APPLY_BRAND_KIT', kitId: 42 }, store as any);
-    expect(store.addPendingRecordProposal).not.toHaveBeenCalled();
-  });
-});
-
-describe('applyAIOp — PROPOSE_SETTINGS_CHANGE (no immediate change)', () => {
-  it('queues the settings payload and its change list', () => {
-    const store = makeStore();
-    const settings = { submissionLimits: { maxResponses: { enabled: true, limit: 100 } } };
-    applyAIOp(
-      { type: 'PROPOSE_SETTINGS_CHANGE', settings, changes: [{ setting: 'maxResponses', value: 100 }], rationale: 'cap' },
-      store as any,
-      'form-1',
-      'call-3'
-    );
-    expect(store.addPendingRecordProposal).toHaveBeenCalledWith({
-      id: 'call-3',
-      formId: 'form-1',
-      kind: 'settings',
-      settings,
-      changes: [{ setting: 'maxResponses', value: 100 }],
-      rationale: 'cap',
-    });
-    expect((global as any).fetch).not.toHaveBeenCalled();
-  });
-
-  it('drops a proposal without settings or changes', () => {
-    const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_SETTINGS_CHANGE', settings: {}, changes: [] }, store as any);
-    applyAIOp({ type: 'PROPOSE_SETTINGS_CHANGE', changes: [{ setting: 'saveProgress', value: true }] }, store as any);
-    expect(store.addPendingRecordProposal).not.toHaveBeenCalled();
-  });
-});
 
 describe('applyAIOp — SET_THANK_YOU_MESSAGE', () => {
   it('replaces the thank-you screen and invalidates the schema cache', () => {
@@ -101,6 +38,20 @@ describe('applyAIOp — SET_THANK_YOU_MESSAGE', () => {
     const result = applyAIOp({ type: 'SET_THANK_YOU_MESSAGE', content: '<p>Thanks!</p>' }, store as any, 'form-1');
     expect(result).toBe('THANK_YOU_RECALL_TOKENS_PRESERVED');
     expect(store.updateLayout).not.toHaveBeenCalled();
+  });
+
+  it('drops a quoted answer when the user asked for that', () => {
+    const store = makeStore({ thankYouContent: '<p>Thanks {{f-1}}!</p>', content: '<p>Hi {{f-1}}</p>' });
+    applyAIOp({ type: 'SET_THANK_YOU_MESSAGE', content: '<p>Thanks!</p>', removeRecall: true }, store as any, 'form-1');
+    applyAIOp({ type: 'UPDATE_LAYOUT', content: '<p>Hi</p>', removeRecall: true }, store as any, 'form-1');
+    expect(store.updateLayout.mock.calls).toEqual([[{ thankYouContent: '<p>Thanks!</p>' }], [{ content: '<p>Hi</p>' }]]);
+  });
+
+  it('reports a part of a batch that was not applied, and still applies the rest', () => {
+    const store = makeStore({ thankYouContent: '<p>Thanks {{f-1}}!</p>' });
+    const ops = [{ type: 'SET_THANK_YOU_MESSAGE', content: '<p>Thanks!</p>' }, { type: 'UPDATE_LAYOUT', customCTAButtonName: 'Go' }];
+    expect(applyAIOp({ type: 'BATCH', ops }, store as any, 'form-1')).toBe('THANK_YOU_RECALL_TOKENS_PRESERVED');
+    expect(store.updateLayout).toHaveBeenCalledWith({ customCTAButtonName: 'Go' });
   });
 
   it('ignores an empty message', () => {

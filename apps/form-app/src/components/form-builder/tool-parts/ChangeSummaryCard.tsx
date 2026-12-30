@@ -1,85 +1,76 @@
-// apps/form-app/src/components/form-builder/tool-parts/ChangeSummaryCard.tsx
-import React from 'react';
+import React, { useMemo } from 'react';
+import { ArrowRight, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { cn } from '@dculus/utils';
+import { resolveLabelForDisplay } from '@dculus/types';
 import { useTranslation } from '../../../hooks/useTranslation';
-import type { FormEditAgentUIMessage } from '../../../lib/aiAgentTypes';
-import { buildOpLabel } from '../../../hooks/useAIChat';
+import { useFormBuilderStore } from '../../../store/useFormBuilderStore';
+import { isToolFailed, isToolPart, type FormEditAgentUIMessage } from '../../../lib/aiAgentTypes';
+import { summarizeOps, type ChangeRow, type ChangeTarget } from '../../../lib/aiOpSummary';
 
-type OpColor = 'green' | 'blue' | 'red';
-
-// Deletions/conversions are proposals confirmed via DestructiveActionCard, so they are NOT
-// summarized here as completed changes. (REMOVE_FIELDS/REMOVE_PAGE remain in REMOVE_OPS only for
-// coloring legacy summaries from old conversations.)
-const MUTATION_OUTPUT_TYPES = new Set([
-  'ADD_FIELD', 'UPDATE_FIELDS', 'UPDATE_FIELDS_BATCH', 'RELOCATE_FIELD', 'REORDER',
-  'UPDATE_LAYOUT', 'RENAME_PAGE', 'ADD_PAGE',
-  // Rich text and grid layout ops
-  'ADD_RICH_TEXT', 'UPDATE_RICH_TEXT', 'CREATE_GRID', 'PLACE_IN_GRID', 'REMOVE_FROM_GRID',
-]);
-
-const ADD_OPS = new Set(['ADD_FIELD', 'ADD_PAGE', 'ADD_RICH_TEXT', 'CREATE_GRID']);
-const REMOVE_OPS = new Set(['REMOVE_FIELDS', 'REMOVE_PAGE']);
-
-function opColor(opType: string): OpColor {
-  if (ADD_OPS.has(opType)) return 'green';
-  if (REMOVE_OPS.has(opType)) return 'red';
-  return 'blue';
-}
-
-const COLOR_CLASSES: Record<OpColor, string> = {
-  green: 'text-green-600',
-  blue: 'text-blue-600',
-  red: 'text-red-600',
-};
-
-const PREFIX: Record<OpColor, string> = {
-  green: '+',
-  blue: '~',
-  red: '−',
+const ICONS = { add: Plus, edit: Pencil, remove: Trash2 };
+const COLORS: Record<ChangeRow['kind'], string> = {
+  add: 'text-green-600 dark:text-green-400',
+  edit: 'text-blue-600 dark:text-blue-400',
+  remove: 'text-red-600 dark:text-red-400',
 };
 
 interface Props {
   message: FormEditAgentUIMessage;
+  /** Undoes this turn's form edits; absent when they can no longer be undone here. */
   onUndo?: () => void;
-  canUndo?: boolean;
+  undone: boolean;
+  onShow: (target: ChangeTarget) => void;
 }
 
-const ChangeSummaryCard: React.FC<Props> = ({ message, onUndo, canUndo }) => {
+/** What this turn changed in the form. Each row opens the place it changed. */
+const ChangeSummaryCard: React.FC<Props> = ({ message, onUndo, undone, onShow }) => {
   const { t } = useTranslation('aiEditDrawer');
+  const pages = useFormBuilderStore((state) => state.pages);
+  const rows = useMemo(() => {
+    const ops = message.parts
+      .filter(isToolPart)
+      .filter((part) => part.state === 'output-available' && !isToolFailed(part))
+      .map((part) => part.output);
+    return summarizeOps(ops, t, (label) => resolveLabelForDisplay(label, { pages }));
+  }, [message.parts, pages, t]);
 
-  const mutationParts = message.parts.filter(
-    (p) =>
-      p.type.startsWith('tool-') &&
-      (p as any).state === 'output-available' &&
-      MUTATION_OUTPUT_TYPES.has((p as any).output?.type)
-  );
-
-  if (mutationParts.length === 0) return null;
+  if (rows.length === 0) return null;
 
   return (
-    <div className="mt-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
-      <div className="mb-1 flex items-center justify-between">
-        <span className="font-medium text-muted-foreground">{t('changeSummary.title')}</span>
-        {canUndo && onUndo && (
-          <button
-            onClick={onUndo}
-            className="rounded px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-          >
-            {t('changeSummary.undoThis')}
-          </button>
-        )}
-      </div>
-      <div className="space-y-0.5">
-        {mutationParts.map((part, i) => {
-          const output = (part as any).output;
-          const color = opColor(output?.type ?? '');
+    <div className="rounded-xl border border-border bg-card p-1.5 text-xs shadow-sm" data-testid="ai-change-summary">
+      <ul className={cn(undone && 'opacity-50')}>
+        {rows.map((row, index) => {
+          const Icon = ICONS[row.kind];
+          const { target } = row;
           return (
-            <div key={i} className={cn('font-mono', COLOR_CLASSES[color])}>
-              {PREFIX[color]} {buildOpLabel(output, t)}
-            </div>
+            <li key={index}>
+              <button
+                type="button"
+                disabled={!target || undone}
+                onClick={() => target && onShow(target)}
+                className="group flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-foreground transition-colors enabled:hover:bg-accent"
+              >
+                <Icon className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', COLORS[row.kind])} />
+                <span className="min-w-0 flex-1 break-words">{row.label}</span>
+                {target && !undone && <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />}
+              </button>
+            </li>
           );
         })}
-      </div>
+      </ul>
+      {undone ? (
+        <p className="px-2 py-1 font-medium text-muted-foreground" role="status">{t('changeSummary.undone')}</p>
+      ) : onUndo && (
+        <button
+          type="button"
+          onClick={onUndo}
+          data-testid="ai-undo"
+          className="mt-0.5 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          <Undo2 className="h-3.5 w-3.5" />
+          {t('changeSummary.undoThis')}
+        </button>
+      )}
     </div>
   );
 };

@@ -145,7 +145,7 @@ const findGrid = (schema: WorkingSchema, gridId: string): { page: any; grid: any
 const columnCount = (grid: any): number => sanitizeGridColumnWidths(grid?.columnWidths).length;
 
 /** Insert `entry` after `insertAfterFieldId` (after its grid block when it is a grid or a child), or at the end. */
-const insertIntoPage = (page: any, entry: any, insertAfterFieldId: string | null): void => {
+export const insertIntoPage = (page: any, entry: any, insertAfterFieldId: string | null): void => {
   if (!page.fields) page.fields = [];
   const fields: any[] = page.fields;
   const anchor = insertAfterFieldId ? fields.find((f) => f.id === insertAfterFieldId) : undefined;
@@ -164,7 +164,7 @@ const insertIntoPage = (page: any, entry: any, insertAfterFieldId: string | null
 };
 
 /**
- * Validates an addField / addRichText grid target. Returns the 0-based column, or an error.
+ * Validates an addFields grid target. Returns the 0-based column, or an error.
  * `column` is the 1-based number the model sends.
  */
 export function resolveGridTarget(
@@ -190,70 +190,35 @@ export function createLayoutTools(workingSchema: WorkingSchema, opts: { gridLayo
     error: 'Column (grid) layouts are not available in this workspace. Nothing was changed; tell the user.',
   };
 
-  const richTextTools = {
-    addRichText: tool({
-      description:
-        `Add a rich text block (a heading, paragraph, instructions or a list shown to respondents; not a question). content is HTML using only ${AI_RICH_TEXT_TAGS.join(', ')}; links need https/mailto href. insertAfterFieldId positions it; null appends. Optional gridId + column (1-based) puts it in a grid column.`,
-      inputSchema: z.object({
-        pageId: z.string().describe('ID of the page to add the block to'),
-        insertAfterFieldId: z.string().nullable().describe('Insert after this field ID; null to append'),
-        content: z.string().describe('HTML, e.g. "<h2>About you</h2><p>Tell us a little about yourself.</p>"'),
-        gridId: z.string().nullable().optional().describe('Put the block in this grid instead of at the top level'),
-        column: z.number().int().nullable().optional().describe('1-based grid column (with gridId)'),
-      }),
-      execute: async ({ pageId, insertAfterFieldId, content, gridId, column }) => {
-        const page = (workingSchema.pages ?? []).find((p: any) => p.id === pageId);
-        if (!page) return { error: `Page ${pageId} not found. Use a page id from the context.` };
-        const contentError = richTextContentError(content);
-        if (contentError) return { error: contentError };
-        let gridColumn: number | undefined;
-        if (gridId) {
-          const target = resolveGridTarget(workingSchema, pageId, gridId, column, gridLayoutEnabled);
-          if ('error' in target) return target;
-          gridColumn = target.gridColumn;
-        }
-        const entry = { id: `r${generateRandomString(9)}`, type: 'rich_text_field', content, ...(gridId ? { gridId, gridColumn } : {}) };
-        if (gridId) page.fields = [...(page.fields ?? []), entry];
-        else insertIntoPage(page, entry, insertAfterFieldId);
-        return {
-          type: 'ADD_RICH_TEXT' as const,
-          pageId,
-          insertAfterFieldId: gridId ? null : insertAfterFieldId,
-          content,
-          ...(gridId ? { gridId, gridColumn } : {}),
-        };
-      },
-    }),
-
+  return {
     updateRichText: tool({
       description:
-        'Replace the content of an existing rich text block (fieldId from the context, type richtext). Same HTML rules as addRichText. The context shows only the start of the text: call getField first when it is available, and keep every {{fieldId}} token.',
+        'Replace a richtext block with new HTML. The context shows only the start of its text; keep every {{fieldId}}.',
       inputSchema: z.object({
-        fieldId: z.string().describe('ID of the rich text block'),
-        content: z.string().describe('The complete new HTML content'),
+        fieldId: z.string(),
+        content: z.string(),
+        removeRecall: z.boolean().optional().describe('true only when the user asked to remove a {{fieldId}}'),
       }),
-      execute: async ({ fieldId, content }) => {
+      execute: async ({ fieldId, content, removeRecall }) => {
         const found = findField(workingSchema, fieldId);
         if (!found || !isRichTextField(found.field)) return { error: `${fieldId} is not a rich text block. Use updateFields for questions.` };
         const contentError = richTextContentError(content);
         if (contentError) return { error: contentError };
-        const dropped = droppedRecallTokens(String(found.field.content ?? ''), content);
+        const dropped = removeRecall ? [] : droppedRecallTokens(String(found.field.content ?? ''), content);
         if (dropped.length > 0) {
-          return { error: `The new content drops answer recall token(s) ${dropped.map((id) => `{{${id}}}`).join(', ')}. Keep them exactly unless the user asked to remove them. Nothing was changed.` };
+          return { error: `The new content drops answer recall token(s) ${dropped.map((id) => `{{${id}}}`).join(', ')}. Keep them exactly, or set removeRecall if the user asked to remove them. Nothing was changed.` };
         }
         found.field.content = content;
-        return { type: 'UPDATE_RICH_TEXT' as const, pageId: found.page.id, fieldId, content };
+        return { type: 'UPDATE_RICH_TEXT' as const, pageId: found.page.id, fieldId, content, ...(removeRecall && { removeRecall }) };
       },
     }),
-  };
 
-  const gridTools = {
     createGrid: tool({
       description:
-        'Create an empty grid (columns side by side; stacks on phones; one card in card mode). Returns gridId: then addField with gridId + column, or placeFieldsInGrid to move existing fields in. insertAfterFieldId positions it; null appends.',
+        'Create an empty row of side-by-side columns. Returns gridId: then addFields with gridId + column, or placeFieldsInGrid for existing fields.',
       inputSchema: z.object({
-        pageId: z.string().describe('ID of the page'),
-        insertAfterFieldId: z.string().nullable().describe('Insert after this field ID; null to append'),
+        pageId: z.string(),
+        insertAfterFieldId: z.string().nullable(),
         columns: z.number().int().min(2).max(MAX_GRID_COLUMNS).describe(`Number of columns, 2-${MAX_GRID_COLUMNS}`),
         columnWidths: z.array(z.number()).nullable().optional().describe('Optional % widths, one per column, summing to 100 (e.g. [70, 30]); null = equal'),
       }),
@@ -272,11 +237,11 @@ export function createLayoutTools(workingSchema: WorkingSchema, opts: { gridLayo
 
     placeFieldsInGrid: tool({
       description:
-        'Move existing fields or rich text blocks into grid columns (column is 1-based). Within a column, fields keep the order given. Fields on another page are moved to the grid\'s page. Grids cannot go inside grids.',
+        'Move existing fields or text blocks into grid columns (from 1). Not a grid inside a grid.',
       inputSchema: z.object({
-        gridId: z.string().describe('ID of the grid'),
+        gridId: z.string(),
         assignments: z
-          .array(z.object({ fieldId: z.string(), column: z.number().int().describe('1-based column') }))
+          .array(z.object({ fieldId: z.string(), column: z.number().int() }))
           .min(1)
           .max(40),
       }),
@@ -307,9 +272,9 @@ export function createLayoutTools(workingSchema: WorkingSchema, opts: { gridLayo
 
     removeFromGrid: tool({
       description:
-        'Take fields out of their grid; they stay on the page right after the grid. Pass a grid id to ungroup the whole grid (its fields stay in place, the empty grid goes). Never deletes questions.',
+        'Take fields out of their grid, or pass a grid id to ungroup it. Never deletes questions.',
       inputSchema: z.object({
-        fieldIds: z.array(z.string()).min(1).describe('Fields to take out, or grid ids to ungroup'),
+        fieldIds: z.array(z.string()).min(1),
       }),
       execute: async ({ fieldIds }) => {
         const items: Array<{ pageId: string; fieldId: string; kind: 'field' | 'grid' }> = [];
@@ -345,7 +310,6 @@ export function createLayoutTools(workingSchema: WorkingSchema, opts: { gridLayo
     }),
   };
 
-  return { richTextTools, gridTools };
 }
 
 /**

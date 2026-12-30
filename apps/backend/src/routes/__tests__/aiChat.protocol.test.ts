@@ -26,8 +26,7 @@ const model = vi.hoisted(() => ({ current: undefined as unknown }));
 
 vi.mock('../../lib/ai.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/ai.js')>()),
-  getModelForIntent: () => model.current,
-  getRoutedModel: () => model.current,
+  getChatModel: () => model.current,
 }));
 
 vi.mock('../../services/aiChatService.js', async (importOriginal) => ({
@@ -73,6 +72,7 @@ vi.mock('../../lib/prisma.js', () => ({
 }));
 
 import { aiChatRouter } from '../aiChat.js';
+import { CORE_TOOLS } from '../../lib/aiToolGroups.js';
 import { loadConversationMessages, saveConversationMessages } from '../../services/aiChatService.js';
 import { recordAITokenUsage } from '../../services/aiUsageService.js';
 
@@ -173,31 +173,64 @@ describe('POST /chat wire protocol (real AI SDK, mock model)', () => {
     expect(user).toMatchObject({ id: 'user-msg-1', role: 'user' });
     expect(persisted.id).toMatch(/^msg-/);
     expect(persisted.id).toBe(assistant.id); // client and DB agree on the message id
-    expect(recordAITokenUsage).toHaveBeenCalledWith('org-1', 120, 'nano');
+    expect(recordAITokenUsage).toHaveBeenCalledWith('org-1', 120, 'mini');
   });
 
   it('runs the tool loop and streams typed tool parts followed by the reply', async () => {
-    const addField = {
-      pageId: 'page-1',
-      insertAfterFieldId: 'f-name',
-      fieldType: 'email',
-      label: 'Email',
-      required: true,
-      placeholder: null,
-      options: null,
+    const input = {
+      pages: [{ pageId: 'page-1', insertAfterFieldId: 'f-name', fields: [{ type: 'email', label: 'Email', required: true }] }],
     };
-    model.current = mockModel(toolCallStep('addField', addField), textStep('t2', 'Added **Email**.'));
+    model.current = mockModel(toolCallStep('addFields', input), textStep('t2', 'Added **Email**.'));
 
     const res = await sendChat('add an email field');
 
     expect(res.status).toBe(200);
     const assistant = await readAssistantMessage(res.body);
-    const toolPart = assistant.parts.find((p) => p.type === 'tool-addField');
-    expect(toolPart).toMatchObject({ state: 'output-available', output: { type: 'ADD_FIELD', ...addField } });
+    expect(assistant.metadata).toEqual({ cards: true });
+    const toolPart = assistant.parts.find((p) => p.type === 'tool-addFields') as any;
+    expect(toolPart).toMatchObject({
+      state: 'output-available',
+      output: { type: 'BATCH', ops: [{ type: 'ADD_FIELD', pageId: 'page-1', insertAfterFieldId: 'f-name', fieldType: 'email', label: 'Email', required: true }] },
+    });
     expect(assistant.parts.at(-1)).toMatchObject({ type: 'text', text: 'Added **Email**.' });
 
+    // The model reads back ids only, not the operations
+    const secondCall = JSON.stringify((model.current as MockLanguageModelV3).doStreamCalls[1].prompt);
+    expect(secondCall).toContain(toolPart.output.ops[0].fieldId);
+    expect(secondCall).not.toContain('"ops"');
+
     const [, persisted] = await persistedTurn();
-    expect(persisted.parts.some((p) => p.type === 'tool-addField')).toBe(true);
+    expect(persisted.parts.some((p) => p.type === 'tool-addFields')).toBe(true);
+    expect(persisted.metadata).toEqual({ cards: true });
+  });
+
+  it('ends the turn on a question and offers the tools the message needs', async () => {
+    const questions = [{ question: 'What is the form for?', options: ['Contact', 'Event'] }];
+    model.current = mockModel(toolCallStep('askUser', { questions }));
+
+    const res = await sendChat('make me a form');
+    const assistant = await readAssistantMessage(res.body);
+    expect(assistant.parts.find((p) => p.type === 'tool-askUser')).toMatchObject({ state: 'input-available', input: { questions } });
+    const { doStreamCalls } = model.current as MockLanguageModelV3;
+    expect(doStreamCalls).toHaveLength(1);
+    expect(doStreamCalls[0].tools?.map((tool) => tool.name)).toEqual([...CORE_TOOLS]);
+  });
+
+  it('adds a tool group on the next step when the model loads it', async () => {
+    model.current = mockModel(toolCallStep('loadTools', { groups: ['settings'] }), textStep('t9', 'Ok.'));
+    await sendChat('hm');
+    const { doStreamCalls } = model.current as MockLanguageModelV3;
+    expect(doStreamCalls[0].tools?.map((tool) => tool.name)).not.toContain('proposeSettingsChange');
+    expect(doStreamCalls[1].tools?.map((tool) => tool.name)).toContain('proposeSettingsChange');
+  });
+
+  it('reports a provider failure as a code and saves nothing, so a retry is not a duplicate', async () => {
+    model.current = new MockLanguageModelV3({ doStream: async () => { throw new Error('secret provider text'); } });
+    const res = await sendChat('add an email field');
+    expect(res.body).toContain('AI_FAILED');
+    expect(res.body).not.toContain('secret provider text');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(saveConversationMessages).not.toHaveBeenCalled();
   });
 
   it('still answers in a conversation whose history has the removed integration tools', async () => {

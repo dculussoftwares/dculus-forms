@@ -166,7 +166,8 @@ export const createFormField = (
   fieldType: FieldType,
   fieldData: Partial<FieldData> = {}
 ): FormField => {
-  const fieldId = generateUniqueId();
+  // The AI chat names its fields before they exist, so its logic rules and emails can refer to them
+  const fieldId = fieldData.requestedId || generateUniqueId();
   const config = FIELD_CONFIGS[fieldType] || { label: 'Field' };
 
   const label = fieldData.label || config.label;

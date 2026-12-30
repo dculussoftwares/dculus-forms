@@ -28,7 +28,12 @@ const schema = () => ({
 
 const ctx = { messages: [], toolCallId: 't' } as any;
 const tools = (opts: Record<string, unknown> = {}, s: any = schema()) =>
-  createFormEditTools(s, { toolTier: 'full', ...opts }) as any;
+  createFormEditTools(s, opts) as any;
+/** Adds one text block or field and returns its operation, or the error. */
+const addTo = async (t: any, page: Record<string, unknown>, field: Record<string, unknown>) => {
+  const result = await t.addFields.execute({ pages: [{ insertAfterFieldId: null, ...page, fields: [field] }] }, ctx);
+  return result.error ? result : result.ops[0];
+};
 
 describe('richTextContentError', () => {
   it('accepts headings, paragraphs, lists, emphasis and safe links', () => {
@@ -71,29 +76,21 @@ describe('snapshot (buildEphemeralContext)', () => {
   });
 });
 
-describe('tool tiers', () => {
-  it('offers rich text in core, grid tools only in full', () => {
-    const core = Object.keys(createFormEditTools(schema(), { toolTier: 'core' }));
-    expect(core).toEqual(expect.arrayContaining(['addRichText', 'updateRichText']));
-    expect(core).not.toContain('createGrid');
-    expect(Object.keys(tools())).toEqual(expect.arrayContaining(['createGrid', 'placeFieldsInGrid', 'removeFromGrid']));
-  });
-});
-
-describe('addRichText / updateRichText', () => {
-  it('returns an ADD_RICH_TEXT op', async () => {
-    const result = await tools().addRichText.execute({ pageId: 'p1', insertAfterFieldId: 'name', content: '<h2>Contact</h2>' }, ctx);
-    expect(result).toEqual({ type: 'ADD_RICH_TEXT', pageId: 'p1', insertAfterFieldId: 'name', content: '<h2>Contact</h2>' });
+describe('text blocks', () => {
+  it('adds a text block', async () => {
+    expect(await addTo(tools(), { pageId: 'p1', insertAfterFieldId: 'name' }, { type: 'richtext', label: '<h2>Contact</h2>' })).toEqual({
+      type: 'ADD_RICH_TEXT', fieldId: expect.stringMatching(/^r/), pageId: 'p1', insertAfterFieldId: 'name', content: '<h2>Contact</h2>',
+    });
   });
 
   it('puts the block in a grid column (1-based in, 0-based out)', async () => {
-    const result = await tools().addRichText.execute({ pageId: 'p1', insertAfterFieldId: null, content: '<p>Tip</p>', gridId: 'g1', column: 2 }, ctx);
+    const result = await addTo(tools(), { pageId: 'p1', gridId: 'g1' }, { type: 'richtext', label: '<p>Tip</p>', column: 2 });
     expect(result).toMatchObject({ type: 'ADD_RICH_TEXT', gridId: 'g1', gridColumn: 1, insertAfterFieldId: null });
   });
 
   it('refuses unsafe HTML and unknown pages', async () => {
-    expect(await tools().addRichText.execute({ pageId: 'p1', insertAfterFieldId: null, content: '<iframe src="x"></iframe>' }, ctx)).toHaveProperty('error');
-    expect(await tools().addRichText.execute({ pageId: 'nope', insertAfterFieldId: null, content: '<p>a</p>' }, ctx)).toHaveProperty('error');
+    expect(await addTo(tools(), { pageId: 'p1' }, { type: 'richtext', label: '<iframe src="x"></iframe>' })).toHaveProperty('error');
+    expect(await addTo(tools(), { pageId: 'nope' }, { type: 'richtext', label: '<p>a</p>' })).toHaveProperty('error');
   });
 
   it('updates a rich text block but keeps recall tokens', async () => {
@@ -113,16 +110,13 @@ describe('addRichText / updateRichText', () => {
   });
 });
 
-describe('createGrid + addField in the same turn', () => {
-  it('creates a grid with a pre-generated id that addField can target', async () => {
+describe('createGrid + addFields in the same turn', () => {
+  it('creates a grid with a pre-generated id that addFields can target', async () => {
     const t = tools();
     const grid = await t.createGrid.execute({ pageId: 'p2', insertAfterFieldId: null, columns: 3, columnWidths: [40, 30, 30] }, ctx);
     expect(grid).toMatchObject({ type: 'CREATE_GRID', pageId: 'p2', columnWidths: [40, 30, 30] });
     expect(grid.gridId).toMatch(/^g/);
-    const field = await t.addField.execute(
-      { pageId: 'p2', insertAfterFieldId: 'notes', fieldType: 'text', label: 'Zip', required: false, placeholder: null, options: null, gridId: grid.gridId, column: 3 },
-      ctx
-    );
+    const field = await addTo(t, { pageId: 'p2', gridId: grid.gridId }, { type: 'text', label: 'Zip', column: 3 });
     expect(field).toMatchObject({ type: 'ADD_FIELD', gridId: grid.gridId, gridColumn: 2, insertAfterFieldId: null });
     expect(field).not.toHaveProperty('column');
   });
@@ -136,9 +130,8 @@ describe('createGrid + addField in the same turn', () => {
 
   it('refuses a column outside the grid and a grid on another page', async () => {
     const t = tools();
-    const base = { insertAfterFieldId: null, fieldType: 'text', label: 'X', required: false, placeholder: null, options: null };
-    expect(await t.addField.execute({ ...base, pageId: 'p1', gridId: 'g1', column: 3 }, ctx)).toHaveProperty('error');
-    expect(await t.addField.execute({ ...base, pageId: 'p2', gridId: 'g1', column: 1 }, ctx)).toHaveProperty('error');
+    expect(await addTo(t, { pageId: 'p1', gridId: 'g1' }, { type: 'text', label: 'X', column: 3 })).toHaveProperty('error');
+    expect(await addTo(t, { pageId: 'p2', gridId: 'g1' }, { type: 'text', label: 'X', column: 1 })).toHaveProperty('error');
   });
 
   it('refuses grid authoring when the builder flag is off', async () => {
@@ -146,7 +139,7 @@ describe('createGrid + addField in the same turn', () => {
     expect((await t.createGrid.execute({ pageId: 'p1', insertAfterFieldId: null, columns: 2 }, ctx)).error).toMatch(/not available/);
     expect(await t.placeFieldsInGrid.execute({ gridId: 'g1', assignments: [{ fieldId: 'city', column: 1 }] }, ctx)).toHaveProperty('error');
     // Rich text is not behind the grid flag
-    expect(await t.addRichText.execute({ pageId: 'p1', insertAfterFieldId: null, content: '<p>a</p>' }, ctx)).toHaveProperty('type', 'ADD_RICH_TEXT');
+    expect(await addTo(t, { pageId: 'p1' }, { type: 'richtext', label: '<p>a</p>' })).toHaveProperty('type', 'ADD_RICH_TEXT');
   });
 });
 
@@ -200,14 +193,12 @@ describe('removeFields on layout blocks', () => {
       combinator: 'all',
       terms: [{ field: 'g1', operator: 'isFilled' }],
       actions: [{ type: 'requireField', fields: ['City'] }],
-      rationale: 'r',
     }, ctx);
     expect(result).toHaveProperty('error');
     const rich = await tools().upsertConditionRule.execute({
       combinator: 'all',
       terms: [{ field: 'intro', operator: 'isFilled' }],
       actions: [{ type: 'requireField', fields: ['City'] }],
-      rationale: 'r',
     }, ctx);
     expect(rich).toHaveProperty('error');
   });

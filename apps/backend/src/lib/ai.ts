@@ -1,6 +1,13 @@
 import { createOpenAI } from '@ai-sdk/openai';
-import { defaultSettingsMiddleware, wrapLanguageModel, type LanguageModel } from 'ai';
-import type { IntentTier } from './intentClassifier.js';
+import {
+  APICallError,
+  RetryError,
+  defaultSettingsMiddleware,
+  wrapLanguageModel,
+  type LanguageModel,
+  type LanguageModelMiddleware,
+} from 'ai';
+import { logger } from './logger.js';
 
 // Returns the env var value only when it is a non-empty, non-"undefined" string.
 // process.env coerces undefined to the literal string "undefined" (via Object.assign
@@ -14,10 +21,11 @@ function env(key: string): string | undefined {
 // Both models are served via the Azure AI Services OpenAI-compatible endpoint:
 //   https://{resource}.openai.azure.com/openai/v1
 // This endpoint accepts Bearer auth and requires no api-version query param.
-// .chat() forces Chat Completions (/chat/completions); the default provider call
-// uses the newer Responses API (/responses) which Azure does not support.
+// One-shot calls use Chat Completions (.chat()), which every OpenAI-compatible provider has.
 // gpt-6-luna rejects function tools on /chat/completions unless reasoning_effort
 // is 'none', so it is set as a default for every call (callers can override).
+// The builder chat needs tools and reasoning together, so it uses the Responses API where the
+// provider has one (see getChatModel).
 //
 // The AI SDK only recognises 'none' for the exact ids gpt-6-sol / gpt-6-luna and silently
 // drops it for deployment names like gpt-6-luna-fast, so the request then fails on tools.
@@ -92,48 +100,89 @@ export function getPrimaryModelId(): string {
   return env('AI_PRIMARY_MODEL') ?? 'gpt-6-luna';
 }
 
-/**
- * Route a request to the appropriate model tier based on classified intent.
- *
- * Two-tier routing:
- *   'nano' → fast deployment (AI_FAST_*)       — simple CRUD ops + questions
- *   'mini' → primary deployment (AI_PRIMARY_*) — complex analysis, remix, bulk edits
- *
- * Today both deployments (gpt-6-luna-fast and gpt-6-luna) serve the same
- * model, gpt-6-luna; the tiers differ only in step budget and tool set.
- */
-export function getRoutedModel(tier: 'nano' | 'mini'): LanguageModel {
-  if (tier === 'nano') return getFastModel();
-  return getPrimaryModel();
-}
+// ── Builder chat ────────────────────────────────────────────────────────────
+// A little reasoning is what makes multi-part requests ("a contact form with a thank-you email")
+// complete reliably, and it costs few tokens at 'low'.
 
-/** Returns the model ID string for the given tier — used for telemetry logging. */
-export function getRoutedModelId(tier: 'nano' | 'mini'): string {
-  if (tier === 'nano') return getFastModelId();
-  return env('AI_PRIMARY_MODEL') ?? 'gpt-6-luna';
-}
+const CHAT_EFFORTS = ['none', 'low', 'medium', 'high'] as const;
+type ChatEffort = (typeof CHAT_EFFORTS)[number];
+
+/** Hosts known to serve the Responses API; other OpenAI-compatible servers often do not. */
+const RESPONSES_HOSTS = /(^|\.)(api\.openai\.com|openai\.azure\.com|services\.ai\.azure\.com|cognitiveservices\.azure\.com)$/i;
 
 /**
- * Convenience: resolve intent tier → model tier → model in one call.
- * Avoids importing intentToModelTier in the ai.ts module (keeps deps clean).
+ * How much the chat model thinks. AI_REASONING_EFFORT=none|low|medium|high sets it; unset means
+ * 'low' where the provider has the Responses API and none elsewhere. 'none' and 'omit' keep the
+ * chat on Chat Completions; an explicit level turns the Responses API on for any provider.
  */
-export function getModelForIntent(intent: IntentTier): LanguageModel {
-  return intent === 'complex' ? getPrimaryModel() : getFastModel();
+function chatEffort(baseUrl: string | undefined): ChatEffort {
+  const configured = env('AI_REASONING_EFFORT')?.trim().toLowerCase();
+  if (configured === 'omit') return 'none';
+  const explicit = CHAT_EFFORTS.find((effort) => effort === configured);
+  if (explicit) return explicit;
+  try {
+    return RESPONSES_HOSTS.test(new URL(baseUrl ?? '').hostname) ? 'low' : 'none';
+  } catch {
+    return 'none';
+  }
 }
 
-export function getModelIdForIntent(intent: IntentTier): string {
-  return intent === 'complex'
-    ? (env('AI_PRIMARY_MODEL') ?? 'gpt-6-luna')
-    : getFastModelId();
+interface Deployment {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
 }
 
-// GPT models on Azure AI Services use automatic prompt caching — no explicit
-// cache key is needed. Always returns undefined; callers handle this
-// with `...(providerOptions ? { providerOptions } : {})`.
-export function buildPromptCacheOptions(
-  _cacheKey: string | undefined,
-): undefined {
-  return undefined;
+function buildChatModel({ baseUrl, apiKey, model }: Deployment): Exclude<LanguageModel, string> {
+  const effort = chatEffort(baseUrl);
+  if (effort === 'none') return buildModel(baseUrl, apiKey, model) as Exclude<LanguageModel, string>;
+  return wrapLanguageModel({
+    model: createOpenAI({ baseURL: baseUrl, apiKey }).responses(model),
+    middleware: defaultSettingsMiddleware({
+      // store: false — the provider keeps no copy; reasoning travels with the turn instead
+      settings: { providerOptions: { openai: { reasoningEffort: effort, store: false } } },
+    }),
+  }) as Exclude<LanguageModel, string>;
+}
+
+/** True when the provider refused because it is overloaded or a rate limit was hit. */
+export function isBusyError(error: unknown): boolean {
+  if (RetryError.isInstance(error)) return isBusyError(error.lastError);
+  return APICallError.isInstance(error) && (error.statusCode === 429 || error.statusCode === 503);
+}
+
+/**
+ * The builder chat's model: the primary deployment, and the fast one when the primary is over its
+ * rate limit. The switch happens before anything is streamed, so the user only sees a normal reply.
+ */
+export function getChatModel(): LanguageModel {
+  const primary: Deployment = {
+    baseUrl: env('AI_PRIMARY_BASE_URL')!,
+    apiKey: env('AI_PRIMARY_API_KEY')!,
+    model: getPrimaryModelId(),
+  };
+  const fast: Deployment = {
+    baseUrl: env('AI_FAST_BASE_URL') ?? primary.baseUrl,
+    apiKey: env('AI_FAST_API_KEY') ?? primary.apiKey,
+    model: getFastModelId(),
+  };
+  const model = buildChatModel(primary);
+  if (fast.model === primary.model && fast.baseUrl === primary.baseUrl) return model;
+
+  const useFastWhenBusy = async <T>(call: () => PromiseLike<T>, retry: (fallback: any) => PromiseLike<T>): Promise<T> => {
+    try {
+      return await call();
+    } catch (error) {
+      if (!isBusyError(error)) throw error;
+      logger.warn({ model: primary.model, fallback: fast.model }, 'AI chat model is busy; using the fast deployment');
+      return retry(buildChatModel(fast));
+    }
+  };
+  const middleware: LanguageModelMiddleware = {
+    wrapStream: ({ doStream, params }) => useFastWhenBusy(doStream, (fallback) => fallback.doStream(params)),
+    wrapGenerate: ({ doGenerate, params }) => useFastWhenBusy(doGenerate, (fallback) => fallback.doGenerate(params)),
+  };
+  return wrapLanguageModel({ model: model as any, middleware });
 }
 
 export type AIModelTier = 'nano' | 'mini';

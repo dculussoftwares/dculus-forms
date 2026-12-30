@@ -186,6 +186,6 @@ Edition-specific variables (all other backend variables are described in
 | `S3_FORCE_PATH_STYLE` | backend | `true` for RustFS, MinIO and most self-hosted S3 servers. |
 | `S3_DISABLE_ACL` | backend | `true` stops marking public files `public-read` (AWS S3 default buckets). |
 | `EMAIL_ALLOW_INSECURE` | backend | `true` stops requiring TLS and a valid certificate for SMTP. |
-| `AI_REASONING_EFFORT` | backend | `omit` stops sending `reasoning_effort` to the AI provider. |
+| `AI_REASONING_EFFORT` | backend | `none` or `omit` keeps every call on Chat Completions without reasoning (`omit` also stops sending `reasoning_effort`); `low`, `medium` or `high` makes the builder chat reason through the Responses API, which the provider must support. Unset: `low` on OpenAI and Azure, `none` elsewhere. |
 | `VITE_FEATURE_*` | web `/config.js` | `false` hides a feature without keys. Written by the `web` container. |
 | `S3_PRESIGNED_URL_ORIGIN` | backend | Origin browsers use for signed download links when it differs from `PUBLIC_S3_ENDPOINT`. |

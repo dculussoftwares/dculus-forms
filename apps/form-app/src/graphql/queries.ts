@@ -193,6 +193,47 @@ export const GET_FORM_BY_ID : TypedDocumentNode<any, any> = gql`
   }
 `;
 
+/** What an AI settings card merges its change into. Read with no-cache: it selects only part of `settings`. */
+export const GET_FORM_SETTINGS_TO_MERGE: TypedDocumentNode<any, any> = gql`
+  query GetFormSettingsToMerge($id: ID!) {
+    form(id: $id) {
+      id
+      settings {
+        submissionLimits {
+          maxResponses {
+            enabled
+            limit
+          }
+          timeWindow {
+            enabled
+            startDate
+            endDate
+          }
+        }
+        accessControl {
+          allowedDomains
+        }
+        quiz {
+          enabled
+          passThresholdPercent
+          gradeRelease
+          releaseAt
+          respondentVisibility {
+            totalScore
+            perQuestionCorrectness
+            correctAnswers
+            pointValues
+            feedback
+            passFailBadge
+          }
+          resultMessagePass
+          resultMessageFail
+        }
+      }
+    }
+  }
+`;
+
 export const GET_FORM_RESPONSES : TypedDocumentNode<any, any> = gql`
   query GetFormResponses($formId: ID!, $page: Int = 1, $limit: Int = 10, $sortBy: String = "submittedAt", $sortOrder: String = "desc", $filters: [ResponseFilterInput!], $filterLogic: FilterLogic, $quizEnabled: Boolean = false) {
     responsesByForm(formId: $formId, page: $page, limit: $limit, sortBy: $sortBy, sortOrder: $sortOrder, filters: $filters, filterLogic: $filterLogic) {

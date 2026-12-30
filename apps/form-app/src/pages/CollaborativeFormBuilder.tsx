@@ -544,7 +544,8 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
         return <PageBuilderTab onOpenPreview={() => setIsPreviewOpen(true)} />;
       case 'logic':
         return <ConditionsTab onDescribeWithAI={!isAiAvailable() ? undefined : (description) => {
-          setAIInitialMessage(`Create a condition rule from this request: ${description}. Use upsertConditionRule only. This must remain a pending suggestion for the user to review.`);
+          // The chat knows the user is on the Logic tab
+          setAIInitialMessage(description);
           openAIDrawer();
         }} />;
       case 'automations':
@@ -777,6 +778,7 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
                 }}
                 initialMessage={aiInitialMessage}
                 builderContext={builderContext}
+                onPreview={() => setIsPreviewOpen(true)}
               />
             </div>
           </div>

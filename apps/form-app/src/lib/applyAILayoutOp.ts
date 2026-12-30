@@ -106,7 +106,8 @@ export function applyAILayoutOp(op: any, store: LayoutStore): void {
         console.warn('[applyAIOp] ADD_RICH_TEXT: page not found or empty content, skipping', op.pageId);
         return;
       }
-      const data = { content } as any;
+      if (op.fieldId && pageIdOfField(store, op.fieldId)) return;
+      const data = { content, ...(op.fieldId && { requestedId: op.fieldId }) } as any;
       if (op.gridId) {
         const target = isGridLayoutEnabled() ? gridFieldTarget(store, page.id, op.gridId, op.gridColumn) : null;
         if (!target) {
@@ -123,11 +124,7 @@ export function applyAILayoutOp(op: any, store: LayoutStore): void {
       } else {
         store.addField(page.id, FieldType.RICH_TEXT_FIELD, data);
       }
-      const after = pageOf(store, page.id)?.fields ?? [];
-      const added = after.find(
-        (f: any) => f.type === FieldType.RICH_TEXT_FIELD && !(page.fields ?? []).some((old: any) => old.id === f.id)
-      );
-      highlight(store, added?.id);
+      highlight(store, op.fieldId);
       return;
     }
 
@@ -140,7 +137,7 @@ export function applyAILayoutOp(op: any, store: LayoutStore): void {
         return;
       }
       // Answer-recall tokens are kept unless the user removed them (the backend refuses such edits too)
-      if (typeof field.content === 'string' && dropsRecallTokens(field.content, content)) {
+      if (op.removeRecall !== true && typeof field.content === 'string' && dropsRecallTokens(field.content, content)) {
         console.warn('[applyAIOp] UPDATE_RICH_TEXT: would drop recall tokens, skipping', op.fieldId);
         return;
       }

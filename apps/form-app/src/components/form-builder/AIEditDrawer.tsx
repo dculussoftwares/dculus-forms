@@ -1,24 +1,7 @@
-// apps/form-app/src/components/form-builder/AIEditDrawer.tsx
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router';
 import ReactMarkdown from 'react-markdown';
-import {
-  Send,
-  Plus,
-  Trash2,
-  ChevronDown,
-  X,
-  Undo2,
-  Wand2,
-  ShieldCheck,
-  ScanSearch,
-  LayoutDashboard,
-  Layers,
-  Shuffle,
-  Asterisk,
-  Loader2,
-  CheckCircle2,
-  XCircle,
-} from 'lucide-react';
+import { AlertCircle, ArrowUp, CheckCircle2, ChevronDown, Eye, Loader2, Plus, RotateCcw, Square, Trash2, X, XCircle } from 'lucide-react';
 import { GradientSparkles } from './GradientSparkles.js';
 import { cn } from '@dculus/utils';
 import { resolveLabelForDisplay } from '@dculus/types';
@@ -34,18 +17,30 @@ import { useTranslation } from '../../hooks/useTranslation';
 import { useAIChat, MAX_CHAT_MESSAGE_CHARS } from '../../hooks/useAIChat';
 import { useAIChips } from '../../hooks/useAIChips';
 import { useFormBuilderStore } from '../../store/useFormBuilderStore';
-import { isLegacyPluginToolPart, isToolFailed, isToolSettled, type FormEditAgentUIMessage, type FormEditToolPart } from '../../lib/aiAgentTypes';
+import {
+  FORM_EDITS,
+  isProposalOp,
+  isToolFailed,
+  isToolPart,
+  isToolSettled,
+  questionsOf,
+  toolNameOf,
+  type AutomationCreateOp,
+  type CardOutcome,
+  type CardResult,
+  type FormEditAgentUIMessage,
+  type ProposalOp,
+  type ToolPart,
+} from '../../lib/aiAgentTypes';
+import type { ChangeTarget } from '../../lib/aiOpSummary';
 import { resolveAskAIContextDetail, type AskAIBuilderContext } from '../../lib/askAIContext';
-import MutationToolPart from './tool-parts/MutationToolPart';
-import ListFieldsToolPart from './tool-parts/ListFieldsToolPart';
-import GetFieldToolPart from './tool-parts/GetFieldToolPart';
+import { pricingPath } from '../../lib/upgradeAnalytics';
 import ChangeSummaryCard from './tool-parts/ChangeSummaryCard';
-import ValidationSuggestionCard from './tool-parts/ValidationSuggestionCard';
 import DestructiveActionCard from './tool-parts/DestructiveActionCard';
 import AutomationProposalCard from './tool-parts/AutomationProposalCard';
 import BrandKitProposalCard from './tool-parts/BrandKitProposalCard';
 import SettingsProposalCard from './tool-parts/SettingsProposalCard';
-import ConditionChangeCard from './tool-parts/ConditionChangeCard';
+import QuestionCard from './tool-parts/QuestionCard';
 import AITokenMeter from './AITokenMeter';
 
 interface AIEditDrawerProps {
@@ -56,296 +51,161 @@ interface AIEditDrawerProps {
   initialMessage?: string;
   /** Active tab + rail selection, seeded by CollaborativeFormBuilder. See ticket #232. */
   builderContext: AskAIBuilderContext;
-}
-
-const CHIP_ICONS: Record<string, React.ComponentType<any>> = {
-  Wand2,
-  ShieldCheck,
-  ScanSearch,
-  LayoutDashboard,
-  Layers,
-  Shuffle,
-  Asterisk,
-};
-
-function ChipIcon({ name, className }: { name: string; className?: string }) {
-  const IconComponent = CHIP_ICONS[name];
-  if (!IconComponent) return null;
-  return <IconComponent className={className} size={13} />;
+  onPreview?: () => void;
 }
 
 function UserBubble({ message }: { message: FormEditAgentUIMessage }) {
   const textPart = message.parts.find((p) => p.type === 'text') as { type: 'text'; text: string } | undefined;
   return (
     <div className="flex justify-end">
-      <div className="max-w-[80%] rounded-2xl rounded-tr-sm bg-primary px-3 py-2 text-sm text-primary-foreground shadow-sm">
+      <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm text-primary-foreground">
         {textPart?.text ?? (message as any).content}
       </div>
     </div>
   );
 }
 
-function TextBubble({ text, isStreaming }: { text: string; isStreaming?: boolean }) {
-  if (!text) return null;
+function ReplyText({ text, isStreaming }: { text: string; isStreaming?: boolean }) {
   return (
-    <div className="rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-sm leading-relaxed text-foreground shadow-sm">
+    <div className="break-words text-sm leading-relaxed text-foreground">
       <ReactMarkdown
         components={{
-          p: ({ children }) => <p className="mb-1 last:mb-0">{children}</p>,
-          strong: ({ children }) => <strong className="font-semibold text-primary">{children}</strong>,
-          em: ({ children }) => <em className="italic">{children}</em>,
-          ul: ({ children }) => <ul className="ml-4 list-disc space-y-0.5 my-1">{children}</ul>,
-          ol: ({ children }) => <ol className="ml-4 list-decimal space-y-0.5 my-1">{children}</ol>,
-          li: ({ children }) => <li>{children}</li>,
+          p: ({ children }) => <p className="mb-1.5 last:mb-0">{children}</p>,
+          strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+          ul: ({ children }) => <ul className="my-1 ml-4 list-disc space-y-0.5">{children}</ul>,
+          ol: ({ children }) => <ol className="my-1 ml-4 list-decimal space-y-0.5">{children}</ol>,
           code: ({ children }) => <code className="rounded bg-foreground/10 px-1 py-0.5 font-mono text-xs">{children}</code>,
         }}
       >
         {text}
       </ReactMarkdown>
-      {isStreaming && (
-        <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-foreground/50 align-text-bottom" />
+      {isStreaming && <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-foreground/50 align-text-bottom" />}
+    </div>
+  );
+}
+
+/** Steps that only fetch something for the model are not worth a line. */
+const SILENT_TOOLS = new Set(['loadTools', 'listFields', 'getField', 'askUser']);
+
+/** What the AI is doing right now, one line per step, with a count while questions stream in. */
+function ProgressSteps({ parts }: { parts: ToolPart[] }) {
+  const { t } = useTranslation('aiEditDrawer');
+  const label = (part: ToolPart): string => {
+    if (toolNameOf(part) === 'addFields') {
+      const pages: any[] = Array.isArray(part.input?.pages) ? part.input.pages : [];
+      const count = pages.reduce((sum, page) => sum + (Array.isArray(page?.fields) ? page.fields.length : 0), 0);
+      if (count > 0) return t('toolStatus.addFieldsCount', { values: { count } });
+    }
+    const key = `toolStatus.${toolNameOf(part)}`;
+    const text = t(key);
+    return text === key ? t('toolStatus.default') : text;
+  };
+  return (
+    <ul className="space-y-1.5" data-testid="ai-progress">
+      {parts.map((part) => (
+        <li key={part.toolCallId} className="flex items-center gap-2 text-xs text-muted-foreground">
+          {isToolFailed(part) ? <XCircle className="h-3.5 w-3.5 shrink-0 text-red-500" />
+            : isToolSettled(part) ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-green-600" />
+            : <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />}
+          {label(part)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ThinkingDots() {
+  const { t } = useTranslation('aiEditDrawer');
+  return (
+    <div className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="ai-thinking">
+      <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+      {t('typing')}
+    </div>
+  );
+}
+
+function ProposalCard({ op, ...props }: {
+  op: ProposalOp;
+  formId: string;
+  result?: CardResult;
+  onResult: (outcome: CardOutcome, resultId?: string) => void;
+  disabled: boolean;
+}) {
+  switch (op.type) {
+    case 'PROPOSE_CREATE_AUTOMATION':
+    case 'PROPOSE_UPDATE_AUTOMATION':
+    case 'PROPOSE_DELETE_AUTOMATION':
+      return <AutomationProposalCard op={op} {...props} />;
+    case 'PROPOSE_APPLY_BRAND_KIT':
+      return <BrandKitProposalCard op={op} {...props} />;
+    case 'PROPOSE_SETTINGS_CHANGE':
+      return <SettingsProposalCard op={op} {...props} />;
+    case 'PROPOSE_DELETE_FIELDS':
+    case 'PROPOSE_DELETE_PAGE':
+    case 'PROPOSE_FIELD_TYPE_CHANGE':
+    case 'PROPOSE_DELETE_CONDITION_RULE':
+      return <DestructiveActionCard op={op} {...props} />;
+    default:
+      return null;
+  }
+}
+
+interface AssistantMessageProps {
+  message: FormEditAgentUIMessage;
+  formId: string;
+  isStreaming: boolean;
+  isLast: boolean;
+  outcomes: Record<string, CardResult>;
+  onResult: (toolCallId: string, outcome: CardOutcome, resultId?: string) => void;
+  onUndo?: () => void;
+  onAnswer: (answer: string) => void;
+  onShow: (target: ChangeTarget) => void;
+}
+
+function AssistantMessage({ message, formId, isStreaming, isLast, outcomes, onResult, onUndo, onAnswer, onShow }: AssistantMessageProps) {
+  const { t } = useTranslation('aiEditDrawer');
+  // Text from separate steps (before and after tool calls) arrives as separate parts; join them as
+  // paragraphs so "I'll add it." and "Done!" don't run together as "I'll add it.Done!".
+  const text = message.parts.flatMap((p) => (p.type === 'text' && p.text.trim() ? [p.text.trim()] : [])).join('\n\n');
+  const toolParts = message.parts.filter(isToolPart);
+  const steps = toolParts.filter((part) => !SILENT_TOOLS.has(toolNameOf(part)));
+  const proposals = toolParts.filter((part) => part.state === 'output-available' && isProposalOp(part.output));
+  // The model often corrects itself; only a step that did not succeed afterwards is worth mentioning
+  const failed = steps.some(
+    (part, at) => isToolFailed(part) && !steps.slice(at + 1).some((other) => toolNameOf(other) === toolNameOf(part) && isToolSettled(other) && !isToolFailed(other))
+  );
+
+  return (
+    <div className="space-y-2.5">
+      {isStreaming && steps.length > 0 && <ProgressSteps parts={steps} />}
+      {isStreaming && !text && steps.every(isToolSettled) && <ThinkingDots />}
+      {text && <ReplyText text={text} isStreaming={isStreaming} />}
+      {toolParts.map((part) => {
+        const questions = questionsOf(part);
+        return questions && <QuestionCard key={part.toolCallId} questions={questions} active={isLast && !isStreaming} onAnswer={onAnswer} />;
+      })}
+      {!isStreaming && <ChangeSummaryCard message={message} onUndo={onUndo} undone={outcomes[FORM_EDITS]?.outcome === 'undone'} onShow={onShow} />}
+      {message.metadata?.cards
+        ? proposals.map((part) => (
+            <ProposalCard
+              key={part.toolCallId}
+              op={part.output}
+              formId={formId}
+              result={outcomes[part.toolCallId]}
+              onResult={(outcome, resultId) => onResult(part.toolCallId, outcome, resultId)}
+              disabled={isStreaming}
+            />
+          ))
+        : !isStreaming && proposals.length > 0 && <p className="text-xs text-muted-foreground">{t('earlierSuggestion')}</p>}
+      {!isStreaming && failed && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          {t('toolFailed')}
+        </p>
       )}
     </div>
   );
 }
-
-function toolStatusLabel(part: FormEditToolPart, t: (key: string) => string): string {
-  const toolName = part.type.replace('tool-', '');
-  const key = `toolStatus.${toolName}`;
-  const label = t(key);
-  return label !== key ? label : t('toolStatus.default');
-}
-
-/**
- * Phase 3.3: Streaming timeline tracking.
- * Provides a clean, vertical step timeline of tool invocations currently running or completed.
- */
-function StreamingTimeline({ parts }: { parts: FormEditToolPart[] }) {
-  const { t } = useTranslation('aiEditDrawer');
-
-  return (
-    <div className="mt-2 overflow-hidden rounded-xl border border-border/80 bg-background/40 backdrop-blur-sm shadow-sm">
-      <div className="flex items-center gap-1.5 border-b border-border/60 bg-muted/20 px-3 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-        <Loader2 className="h-3 w-3 animate-spin text-primary" />
-        {t('timeline.executingPlan')}
-      </div>
-      <div className="divide-y divide-border/30 px-3 py-1">
-        {parts.map((part, i) => {
-          const key = (part as any).toolCallId ?? `${part.type}-${i}`;
-          const isDone = isToolSettled(part);
-          const failed = isToolFailed(part);
-
-          return (
-            <div key={key} className="flex items-start gap-2.5 py-1.5 text-xs">
-              <div className="relative mt-1 flex h-3.5 w-3.5 shrink-0 items-center justify-center">
-                {failed ? (
-                  <XCircle className="h-3.5 w-3.5 text-red-500" />
-                ) : isDone ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
-                ) : (
-                  <span className="h-2 w-2 animate-ping rounded-full bg-primary" />
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <span className={cn('font-medium transition-colors', isDone ? 'text-muted-foreground line-through' : 'text-foreground')}>
-                    {toolStatusLabel(part, t)}
-                  </span>
-                  {isDone && !failed && (
-                    <span className="text-[9px] text-green-600 font-semibold uppercase tracking-wider bg-green-50 px-1 rounded border border-green-200">
-                      OK
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function AssistantMessage({
-  message,
-  isStreaming,
-  onUndo,
-  canUndo,
-}: {
-  message: FormEditAgentUIMessage;
-  isStreaming: boolean;
-  onUndo?: () => void;
-  canUndo?: boolean;
-}) {
-  const { t } = useTranslation('aiEditDrawer');
-  const textParts = message.parts.filter((p) => p.type === 'text') as { type: 'text'; text: string }[];
-  // Text from separate steps (before and after tool calls) arrives as separate parts; join them as
-  // paragraphs so "I'll add it." and "Done!" don't run together as "I'll add it.Done!".
-  const combinedText = textParts.map((p) => p.text.trim()).filter(Boolean).join('\n\n');
-
-  const toolParts = message.parts.filter((p) => p.type.startsWith('tool-')) as FormEditToolPart[];
-
-  // Find any tool part currently in-flight
-  const inFlightPart = isStreaming
-    ? toolParts.find((p) => !isToolSettled(p))
-    : undefined;
-
-  return (
-    <div className="flex justify-start">
-      <div className="flex max-w-[90%] items-start gap-2">
-        <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10">
-          <GradientSparkles size={12} />
-        </div>
-        <div className="space-y-1.5 flex-1 min-w-0">
-          {combinedText && <TextBubble text={combinedText} isStreaming={isStreaming && !inFlightPart} />}
-
-          {/* Phase 3.3: Rich timeline during streaming execution */}
-          {isStreaming && toolParts.length > 0 && (
-            <StreamingTimeline parts={toolParts} />
-          )}
-
-          {/* Simple fallback spinner if streaming has no tool parts yet */}
-          {isStreaming && toolParts.length === 0 && !combinedText && (
-            <StatusIndicator />
-          )}
-
-          {/* Only render individual tool chips when execution is completed */}
-          {!isStreaming && toolParts.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {message.parts.map((part, i) => {
-                const key = (part as any).toolCallId ?? `${part.type}-${i}`;
-                // A failed step never gets a success/pending chip, whatever its tool.
-                if (part.type.startsWith('tool-') && isToolFailed(part as any)) return <MutationToolPart key={key} part={part as any} />;
-                if (part.type === 'tool-listFields') return <ListFieldsToolPart key={key} part={part as any} />;
-                if (part.type === 'tool-getField') return <GetFieldToolPart key={key} part={part as any} />;
-                if (part.type === 'tool-proposeValidation') {
-                  if ((part as any).state !== 'output-available') return null;
-                  return (
-                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs text-blue-700">
-                      ✦ {t('validation.title')}
-                    </span>
-                  );
-                }
-                if (
-                  part.type === 'tool-removeFields' ||
-                  part.type === 'tool-removePage' ||
-                  part.type === 'tool-proposeFieldTypeChange'
-                ) {
-                  if ((part as any).state !== 'output-available') return null;
-                  return (
-                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-700">
-                      ⚠ {t('destructive.awaitingConfirmation')}
-                    </span>
-                  );
-                }
-                if (isLegacyPluginToolPart(part)) {
-                  return (
-                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                      {t('legacyIntegration')}
-                    </span>
-                  );
-                }
-                if (part.type === 'tool-listAutomations') {
-                  if ((part as any).state !== 'output-available') return null;
-                  return (
-                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                      {(part as any).output?.summary}
-                    </span>
-                  );
-                }
-                if (
-                  part.type === 'tool-proposeAutomation' ||
-                  part.type === 'tool-updateAutomation' ||
-                  part.type === 'tool-removeAutomation'
-                ) {
-                  // Error outputs ({ error }) carry no op type — nothing awaits confirmation.
-                  if ((part as any).state !== 'output-available' || !(part as any).output?.type) return null;
-                  return (
-                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">
-                      ⚡ {t('destructive.awaitingConfirmation')}
-                    </span>
-                  );
-                }
-                if (part.type === 'tool-listBrandKits' || part.type === 'tool-getFormSettings') {
-                  if ((part as any).state !== 'output-available') return null;
-                  return (
-                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                      {t(part.type === 'tool-listBrandKits' ? 'toolStatus.listBrandKitsDone' : 'toolStatus.getFormSettingsDone')}
-                    </span>
-                  );
-                }
-                if (part.type === 'tool-applyBrandKit' || part.type === 'tool-proposeSettingsChange') {
-                  // Error outputs ({ error }) carry no op type — nothing awaits confirmation.
-                  if ((part as any).state !== 'output-available' || !(part as any).output?.type) return null;
-                  return (
-                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">
-                      {t('destructive.awaitingConfirmation')}
-                    </span>
-                  );
-                }
-                if (part.type === 'tool-listConditionRules') {
-                  if ((part as any).state !== 'output-available') return null;
-                  return (
-                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                      {t('conditionChange.listed')}
-                    </span>
-                  );
-                }
-                if (part.type === 'tool-proposeConditionChange') {
-                  // Error outputs ({ error }) carry no op type — nothing awaits confirmation.
-                  if ((part as any).state !== 'output-available' || !(part as any).output?.type) return null;
-                  return (
-                    <span key={key} className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-xs text-violet-700">
-                      {t('destructive.awaitingConfirmation')}
-                    </span>
-                  );
-                }
-                if (part.type.startsWith('tool-')) return <MutationToolPart key={key} part={part as any} />;
-                return null;
-              })}
-            </div>
-          )}
-
-          {!isStreaming && (
-            <ChangeSummaryCard
-              message={message}
-              onUndo={onUndo}
-              canUndo={canUndo}
-            />
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StatusIndicator({ text }: { text?: string }) {
-  return (
-    <div className="flex justify-start">
-      <div className="flex items-center gap-2">
-        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10">
-          <GradientSparkles size={12} />
-        </div>
-        {text ? (
-          <div className="rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-xs italic text-muted-foreground shadow-sm">
-            {text}
-          </div>
-        ) : (
-          <div className="flex gap-1 rounded-2xl rounded-tl-sm bg-muted px-3 py-2.5 shadow-sm">
-            {[0, 1, 2].map((i) => (
-              <span
-                key={i}
-                className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/50"
-                style={{ animationDelay: `${i * 150}ms` }}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 
 /**
  * Small "Context: Content · Field "X" selected" line rendered at the top of the
@@ -373,7 +233,7 @@ function ContextLine({ builderContext }: { builderContext: AskAIBuilderContext }
 
   return (
     <div
-      className="border-b border-border bg-muted/20 px-3 py-1.5 text-xs text-muted-foreground"
+      className="truncate border-b border-border px-4 py-1.5 text-xs text-muted-foreground"
       data-testid="ai-context-line"
     >
       {t('contextLine.prefix')} <span className="font-semibold text-foreground">{tabLabel}</span>
@@ -389,13 +249,17 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
   onClose,
   initialMessage,
   builderContext,
+  onPreview,
 }) => {
   const { t } = useTranslation('aiEditDrawer');
+  const navigate = useNavigate();
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const chips = useAIChips();
+  const setSelection = useFormBuilderStore((state) => state.setSelection);
+  const setSelectedField = useFormBuilderStore((state) => state.setSelectedField);
+  const hasFields = useFormBuilderStore((state) => state.pages.some((page) => (page.fields?.length ?? 0) > 0));
 
   const {
     conversations,
@@ -406,16 +270,31 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
     activeConvLoading,
     messages,
     isStreaming,
-    canUndo,
-    undo,
+    errorKind,
+    canRetry,
+    retry,
     cancel,
     createConversation,
     selectConversation,
     deleteConversation,
     sendMessage,
-    lastMutatingMessageId,
+    outcomesOf,
+    resolveCard,
+    undoableMessageId,
     undoMessage,
   } = useAIChat({ formId, organizationId, builderContext });
+
+  // Emails set up in this chat need not be suggested again
+  const emails = messages.flatMap((message) =>
+    message.parts.flatMap((part) => {
+      if (!isToolPart(part) || part.output?.type !== 'PROPOSE_CREATE_AUTOMATION') return [];
+      const outcome = outcomesOf(message)[part.toolCallId]?.outcome;
+      return outcome === 'applied' || outcome === 'draft' ? (part.output as AutomationCreateOp).summary.actions.filter((action) => action.type === 'email') : [];
+    })
+  );
+  const chips = useAIChips(
+    [emails.some((email) => email.recipientFieldLabel) && 'thankYouEmail', emails.some((email) => email.recipients) && 'notifyMe'].filter(Boolean).join(' ')
+  );
 
   // Focus management: remember what opened the panel, move focus into the chat
   // input, and hand focus back when the panel closes (Escape or the close button),
@@ -442,8 +321,16 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
   }, [isOpen, isConversationReady, isStreaming]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, errorKind, isStreaming]);
+
+  // The box grows with what is typed, up to its max height
+  useEffect(() => {
+    const box = inputRef.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${box.scrollHeight}px`;
+  }, [input, isOpen]);
 
   useEffect(() => {
     if (!isOpen || conversationsLoading) return;
@@ -463,12 +350,24 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
+      // Enter also confirms a word in an input method (Tamil, Japanese…): that is not "send"
+      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
         e.preventDefault();
         handleSend();
       }
     },
     [handleSend]
+  );
+
+  /** Opens the place a change was made. */
+  const handleShow = useCallback(
+    (target: ChangeTarget) => {
+      if (builderContext.activeTab !== target.tab) navigate(`/dashboard/form/${formId}/builder/${target.tab}`);
+      if (target.tab !== 'content') return;
+      if (target.select.kind === 'field') setSelectedField(target.select.fieldId);
+      else setSelection(target.select);
+    },
+    [builderContext.activeTab, formId, navigate, setSelectedField, setSelection]
   );
 
   const initialMessageSentRef = useRef(false);
@@ -486,48 +385,46 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const typedMessages = messages as unknown as FormEditAgentUIMessage[];
-  const lastMsg = typedMessages[typedMessages.length - 1];
-  // Show the global status indicator only when streaming but no assistant message exists yet
-  const showStatusIndicator =
-    isStreaming &&
-    (!lastMsg || lastMsg.role !== 'assistant');
+  const lastMsg = messages[messages.length - 1];
+  const isLoading = (conversationsLoading || activeConvLoading) && messages.length === 0;
+  const isEmpty = messages.length === 0 && !isStreaming && !isLoading;
+  const lastAsks = lastMsg?.role === 'assistant' && lastMsg.parts.some((part) => isToolPart(part) && questionsOf(part));
+  // A card of the last turn still waits for a decision: that comes before new ideas
+  const lastWaits =
+    lastMsg?.metadata?.cards === true &&
+    lastMsg.parts.some((part) => isToolPart(part) && part.state === 'output-available' && isProposalOp(part.output) && !outcomesOf(lastMsg)[part.toolCallId]);
+  const showChips = !isStreaming && isConversationReady && !errorKind && !lastAsks && !lastWaits && input === '';
+
+  const chipButtons = chips.map((chip) => (
+    <button
+      key={chip.key}
+      type="button"
+      onClick={() => sendMessage(chip.prompt)}
+      className={cn(
+        'rounded-lg border border-border bg-background text-left text-xs text-foreground transition-colors hover:border-primary hover:bg-accent',
+        isEmpty ? 'w-full px-3 py-2.5' : 'shrink-0 whitespace-nowrap px-2.5 py-1.5'
+      )}
+    >
+      {isEmpty ? chip.prompt : chip.label}
+    </button>
+  ));
 
   return (
     <aside
       aria-label={t('panelAriaLabel')}
-      className="flex h-full w-[380px] shrink-0 flex-col border-l border-border bg-background"
+      className="fixed inset-0 z-40 flex h-full flex-col border-l border-border bg-background md:static md:z-auto md:w-[380px] md:shrink-0 2xl:w-[440px]"
     >
-      {/* Header */}
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
         <GradientSparkles size={16} />
-        <span className="flex-1 text-sm font-semibold">{t('title')}</span>
-
-        {canUndo && (
-          <button
-            onClick={undo}
-            title={t('undoTitle')}
-            className="flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-            {t('undo')}
-          </button>
-        )}
-
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-7 max-w-[140px] gap-1 px-2 text-xs">
-              <span className="truncate">
-                {activeConversation?.title ?? t('newChat')}
-              </span>
-              <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
+            <Button variant="ghost" size="sm" className="mr-auto min-w-0 gap-1 px-2 text-sm font-semibold">
+              <span className="truncate">{activeConversation?.title ?? t('title')}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem
-              className="gap-2 text-xs"
-              onClick={() => createConversation()}
-            >
+          <DropdownMenuContent align="start" className="w-64">
+            <DropdownMenuItem className="gap-2 text-xs" onClick={() => createConversation()}>
               <Plus className="h-3.5 w-3.5" />
               {t('newChat')}
             </DropdownMenuItem>
@@ -535,15 +432,14 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
             {conversations.map((conv: { id: string; title: string }) => (
               <DropdownMenuItem
                 key={conv.id}
-                className={cn(
-                  'group text-xs',
-                  conv.id === activeConversationId && 'bg-accent'
-                )}
+                className={cn('group text-xs', conv.id === activeConversationId && 'bg-accent')}
                 onClick={() => selectConversation(conv.id)}
               >
                 <span className="flex-1 truncate">{conv.title}</span>
                 <button
-                  className="ml-2 rounded p-0.5 opacity-0 group-hover:opacity-100 hover:text-destructive"
+                  type="button"
+                  aria-label={t('delete')}
+                  className="ml-2 rounded p-0.5 opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
                   onClick={(e) => {
                     e.stopPropagation();
                     deleteConversation(conv.id);
@@ -555,14 +451,15 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-
-        <button
-          onClick={onClose}
-          aria-label={t('closeAriaLabel')}
-          className="ml-1 flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-        >
+        {onPreview && hasFields && (
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={onPreview} data-testid="ai-preview">
+            <Eye className="h-3.5 w-3.5" />
+            {t('preview')}
+          </Button>
+        )}
+        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onClose} aria-label={t('closeAriaLabel')}>
           <X className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
 
       <ContextLine builderContext={builderContext} />
@@ -573,100 +470,55 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
         aria-live="polite"
         aria-relevant="additions text"
         aria-label={t('messagesAriaLabel')}
-        className="flex-1 space-y-3 overflow-y-auto px-3 py-3"
+        className="flex-1 space-y-5 overflow-y-auto px-4 py-4"
       >
-        {(conversationsLoading || activeConvLoading) && typedMessages.length === 0 && (
-          <div className="flex items-center justify-center pt-8">
-            <div className="flex gap-1">
-              {[0, 1, 2].map((i) => (
-                <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground/40" style={{ animationDelay: `${i * 150}ms` }} />
-              ))}
+        {isLoading && <Loader2 className="mx-auto mt-8 h-5 w-5 animate-spin text-muted-foreground" />}
+        {isEmpty && (
+          <div className="space-y-4 pt-6">
+            <div className="space-y-1">
+              <p className="text-base font-semibold text-foreground">{t(hasFields ? 'empty.editTitle' : 'empty.startTitle')}</p>
+              <p className="text-sm text-muted-foreground">{t('empty.hint')}</p>
             </div>
+            {isConversationReady && <div className="space-y-2">{chipButtons}</div>}
           </div>
         )}
-        {typedMessages.length === 0 && !isStreaming && !conversationsLoading && !activeConvLoading && (
-          <p className="px-4 pt-8 text-center text-xs text-muted-foreground">
-            {t('emptyState')}
-          </p>
-        )}
-        {typedMessages.map((msg, i) => {
-          // Persisted messages can have a null/undefined id (older saves didn't set one).
-          // Falling back to the index keeps keys unique so React doesn't drop colliding
-          // children — which previously blanked the chat when several ids were null.
-          const key = msg.id ?? `msg-${i}`;
-          return msg.role === 'user' ? (
-            <UserBubble key={key} message={msg} />
+        {messages.map((msg, i) =>
+          msg.role === 'user' ? (
+            <UserBubble key={msg.id ?? `msg-${i}`} message={msg} />
           ) : (
             <AssistantMessage
-              key={key}
+              key={msg.id ?? `msg-${i}`}
               message={msg}
+              formId={formId}
               isStreaming={isStreaming && msg === lastMsg}
-              onUndo={() => undoMessage(msg.id)}
-              canUndo={msg.id === lastMutatingMessageId && !isStreaming}
+              isLast={msg === lastMsg}
+              outcomes={outcomesOf(msg)}
+              onResult={(toolCallId, outcome, resultId) => resolveCard(msg.id, toolCallId, outcome, resultId)}
+              onUndo={msg.id === undoableMessageId ? () => undoMessage(msg.id) : undefined}
+              onAnswer={sendMessage}
+              onShow={handleShow}
             />
-          );
-        })}
-        {showStatusIndicator && <StatusIndicator />}
-        <ValidationSuggestionCard />
-        <DestructiveActionCard />
-        <AutomationProposalCard formId={formId} />
-        <BrandKitProposalCard />
-        <SettingsProposalCard />
-        <ConditionChangeCard />
+          )
+        )}
+        {isStreaming && lastMsg?.role !== 'assistant' && <ThinkingDots />}
+        {errorKind && (
+          <div role="alert" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100" data-testid="ai-error">
+            <p>{t(`error.${errorKind}`, { values: { max: MAX_CHAT_MESSAGE_CHARS } })}</p>
+            {canRetry && (
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={retry}>
+                <RotateCcw className="h-3.5 w-3.5" />
+                {t('error.retry')}
+              </Button>
+            )}
+            {errorKind === 'credits' && <a href={pricingPath('paywall')} className="font-medium underline">{t('tokenMeter.upgrade')}</a>}
+          </div>
+        )}
         <div ref={messagesEndRef} />
       </div>
 
-      <AITokenMeter organizationId={organizationId} />
-
-      {/* Input */}
-      <div className="border-t border-border p-3">
-        {!isStreaming && isConversationReady && chips.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {chips.map((chip) => {
-              // Phase 3.2: premium styles per chip category
-              const catStyles: Record<string, string> = {
-                add: 'border-emerald-200 bg-emerald-50/30 text-emerald-700 hover:bg-emerald-50 hover:border-emerald-300 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-400 dark:hover:bg-emerald-950/40',
-                edit: 'border-blue-200 bg-blue-50/30 text-blue-700 hover:bg-blue-50 hover:border-blue-300 dark:border-blue-900/50 dark:bg-blue-950/20 dark:text-blue-400 dark:hover:bg-blue-950/40',
-                structure: 'border-indigo-200 bg-indigo-50/30 text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300 dark:border-indigo-900/50 dark:bg-indigo-950/20 dark:text-indigo-400 dark:hover:bg-indigo-950/40',
-                style: 'border-amber-200 bg-amber-50/30 text-amber-700 hover:bg-amber-50 hover:border-amber-300 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-400 dark:hover:bg-amber-950/40',
-                ai: 'border-purple-200 bg-purple-50/30 text-purple-700 hover:bg-purple-50 hover:border-purple-300 dark:border-purple-900/50 dark:bg-purple-950/20 dark:text-purple-400 dark:hover:bg-purple-950/40',
-              };
-
-              const styleClass = catStyles[chip.category] || 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground';
-
-              return (
-                <button
-                  key={chip.key}
-                  onClick={() => {
-                    if (chip.key === 'remixForm') {
-                      setInput(chip.prompt);
-                    } else {
-                      sendMessage(chip.prompt);
-                    }
-                  }}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-all shadow-sm',
-                    styleClass,
-                    'disabled:cursor-not-allowed disabled:opacity-40'
-                  )}
-                >
-                  {chip.icon ? (
-                    <ChipIcon name={chip.icon} className="shrink-0" />
-                  ) : (
-                    <GradientSparkles size={11} className="shrink-0" />
-                  )}
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-        <div
-          className={cn(
-            'flex items-end gap-2 rounded-xl border border-border bg-background px-3 py-2 shadow-sm',
-            'transition-all duration-150 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20'
-          )}
-        >
+      <div className="space-y-2 border-t border-border px-4 py-3">
+        {showChips && !isEmpty && <div className="flex gap-1.5 overflow-x-auto pb-1">{chipButtons}</div>}
+        <div className="flex items-end gap-2 rounded-xl border border-border bg-background px-3 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
           <textarea
             ref={inputRef}
             aria-label={t('inputAriaLabel')}
@@ -675,40 +527,22 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
             onKeyDown={handleKeyDown}
             maxLength={MAX_CHAT_MESSAGE_CHARS}
             placeholder={t('inputPlaceholder')}
-            disabled={isStreaming || !isConversationReady}
+            disabled={!isConversationReady}
             rows={1}
-            className={cn(
-              'flex-1 resize-none bg-transparent text-sm outline-none placeholder:text-muted-foreground',
-              'max-h-28 overflow-y-auto py-1 leading-5',
-              'disabled:opacity-50'
-            )}
-            style={{ minHeight: '24px' }}
+            className="max-h-40 min-h-6 flex-1 resize-none overflow-y-auto bg-transparent py-1 text-base leading-5 outline-none placeholder:text-muted-foreground disabled:opacity-50 md:text-sm"
           />
           {isStreaming ? (
-            <button
-              onClick={cancel}
-              aria-label={t('cancel')}
-              className="mb-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive transition-colors hover:bg-destructive/20"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+            <Button size="icon" variant="outline" className="h-8 w-8 shrink-0" onClick={cancel} aria-label={t('stop')}>
+              <Square className="h-3 w-3 fill-current" />
+            </Button>
           ) : (
-            <button
-              onClick={handleSend}
-              disabled={!input.trim() || !isConversationReady}
-              aria-label={t('send')}
-              className={cn(
-                'mb-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg',
-                'bg-primary text-primary-foreground',
-                'transition-colors hover:bg-primary/90',
-                'disabled:cursor-not-allowed disabled:opacity-40'
-              )}
-            >
-              <Send className="h-3.5 w-3.5" />
-            </button>
+            <Button size="icon" className="h-8 w-8 shrink-0" onClick={handleSend} disabled={!input.trim() || !isConversationReady} aria-label={t('send')}>
+              <ArrowUp className="h-4 w-4" />
+            </Button>
           )}
         </div>
       </div>
+      <AITokenMeter organizationId={organizationId} />
     </aside>
   );
 };

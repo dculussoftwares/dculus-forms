@@ -10,9 +10,9 @@ return *descriptions* of operations; the browser applies them to the Y.js
 document, which syncs to everyone else through the normal collaboration path. The
 AI is just another editor sitting at the same document.
 
-The rest of this page is about cost. Every design decision here — model routing,
-tool tiers, prompt structure, history summarisation — exists to make a turn
-cheaper without making it worse.
+The rest of this page is about cost. Tool groups, prompt structure, compact
+results and compact history all exist to make a turn cheaper without making it
+worse.
 
 ## At a glance
 
@@ -39,22 +39,15 @@ cheaper without making it worse.
                  ▼
   ┌──────────────────────────────────┐
   │ Build context                    │
-  │  · load history, prune tool calls │
-  │  · summarise if long              │
-  │  · read Y.js schema (10 s cache)  │
-  └──────────────┬───────────────────┘
-                 ▼
-  ┌──────────────────────────────────┐
-  │ classifyIntent  (regex, no API)  │
-  │   simple → nano  + core tools    │
-  │   complex → mini + full tools    │
-  │   question → nano, no agent      │
+  │  · history as short text         │
+  │  · read Y.js schema (10 s cache) │
+  │  · predictToolGroups (keywords)  │
   └──────────────┬───────────────────┘
                  ▼
   ┌──────────────────────────────────┐
   │ ToolLoopAgent                    │
   │   static prompt (byte-stable)    │
-  │ + tools                          │
+  │ + core tools + loaded groups     │
   │ + history                        │
   │ + ephemeral context (last)       │
   └──────────────┬───────────────────┘
@@ -85,13 +78,11 @@ limits behave.
 
 ### Building the context cheaply
 
-Three compressions run before the model sees anything:
-
-1. **`truncateToolResults`** caps any single tool result at 8,000 characters.
-2. **`pruneToolCallsFromHistory`** replaces old tool-call payloads with compact
-   annotations.
-3. **`summarizeHistoryIfNeeded`** summarises once the conversation passes four
-   user turns, and only the six most recent messages are carried verbatim.
+`toModelHistory` (`lib/aiChatHistory.ts`) replays earlier turns as plain text. A turn
+that added five fields becomes one line saying so, together with what the user
+decided on its cards ("applied", "dismissed", "not answered yet") and whether they
+undid it. Tool payloads are never sent twice: the current form is in the context
+anyway. The last four messages stay whole and older ones are shortened.
 
 Then the form schema is read from the Y.js document — cached for 10 seconds, so a
 rapid back-and-forth doesn't re-parse it every turn.
@@ -102,20 +93,21 @@ is local to `aiChat.ts`) rather than calling the shared
 shape rather than the raw serialized schema. Same source row, different
 projection.
 
-### Intent classification
+### Tool groups
 
-`classifyIntent` is pure regex. No API call, no latency, no cost. It sorts the
-message into three buckets that each pick a model *and* a tool set:
+Every tool schema is paid for on every step, so a turn starts with eight core tools
+and the other five groups (logic, automations, settings, brand, structure) are added
+when needed. `predictToolGroups` is a keyword match, with no API call, that preloads
+the groups a message clearly needs. It can only save a step, never withhold a tool:
+the model calls `loadTools` for the rest, and `prepareStep` widens `activeTools` on
+the next step.
 
-| Intent | Model | Tools | Steps |
-|---|---|---|---|
-| `simple` — add, rename, remove, reorder | nano | `core` | 8 |
-| `complex` — analysis, remix, bulk edits | mini | `full` | 15 |
-| `question` — "what field types do you support?" | nano | `minimal` | no agent at all |
+There is one agent and one model for every message. An earlier version routed
+messages by regex to different models and tool sets, and a misrouted request met a
+model without the tool it needed.
 
-Questions skip the `ToolLoopAgent` entirely and use a direct `streamText`, saving
-roughly 2,100 tokens of tool schemas that were never going to be called. Ambiguous
-or short messages default to `simple`, so nano is the cost-saving default.
+`askUser` has no `execute`, so calling it ends the turn. The chat shows the question
+with clickable options and the answer arrives as the user's next message.
 
 ### The prompt, shaped for caching
 
@@ -125,7 +117,7 @@ provider-side prefix caching hits:
 
 ```
 [ static system prompt ]   ← no per-turn data, byte-stable
-[ tool definitions     ]   ← varies only by tier
+[ tool definitions     ]   ← fixed order; a loaded group only adds to the end
 [ conversation history ]   ← append-only
 [ ephemeral context    ]   ← ALL the per-turn data, last
 ```
@@ -137,10 +129,7 @@ ephemeral in the strict sense — it must never be persisted into conversation
 history, or the next turn's prefix changes and every cache hit is lost.
 
 Tool-specific behavioural rules live in each tool's own description rather than
-the system prompt, which cut it from ~525 tokens to ~210.
-
-`buildPromptCacheOptions(conversationId)` adds cache affinity so repeated turns in
-one conversation land on the same cached prefix.
+the system prompt, so they are paid for only while that tool is loaded.
 
 ### Snapshot or read tools, not both
 
@@ -159,26 +148,29 @@ remix converges instead of hitting the context limit.
 
 ### How the edit actually lands
 
-The tools return operation descriptions — `ADD_FIELD`, `UPDATE_FIELDS`,
-`REMOVE_FIELDS`, `RELOCATE_FIELD`, `REORDER`, `ADD_PAGE`, and so on. The backend
-does not touch the document.
+The tools return operation descriptions such as `ADD_FIELD`, `UPDATE_FIELDS`, `REORDER`
+or `ADD_CONDITION_RULE`, and a `BATCH` when one call makes several. The backend does
+not touch the document. New fields and pages get their ids on the server, so a rule
+or an email written in the same turn can already name them.
 
-`useAIChat` watches the streamed message parts and, for each mutation tool result
-it hasn't already seen, calls `applyAIOp` against the Zustand store — which writes
-to Y.js, which syncs to every other connected editor. Applied tool-call ids are
-tracked in a ref so a re-streamed part can't apply twice, and historical messages
-loaded on page reload are skipped entirely since their mutations are already in
-the document.
+`useAIChat` watches the streamed message parts and calls `applyAIOp` for each result
+it has not seen, which writes to Y.js and syncs to every other connected editor.
+Applied tool-call ids are tracked so a re-streamed part cannot apply twice, and
+messages loaded from the server are skipped because their edits are already in the
+document.
 
-**Proposals are separate.** `removeFields`, `removePage`,
-`proposeFieldTypeChange`, `proposeValidation` and `upsertConditionRule` don't
-mutate anything — they enqueue a confirmation card, and the real mutation happens
-when the user clicks Accept. The system prompt instructs the model to say "will be
-once confirmed" rather than "deleted".
+**Undo** records only what runs while an AI result is applied, one step per turn, so
+it never takes back what someone typed in the meantime.
+
+**Cards.** Deletions, field type changes, automations, settings and brand kits return
+`PROPOSE_*` operations. `applyAIOp` ignores them; the chat renders each one as a card
+from the message itself, and the real mutation runs when the user confirms. The
+decision is saved in the message's metadata (`outcomes`), so a card survives a reload
+and the model learns what happened.
 
 ### Billing
 
-`recordAITokenUsage` converts tokens to milli-credits at a per-tier rate and
+`recordAITokenUsage` converts tokens to milli-credits (1 credit = 1,000 tokens) and
 writes to `AIUsage`, keyed on the organization and the billing period. Credits
 derive their period from `Subscription.currentPeriodStart` — a different clock
 from views and submissions, which reset on renewal.
@@ -193,8 +185,9 @@ from views and submissions, which reset on renewal.
   subsequent turn its cache hit.
 - **The ephemeral context is never persisted.** It's the enforcement of the rule
   above.
-- **Intent classification stays free.** A regex, not a model call. The moment it
-  needs an API call, the cost model it exists to protect is gone.
+- **Keywords may only add tools.** `predictToolGroups` saves a step when it matches
+  and costs one `loadTools` step when it does not. It must never decide what is possible.
+- **Tool order is fixed.** Reordering tools changes the prefix and loses the cache.
 - **Snapshot or read tools, never both.** They solve the same problem at
   different form sizes.
 - **Applied tool-call ids are deduplicated.** Streaming can redeliver a part;
@@ -210,7 +203,7 @@ What this exposes:
 |---|---|---|---|
 | `POST /api/ai/chat` | `useAIChat` in form-app | AI SDK UI message stream | The stream protocol version changes |
 | Operation shapes (`ADD_FIELD`, …) | `applyAIOp` in form-app | Discriminated union on `type` | An op is renamed without updating the client |
-| `MUTATION_TOOL_NAMES` / `PROPOSAL_TOOL_NAMES` | `useAIChat` | A tool is in exactly one set | A new tool is added to neither and silently does nothing |
+| `PROPOSE_*` operations | The cards in `components/form-builder/tool-parts` | The type prefix decides whether an operation applies or waits | A new proposal has no card in `AIEditDrawer` |
 | `checkAITokenBudget` | This route, the subscription UI | `{ allowed, used, limit }` in credits | Units change from credits to tokens |
 | `STATIC_SYSTEM_PROMPT` | The agent, prefix caching | Byte-identical across requests | Anything dynamic is interpolated into it |
 
@@ -222,7 +215,7 @@ What this depends on:
 | `formSchemaCache` | `lib/formSchemaCache.ts` | The 10-second schema cache |
 | `requireOrganizationMembership` | Auth middleware | Access control |
 | `aiUsageService` | Services | Budget and metering |
-| `ai` SDK (`ToolLoopAgent`, `streamText`) | npm | The agent loop |
+| `ai` SDK (`ToolLoopAgent`) | npm | The agent loop |
 | Y.js store slices | form-app | Where operations are applied |
 
 ## Data touched
@@ -242,22 +235,23 @@ What this depends on:
 | Not an org member | 403 |
 | Conversation not found or not owned | 404 |
 | `validateUIMessages` throws | Falls back to unvalidated messages with a warning — validation never executes tools |
-| Question-path `streamText` fails | Falls back to the full agent |
+| Primary model is rate limited or overloaded | The same call goes to the fast deployment, before anything is streamed |
+| Both are busy | The chat shows "busy" with **Try again** |
+| A tool gets bad input | It returns `{ error }` and the model corrects itself; a batch applies completely or not at all |
 | Context grows past ~50k tokens | `pruneMessages` drops old reasoning and tool calls |
 
-No automatic retry on model errors; the user resends.
+**Try again** is offered only when the failed turn changed nothing, so its work is never done twice.
 
 ## Configuration
 
 | Setting | Where | Effect |
 |---|---|---|
-| `AI_PRIMARY_MODEL` (default `gpt-5.4-mini`) | Environment | The `mini` tier |
-| `AI_FAST_MODEL` (default `gpt-5.4-nano`) | Environment | The `nano` tier |
+| `AI_PRIMARY_MODEL` (default `gpt-6-luna`) | Environment | The chat model |
+| `AI_FAST_MODEL` (default `gpt-6-luna-fast`) | Environment | Conversation titles, and the chat when the primary is busy |
 | `AI_PRIMARY_BASE_URL` / `AI_PRIMARY_API_KEY` | Environment | Provider endpoint |
+| `AI_REASONING_EFFORT` | Environment | How much the chat model thinks. Unset: `low` on OpenAI and Azure, none elsewhere |
 | `SNAPSHOT_FIELD_THRESHOLD = 40` | `aiChat.ts` | Snapshot vs read tools |
-| `MAX_TOOL_RESULT_CHARS = 8000` | `aiChatService.ts` | Tool result truncation |
-| `MAX_HISTORY_MESSAGES = 6` | `aiChatService.ts` | Verbatim history depth |
-| `SUMMARISE_AFTER_USER_TURNS = 4` | `aiChatService.ts` | When summarisation kicks in |
+| `MAX_STEPS = 12` | `formEditAgent.ts` | Steps in one turn |
 | `COMPACTION_THRESHOLD_TOKENS = 50000` | `formEditAgent.ts` | Mid-loop pruning |
 | Plan AI credit limit | Per plan | Budget ceiling |
 
@@ -272,12 +266,11 @@ No automatic retry on model errors; the user resends.
 
 - **Persisting the ephemeral context silently doubles your token bill.** Nothing
   breaks. The prefix cache just stops hitting, on every turn, forever.
-- **A new mutation tool must be added to `MUTATION_TOOL_NAMES`.** If it isn't, the
-  model calls it, the result streams, and nothing happens in the builder — with no
-  error anywhere.
-- **`classifyIntent` is regex-based and will misroute.** An unusually phrased
-  complex request can land on nano with `core` tools. That's an accepted
-  trade — the failure mode is a weaker answer, not a wrong edit.
+- **A new tool must be added to `CORE_TOOLS` or a group in `aiToolGroups.ts`.**
+  Otherwise the model never sees it. A new operation also needs a case in
+  `applyAIOp` and a row in `aiOpSummary.ts`, or it does nothing, or nothing visible.
+- **Edits returned after the browser disconnects are lost.** They are saved in the
+  conversation, but only an open browser applies them.
 - **The 10-second schema cache can serve a stale form.** If a collaborator changes
   the structure mid-conversation, the model may act on the previous shape.
 - **Budget checks race.** Concurrent requests from one org can both pass and

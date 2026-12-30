@@ -1,7 +1,8 @@
-// Existing conditional logic tools: listConditionRules + proposeConditionChange.
+// Existing conditional logic tools: listConditionRules + changeConditionRule.
 import { describe, it, expect, vi } from 'vitest';
 import type { ConditionalRule } from '@dculus/types';
-import { createFormEditTools, describeConditionRule } from '../aiFormEditTools.js';
+import { createFormEditTools } from '../aiFormEditTools.js';
+import { describeConditionRule } from '../aiConditionTools.js';
 
 vi.mock('../prisma.js', () => ({ prisma: {} }));
 
@@ -66,30 +67,8 @@ const schema = {
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const tools = (s: any = schema, opts: Record<string, unknown> = {}) => createFormEditTools(s, { toolTier: 'full', ...opts }) as any;
+const tools = (s: any = schema, opts: Record<string, unknown> = {}) => createFormEditTools(s, opts) as any;
 const run = (tool: any, input: unknown) => tool.execute!(input, { messages: [], toolCallId: 't' });
-
-describe('existing-logic tool gating', () => {
-  it('offers both tools on the full tier when rules exist', () => {
-    const keys = Object.keys(tools());
-    expect(keys).toContain('listConditionRules');
-    expect(keys).toContain('proposeConditionChange');
-  });
-
-  it('offers listConditionRules but no change tool when the form has no rules', () => {
-    const keys = Object.keys(tools({ ...schema, conditions: undefined }));
-    expect(keys).toContain('listConditionRules');
-    expect(keys).not.toContain('proposeConditionChange');
-  });
-
-  it('keeps both tools off the core and minimal tiers', () => {
-    for (const toolTier of ['core', 'minimal']) {
-      const keys = Object.keys(tools(schema, { toolTier }));
-      expect(keys).not.toContain('listConditionRules');
-      expect(keys).not.toContain('proposeConditionChange');
-    }
-  });
-});
 
 describe('describeConditionRule', () => {
   it('uses labels, page titles and the resting state of the target', () => {
@@ -133,33 +112,36 @@ describe('listConditionRules', () => {
   });
 });
 
-describe('proposeConditionChange', () => {
-  it('proposes disabling an enabled rule without changing anything', async () => {
-    const result = await run(tools().proposeConditionChange, { ruleId: 'r-phone', action: 'disable', rationale: 'Asked to turn it off' });
-    expect(result).toEqual({
-      type: 'PROPOSE_CONDITION_CHANGE',
-      action: 'disable',
+describe('changeConditionRule', () => {
+  const change = (input: Record<string, unknown>, t = tools()) => run(t.changeConditionRule, input);
+
+  it('disables a rule and leaves the rest of it alone', async () => {
+    expect(await change({ ruleId: 'r-phone', action: 'disable' })).toEqual({
+      type: 'CHANGE_CONDITION_RULE',
       ruleId: 'r-phone',
-      ruleSummary: 'If "Contact method" is "Phone" then show "Phone" (hidden until this matches)',
-      rationale: 'Asked to turn it off',
+      rule: { ...RULES[0], enabled: false },
+      summary: expect.stringContaining('If "Contact method" is "Phone" then show "Phone"'),
     });
   });
 
   it('refuses no-op enable/disable and unknown rules', async () => {
-    const t = tools();
-    expect((await run(t.proposeConditionChange, { ruleId: 'r-off', action: 'disable', rationale: 'x' })).error).toMatch(/already off/);
-    expect((await run(t.proposeConditionChange, { ruleId: 'r-phone', action: 'enable', rationale: 'x' })).error).toMatch(/already on/);
-    expect((await run(t.proposeConditionChange, { ruleId: 'nope', action: 'delete', rationale: 'x' })).error).toMatch(/listConditionRules/);
+    expect((await change({ ruleId: 'r-off', action: 'disable' })).error).toMatch(/already off/);
+    expect((await change({ ruleId: 'r-phone', action: 'enable' })).error).toMatch(/already on/);
+    expect((await change({ ruleId: 'nope', action: 'delete' })).error).toMatch(/listConditionRules/);
   });
 
-  it('proposes enabling and deleting', async () => {
+  it('asks before deleting and keeps the rule until then', async () => {
     const t = tools();
-    expect(await run(t.proposeConditionChange, { ruleId: 'r-off', action: 'enable', rationale: 'x' })).toMatchObject({ type: 'PROPOSE_CONDITION_CHANGE', action: 'enable', ruleId: 'r-off' });
-    expect(await run(t.proposeConditionChange, { ruleId: 'r-dead', action: 'delete', rationale: 'x' })).toMatchObject({ action: 'delete', ruleId: 'r-dead' });
+    expect(await change({ ruleId: 'r-dead', action: 'delete' }, t)).toEqual({
+      type: 'PROPOSE_DELETE_CONDITION_RULE',
+      ruleId: 'r-dead',
+      ruleSummary: expect.stringContaining('[deleted question]'),
+    });
+    expect((await run(t.listConditionRules, {})).rules).toHaveLength(RULES.length);
   });
 
   it('replaces a rule in place with the same validation as upsertConditionRule', async () => {
-    const result = await run(tools().proposeConditionChange, {
+    const result = await change({
       ruleId: 'r-stale',
       action: 'replace',
       rule: {
@@ -167,11 +149,9 @@ describe('proposeConditionChange', () => {
         terms: [{ field: 'Contact method', operator: 'equals', value: 'email' }],
         actions: [{ type: 'setPageVisibility', page: 'Feedback', defaultState: 'visible' }],
       },
-      rationale: 'SMS is no longer an option; Email is the closest match.',
     });
     expect(result).toMatchObject({
-      type: 'PROPOSE_CONDITION_CHANGE',
-      action: 'replace',
+      type: 'CHANGE_CONDITION_RULE',
       ruleId: 'r-stale',
       rule: {
         id: 'r-stale', // keeps its id
@@ -179,37 +159,42 @@ describe('proposeConditionChange', () => {
         terms: [{ fieldId: 'contact', operator: 'equals', value: 'Email' }], // option text resolved
         actions: [{ type: 'hidePage', pageId: 'page-2' }],
       },
-      newRuleSummary: 'If "Contact method" is "Email" then hide page "Feedback" (shown until this matches)',
+      summary: 'If "Contact method" is "Email" then hide page "Feedback" (shown until this matches)',
     });
   });
 
   it('keeps a disabled rule disabled when replacing it', async () => {
-    const result = await run(tools().proposeConditionChange, {
+    const result = await change({
       ruleId: 'r-off',
       action: 'replace',
       rule: { combinator: 'any', terms: [{ field: 'Contact method', operator: 'isFilled' }], actions: [{ type: 'requireField', fields: ['Notes'] }] },
-      rationale: 'x',
     });
     expect(result.rule.enabled).toBe(false);
   });
 
   it('rejects an invalid or missing replacement, and an identical one', async () => {
-    const t = tools();
-    expect((await run(t.proposeConditionChange, { ruleId: 'r-stale', action: 'replace', rationale: 'x' })).error).toMatch(/needs the complete corrected rule/);
-    const invalid = await run(t.proposeConditionChange, {
+    expect((await change({ ruleId: 'r-stale', action: 'replace' })).error).toMatch(/needs the complete corrected rule/);
+    const invalid = await change({
       ruleId: 'r-stale',
       action: 'replace',
       rule: { combinator: 'all', terms: [{ field: 'Contact method', operator: 'equals', value: 'Fax' }], actions: [{ type: 'requireField', fields: ['Notes'] }] },
-      rationale: 'x',
     });
     expect(invalid.error).toMatch(/not one of the options/);
-    const same = await run(t.proposeConditionChange, {
+    const same = await change({
       ruleId: 'r-phone',
       action: 'replace',
       rule: { combinator: 'all', terms: [{ field: 'Contact method', operator: 'equals', value: 'Phone' }], actions: [{ type: 'setFieldVisibility', fields: ['Phone'], defaultState: 'hidden' }] },
-      rationale: 'x',
     });
     expect(same.error).toMatch(/identical/);
+  });
+});
+
+describe('upsertConditionRule twice', () => {
+  it('refuses a rule the form already has, also one added earlier in the turn', async () => {
+    const t = tools();
+    const rule = { combinator: 'all', terms: [{ field: 'Contact method', operator: 'equals', value: 'Phone' }], actions: [{ type: 'requireField', fields: ['Phone'] }] };
+    expect((await run(t.upsertConditionRule, rule)).type).toBe('ADD_CONDITION_RULE');
+    expect((await run(t.upsertConditionRule, rule)).error).toMatch(/already has exactly this rule/);
   });
 });
 
@@ -218,13 +203,23 @@ describe('upsertConditionRule skipToPage targets', () => {
     combinator: 'all',
     terms: [{ field: 'Contact method', operator: 'equals', value: 'Email' }],
     actions: [{ type: 'skipToPage', page }],
-    rationale: 'test',
   });
 
   it('resolves "last page" to the final existing page', async () => {
     const result = await run(tools().upsertConditionRule, skip('Last Page'));
-    expect(result.type).toBe('PROPOSE_CONDITION_RULE');
+    expect(result.type).toBe('ADD_CONDITION_RULE');
     expect(result.rule.actions).toEqual([{ type: 'skipToPage', pageId: 'page-2' }]);
+  });
+
+  it('tells pages with Tamil titles apart, and never guesses one', async () => {
+    const schema = { pages: [
+      { id: 'p1', title: 'தொடக்கம்', fields: [{ id: 'q', type: 'radio_field', label: 'Contact method', options: ['Email', 'Phone'] }] },
+      { id: 'p2', title: 'முகவரி', fields: [] },
+      { id: 'p3', title: 'கருத்து', fields: [] },
+    ] };
+    const t = () => createFormEditTools(schema as any) as any;
+    expect((await run(t().upsertConditionRule, skip('கருத்து'))).rule.actions).toEqual([{ type: 'skipToPage', pageId: 'p3' }]);
+    expect((await run(t().upsertConditionRule, skip('பணம்'))).error).toMatch(/couldn't find a page/);
   });
 
   it('rejects a skip to the trigger page instead of accepting a rule that never fires', async () => {
@@ -243,12 +238,11 @@ describe('upsertConditionRule between + skipToEnd', () => {
     combinator: 'all',
     terms: [{ field, operator, value, valueTo }],
     actions: [{ type: 'skipToEnd' }],
-    rationale: 'test',
   });
 
   it('builds an inclusive numeric range and an end-of-form skip', async () => {
     const result = await run(tools().upsertConditionRule, between('Age', '18', 65));
-    expect(result.type).toBe('PROPOSE_CONDITION_RULE');
+    expect(result.type).toBe('ADD_CONDITION_RULE');
     expect(result.rule.terms).toEqual([{ fieldId: 'age', operator: 'between', value: 18, valueTo: 65 }]);
     expect(result.rule.actions).toEqual([{ type: 'skipToEnd' }]);
   });
@@ -290,7 +284,7 @@ describe('upsertConditionRule between + skipToEnd', () => {
 
 describe('edits that claim a change', () => {
   it('fails updateFields for ids that are not in the form', async () => {
-    const result = await run(tools().updateFields, { fieldIds: ['nope'], updates: { label: 'Renamed' } });
+    const result = await run(tools().updateFields, { items: [{ fieldIds: ['nope'], label: 'Renamed' }] });
     expect(result.error).toMatch(/Unknown field ids: nope/);
     expect(result.type).toBeUndefined();
   });

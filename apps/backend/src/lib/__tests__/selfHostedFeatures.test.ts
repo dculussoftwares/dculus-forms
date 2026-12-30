@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getFastModel, getRoutedModelId, isAiConfigured } from '../ai.js';
+import { getFastModel, isAiConfigured } from '../ai.js';
 import { assertAiConfigured } from '../../services/aiUsageService.js';
 import { generateOTPEmailHtml, generateOTPEmailText } from '../../templates/otpEmail.js';
 import { generateResetPasswordEmailHtml } from '../../templates/resetPasswordEmail.js';
@@ -22,13 +22,15 @@ describe('self-hosted optional features', () => {
 
   it('uses the primary model for the fast tier when only one is configured', () => {
     vi.stubEnv('AI_PRIMARY_API_KEY', 'key');
+    vi.stubEnv('AI_PRIMARY_BASE_URL', 'http://my-llm.internal/v1');
     vi.stubEnv('AI_PRIMARY_MODEL', 'my-model');
-    expect(getRoutedModelId('nano')).toBe('my-model');
+    const fastModelId = () => (getFastModel() as { modelId: string }).modelId;
+    expect(fastModelId()).toBe('my-model');
     vi.stubEnv('AI_FAST_MODEL', 'cheap-model');
-    expect(getRoutedModelId('nano')).toBe('cheap-model');
+    expect(fastModelId()).toBe('cheap-model');
     vi.stubEnv('AI_FAST_API_KEY', 'key2');
     vi.stubEnv('AI_FAST_MODEL', 'small-model');
-    expect(getRoutedModelId('nano')).toBe('small-model');
+    expect(fastModelId()).toBe('small-model');
   });
 
   it('never sends the fast tier to a provider the operator did not choose', () => {

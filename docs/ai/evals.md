@@ -1,7 +1,7 @@
 # AI evals
 
 Live-model evals call the real AI deployments and grade what comes back. They are opt-in and
-never part of `pnpm test`; the deterministic AI tests (wire protocol, intent routing, tool
+never part of `pnpm test`; the deterministic AI tests (wire protocol, tool groups, tool
 validation) run in the normal unit suites.
 
 - Files: `apps/backend/src/evals/*.live.eval.ts`
@@ -13,7 +13,7 @@ validation) run in the normal unit suites.
 
 | File | Feature under test | Model | What is graded |
 | --- | --- | --- | --- |
-| `formEditAgent.live.eval.ts` | Builder AI chat (`routes/aiChat.ts`, `lib/formEditAgent.ts`) | primary + fast (routed by intent) | Tool calls and their arguments for common edits (add, update, remove, move, pages, quiz key, conditions, Tamil), no tool errors, and the reply format of the chat panel |
+| `formEditAgent.live.eval.ts` | Builder AI chat (`routes/aiChat.ts`, `lib/formEditAgent.ts`) | primary | Whole forms (fields, email, thank-you page, logic, settings in one message), single edits, when it asks and when it must not, permissions, prompt injection, Tamil; no leftover tool errors, the reply format, and a token ceiling per case |
 | `formGeneration.live.eval.ts` | "Create with AI" (`generateFormWithAI` in `services/aiService.ts`) | primary | Field count per mode (quick 1-5, standard 6-10, professional 10-20), only known field types, choice fields have 2+ options, quiz questions are radio/checkbox and keyed with one of their own options, a Tamil prompt gives Tamil labels, hidden fields only in professional mode and only tied to a `utm_*` parameter |
 | `sampleData.live.eval.ts` | PDF preview sample data (`generateAiSampleData`) and Responses "Fake Response" (`generateAiFakeResponses`) | fast | Every field id answered exactly once (read from the raw model output, before the service folds it into a map), select/radio/checkbox answers copied from the listed options, dates `YYYY-MM-DD`, numbers, times, ratings, yes/no, URLs and emails well formed, Tamil labels answered in Tamil, fake responses distinct (names, emails, whole answer sets, spread across options) |
 
@@ -61,8 +61,7 @@ A failing case also records its first failure message. `EVAL_MIN_PASS_RATE` (0 t
 cd apps/backend && EVAL_REPEAT=5 npx vitest run --config vitest.eval.config.ts src/evals/sampleData.live.eval.ts
 ```
 
-`formEditAgent.live.eval.ts` still uses plain `it`, so it runs once and writes no summary. To
-move it over, replace `it(...)` with `repeatIt(...)` from `createEvalSuite('formEditAgent')`.
+Set `EVAL_DEBUG=1` to print each builder chat turn: its tool calls, errors, reply and tokens.
 
 ## CI
 
@@ -81,11 +80,11 @@ deployment is assumed to cost the same or less):
 
 | Suite | Calls per run | Approx. tokens | Approx. cost per run |
 | --- | --- | --- | --- |
-| `formEditAgent` (chat) | 14 agent turns, some with several steps | | 1-2 US cents |
+| `formEditAgent` (chat) | 39 agent turns, 1-4 steps each | ~8,900 per turn, ~84% of it cached input | 2-4 US cents |
 | `formGeneration` | 7 | ~1,550-2,050 in and ~250-1,700 out per call | under 1 US cent |
 | `sampleData` | 3 | ~500-650 in and ~200-700 out per call | well under 0.1 US cent |
 
-A full run costs about 2-3 US cents; `EVAL_REPEAT=N` multiplies that by N.
+A full run costs about 3-5 US cents; `EVAL_REPEAT=N` multiplies that by N.
 
 ## Adding a case
 

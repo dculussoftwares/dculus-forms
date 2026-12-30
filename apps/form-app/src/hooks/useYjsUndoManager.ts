@@ -1,57 +1,57 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import * as Y from 'yjs';
 import { useFormBuilderStore } from '../store/useFormBuilderStore';
 
+/**
+ * Undo for the AI chat. It records only what runs inside `capture`, one step per AI turn, so
+ * undoing a turn never takes back what the user or a collaborator typed in the meantime. (The
+ * builder's own Cmd/Ctrl+Z is separate and covers AI edits too.)
+ */
 export function useYjsUndoManager() {
   const ydoc = useFormBuilderStore((state) => state.ydoc);
-  const undoManagerRef = useRef<Y.UndoManager | null>(null);
-  const [canUndo, setCanUndo] = useState(false);
+  const managerRef = useRef<Y.UndoManager | null>(null);
+  const capturing = useRef(false);
 
   useEffect(() => {
-    if (!ydoc) {
-      undoManagerRef.current = null;
-      setCanUndo(false);
-      return;
-    }
-
-    const formSchemaMap = ydoc.getMap('formSchema');
-    const manager = new Y.UndoManager([formSchemaMap], {
-      captureTimeout: 60_000, // group all changes within 60 s into one undo step
+    if (!ydoc) return;
+    const manager = new Y.UndoManager([ydoc.getMap('formSchema')], {
+      captureTimeout: Number.MAX_SAFE_INTEGER,
+      captureTransaction: () => capturing.current,
     });
-
-    manager.on('stack-item-added', () => setCanUndo(manager.undoStack.length > 0));
-    manager.on('stack-item-popped', () => setCanUndo(manager.undoStack.length > 0));
-
-    undoManagerRef.current = manager;
-
+    managerRef.current = manager;
     return () => {
       manager.destroy();
-      undoManagerRef.current = null;
-      setCanUndo(false);
+      managerRef.current = null;
     };
   }, [ydoc]);
 
-  // Call before first AI op in a session — breaks the current capture group
-  // so AI changes land in their own undo step separate from the user's prior edits.
-  const beginBatch = useCallback(() => {
-    undoManagerRef.current?.stopCapturing();
+  /** Starts a new undo step; everything captured until the next call belongs to it. */
+  const beginStep = useCallback(() => managerRef.current?.stopCapturing(), []);
+
+  const capture = useCallback(<T,>(change: () => T): T => {
+    capturing.current = true;
+    try {
+      return change();
+    } finally {
+      capturing.current = false;
+    }
   }, []);
 
-  // Call before the next user message to clear the undo state for the new session.
-  const clearBatch = useCallback(() => {
-    undoManagerRef.current?.clear();
-    setCanUndo(false);
-  }, []);
+  /** Steps that can be undone; 0 again after a reload or a reconnect. */
+  const depth = useCallback(() => managerRef.current?.undoStack.length ?? 0, []);
 
+  /** Takes back the latest step, and only that one. */
   const undo = useCallback(() => {
-    undoManagerRef.current?.undo();
-    setCanUndo((undoManagerRef.current?.undoStack.length ?? 0) > 0);
+    const manager = managerRef.current;
+    if (!manager) return;
+    // Yjs skips a step that no longer changes anything (Cmd/Ctrl+Z already took it back) and undoes
+    // the one before it instead, so the earlier steps are out of its reach meanwhile
+    const earlier = manager.undoStack.splice(0, Math.max(manager.undoStack.length - 1, 0));
+    manager.undo();
+    manager.undoStack.unshift(...earlier);
+    // An undo is not itself something to redo or undo from the chat
+    manager.clear(false, true);
   }, []);
 
-  const getUndoStackDepth = useCallback(
-    () => undoManagerRef.current?.undoStack.length ?? 0,
-    []
-  );
-
-  return { canUndo, beginBatch, clearBatch, undo, getUndoStackDepth };
+  return { beginStep, capture, depth, undo };
 }

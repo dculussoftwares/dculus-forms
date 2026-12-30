@@ -331,3 +331,5 @@ export * from './emailList.js';
 export * from './runtimeConfig.js';
 // Re-export browser product analytics (OpenPanel)
 export * from './openpanel.js';
+
+export { findFieldByReference, normalizeUnicodeLabel, plainTextToEmailHtml, type EmailMessageError } from './emailMessage.js';

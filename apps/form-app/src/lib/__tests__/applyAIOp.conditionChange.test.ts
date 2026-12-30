@@ -7,6 +7,7 @@ jest.mock('@dculus/types', () => ({
 jest.mock('../config', () => ({
   getApiBaseUrl: () => 'http://localhost:4000',
   isCardFormsEnabled: () => true,
+  isGridLayoutEnabled: () => true,
 }));
 (global as any).fetch = jest.fn(() => Promise.resolve({ ok: true }));
 
@@ -20,37 +21,45 @@ const rule = {
   actions: [{ type: 'showField', fieldIds: ['f-1'] }],
 };
 
-const makeStore = () => ({ pages: [], addPendingConditionChange: jest.fn() });
+const makeStore = (conditions: unknown[] = []) => ({
+  pages: [],
+  conditions,
+  addCondition: jest.fn(() => true),
+  syncFromYDoc: jest.fn(),
+  updateCondition: jest.fn(() => true),
+});
 
-describe('applyAIOp — PROPOSE_CONDITION_CHANGE (queued, never applied directly)', () => {
-  beforeEach(() => ((global as any).fetch as jest.Mock).mockClear());
-
-  it.each(['disable', 'enable', 'delete'])('queues a %s proposal keyed by toolCallId', (action) => {
+describe('applyAIOp — logic rules', () => {
+  it('adds a new rule', () => {
     const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_CONDITION_CHANGE', action, ruleId: 'r1', ruleSummary: 'If…', rationale: 'Why' }, store as any, 'form-1', 'call-1');
-    expect(store.addPendingConditionChange).toHaveBeenCalledWith({ id: 'call-1', formId: 'form-1', action, ruleId: 'r1', rationale: 'Why' });
-    // A proposal does not change the form, so the AI's schema cache is left alone
-    expect((global as any).fetch).not.toHaveBeenCalled();
+    applyAIOp({ type: 'ADD_CONDITION_RULE', rule, summary: 'If…' }, store as any, 'form-1');
+    expect(store.addCondition).toHaveBeenCalledWith(rule);
   });
 
-  it('queues a sanitized replacement that keeps the rule id', () => {
-    const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_CONDITION_CHANGE', action: 'replace', ruleId: 'r1', rule, rationale: 'Fix' }, store as any, 'form-1', 'call-2');
-    expect(store.addPendingConditionChange).toHaveBeenCalledWith({ id: 'call-2', formId: 'form-1', action: 'replace', ruleId: 'r1', rule, rationale: 'Fix' });
+  it('replaces a rule that is already there instead of adding a second one', () => {
+    const store = makeStore([rule]);
+    applyAIOp({ type: 'ADD_CONDITION_RULE', rule }, store as any);
+    expect(store.addCondition).not.toHaveBeenCalled();
+    expect(store.updateCondition).toHaveBeenCalledWith('r1', rule);
   });
 
-  it('drops a replacement that is malformed or retargets another rule', () => {
-    const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_CONDITION_CHANGE', action: 'replace', ruleId: 'r1', rule: { ...rule, combinator: 'bad' } }, store as any);
-    applyAIOp({ type: 'PROPOSE_CONDITION_CHANGE', action: 'replace', ruleId: 'r1', rule: { ...rule, id: 'other' } }, store as any);
-    applyAIOp({ type: 'PROPOSE_CONDITION_CHANGE', action: 'replace', ruleId: 'r1' }, store as any);
-    expect(store.addPendingConditionChange).not.toHaveBeenCalled();
+  it('turns an existing rule off', () => {
+    const store = makeStore([rule]);
+    applyAIOp({ type: 'CHANGE_CONDITION_RULE', ruleId: 'r1', rule: { ...rule, enabled: false } }, store as any);
+    expect(store.updateCondition).toHaveBeenCalledWith('r1', { ...rule, enabled: false });
   });
 
-  it('drops unknown actions and missing rule ids', () => {
-    const store = makeStore();
-    applyAIOp({ type: 'PROPOSE_CONDITION_CHANGE', action: 'rename', ruleId: 'r1' }, store as any);
-    applyAIOp({ type: 'PROPOSE_CONDITION_CHANGE', action: 'delete' }, store as any);
-    expect(store.addPendingConditionChange).not.toHaveBeenCalled();
+  it('drops malformed rules, and changes to another rule or to one that is gone', () => {
+    const store = makeStore([rule]);
+    applyAIOp({ type: 'ADD_CONDITION_RULE', rule: { ...rule, combinator: 'bad' } }, store as any);
+    applyAIOp({ type: 'CHANGE_CONDITION_RULE', ruleId: 'r1', rule: { ...rule, id: 'other' } }, store as any);
+    applyAIOp({ type: 'CHANGE_CONDITION_RULE', ruleId: 'gone', rule: { ...rule, id: 'gone' } }, store as any);
+    expect(store.addCondition).not.toHaveBeenCalled();
+    expect(store.updateCondition).not.toHaveBeenCalled();
+  });
+
+  it('reports a rule that could not be written', () => {
+    const store = { ...makeStore(), addCondition: jest.fn(() => false) };
+    expect(applyAIOp({ type: 'ADD_CONDITION_RULE', rule }, store as any)).toBe('NOT_CONNECTED');
   });
 });

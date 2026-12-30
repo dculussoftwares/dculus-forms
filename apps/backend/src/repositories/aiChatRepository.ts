@@ -99,6 +99,31 @@ export const createAiChatRepository = (context?: RepositoryContext) => {
     data: Prisma.AIChatMessageCreateArgs['data']
   ) => prisma.aIChatMessage.create({ data });
 
+  /** The saved assistant message whose UI message id is `messageId`. */
+  const findAssistantMessage = async (conversationId: string, messageId: string) =>
+    prisma.aIChatMessage.findFirst({
+      where: { conversationId, role: 'assistant', data: { path: ['id'], equals: messageId } },
+      select: { id: true, data: true },
+    });
+
+  /**
+   * Sets metadata.outcomes[key] on a saved message, in one statement: cards of the same reply can be
+   * answered at the same moment, and reading then rewriting the whole message would lose one.
+   */
+  const setMessageOutcome = async (id: string, key: string, outcome: Record<string, unknown>) =>
+    prisma.$executeRaw`
+      UPDATE "ai_chat_message"
+      SET "data" = jsonb_set(
+        "data",
+        '{metadata}',
+        COALESCE(NULLIF("data"->'metadata', 'null'::jsonb), '{}'::jsonb) || jsonb_build_object(
+          'outcomes',
+          COALESCE(NULLIF("data"#>'{metadata,outcomes}', 'null'::jsonb), '{}'::jsonb)
+            || jsonb_build_object(${key}::text, ${JSON.stringify(outcome)}::jsonb)
+        )
+      )
+      WHERE "id" = ${id}`;
+
   return {
     // Generic operations (used when custom queries are needed)
     findMany,
@@ -120,6 +145,8 @@ export const createAiChatRepository = (context?: RepositoryContext) => {
     touchConversation,
     listRecentMessages,
     createConversationMessage,
+    findAssistantMessage,
+    setMessageOutcome,
   };
 };
 
