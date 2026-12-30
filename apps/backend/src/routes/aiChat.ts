@@ -14,7 +14,8 @@ import {
 } from '../middleware/better-auth-middleware.js';
 import { checkFormAccess, PermissionLevel } from '../graphql/resolvers/formSharing.js';
 import {
-  createConversation,
+  createConversationWithMessages,
+  deleteConversation,
   findOwnedConversation,
   loadConversationMessages,
   saveConversationMessages,
@@ -659,15 +660,19 @@ aiChatRouter.post('/publish-review', async (req, res) => {
       res.json({ issueCount: 0, conversationId: null });
       return;
     }
-    const conversation = await createConversation(formId, organizationId, userId, message.trim().slice(0, 60));
-    await saveConversationMessages(
-      conversation.id,
+    const conversation = await createConversationWithMessages(
+      { formId, organizationId, userId },
+      message.trim().slice(0, 60),
       [
         toUserTextMessage(null, message.trim()),
         { id: generateMessageId(), role: 'assistant', metadata: { review: true }, parts: [{ type: 'text', text: review.reply }] },
       ],
       review.tokensUsed
     );
+    if (closed.signal.aborted) {
+      await deleteConversation(conversation.id, userId);
+      return;
+    }
     res.json({ issueCount: review.issueCount, conversationId: conversation.id });
   } catch (err) {
     if (closed.signal.aborted) return;

@@ -164,7 +164,8 @@ vi.mock('../../services/collaborationConnections.js', () => ({ getHocuspocusServ
 vi.mock('../../lib/aiPublishReview.js', () => ({ reviewFormForPublish: vi.fn() }));
 
 vi.mock('../../services/aiChatService.js', () => ({
-  createConversation: vi.fn().mockResolvedValue({ id: 'conv-review' }),
+  createConversationWithMessages: vi.fn().mockResolvedValue({ id: 'conv-review' }),
+  deleteConversation: vi.fn().mockResolvedValue(true),
   findOwnedConversation: vi.fn().mockResolvedValue({ id: 'conv-1', formId: 'form-1', organizationId: 'org-1' }),
   loadConversationMessages: vi.fn().mockResolvedValue([]),
   saveConversationMessages: vi.fn().mockResolvedValue(undefined),
@@ -249,7 +250,7 @@ import { checkAITokenBudget, recordAITokenUsage } from '../../services/aiUsageSe
 import { createFormEditAgent } from '../../lib/formEditAgent.js';
 import { getHocuspocusServer } from '../../services/collaborationConnections.js';
 import { reviewFormForPublish } from '../../lib/aiPublishReview.js';
-import { createConversation, findOwnedConversation, loadConversationMessages, recordCardOutcome, saveConversationMessages, truncateToolResults } from '../../services/aiChatService.js';
+import { createConversationWithMessages, deleteConversation, findOwnedConversation, loadConversationMessages, recordCardOutcome, saveConversationMessages, truncateToolResults } from '../../services/aiChatService.js';
 import { toUIMessageStream } from 'ai';
 import { CORE_TOOLS } from '../../lib/aiToolGroups.js';
 import { requireOrganizationMembership } from '../../middleware/better-auth-middleware.js';
@@ -624,7 +625,7 @@ describe('POST /publish-review', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(createConversation).mockResolvedValue({ id: 'conv-review' } as any);
+    vi.mocked(createConversationWithMessages).mockResolvedValue({ id: 'conv-review' } as any);
     vi.mocked(checkAITokenBudget).mockResolvedValue({ allowed: true, used: 0, limit: 50000 } as any);
     vi.mocked(checkFormAccess).mockReset().mockResolvedValue({ hasAccess: true, permission: 'EDITOR', form: { organizationId: 'org-1' } } as any);
     reviewed({ issueCount: 2, reply: 'Two issues', tokensUsed: 30 });
@@ -633,9 +634,9 @@ describe('POST /publish-review', () => {
   it('saves the findings as a conversation and bills the tokens', async () => {
     const res = await send();
     expect(res.body).toEqual({ issueCount: 2, conversationId: 'conv-review' });
-    expect(createConversation).toHaveBeenCalledWith('form-review', 'org-1', 'user-1', 'Review my form');
-    const [conversationId, messages] = vi.mocked(saveConversationMessages).mock.calls[0];
-    expect(conversationId).toBe('conv-review');
+    const [owner, title, messages] = vi.mocked(createConversationWithMessages).mock.calls[0];
+    expect(owner).toEqual({ formId: 'form-review', organizationId: 'org-1', userId: 'user-1' });
+    expect(title).toBe('Review my form');
     expect(messages).toMatchObject([
       { role: 'user', parts: [{ type: 'text', text: 'Review my form' }] },
       { role: 'assistant', metadata: { review: true }, parts: [{ type: 'text', text: 'Two issues' }] },
@@ -646,7 +647,7 @@ describe('POST /publish-review', () => {
   it('leaves no conversation behind when the form is ready, but still bills', async () => {
     reviewed({ issueCount: 0, reply: 'Fine', tokensUsed: 20 });
     expect((await send()).body).toEqual({ issueCount: 0, conversationId: null });
-    expect(createConversation).not.toHaveBeenCalled();
+    expect(createConversationWithMessages).not.toHaveBeenCalled();
     expect(recordAITokenUsage).toHaveBeenCalledWith('org-1', 20, 'mini');
   });
 
@@ -671,7 +672,24 @@ describe('POST /publish-review', () => {
     await vi.waitFor(() => expect(signal).toBeDefined());
     pending.abort();
     await vi.waitFor(() => expect(signal!.aborted).toBe(true));
-    expect(createConversation).not.toHaveBeenCalled();
+    expect(createConversationWithMessages).not.toHaveBeenCalled();
+  });
+
+  it('removes the conversation when the dialog closes while it is being saved', async () => {
+    let finish: (value: any) => void = () => undefined;
+    vi.mocked(createConversationWithMessages).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    let signal: AbortSignal | undefined;
+    vi.mocked(reviewFormForPublish).mockImplementation(async (_schema, _request, options) => {
+      signal = options.signal;
+      return { issueCount: 1, reply: 'One', tokensUsed: 1 };
+    });
+    const pending = send();
+    pending.end(() => undefined);
+    await vi.waitFor(() => expect(createConversationWithMessages).toHaveBeenCalled());
+    pending.abort();
+    await vi.waitFor(() => expect(signal!.aborted).toBe(true));
+    finish({ id: 'conv-late' });
+    await vi.waitFor(() => expect(deleteConversation).toHaveBeenCalledWith('conv-late', 'user-1'));
   });
 
   it('answers 402 without credits and 500 when the model fails', async () => {

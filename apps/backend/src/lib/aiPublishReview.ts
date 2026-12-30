@@ -77,7 +77,7 @@ export function buildReviewContext(schema: AIFormSchema): string {
     thankYouPage: readable(schema.layout?.thankYouContent),
     pages: (schema.pages ?? []).map((page) => ({
       title: page.title,
-      fields: (page.fields ?? []).filter((field: unknown) => !isLayoutField(field as any)).map((field: any) => {
+      fields: (page.fields ?? []).filter((field: unknown) => !isLayoutField(field)).map((field: any) => {
         if (isRichTextField(field)) return { type: 'text block', text: readable(field.content) };
         // Ids stay: {{fieldId}} in another text refers to them
         return compact({ ...field, type: typeTokenOf(field.type), gridId: undefined, gridColumn: undefined });

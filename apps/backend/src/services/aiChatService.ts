@@ -43,12 +43,21 @@ export function truncateToolResults(messages: UIMessage[]): UIMessage[] {
 export async function createConversation(
   formId: string,
   organizationId: string,
-  userId: string,
-  title: string = 'New conversation'
+  userId: string
 ) {
   return aiChatRepository.createConversation({
-    formId, organizationId, userId, title,
+    formId, organizationId, userId, title: 'New conversation',
   });
+}
+
+/** A conversation that starts with messages already in it; written together or not at all. */
+export async function createConversationWithMessages(
+  owner: { formId: string; organizationId: string; userId: string },
+  title: string,
+  messages: UIMessage[],
+  tokensUsed: number
+) {
+  return aiChatRepository.createConversation({ ...owner, title, messages: { create: messageRows(messages, tokensUsed) } });
 }
 
 export async function listConversations(
@@ -115,11 +124,7 @@ export async function recordCardOutcome(
   return true;
 }
 
-export async function saveConversationMessages(
-  conversationId: string,
-  messages: UIMessage[],
-  tokensUsed: number
-): Promise<void> {
+function messageRows(messages: UIMessage[], tokensUsed: number) {
   // Messages arrive in correct order (user turn first, then assistant). Persisting them with
   // Promise.all gave every row of the batch an identical createdAt (Postgres now() = the
   // transaction start time), so `orderBy createdAt asc` on reload was non-deterministic and could
@@ -127,19 +132,27 @@ export async function saveConversationMessages(
   // the saved order is preserved deterministically. Base is captured once so a batch is monotonic
   // and strictly after any earlier batch.
   const base = Date.now();
-  for (let i = 0; i < messages.length; i++) {
-    const msg = messages[i];
+  return messages.map((msg, i) => {
     const isLast = i === messages.length - 1;
     const textPart = (msg.parts as any[])?.find((p: any) => p.type === 'text');
     const textContent = textPart?.text ?? (msg as any).content ?? '';
-    await aiChatRepository.createConversationMessage({
-      conversationId,
+    return {
       role: msg.role,
       content: textContent,
       data: msg as any,
       tokensUsed: isLast && msg.role === 'assistant' ? tokensUsed : 0,
       createdAt: new Date(base + i),
-    });
+    };
+  });
+}
+
+export async function saveConversationMessages(
+  conversationId: string,
+  messages: UIMessage[],
+  tokensUsed: number
+): Promise<void> {
+  for (const row of messageRows(messages, tokensUsed)) {
+    await aiChatRepository.createConversationMessage({ conversationId, ...row });
   }
   await aiChatRepository.touchConversation(conversationId);
 }

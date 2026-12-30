@@ -11,6 +11,8 @@ import { GradientSparkles } from './GradientSparkles.js';
 interface PublishAIReviewProps {
   formId: string;
   organizationId: string;
+  /** The dialog is open; its content stays mounted a moment longer while it fades out. */
+  open: boolean;
   /** Issues were found; they are the first messages of this conversation. */
   onIssues: (conversationId: string) => void;
 }
@@ -21,14 +23,20 @@ type ReviewState = 'idle' | 'running' | 'clean' | ChatErrorKind;
  * The optional AI check in the publish dialog. A clean form is confirmed right here; issues move
  * to the chat. Unmounts with the dialog, so every time it opens the form is checked afresh.
  */
-export const PublishAIReview: React.FC<PublishAIReviewProps> = ({ formId, organizationId, onIssues }) => {
+export const PublishAIReview: React.FC<PublishAIReviewProps> = ({ formId, organizationId, open, onIssues }) => {
   const { t } = useTranslation('formBuilderHeader');
   const { t: tChat } = useTranslation('aiEditDrawer');
   const [state, setState] = useState<ReviewState>('idle');
   const requestRef = useRef<AbortController | null>(null);
 
   // Closing the dialog drops the check: the chat must not open later out of nowhere
-  useEffect(() => () => requestRef.current?.abort(), []);
+  useEffect(() => {
+    if (!open) return;
+    return () => {
+      requestRef.current?.abort();
+      setState('idle');
+    };
+  }, [open]);
 
   const start = async () => {
     const request = new AbortController();

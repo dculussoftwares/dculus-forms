@@ -148,6 +148,7 @@ export const PublishPreflightDialog: React.FC<PublishPreflightDialogProps> = ({
 
         {aiReview && questionCount > 0 && (
           <PublishAIReview
+            open={open}
             formId={aiReview.formId}
             organizationId={aiReview.organizationId}
             onIssues={(conversationId) => {

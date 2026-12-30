@@ -219,17 +219,21 @@ export function useAIChat({
   );
 
   // ── Conversation CRUD ─────────────────────────────────────────────────────
+  const selections = useRef(0);
   const createConversation = useCallback(async () => {
+    const selection = ++selections.current;
     const { data } = await createConvMutation({ variables: { formId, organizationId } });
     const conv = data?.createAIChatConversation;
     if (conv) {
-      setPinned({ id: conv.id, formId });
+      // Another conversation picked in the meantime (a review, for example) stays open
+      if (selection === selections.current) setPinned({ id: conv.id, formId });
       refetchConversations();
     }
     return conv ?? null;
   }, [formId, organizationId, createConvMutation, refetchConversations]);
 
   const selectConversation = useCallback((id: string) => {
+    selections.current++;
     setPinned({ id, formId });
   }, [formId]);
 

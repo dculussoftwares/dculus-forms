@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PublishAIReview } from '../PublishAIReview';
 import { requestPublishReview } from '../../../lib/aiChatApi';
 
@@ -15,7 +15,7 @@ jest.mock('@dculus/ui', () => ({
 const review = requestPublishReview as jest.Mock;
 const onIssues = jest.fn();
 const start = () => {
-  const view = render(<PublishAIReview formId="f1" organizationId="o1" onIssues={onIssues} />);
+  const view = render(<PublishAIReview open formId="f1" organizationId="o1" onIssues={onIssues} />);
   fireEvent.click(screen.getByRole('button'));
   return view;
 };
@@ -50,6 +50,16 @@ describe('PublishAIReview', () => {
     start();
     expect(await screen.findByText('tokenMeter.upgrade')).toHaveAttribute('href', '/pricing');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('drops the check as soon as the dialog closes, before it unmounts', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    review.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const { rerender } = start();
+    rerender(<PublishAIReview open={false} formId="f1" organizationId="o1" onIssues={onIssues} />);
+    await act(async () => finish({ issueCount: 1, conversationId: 'c1' }));
+    expect(onIssues).not.toHaveBeenCalled();
+    expect(screen.getByRole('button')).toBeEnabled();
   });
 
   it('never opens the chat after the dialog was closed', async () => {
