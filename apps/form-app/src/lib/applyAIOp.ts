@@ -221,7 +221,7 @@ function applyFieldUpdates(store: AIOpStore, fieldId: string, rawUpdates: unknow
   // The answer key arrives as option texts; the server checked them against the options
   if (Array.isArray(updates.correctAnswers) && existingField && updates.correctAnswers.length > 0) {
     updates.grading = buildAnswerKeyGrading(
-      existingField.type, updates.correctAnswers, existingField.grading?.points ?? 1, (updates.multiple ?? existingField.multiple) === true
+      existingField.type, updates.correctAnswers, existingField.grading?.pointValue ?? 1, (updates.multiple ?? existingField.multiple) === true
     );
   }
   delete updates.correctAnswers;
@@ -305,12 +305,15 @@ function applyOne(op: any, store: AIOpStore): AIOpResult {
       const quiet = new Proxy(store, {
         get: (target, key) => (key === 'setAIHighlightedFieldId' ? () => undefined : (target as any)[key]),
       });
+      // The other parts still apply; the caller tells the user about the first one that did not
+      let problem: AIOpResult = undefined;
       for (const part of ops) {
-        applyOne(part, quiet);
+        const result = applyOne(part, quiet);
+        problem ??= result;
         store.syncFromYDoc();
       }
       highlightField(store, ops.find((part) => part?.type === 'ADD_FIELD')?.fieldId ?? null);
-      break;
+      return problem;
     }
 
     case 'ADD_FIELD': {

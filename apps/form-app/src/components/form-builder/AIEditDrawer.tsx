@@ -170,9 +170,9 @@ function AssistantMessage({ message, formId, isStreaming, isLast, outcomes, onRe
   const toolParts = message.parts.filter(isToolPart);
   const steps = toolParts.filter((part) => !SILENT_TOOLS.has(toolNameOf(part)));
   const proposals = toolParts.filter((part) => part.state === 'output-available' && isProposalOp(part.output));
-  // The model often corrects itself; only a step that never succeeded is worth mentioning
+  // The model often corrects itself; only a step that did not succeed afterwards is worth mentioning
   const failed = steps.some(
-    (part) => isToolFailed(part) && !steps.some((other) => toolNameOf(other) === toolNameOf(part) && isToolSettled(other) && !isToolFailed(other))
+    (part, at) => isToolFailed(part) && !steps.slice(at + 1).some((other) => toolNameOf(other) === toolNameOf(part) && isToolSettled(other) && !isToolFailed(other))
   );
 
   return (

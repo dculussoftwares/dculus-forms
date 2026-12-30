@@ -211,6 +211,17 @@ describe('upsertConditionRule skipToPage targets', () => {
     expect(result.rule.actions).toEqual([{ type: 'skipToPage', pageId: 'page-2' }]);
   });
 
+  it('tells pages with Tamil titles apart, and never guesses one', async () => {
+    const schema = { pages: [
+      { id: 'p1', title: 'தொடக்கம்', fields: [{ id: 'q', type: 'radio_field', label: 'Contact method', options: ['Email', 'Phone'] }] },
+      { id: 'p2', title: 'முகவரி', fields: [] },
+      { id: 'p3', title: 'கருத்து', fields: [] },
+    ] };
+    const t = () => createFormEditTools(schema as any) as any;
+    expect((await run(t().upsertConditionRule, skip('கருத்து'))).rule.actions).toEqual([{ type: 'skipToPage', pageId: 'p3' }]);
+    expect((await run(t().upsertConditionRule, skip('பணம்'))).error).toMatch(/couldn't find a page/);
+  });
+
   it('rejects a skip to the trigger page instead of accepting a rule that never fires', async () => {
     const result = await run(tools().upsertConditionRule, skip('Contact'));
     expect(result.error).toMatch(/only go forward/);

@@ -123,11 +123,14 @@ describe('AIEditDrawer', () => {
     expect(screen.queryByText(/^destructive/)).not.toBeInTheDocument();
   });
 
-  it('mentions a failed step only when it never succeeded', () => {
+  it('mentions a failed step only when it did not succeed afterwards', () => {
     const failed = { ...done('updateFields', { error: 'no' }), toolCallId: 'x' };
     const { unmount } = show({ messages: [assistant([failed, done('updateFields', { type: 'UPDATE_FIELDS', fieldIds: ['f1'] })])] });
     expect(screen.queryByText('toolFailed')).not.toBeInTheDocument();
     unmount();
+    const earlier = show({ messages: [assistant([done('updateFields', { type: 'UPDATE_FIELDS', fieldIds: ['f1'] }), failed])] });
+    expect(screen.getByText('toolFailed')).toBeInTheDocument();
+    earlier.unmount();
     show({ messages: [assistant([failed])] });
     expect(screen.getByText('toolFailed')).toBeInTheDocument();
   });

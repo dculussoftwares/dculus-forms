@@ -24,13 +24,13 @@ export interface CardOutcomeInput {
 
 /**
  * Remembers what the user decided on a card, for the next turn and after a reload. The decision
- * itself has already been applied, so a failure here is not shown; it is tried again once because
- * the message may still be on its way to the database.
+ * itself has already been applied, so a failure here is not shown; it is tried again for about a
+ * minute, because the message may still be on its way to the database or the server restarting.
  */
 export async function saveCardOutcome(input: CardOutcomeInput): Promise<void> {
-  for (const wait of [0, 2000]) {
+  for (const wait of [0, 2000, 5000, 15000, 30000]) {
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
     const response = await post('chat/outcome', input).catch(() => null);
-    if (response?.ok) return;
+    if (response?.ok || response?.status === 400 || response?.status === 401) return;
   }
 }

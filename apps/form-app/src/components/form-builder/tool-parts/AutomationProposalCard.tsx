@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { gql } from '@apollo/client';
 import type { TypedDocumentNode } from '@apollo/client';
 import { useMutation } from '@apollo/client/react';
@@ -72,6 +72,7 @@ function describeWhen(op: AutomationCreateOp, t: Translate): string[] {
  */
 const CreateCard: React.FC<ProposalCardProps<AutomationCreateOp> & { formId: string }> = ({ op, formId, result, onResult, disabled }) => {
   const { t } = useTranslation('aiAutomationProposal');
+  const idPrefix = useId();
   const navigate = useNavigate();
   const pages = useFormBuilderStore((state) => state.pages);
   const [busy, setBusy] = useState(false);
@@ -247,12 +248,12 @@ const CreateCard: React.FC<ProposalCardProps<AutomationCreateOp> & { formId: str
             {result && result.outcome !== 'dismissed' ? null : editing && !result ? (
               <>
                 <div className="space-y-1">
-                  <Label htmlFor={`ai-email-subject-${at}`} className="text-xs">{t('email.subject')}</Label>
-                  <Input id={`ai-email-subject-${at}`} value={email.subject} maxLength={200} onChange={(event) => edit(at, { subject: event.target.value })} />
+                  <Label htmlFor={`${idPrefix}-subject-${at}`} className="text-xs">{t('email.subject')}</Label>
+                  <Input id={`${idPrefix}-subject-${at}`} value={email.subject} maxLength={200} onChange={(event) => edit(at, { subject: event.target.value })} />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor={`ai-email-message-${at}`} className="text-xs">{t('email.message')}</Label>
-                  <Textarea id={`ai-email-message-${at}`} rows={7} value={email.message} onChange={(event) => edit(at, { message: event.target.value })} />
+                  <Label htmlFor={`${idPrefix}-message-${at}`} className="text-xs">{t('email.message')}</Label>
+                  <Textarea id={`${idPrefix}-message-${at}`} rows={7} value={email.message} onChange={(event) => edit(at, { message: event.target.value })} />
                 </div>
                 {op.triggerType !== 'schedule' && exampleLabel && (
                   <p>{t('email.placeholderHint', { values: { example: `{{${exampleLabel}}}` } })}</p>

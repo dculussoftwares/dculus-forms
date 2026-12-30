@@ -53,7 +53,6 @@ const CONDITION_OPERATORS_BY_TYPE: Record<string, readonly ConditionOperator[]> 
 /** Normalise a stored field type string to lowercase for map lookups (e.g. 'TEXT_INPUT_FIELD' → 'text_input_field'). */
 const normalizeFieldType = (type: unknown): string => String(type ?? '').toLowerCase();
 /** Normalise a label or title to lowercase alphanumeric words for fuzzy comparison. */
-const normalizeLabel = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 type MatrixItem = { id: string; label: string };
 
@@ -177,10 +176,9 @@ export function resolveConditionRule(
         const found = options.filter((option) => normalize(option) === wanted);
         return found.length === 1 ? found[0] : undefined;
       };
-      // Exact first, then forgiving; the Unicode pass keeps non-Latin labels distinct
+      // Exact first, then forgiving
       const match =
         options.find((option) => option === wantedText) ??
-        uniqueMatch(normalizeLabel) ??
         uniqueMatch(normalizeUnicodeLabel);
       if (!match) return { error: `"${String(resolvedValue)}" is not one of the options for "${field.label ?? term.field}" (${options.join(', ')}).` };
       resolvedValue = match;
@@ -289,7 +287,9 @@ export function resolveConditionRule(
       resolvedActions.push({ type: action.type, fieldIds });
     } else {
       const allPages: any[] = workingSchema.pages ?? [];
-      let matchingPages = allPages.filter((candidate: any) => candidate.id === action.page || normalizeLabel(String(candidate.title ?? '')) === normalizeLabel(action.page));
+      const wanted = normalizeUnicodeLabel(action.page);
+      let matchingPages = allPages.filter((candidate: any) => candidate.id === action.page);
+      if (matchingPages.length === 0 && wanted) matchingPages = allPages.filter((candidate: any) => normalizeUnicodeLabel(String(candidate.title ?? '')) === wanted);
       // "Last Page" / "Page 3" name a position, not a title: resolve them against the pages that exist
       // (never by creating a page, which would change the form instead of proposing a rule)
       if (matchingPages.length === 0) {

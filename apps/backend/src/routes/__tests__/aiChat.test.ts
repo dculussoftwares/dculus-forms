@@ -612,6 +612,11 @@ describe('POST /chat/outcome', () => {
     expect(vi.mocked(recordCardOutcome)).not.toHaveBeenCalled();
   });
 
+  it('answers when the database fails, so the browser can try again', async () => {
+    vi.mocked(recordCardOutcome).mockRejectedValueOnce(new Error('down'));
+    expect((await send(valid)).status).toBe(500);
+  });
+
   it('returns 404 for someone else\'s conversation or a missing card', async () => {
     vi.mocked(findOwnedConversation).mockResolvedValueOnce(null);
     expect((await send(valid)).status).toBe(404);

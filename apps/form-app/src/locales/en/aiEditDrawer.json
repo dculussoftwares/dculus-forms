@@ -22,7 +22,7 @@
     "hint": "Describe it in your own words: questions, look, logic, emails and the thank-you page."
   },
   "error": {
-    "busy": "The AI is busy right now. Nothing was changed. Try again in a moment.",
+    "busy": "The AI is busy right now. Try again in a moment.",
     "tooMany": "Your other AI requests are still running. Wait for them to finish, then try again.",
     "credits": "You have used all AI credits for this month.",
     "tooLong": "Your message is too long. Keep it under {{max}} characters.",

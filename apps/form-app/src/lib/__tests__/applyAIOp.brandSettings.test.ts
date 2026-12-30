@@ -47,6 +47,13 @@ describe('applyAIOp — SET_THANK_YOU_MESSAGE', () => {
     expect(store.updateLayout.mock.calls).toEqual([[{ thankYouContent: '<p>Thanks!</p>' }], [{ content: '<p>Hi</p>' }]]);
   });
 
+  it('reports a part of a batch that was not applied, and still applies the rest', () => {
+    const store = makeStore({ thankYouContent: '<p>Thanks {{f-1}}!</p>' });
+    const ops = [{ type: 'SET_THANK_YOU_MESSAGE', content: '<p>Thanks!</p>' }, { type: 'UPDATE_LAYOUT', customCTAButtonName: 'Go' }];
+    expect(applyAIOp({ type: 'BATCH', ops }, store as any, 'form-1')).toBe('THANK_YOU_RECALL_TOKENS_PRESERVED');
+    expect(store.updateLayout).toHaveBeenCalledWith({ customCTAButtonName: 'Go' });
+  });
+
   it('ignores an empty message', () => {
     const store = makeStore();
     applyAIOp({ type: 'SET_THANK_YOU_MESSAGE', content: '  ' }, store as any);

@@ -541,6 +541,13 @@ describe('applyAIOp — review fixes for slider and image choice', () => {
     expect((store.addField as jest.Mock).mock.calls[0][2].grading.acceptedAnswers).toEqual(['Cat', 'Dog']);
   });
 
+  it('keeps the points of a question when its correct answer changes', () => {
+    const store = imageStore();
+    (store.pages as any)[0].fields[0].grading.pointValue = 5;
+    applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['img'], updates: { correctAnswers: ['C'] } }, store as any);
+    expect((store.updateField as jest.Mock).mock.calls[0][2].grading).toMatchObject({ pointValue: 5, acceptedAnswers: ['C'] });
+  });
+
   it('reduces the key to one answer when an update makes the field single-pick', () => {
     const store = imageStore();
     applyAIOp({ type: 'UPDATE_FIELDS', fieldIds: ['img'], updates: { multiple: false } }, store as any);

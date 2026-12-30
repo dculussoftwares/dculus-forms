@@ -606,13 +606,18 @@ aiChatRouter.post('/chat/outcome', async (req, res) => {
     res.status(400).json({ error: 'conversationId, messageId, toolCallId and a valid outcome are required' });
     return;
   }
-  const conv = await findOwnedConversation(conversationId, auth.user!.id);
-  const saved = conv ? await recordCardOutcome(conversationId, messageId, toolCallId, outcome as CardOutcome, resultId) : false;
-  if (!saved) {
-    res.status(404).json({ error: 'Message not found' });
-    return;
+  try {
+    const conv = await findOwnedConversation(conversationId, auth.user!.id);
+    const saved = conv ? await recordCardOutcome(conversationId, messageId, toolCallId, outcome as CardOutcome, resultId) : false;
+    if (!saved) {
+      res.status(404).json({ error: 'Message not found' });
+      return;
+    }
+    res.status(204).end();
+  } catch (err) {
+    logger.error({ err, conversationId }, 'Saving an AI card outcome failed');
+    res.status(500).json({ error: 'The outcome could not be saved' });
   }
-  res.status(204).end();
 });
 
 aiChatRouter.post('/invalidate-schema', async (req, res) => {
