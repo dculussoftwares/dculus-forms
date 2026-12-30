@@ -16,6 +16,8 @@ export const FORM_EDITS = 'edits';
 /** Stored on an assistant message. `cards` marks turns whose cards are rendered from the message. */
 export interface ChatMessageMetadata {
   cards?: boolean;
+  /** Findings of the check before publishing; the chat offers to fix them. */
+  review?: boolean;
   /** What the user decided, by tool call id; `resultId` is the automation that was created. */
   outcomes?: Record<string, { outcome: CardOutcome; resultId?: string }>;
 }
@@ -90,7 +92,9 @@ export function toModelHistory(messages: UIMessage[]): ModelMessage[] {
     // Messages persisted by older SDK versions may carry `content` instead of `parts`
     const written = parts.filter((part) => part?.type === 'text' && typeof part.text === 'string').map((part) => part.text.trim()).filter(Boolean).join('\n')
       || (typeof (message as any).content === 'string' ? (message as any).content : '');
-    const text = index < messages.length - RECENT_MESSAGES ? clip(written, OLD_MESSAGE_CHARS) : written;
+    // Review findings are worked through one by one ("now number 5"), so they stay whole
+    const isReview = (message.metadata as ChatMessageMetadata | undefined)?.review === true;
+    const text = index < messages.length - RECENT_MESSAGES && !isReview ? clip(written, OLD_MESSAGE_CHARS) : written;
     if (message.role === 'user') {
       if (text) out.push({ role: 'user', content: text });
       return;

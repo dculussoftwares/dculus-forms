@@ -84,7 +84,8 @@ decided on its cards ("applied", "dismissed", "not answered yet") and whether th
 undid it. Tool payloads are never sent twice: the current form is in the context
 anyway. The last four messages stay whole and older ones are shortened.
 
-Then the form schema is read from the Y.js document — cached for 10 seconds, so a
+Then the form schema is read from the Y.js document (the open one when an editor is
+connected to this replica, otherwise the stored one) — cached for 10 seconds, so a
 rapid back-and-forth doesn't re-parse it every turn.
 
 Note this route parses the collaborative document *itself* (`getFormSchemaFromYjs`
@@ -167,6 +168,15 @@ it never takes back what someone typed in the meantime.
 from the message itself, and the real mutation runs when the user confirms. The
 decision is saved in the message's metadata (`outcomes`), so a card survives a reload
 and the model learns what happened.
+
+### The check before publishing
+
+"Review with AI" in the publish dialog calls `POST /api/ai/publish-review`
+(`lib/aiPublishReview.ts`): one structured call without tools that reads every question,
+option, limit, text and rule. A clean form is confirmed in the dialog. Issues are saved as a
+new conversation and the builder opens the chat on it, so "fix these issues" is an ordinary
+chat turn with the findings in its history. It has the same guards, turn limits and billing
+as a chat turn, and it never blocks publishing.
 
 ### Billing
 

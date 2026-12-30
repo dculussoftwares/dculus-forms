@@ -14,6 +14,8 @@ import {
 } from '../middleware/better-auth-middleware.js';
 import { checkFormAccess, PermissionLevel } from '../graphql/resolvers/formSharing.js';
 import {
+  createConversationWithMessages,
+  deleteConversation,
   findOwnedConversation,
   loadConversationMessages,
   saveConversationMessages,
@@ -28,6 +30,7 @@ import {
 import { GraphQLError } from 'graphql';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { createFormEditAgent } from '../lib/formEditAgent.js';
+import { reviewFormForPublish } from '../lib/aiPublishReview.js';
 import { getPrimaryModelId, isBusyError } from '../lib/ai.js';
 import type { AIFormSchema } from '../lib/aiFormEditTools.js';
 import { typeTokenOf } from '../lib/aiFieldInput.js';
@@ -36,6 +39,7 @@ import { CARD_OUTCOMES, recentTexts, toModelHistory, type CardOutcome } from '..
 import { countLayoutBlocks, formatPageEntries, isRichTextField, richTextSnippet } from '../lib/aiLayoutTools.js';
 import { extractUsageStats, recordTurnTelemetry } from '../services/aiTelemetry.js';
 import { getCachedSchema, setCachedSchema, invalidateCachedSchema } from '../lib/formSchemaCache.js';
+import { getHocuspocusServer } from '../services/collaborationConnections.js';
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 
@@ -48,10 +52,14 @@ async function getFormSchemaFromYjs(formId: string): Promise<AIFormSchema | null
     select: { state: true },
   });
 
-  if (collabDoc?.state) {
+  // The open document is ahead of the stored one, which is written a few seconds after an edit
+  const openDoc = getHocuspocusServer()?.documents.get(docName);
+  const live = openDoc && !openDoc.isLoading ? openDoc : undefined;
+  if (live || collabDoc?.state) {
     try {
       const ydoc = new Y.Doc();
-      Y.applyUpdate(ydoc, collabDoc.state as Uint8Array);
+      if (collabDoc?.state) Y.applyUpdate(ydoc, collabDoc.state as Uint8Array);
+      if (live) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(live));
       const formSchemaMap = ydoc.getMap('formSchema');
       const pagesArray = formSchemaMap.get('pages') as Y.Array<Y.Map<any>> | undefined;
       if (!pagesArray) return { pages: [] };
@@ -584,6 +592,99 @@ aiChatRouter.post('/chat', async (req, res) => {
     res.end();
   } finally {
     releaseTurnSlot();
+  }
+});
+
+/** The review request is a fixed button text, shown as the user's message; it needs little room. */
+const MAX_REVIEW_MESSAGE_CHARS = 300;
+
+/**
+ * The AI check of the "Ready to publish?" dialog. Findings are saved as a new conversation, so the
+ * user continues in the chat from there; a form without issues leaves no conversation behind.
+ */
+aiChatRouter.post('/publish-review', async (req, res) => {
+  const auth = await createBetterAuthContext(req);
+  try {
+    requireAuth(auth);
+  } catch {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  const { formId, organizationId, message } = (req.body ?? {}) as Record<string, unknown>;
+  if (
+    typeof formId !== 'string' || !formId || typeof organizationId !== 'string' || !organizationId ||
+    typeof message !== 'string' || !message.trim() || message.length > MAX_REVIEW_MESSAGE_CHARS
+  ) {
+    res.status(400).json({ error: 'formId, organizationId and message are required' });
+    return;
+  }
+  const userId = auth.user!.id;
+  try {
+    await requireOrganizationMembership(auth, organizationId);
+    const access = await checkFormAccess(userId, formId, PermissionLevel.EDITOR);
+    // The form must belong to the organisation that is billed
+    if (!access.hasAccess || access.form?.organizationId !== organizationId) throw new Error('no access to this form');
+  } catch {
+    res.status(403).json({ error: 'Access denied' });
+    return;
+  }
+
+  // Closing the dialog ends the request, and with it the model call and its turn slot
+  const closed = new AbortController();
+  res.on('close', () => {
+    if (!res.writableFinished) closed.abort();
+  });
+
+  let releaseTurnSlot: (() => void) | null = null;
+  try {
+    const budget = await checkAITokenBudget(organizationId);
+    if (!budget.allowed) {
+      res.status(402).json({ error: 'AI token limit reached' });
+      return;
+    }
+    releaseTurnSlot = acquireTurnSlot(userId, organizationId);
+    if (!releaseTurnSlot) {
+      res.status(429).json({ error: 'Too many AI requests in progress. Please wait for the current one to finish.' });
+      return;
+    }
+    // The last edits before "Publish" count, so the cached copy is not good enough
+    invalidateCachedSchema(formId);
+    const review = await reviewFormForPublish(await getFormSchema(formId), message, {
+      signal: closed.signal,
+      onUsage: (tokens) => recordAITokenUsage(organizationId, tokens, 'mini'),
+    });
+
+    // Nobody is waiting any more: do not leave a chat they never saw
+    if (closed.signal.aborted) return;
+    if (review.issueCount === 0) {
+      res.json({ issueCount: 0, conversationId: null });
+      return;
+    }
+    const conversation = await createConversationWithMessages(
+      { formId, organizationId, userId },
+      message.trim().slice(0, 60),
+      [
+        toUserTextMessage(null, message.trim()),
+        { id: generateMessageId(), role: 'assistant', metadata: { review: true }, parts: [{ type: 'text', text: review.reply }] },
+      ],
+      review.tokensUsed
+    );
+    if (closed.signal.aborted) {
+      await deleteConversation(conversation.id, userId);
+      return;
+    }
+    res.json({ issueCount: review.issueCount, conversationId: conversation.id });
+  } catch (err) {
+    if (closed.signal.aborted) return;
+    if (err instanceof GraphQLError && err.extensions.code === GRAPHQL_ERROR_CODES.AI_NOT_CONFIGURED) {
+      res.status(503).json({ error: err.message });
+      return;
+    }
+    logger.error({ err, formId }, 'AI publish review failed');
+    const code = chatErrorCode(err);
+    if (!res.headersSent) res.status(code === 'AI_BUSY' ? 503 : 500).json({ error: code });
+  } finally {
+    releaseTurnSlot?.();
   }
 });
 

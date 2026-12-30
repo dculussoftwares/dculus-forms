@@ -29,7 +29,7 @@ const API_URL = getApiBaseUrl();
 export type ChatErrorKind = 'busy' | 'tooMany' | 'credits' | 'tooLong' | 'failed';
 
 /** The server answers with JSON before the stream starts, and with a bare code inside it. */
-function chatErrorKind(error: Error): ChatErrorKind {
+export function chatErrorKind(error: Error): ChatErrorKind {
   let text = error.message ?? '';
   try {
     const parsed = JSON.parse(text);
@@ -219,17 +219,21 @@ export function useAIChat({
   );
 
   // ── Conversation CRUD ─────────────────────────────────────────────────────
+  const selections = useRef(0);
   const createConversation = useCallback(async () => {
+    const selection = ++selections.current;
     const { data } = await createConvMutation({ variables: { formId, organizationId } });
     const conv = data?.createAIChatConversation;
     if (conv) {
-      setPinned({ id: conv.id, formId });
+      // Another conversation picked in the meantime (a review, for example) stays open
+      if (selection === selections.current) setPinned({ id: conv.id, formId });
       refetchConversations();
     }
     return conv ?? null;
   }, [formId, organizationId, createConvMutation, refetchConversations]);
 
   const selectConversation = useCallback((id: string) => {
+    selections.current++;
     setPinned({ id, formId });
   }, [formId]);
 
@@ -284,6 +288,7 @@ export function useAIChat({
   return {
     conversations,
     conversationsLoading,
+    refetchConversations,
     activeConversationId,
     // True once activeConversationId is set AND its conversation data has finished loading —
     // i.e. once useChat's internal Chat instance has actually switched to this conversation's

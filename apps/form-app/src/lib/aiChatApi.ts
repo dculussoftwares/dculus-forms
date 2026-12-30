@@ -1,17 +1,34 @@
 import { getApiBaseUrl } from './config';
 import type { CardOutcome } from './aiAgentTypes';
 
-const post = (path: string, body: unknown): Promise<Response> =>
+const post = (path: string, body: unknown, signal?: AbortSignal): Promise<Response> =>
   fetch(`${getApiBaseUrl()}/api/ai/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
     body: JSON.stringify(body),
+    signal,
   });
 
 /** Tells the server its cached copy of the form is stale, so the next AI turn reads it again. */
 export function invalidateAISchema(formId: string): void {
   post('invalidate-schema', { formId }).catch(() => undefined);
+}
+
+export interface PublishReviewResult {
+  issueCount: number;
+  /** The new conversation holding the findings; null when there are none. */
+  conversationId: string | null;
+}
+
+/** Lets the AI check the form before publishing. Rejects with the server's answer as the message. */
+export async function requestPublishReview(
+  input: { formId: string; organizationId: string; message: string },
+  signal?: AbortSignal
+): Promise<PublishReviewResult> {
+  const response = await post('publish-review', input, signal);
+  if (!response.ok) throw new Error(await response.text());
+  return response.json();
 }
 
 export interface CardOutcomeInput {

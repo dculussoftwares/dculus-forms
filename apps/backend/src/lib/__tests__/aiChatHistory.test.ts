@@ -71,3 +71,13 @@ describe('recentTexts', () => {
     expect(recentTexts([user('first'), user('email me'), assistant([{ type: 'text', text: 'Turn it on?' }])], 'yes')).toEqual(['yes', 'email me', 'Turn it on?']);
   });
 });
+
+describe('review findings in the history', () => {
+  it('keeps an old review whole, unlike other old messages', () => {
+    const long = 'x'.repeat(700);
+    const say = (id: string, metadata?: object) => ({ id, role: 'assistant', metadata, parts: [{ type: 'text', text: long }] }) as any;
+    const history = toModelHistory([say('a', { review: true }), say('b'), say('c'), say('d'), say('e'), say('f')]);
+    expect(history[0].content).toBe(long);
+    expect(String(history[1].content).length).toBeLessThan(400);
+  });
+});

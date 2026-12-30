@@ -18,6 +18,8 @@ export const FORM_EDITS = 'edits';
 export interface ChatMessageMetadata {
   /** Set on turns whose cards are rendered from the message; older turns only show a note. */
   cards?: boolean;
+  /** Findings of the AI check before publishing. */
+  review?: boolean;
   outcomes?: Record<string, CardResult>;
 }
 

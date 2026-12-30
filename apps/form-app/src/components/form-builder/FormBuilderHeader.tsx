@@ -74,6 +74,8 @@ interface FormBuilderHeaderProps {
     onOpenBrand?: () => void;
     /** Whether bot protection is on; `undefined` (unknown) hides the publish reminder. */
     botProtectionEnabled?: boolean;
+    /** Opens the AI chat on the issues found before publishing; `undefined` hides the AI check. */
+    onReviewIssues?: (conversationId: string) => void;
 }
 
 export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
@@ -95,6 +97,7 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
     onSettingsOpenChange,
     onOpenBrand,
     botProtectionEnabled,
+    onReviewIssues,
 }) => {
     const { t } = useTranslation('formBuilderHeader');
     const [formTitle, setFormTitle] = useState(initialFormTitle || t('defaultTitle'));
@@ -453,6 +456,7 @@ export const FormBuilderHeader: React.FC<FormBuilderHeaderProps> = ({
                 onConfirm={handleConfirmPublish}
                 onStyle={() => onOpenBrand?.()}
                 botProtectionEnabled={botProtectionEnabled}
+                aiReview={onReviewIssues && organizationId ? { formId: _formId, organizationId, onIssues: onReviewIssues } : undefined}
                 onSecurity={
                     onSettingsOpenChange && permissions.canEdit
                         ? () => {

@@ -75,6 +75,23 @@ describe('AIEditDrawer', () => {
     expect(mockChat.sendMessage).toHaveBeenCalledWith('chip prompt');
   });
 
+  it('opens the review conversation instead of the last one, but not while a turn is running', () => {
+    const calls = { selectConversation: jest.fn(), refetchConversations: jest.fn(), activeConversationId: null };
+    const onConversationOpened = jest.fn();
+    const { unmount } = show({ ...calls, isStreaming: true }, { conversationId: 'review', onConversationOpened });
+    expect(calls.selectConversation).not.toHaveBeenCalled();
+    unmount();
+    show(calls, { conversationId: 'review', onConversationOpened });
+    expect(calls.selectConversation.mock.calls).toEqual([['review']]);
+    expect(onConversationOpened).toHaveBeenCalled();
+  });
+
+  it('offers to fix the findings of a review', () => {
+    show({ messages: [assistant([{ type: 'text', text: 'Two issues' }], { review: true })] });
+    fireEvent.click(screen.getByText('chips.fixReview.label'));
+    expect(mockChat.sendMessage).toHaveBeenCalledWith('chips.fixReview.prompt');
+  });
+
   it('lists what a turn changed, undoes it and opens the changed place', () => {
     const message = assistant([
       done('addFields', { type: 'ADD_FIELD', pageId: 'p1', fieldId: 'f9', label: 'Email' }),

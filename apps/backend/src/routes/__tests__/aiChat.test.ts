@@ -58,6 +58,23 @@ describe('schema cache', () => {
     expect(schema.pages).toHaveLength(1);
   });
 
+  it('reads the open document on top of the stored one', async () => {
+    const { applyUpdate, encodeStateAsUpdate, Doc } = await vi.importActual<typeof import('yjs')>('yjs');
+    const live = new Doc();
+    live.getMap('formSchema').set('x', 1);
+    vi.mocked(getHocuspocusServer).mockReturnValueOnce({ documents: new Map([['form-live', live]]) } as any);
+    vi.mocked(prisma.collaborativeDocument.findFirst).mockResolvedValueOnce(null);
+    const yjs = await import('yjs');
+    vi.mocked(yjs.applyUpdate).mockReset();
+    vi.mocked(yjs.Doc).mockImplementationOnce(function () {
+      return { getMap: () => new Map() } as any;
+    });
+    await (await import('../aiChat.js')).getFormSchema('form-live');
+    const applied = new Doc();
+    applyUpdate(applied, vi.mocked(yjs.applyUpdate).mock.calls[0][1] as Uint8Array);
+    expect(encodeStateAsUpdate(applied)).toEqual(encodeStateAsUpdate(live));
+  });
+
   it('keeps Yes/No button labels when reading the live Y.js schema', async () => {
     vi.mocked(prisma.collaborativeDocument.findFirst).mockResolvedValueOnce({
       state: new Uint8Array([0]) as any,
@@ -142,7 +159,13 @@ describe('schema cache', () => {
 
 });
 
+vi.mock('../../services/collaborationConnections.js', () => ({ getHocuspocusServer: vi.fn(() => null) }));
+
+vi.mock('../../lib/aiPublishReview.js', () => ({ reviewFormForPublish: vi.fn() }));
+
 vi.mock('../../services/aiChatService.js', () => ({
+  createConversationWithMessages: vi.fn().mockResolvedValue({ id: 'conv-review' }),
+  deleteConversation: vi.fn().mockResolvedValue(true),
   findOwnedConversation: vi.fn().mockResolvedValue({ id: 'conv-1', formId: 'form-1', organizationId: 'org-1' }),
   loadConversationMessages: vi.fn().mockResolvedValue([]),
   saveConversationMessages: vi.fn().mockResolvedValue(undefined),
@@ -225,7 +248,9 @@ import {
 } from '../aiChat.js';
 import { checkAITokenBudget, recordAITokenUsage } from '../../services/aiUsageService.js';
 import { createFormEditAgent } from '../../lib/formEditAgent.js';
-import { findOwnedConversation, loadConversationMessages, recordCardOutcome, saveConversationMessages, truncateToolResults } from '../../services/aiChatService.js';
+import { getHocuspocusServer } from '../../services/collaborationConnections.js';
+import { reviewFormForPublish } from '../../lib/aiPublishReview.js';
+import { createConversationWithMessages, deleteConversation, findOwnedConversation, loadConversationMessages, recordCardOutcome, saveConversationMessages, truncateToolResults } from '../../services/aiChatService.js';
 import { toUIMessageStream } from 'ai';
 import { CORE_TOOLS } from '../../lib/aiToolGroups.js';
 import { requireOrganizationMembership } from '../../middleware/better-auth-middleware.js';
@@ -581,6 +606,99 @@ describe('POST /chat', () => {
 
     expect(vi.mocked(truncateToolResults)).toHaveBeenCalledWith(expect.any(Array));
     expect(vi.mocked(saveConversationMessages)).toHaveBeenCalled();
+  });
+});
+
+describe('POST /publish-review', () => {
+  const valid = { formId: 'form-review', organizationId: 'org-1', message: 'Review my form' };
+  const send = (body: Record<string, unknown> = valid) => {
+    const app = express();
+    app.use(express.json());
+    app.use('/', aiChatRouter);
+    return request(app).post('/publish-review').send(body);
+  };
+  const reviewed = (review: { issueCount: number; reply: string; tokensUsed: number }) =>
+    vi.mocked(reviewFormForPublish).mockImplementation(async (_schema, _request, { onUsage }) => {
+      await onUsage(review.tokensUsed);
+      return review;
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createConversationWithMessages).mockResolvedValue({ id: 'conv-review' } as any);
+    vi.mocked(checkAITokenBudget).mockResolvedValue({ allowed: true, used: 0, limit: 50000 } as any);
+    vi.mocked(checkFormAccess).mockReset().mockResolvedValue({ hasAccess: true, permission: 'EDITOR', form: { organizationId: 'org-1' } } as any);
+    reviewed({ issueCount: 2, reply: 'Two issues', tokensUsed: 30 });
+  });
+
+  it('saves the findings as a conversation and bills the tokens', async () => {
+    const res = await send();
+    expect(res.body).toEqual({ issueCount: 2, conversationId: 'conv-review' });
+    const [owner, title, messages] = vi.mocked(createConversationWithMessages).mock.calls[0];
+    expect(owner).toEqual({ formId: 'form-review', organizationId: 'org-1', userId: 'user-1' });
+    expect(title).toBe('Review my form');
+    expect(messages).toMatchObject([
+      { role: 'user', parts: [{ type: 'text', text: 'Review my form' }] },
+      { role: 'assistant', metadata: { review: true }, parts: [{ type: 'text', text: 'Two issues' }] },
+    ]);
+    expect(recordAITokenUsage).toHaveBeenCalledWith('org-1', 30, 'mini');
+  });
+
+  it('leaves no conversation behind when the form is ready, but still bills', async () => {
+    reviewed({ issueCount: 0, reply: 'Fine', tokensUsed: 20 });
+    expect((await send()).body).toEqual({ issueCount: 0, conversationId: null });
+    expect(createConversationWithMessages).not.toHaveBeenCalled();
+    expect(recordAITokenUsage).toHaveBeenCalledWith('org-1', 20, 'mini');
+  });
+
+  it('refuses bad input, missing edit rights and a form of another organisation', async () => {
+    expect((await send({ ...valid, message: 'x'.repeat(301) })).status).toBe(400);
+    expect((await send({ ...valid, formId: { not: 'x' } })).status).toBe(400);
+    vi.mocked(checkFormAccess).mockResolvedValueOnce({ hasAccess: false, permission: 'VIEWER', form: { organizationId: 'org-1' } } as any);
+    expect((await send()).status).toBe(403);
+    vi.mocked(checkFormAccess).mockResolvedValueOnce({ hasAccess: true, permission: 'OWNER', form: { organizationId: 'org-2' } } as any);
+    expect((await send()).status).toBe(403);
+    expect(reviewFormForPublish).not.toHaveBeenCalled();
+  });
+
+  it('stops the model call when the dialog is closed, and saves nothing', async () => {
+    let signal: AbortSignal | undefined;
+    vi.mocked(reviewFormForPublish).mockImplementation((_schema, _request, options) => new Promise((_, reject) => {
+      signal = options.signal;
+      signal!.addEventListener('abort', () => reject(new Error('aborted')));
+    }));
+    const pending = send();
+    pending.end(() => undefined);
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    pending.abort();
+    await vi.waitFor(() => expect(signal!.aborted).toBe(true));
+    expect(createConversationWithMessages).not.toHaveBeenCalled();
+  });
+
+  it('removes the conversation when the dialog closes while it is being saved', async () => {
+    let finish: (value: any) => void = () => undefined;
+    vi.mocked(createConversationWithMessages).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    let signal: AbortSignal | undefined;
+    vi.mocked(reviewFormForPublish).mockImplementation(async (_schema, _request, options) => {
+      signal = options.signal;
+      return { issueCount: 1, reply: 'One', tokensUsed: 1 };
+    });
+    const pending = send();
+    pending.end(() => undefined);
+    await vi.waitFor(() => expect(createConversationWithMessages).toHaveBeenCalled());
+    pending.abort();
+    await vi.waitFor(() => expect(signal!.aborted).toBe(true));
+    finish({ id: 'conv-late' });
+    await vi.waitFor(() => expect(deleteConversation).toHaveBeenCalledWith('conv-late', 'user-1'));
+  });
+
+  it('answers 402 without credits and 500 when the model fails', async () => {
+    vi.mocked(checkAITokenBudget).mockResolvedValueOnce({ allowed: false, used: 1, limit: 1 } as any);
+    expect((await send()).status).toBe(402);
+    vi.mocked(reviewFormForPublish).mockRejectedValueOnce(new Error('provider said no'));
+    const res = await send();
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: 'AI_FAILED' });
   });
 });
 

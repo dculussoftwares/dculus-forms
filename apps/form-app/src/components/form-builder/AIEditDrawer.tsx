@@ -49,6 +49,9 @@ interface AIEditDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   initialMessage?: string;
+  /** A saved conversation to switch to, once the current turn is done. */
+  conversationId?: string;
+  onConversationOpened?: () => void;
   /** Active tab + rail selection, seeded by CollaborativeFormBuilder. See ticket #232. */
   builderContext: AskAIBuilderContext;
   onPreview?: () => void;
@@ -248,6 +251,8 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
   isOpen,
   onClose,
   initialMessage,
+  conversationId,
+  onConversationOpened,
   builderContext,
   onPreview,
 }) => {
@@ -264,6 +269,7 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
   const {
     conversations,
     conversationsLoading,
+    refetchConversations,
     activeConversationId,
     isConversationReady,
     activeConversation,
@@ -292,9 +298,14 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
       return outcome === 'applied' || outcome === 'draft' ? (part.output as AutomationCreateOp).summary.actions.filter((action) => action.type === 'email') : [];
     })
   );
-  const chips = useAIChips(
+  const suggestions = useAIChips(
     [emails.some((email) => email.recipientFieldLabel) && 'thankYouEmail', emails.some((email) => email.recipients) && 'notifyMe'].filter(Boolean).join(' ')
   );
+
+  // Right after a review, acting on its findings comes first
+  const chips = messages[messages.length - 1]?.metadata?.review
+    ? [{ key: 'fixReview', label: t('chips.fixReview.label'), prompt: t('chips.fixReview.prompt') }, ...suggestions.filter((chip) => chip.key !== 'reviewForm')]
+    : suggestions;
 
   // Focus management: remember what opened the panel, move focus into the chat
   // input, and hand focus back when the panel closes (Escape or the close button),
@@ -332,11 +343,19 @@ const AIEditDrawer: React.FC<AIEditDrawerProps> = ({
     box.style.height = `${box.scrollHeight}px`;
   }, [input, isOpen]);
 
+  // Waits for a running turn: its edits are applied only while its conversation is open
   useEffect(() => {
-    if (!isOpen || conversationsLoading) return;
+    if (!isOpen || !conversationId || isStreaming) return;
+    selectConversation(conversationId);
+    void refetchConversations();
+    onConversationOpened?.();
+  }, [isOpen, conversationId, isStreaming]);
+
+  useEffect(() => {
+    if (!isOpen || conversationsLoading || conversationId || activeConversationId) return;
     if (conversations.length === 0) {
       createConversation();
-    } else if (!activeConversationId && conversations.length > 0) {
+    } else {
       selectConversation(conversations[0].id);
     }
   }, [isOpen, conversationsLoading, conversations.length]);

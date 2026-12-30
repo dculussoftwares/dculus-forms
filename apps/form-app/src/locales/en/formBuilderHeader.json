@@ -143,6 +143,15 @@
         "hint": "{{count}} checkbox question(s) require more selections than they have options, so nobody can submit."
       }
     },
-    "securityNow": "Turn on"
+    "securityNow": "Turn on",
+    "aiReview": {
+      "title": "Review with AI",
+      "hint": "Checks wording, options and logic for mistakes. Any issues open in the chat, where you can fix them.",
+      "start": "Review",
+      "running": "Reading your form...",
+      "cleanTitle": "AI found no issues",
+      "cleanHint": "Your questions, options and logic look ready to publish.",
+      "request": "Review my form before publishing"
+    }
   }
 }
