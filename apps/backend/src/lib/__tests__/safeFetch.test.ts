@@ -22,6 +22,9 @@ describe('safeFetch', () => {
         } else if (req.url === '/big') {
           res.writeHead(200);
           res.end('a'.repeat(100_000));
+        } else if (req.url === '/dropped') {
+          res.writeHead(200);
+          res.write('half', () => setTimeout(() => res.destroy(), 50));
         } else if (req.url === '/slow') {
           setTimeout(() => res.end('late'), 2000);
         } else {
@@ -86,6 +89,11 @@ describe('safeFetch', () => {
     await expect(safeFetch(`${baseUrl}/slow`, { ...LOCAL, timeoutMs: 200 })).rejects.toMatchObject({
       name: expect.stringMatching(/TimeoutError|AbortError/),
     });
+  });
+
+  it('marks the body of a dropped connection as truncated', async () => {
+    const response = await safeFetch(`${baseUrl}/dropped`, LOCAL);
+    expect(response).toMatchObject({ body: 'half', truncated: true });
   });
 
   it('refuses loopback and plain http outside local mode', async () => {

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { FieldType } from '@dculus/types';
 import { compactToolResult, createFormEditTools } from '../aiFormEditTools.js';
 import { resolveMatrixConditionLabels } from '../aiConditionTools.js';
-import { CORE_TOOLS, READ_TOOLS, TOOL_GROUPS } from '../aiToolGroups.js';
+import { CORE_TOOLS, LINK_TOOLS, READ_TOOLS, TOOL_GROUPS } from '../aiToolGroups.js';
 
 vi.mock('../prisma.js', () => ({ prisma: {} }));
 
@@ -43,7 +43,7 @@ const update = (tools: any, fieldIds: string[], change: Record<string, unknown>)
 describe('createFormEditTools', () => {
   it('has a tool for every name in the core set and the groups, and nothing outside them', () => {
     const names = Object.keys(makeFullTools(mockSchema, { canManageAutomations: true }));
-    const offered = [...CORE_TOOLS, ...READ_TOOLS, ...Object.values(TOOL_GROUPS).flat()];
+    const offered = [...CORE_TOOLS, ...READ_TOOLS, ...LINK_TOOLS, ...Object.values(TOOL_GROUPS).flat()];
     expect([...names].sort()).toEqual([...offered].sort());
   });
 });

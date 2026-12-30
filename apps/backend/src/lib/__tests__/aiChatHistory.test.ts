@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UIMessage } from 'ai';
-import { recentTexts, toModelHistory } from '../aiChatHistory.js';
+import { recentTexts, toModelHistory, userTexts } from '../aiChatHistory.js';
 
 const user = (text: string): UIMessage => ({ id: 'u', role: 'user', parts: [{ type: 'text', text }] });
 const part = (name: string, output: unknown, toolCallId = 'c1', extra: object = {}) => ({
@@ -64,6 +64,16 @@ describe('toModelHistory', () => {
       { role: 'assistant', content: '[done in this turn: proposePlugin]' },
     ]);
   });
+});
+
+it('keeps the address of a link that was read, not its content', () => {
+  const link = part('readLink', { source: 'web_page', text: 'long page' }, 'c1', { input: { url: 'https://acme.com/event' } });
+  expect(only(assistant([link]))).toContain('read the link https://acme.com/event');
+  expect(only(assistant([link]))).not.toContain('long page');
+});
+
+it('userTexts returns only what the user wrote, newest first', () => {
+  expect(userTexts([user('one'), assistant([{ type: 'text', text: 'reply https://evil.example' }]), user('two')], 'three')).toEqual(['three', 'two', 'one']);
 });
 
 describe('recentTexts', () => {

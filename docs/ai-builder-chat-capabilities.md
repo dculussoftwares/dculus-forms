@@ -11,6 +11,7 @@
 |---|---|
 | core (always) | `addFields`, `updateFields`, `removeFields`, `proposeFieldTypeChange`, `updateLayout`, `setThankYouMessage`, `askUser`, `loadTools` |
 | read (forms over 40 fields, or with answer recall) | `listFields`, `getField` |
+| link (a link in the user's messages) | `readLink` |
 | logic | `upsertConditionRule`, `listConditionRules`, `changeConditionRule` |
 | automations | `proposeAutomation`, `listAutomations`, `updateAutomation`, `removeAutomation` |
 | settings | `proposeSettingsChange`, `getFormSettings` |
@@ -85,6 +86,9 @@ AI sections become separate pages.
 | W4 | `"Contact form, and only ask for the phone number if they want a call"` | Fields plus a logic rule in the same turn. The rule names fields added a moment earlier. |
 | W5 | Any of the above in Tamil | Labels and reply in Tamil. |
 | W6 | `"Turn this contact form into a job application"` | Keeps what fits, adds the rest; deletions wait on one card. |
+| W7 | `"Rebuild this: https://forms.gle/…"` (public Google Form) | `readLink`, then the same questions, options and required flags, one page per section. The reply names what did not come over (section jumps, pictures, "Other" write-ins). |
+| W8 | `"Make a signup form for this event: https://…"` | `readLink` returns the page text; the form fits the event. |
+| W9 | A closed or private form, Typeform, Microsoft Forms, or a dead link | Nothing is built. The reply says the link could not be opened and asks for the questions as text. |
 
 The model asks only when no sensible default exists, never about wording, field choice or colours.
 "You decide" on the question card lets it choose.

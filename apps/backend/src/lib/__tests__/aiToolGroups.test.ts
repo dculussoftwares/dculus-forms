@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CORE_TOOLS, READ_TOOLS, TOOL_GROUPS, predictToolGroups } from '../aiToolGroups.js';
+import { CORE_TOOLS, LINK_TOOLS, READ_TOOLS, TOOL_GROUPS, predictToolGroups } from '../aiToolGroups.js';
 import { createFormEditTools } from '../aiFormEditTools.js';
 
 describe('predictToolGroups', () => {
@@ -30,6 +30,6 @@ it('loadTools offers only the groups the turn lacks', () => {
 });
 
 it('lists every tool once', () => {
-  const names = [...CORE_TOOLS, ...READ_TOOLS, ...Object.values(TOOL_GROUPS).flat()];
+  const names = [...CORE_TOOLS, ...READ_TOOLS, ...LINK_TOOLS, ...Object.values(TOOL_GROUPS).flat()];
   expect(new Set(names).size).toBe(names.length);
 });

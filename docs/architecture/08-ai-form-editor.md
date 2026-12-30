@@ -110,6 +110,18 @@ model without the tool it needed.
 `askUser` has no `execute`, so calling it ends the turn. The chat shows the question
 with clickable options and the answer arrives as the user's next message.
 
+### Links
+
+`readLink` (`lib/aiLinkReader.ts`) is offered only when the user wrote a link in the chat,
+and opens only those links: text on a page cannot send the model to another address. It
+goes through `safeFetch`, with private networks always refused, because the user sees what
+comes back.
+
+A public Google Form carries its definition in the page (`FB_PUBLIC_LOAD_DATA_`,
+undocumented), so its questions are read exactly. Any other page becomes plain text.
+Closed or private forms, Typeform and Microsoft Forms, and pages with almost no text (drawn
+by JavaScript) return an error, and the prompt forbids building a form from the words in a URL.
+
 ### The prompt, shaped for caching
 
 This is the part most worth copying elsewhere. The prompt is deliberately split so
