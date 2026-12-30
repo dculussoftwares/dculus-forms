@@ -84,7 +84,8 @@ decided on its cards ("applied", "dismissed", "not answered yet") and whether th
 undid it. Tool payloads are never sent twice: the current form is in the context
 anyway. The last four messages stay whole and older ones are shortened.
 
-Then the form schema is read from the Y.js document — cached for 10 seconds, so a
+Then the form schema is read from the Y.js document (the open one when an editor is
+connected to this replica, otherwise the stored one) — cached for 10 seconds, so a
 rapid back-and-forth doesn't re-parse it every turn.
 
 Note this route parses the collaborative document *itself* (`getFormSchemaFromYjs`

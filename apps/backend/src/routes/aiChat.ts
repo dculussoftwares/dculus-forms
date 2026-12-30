@@ -38,6 +38,7 @@ import { CARD_OUTCOMES, recentTexts, toModelHistory, type CardOutcome } from '..
 import { countLayoutBlocks, formatPageEntries, isRichTextField, richTextSnippet } from '../lib/aiLayoutTools.js';
 import { extractUsageStats, recordTurnTelemetry } from '../services/aiTelemetry.js';
 import { getCachedSchema, setCachedSchema, invalidateCachedSchema } from '../lib/formSchemaCache.js';
+import { getHocuspocusServer } from '../services/collaborationConnections.js';
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 
@@ -50,10 +51,14 @@ async function getFormSchemaFromYjs(formId: string): Promise<AIFormSchema | null
     select: { state: true },
   });
 
-  if (collabDoc?.state) {
+  // The open document is ahead of the stored one, which is written a few seconds after an edit
+  const openDoc = getHocuspocusServer()?.documents.get(docName);
+  const live = openDoc && !openDoc.isLoading ? openDoc : undefined;
+  if (live || collabDoc?.state) {
     try {
       const ydoc = new Y.Doc();
-      Y.applyUpdate(ydoc, collabDoc.state as Uint8Array);
+      if (collabDoc?.state) Y.applyUpdate(ydoc, collabDoc.state as Uint8Array);
+      if (live) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(live));
       const formSchemaMap = ydoc.getMap('formSchema');
       const pagesArray = formSchemaMap.get('pages') as Y.Array<Y.Map<any>> | undefined;
       if (!pagesArray) return { pages: [] };
@@ -623,6 +628,12 @@ aiChatRouter.post('/publish-review', async (req, res) => {
     return;
   }
 
+  // Closing the dialog ends the request, and with it the model call and its turn slot
+  const closed = new AbortController();
+  res.on('close', () => {
+    if (!res.writableFinished) closed.abort();
+  });
+
   let releaseTurnSlot: (() => void) | null = null;
   try {
     const budget = await checkAITokenBudget(organizationId);
@@ -637,11 +648,13 @@ aiChatRouter.post('/publish-review', async (req, res) => {
     }
     // The last edits before "Publish" count, so the cached copy is not good enough
     invalidateCachedSchema(formId);
-    const review = await reviewFormForPublish(await getFormSchema(formId), message);
-    await recordAITokenUsage(organizationId, review.tokensUsed, 'mini');
+    const review = await reviewFormForPublish(await getFormSchema(formId), message, {
+      signal: closed.signal,
+      onUsage: (tokens) => recordAITokenUsage(organizationId, tokens, 'mini'),
+    });
 
-    // Nobody is waiting any more (the dialog was closed): do not leave a chat they never saw
-    if (res.destroyed) return;
+    // Nobody is waiting any more: do not leave a chat they never saw
+    if (closed.signal.aborted) return;
     if (review.issueCount === 0) {
       res.json({ issueCount: 0, conversationId: null });
       return;
@@ -657,6 +670,7 @@ aiChatRouter.post('/publish-review', async (req, res) => {
     );
     res.json({ issueCount: review.issueCount, conversationId: conversation.id });
   } catch (err) {
+    if (closed.signal.aborted) return;
     if (err instanceof GraphQLError && err.extensions.code === GRAPHQL_ERROR_CODES.AI_NOT_CONFIGURED) {
       res.status(503).json({ error: err.message });
       return;
