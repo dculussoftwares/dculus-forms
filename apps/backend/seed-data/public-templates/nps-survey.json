@@ -70,30 +70,22 @@
         "fields": [
           {
             "id": "12bee0ab-7cd6-5983-b09c-720c5513a6e7",
-            "type": "radio_field",
+            "type": "rating_field",
             "label": "How likely are you to recommend us to a friend or colleague?",
             "defaultValue": "",
             "prefix": "",
-            "hint": "0 = not at all likely, 10 = extremely likely",
+            "hint": "",
             "placeholder": "",
             "validation": {
               "required": true,
               "type": "fillable_form_field"
             },
-            "options": [
-              "0",
-              "1",
-              "2",
-              "3",
-              "4",
-              "5",
-              "6",
-              "7",
-              "8",
-              "9",
-              "10"
-            ],
-            "__type": "radio_field"
+            "ratingStyle": "scale",
+            "minValue": 0,
+            "maxValue": 10,
+            "lowLabel": "Not at all likely",
+            "highLabel": "Extremely likely",
+            "__type": "rating_field"
           },
           {
             "id": "93a9e335-4f19-5a60-9cbd-45b53f5c344b",
