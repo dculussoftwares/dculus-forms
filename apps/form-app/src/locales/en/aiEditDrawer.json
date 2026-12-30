@@ -186,6 +186,10 @@
     "reorganisePages": {
       "label": "Reorganise pages",
       "prompt": "Suggest a better order and better titles for the pages"
+    },
+    "fixReview": {
+      "label": "Fix these issues",
+      "prompt": "Fix these issues"
     }
   }
 }

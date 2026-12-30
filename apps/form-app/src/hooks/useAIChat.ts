@@ -29,7 +29,7 @@ const API_URL = getApiBaseUrl();
 export type ChatErrorKind = 'busy' | 'tooMany' | 'credits' | 'tooLong' | 'failed';
 
 /** The server answers with JSON before the stream starts, and with a bare code inside it. */
-function chatErrorKind(error: Error): ChatErrorKind {
+export function chatErrorKind(error: Error): ChatErrorKind {
   let text = error.message ?? '';
   try {
     const parsed = JSON.parse(text);
@@ -284,6 +284,7 @@ export function useAIChat({
   return {
     conversations,
     conversationsLoading,
+    refetchConversations,
     activeConversationId,
     // True once activeConversationId is set AND its conversation data has finished loading —
     // i.e. once useChat's internal Chat instance has actually switched to this conversation's

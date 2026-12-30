@@ -109,6 +109,9 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
     aiMessageParam ? decodeURIComponent(aiMessageParam) : undefined
   );
 
+  // Conversation the AI drawer should switch to (findings of the check before publishing)
+  const [aiConversationId, setAIConversationId] = useState<string | undefined>();
+
   const activeTab: BuilderTab = useMemo(() => {
     // /builder/automations/:automationId(/runs) routes carry no `:tab` segment of their
     // own (the "automations" path segment is literal there) — an automationId means
@@ -153,6 +156,13 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
   const openAIDrawer = useCallback(() => {
     if (canUseAI) setIsAIDrawerOpen(true);
   }, [canUseAI]);
+
+  const handleReviewIssues = useCallback((conversationId: string) => {
+    // A leftover prompt would be sent into the review conversation
+    setAIInitialMessage(undefined);
+    setAIConversationId(conversationId);
+    openAIDrawer();
+  }, [openAIDrawer]);
 
   const toggleAIDrawer = useCallback(() => {
     setIsAIDrawerOpen((prev) => (prev ? false : canUseAI));
@@ -724,6 +734,7 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
               updateLoading={updateLoading}
               isSettingsOpen={isSettingsOpen}
               onOpenBrand={handleOpenBrand}
+              onReviewIssues={canUseAI ? handleReviewIssues : undefined}
               botProtectionEnabled={formData?.form && isBotProtectionAvailable() ? isBotProtectionEnabled(formData.form.settings) : undefined}
               onSettingsOpenChange={(open) => (open ? setIsSettingsOpen(true) : handleCloseSettings())}
               centerContent={
@@ -777,6 +788,8 @@ const CollaborativeFormBuilder: React.FC<CollaborativeFormBuilderProps> = ({
                   setAIInitialMessage(undefined);
                 }}
                 initialMessage={aiInitialMessage}
+                conversationId={aiConversationId}
+                onConversationOpened={() => setAIConversationId(undefined)}
                 builderContext={builderContext}
                 onPreview={() => setIsPreviewOpen(true)}
               />

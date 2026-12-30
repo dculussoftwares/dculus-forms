@@ -43,10 +43,11 @@ export function truncateToolResults(messages: UIMessage[]): UIMessage[] {
 export async function createConversation(
   formId: string,
   organizationId: string,
-  userId: string
+  userId: string,
+  title: string = 'New conversation'
 ) {
   return aiChatRepository.createConversation({
-    formId, organizationId, userId, title: 'New conversation',
+    formId, organizationId, userId, title,
   });
 }
 

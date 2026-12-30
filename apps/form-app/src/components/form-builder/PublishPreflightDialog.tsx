@@ -13,6 +13,7 @@ import { DEFAULT_THANK_YOU_CONTENT, countQuestionFields } from '@dculus/types';
 import { useFormBuilderStore } from '../../store/useFormBuilderStore';
 import { useTranslation } from '../../hooks/useTranslation';
 import { useQuizMode } from '../../contexts/QuizModeContext';
+import { PublishAIReview } from './PublishAIReview';
 import { analyzePublishReadiness, type ReadinessIssueId } from '../../lib/publishReadiness';
 
 interface PublishPreflightDialogProps {
@@ -25,6 +26,13 @@ interface PublishPreflightDialogProps {
   /** Whether the form is protected against bots; `undefined` skips the check. */
   botProtectionEnabled?: boolean;
   onSecurity?: () => void;
+  /** Offers the AI check; leave out when AI is not available to this user. */
+  aiReview?: {
+    formId: string;
+    organizationId: string;
+    /** The AI found issues and saved them as this chat conversation. */
+    onIssues: (conversationId: string) => void;
+  };
 }
 
 interface Check {
@@ -44,6 +52,7 @@ export const PublishPreflightDialog: React.FC<PublishPreflightDialogProps> = ({
   onStyle,
   botProtectionEnabled,
   onSecurity,
+  aiReview,
 }) => {
   const { t } = useTranslation('formBuilderHeader');
   const pages = useFormBuilderStore((s) => s.pages);
@@ -136,6 +145,17 @@ export const PublishPreflightDialog: React.FC<PublishPreflightDialogProps> = ({
             </li>
           ))}
         </ul>
+
+        {aiReview && questionCount > 0 && (
+          <PublishAIReview
+            formId={aiReview.formId}
+            organizationId={aiReview.organizationId}
+            onIssues={(conversationId) => {
+              onOpenChange(false);
+              aiReview.onIssues(conversationId);
+            }}
+          />
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

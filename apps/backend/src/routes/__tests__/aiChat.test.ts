@@ -142,7 +142,10 @@ describe('schema cache', () => {
 
 });
 
+vi.mock('../../lib/aiPublishReview.js', () => ({ reviewFormForPublish: vi.fn() }));
+
 vi.mock('../../services/aiChatService.js', () => ({
+  createConversation: vi.fn().mockResolvedValue({ id: 'conv-review' }),
   findOwnedConversation: vi.fn().mockResolvedValue({ id: 'conv-1', formId: 'form-1', organizationId: 'org-1' }),
   loadConversationMessages: vi.fn().mockResolvedValue([]),
   saveConversationMessages: vi.fn().mockResolvedValue(undefined),
@@ -225,7 +228,8 @@ import {
 } from '../aiChat.js';
 import { checkAITokenBudget, recordAITokenUsage } from '../../services/aiUsageService.js';
 import { createFormEditAgent } from '../../lib/formEditAgent.js';
-import { findOwnedConversation, loadConversationMessages, recordCardOutcome, saveConversationMessages, truncateToolResults } from '../../services/aiChatService.js';
+import { reviewFormForPublish } from '../../lib/aiPublishReview.js';
+import { createConversation, findOwnedConversation, loadConversationMessages, recordCardOutcome, saveConversationMessages, truncateToolResults } from '../../services/aiChatService.js';
 import { toUIMessageStream } from 'ai';
 import { CORE_TOOLS } from '../../lib/aiToolGroups.js';
 import { requireOrganizationMembership } from '../../middleware/better-auth-middleware.js';
@@ -581,6 +585,63 @@ describe('POST /chat', () => {
 
     expect(vi.mocked(truncateToolResults)).toHaveBeenCalledWith(expect.any(Array));
     expect(vi.mocked(saveConversationMessages)).toHaveBeenCalled();
+  });
+});
+
+describe('POST /publish-review', () => {
+  const valid = { formId: 'form-review', organizationId: 'org-1', message: 'Review my form' };
+  const send = (body: Record<string, unknown> = valid) => {
+    const app = express();
+    app.use(express.json());
+    app.use('/', aiChatRouter);
+    return request(app).post('/publish-review').send(body);
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createConversation).mockResolvedValue({ id: 'conv-review' } as any);
+    vi.mocked(checkAITokenBudget).mockResolvedValue({ allowed: true, used: 0, limit: 50000 } as any);
+    vi.mocked(checkFormAccess).mockReset().mockResolvedValue({ hasAccess: true, permission: 'EDITOR', form: { organizationId: 'org-1' } } as any);
+    vi.mocked(reviewFormForPublish).mockResolvedValue({ issueCount: 2, reply: 'Two issues', tokensUsed: 30 });
+  });
+
+  it('saves the findings as a conversation and bills the tokens', async () => {
+    const res = await send();
+    expect(res.body).toEqual({ issueCount: 2, conversationId: 'conv-review' });
+    expect(createConversation).toHaveBeenCalledWith('form-review', 'org-1', 'user-1', 'Review my form');
+    const [conversationId, messages] = vi.mocked(saveConversationMessages).mock.calls[0];
+    expect(conversationId).toBe('conv-review');
+    expect(messages).toMatchObject([
+      { role: 'user', parts: [{ type: 'text', text: 'Review my form' }] },
+      { role: 'assistant', metadata: { review: true }, parts: [{ type: 'text', text: 'Two issues' }] },
+    ]);
+    expect(recordAITokenUsage).toHaveBeenCalledWith('org-1', 30, 'mini');
+  });
+
+  it('leaves no conversation behind when the form is ready, but still bills', async () => {
+    vi.mocked(reviewFormForPublish).mockResolvedValue({ issueCount: 0, reply: 'Fine', tokensUsed: 20 });
+    expect((await send()).body).toEqual({ issueCount: 0, conversationId: null });
+    expect(createConversation).not.toHaveBeenCalled();
+    expect(recordAITokenUsage).toHaveBeenCalledWith('org-1', 20, 'mini');
+  });
+
+  it('refuses bad input, missing edit rights and a form of another organisation', async () => {
+    expect((await send({ ...valid, message: 'x'.repeat(301) })).status).toBe(400);
+    expect((await send({ ...valid, formId: { not: 'x' } })).status).toBe(400);
+    vi.mocked(checkFormAccess).mockResolvedValueOnce({ hasAccess: false, permission: 'VIEWER', form: { organizationId: 'org-1' } } as any);
+    expect((await send()).status).toBe(403);
+    vi.mocked(checkFormAccess).mockResolvedValueOnce({ hasAccess: true, permission: 'OWNER', form: { organizationId: 'org-2' } } as any);
+    expect((await send()).status).toBe(403);
+    expect(reviewFormForPublish).not.toHaveBeenCalled();
+  });
+
+  it('answers 402 without credits and 500 when the model fails', async () => {
+    vi.mocked(checkAITokenBudget).mockResolvedValueOnce({ allowed: false, used: 1, limit: 1 } as any);
+    expect((await send()).status).toBe(402);
+    vi.mocked(reviewFormForPublish).mockRejectedValueOnce(new Error('provider said no'));
+    const res = await send();
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: 'AI_FAILED' });
   });
 });
 

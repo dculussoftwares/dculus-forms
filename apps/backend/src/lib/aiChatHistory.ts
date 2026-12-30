@@ -16,6 +16,8 @@ export const FORM_EDITS = 'edits';
 /** Stored on an assistant message. `cards` marks turns whose cards are rendered from the message. */
 export interface ChatMessageMetadata {
   cards?: boolean;
+  /** Findings of the check before publishing; the chat offers to fix them. */
+  review?: boolean;
   /** What the user decided, by tool call id; `resultId` is the automation that was created. */
   outcomes?: Record<string, { outcome: CardOutcome; resultId?: string }>;
 }

@@ -14,6 +14,7 @@ import {
 } from '../middleware/better-auth-middleware.js';
 import { checkFormAccess, PermissionLevel } from '../graphql/resolvers/formSharing.js';
 import {
+  createConversation,
   findOwnedConversation,
   loadConversationMessages,
   saveConversationMessages,
@@ -28,6 +29,7 @@ import {
 import { GraphQLError } from 'graphql';
 import { GRAPHQL_ERROR_CODES } from '@dculus/types/graphql.js';
 import { createFormEditAgent } from '../lib/formEditAgent.js';
+import { reviewFormForPublish } from '../lib/aiPublishReview.js';
 import { getPrimaryModelId, isBusyError } from '../lib/ai.js';
 import type { AIFormSchema } from '../lib/aiFormEditTools.js';
 import { typeTokenOf } from '../lib/aiFieldInput.js';
@@ -584,6 +586,86 @@ aiChatRouter.post('/chat', async (req, res) => {
     res.end();
   } finally {
     releaseTurnSlot();
+  }
+});
+
+/** The review request is a fixed button text, shown as the user's message; it needs little room. */
+const MAX_REVIEW_MESSAGE_CHARS = 300;
+
+/**
+ * The AI check of the "Ready to publish?" dialog. Findings are saved as a new conversation, so the
+ * user continues in the chat from there; a form without issues leaves no conversation behind.
+ */
+aiChatRouter.post('/publish-review', async (req, res) => {
+  const auth = await createBetterAuthContext(req);
+  try {
+    requireAuth(auth);
+  } catch {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  const { formId, organizationId, message } = (req.body ?? {}) as Record<string, unknown>;
+  if (
+    typeof formId !== 'string' || !formId || typeof organizationId !== 'string' || !organizationId ||
+    typeof message !== 'string' || !message.trim() || message.length > MAX_REVIEW_MESSAGE_CHARS
+  ) {
+    res.status(400).json({ error: 'formId, organizationId and message are required' });
+    return;
+  }
+  const userId = auth.user!.id;
+  try {
+    await requireOrganizationMembership(auth, organizationId);
+    const access = await checkFormAccess(userId, formId, PermissionLevel.EDITOR);
+    // The form must belong to the organisation that is billed
+    if (!access.hasAccess || access.form?.organizationId !== organizationId) throw new Error('no access to this form');
+  } catch {
+    res.status(403).json({ error: 'Access denied' });
+    return;
+  }
+
+  let releaseTurnSlot: (() => void) | null = null;
+  try {
+    const budget = await checkAITokenBudget(organizationId);
+    if (!budget.allowed) {
+      res.status(402).json({ error: 'AI token limit reached' });
+      return;
+    }
+    releaseTurnSlot = acquireTurnSlot(userId, organizationId);
+    if (!releaseTurnSlot) {
+      res.status(429).json({ error: 'Too many AI requests in progress. Please wait for the current one to finish.' });
+      return;
+    }
+    // The last edits before "Publish" count, so the cached copy is not good enough
+    invalidateCachedSchema(formId);
+    const review = await reviewFormForPublish(await getFormSchema(formId), message);
+    await recordAITokenUsage(organizationId, review.tokensUsed, 'mini');
+
+    // Nobody is waiting any more (the dialog was closed): do not leave a chat they never saw
+    if (res.destroyed) return;
+    if (review.issueCount === 0) {
+      res.json({ issueCount: 0, conversationId: null });
+      return;
+    }
+    const conversation = await createConversation(formId, organizationId, userId, message.trim().slice(0, 60));
+    await saveConversationMessages(
+      conversation.id,
+      [
+        toUserTextMessage(null, message.trim()),
+        { id: generateMessageId(), role: 'assistant', metadata: { review: true }, parts: [{ type: 'text', text: review.reply }] },
+      ],
+      review.tokensUsed
+    );
+    res.json({ issueCount: review.issueCount, conversationId: conversation.id });
+  } catch (err) {
+    if (err instanceof GraphQLError && err.extensions.code === GRAPHQL_ERROR_CODES.AI_NOT_CONFIGURED) {
+      res.status(503).json({ error: err.message });
+      return;
+    }
+    logger.error({ err, formId }, 'AI publish review failed');
+    const code = chatErrorCode(err);
+    if (!res.headersSent) res.status(code === 'AI_BUSY' ? 503 : 500).json({ error: code });
+  } finally {
+    releaseTurnSlot?.();
   }
 });
 

@@ -168,6 +168,15 @@ from the message itself, and the real mutation runs when the user confirms. The
 decision is saved in the message's metadata (`outcomes`), so a card survives a reload
 and the model learns what happened.
 
+### The check before publishing
+
+"Review with AI" in the publish dialog calls `POST /api/ai/publish-review`
+(`lib/aiPublishReview.ts`): one structured call without tools that reads every question,
+option, limit, text and rule. A clean form is confirmed in the dialog. Issues are saved as a
+new conversation and the builder opens the chat on it, so "fix these issues" is an ordinary
+chat turn with the findings in its history. It has the same guards, turn limits and billing
+as a chat turn, and it never blocks publishing.
+
 ### Billing
 
 `recordAITokenUsage` converts tokens to milli-credits (1 credit = 1,000 tokens) and
